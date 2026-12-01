@@ -8,8 +8,6 @@
    so already-placed widgets keep resolving to the same coin. Runs in
    showConfiguration before clay.generateUrl(), mirroring migrateWidgetListSettings. */
 
-import { CoinRow } from './crypto_parse';
-
 interface LegacyCoin { flag: string; wid: number; coin: string; p: number; label: string; }
 
 const LEGACY: LegacyCoin[] = [
@@ -18,8 +16,10 @@ const LEGACY: LegacyCoin[] = [
   { flag: 'disable_eurusd', wid: 17, coin: 'euro-coin', p: 3,  label: 'EUR' },
 ];
 
-export function seedCryptoList(flags: Record<string, any>): CoinRow[] {
-  const out: CoinRow[] = [];
+// The rows keep their legacy precision p / trim t: migrateClaySettings turns them into the
+// widgets' number format (sel.fmt) and then drops both fields.
+export function seedCryptoList(flags: Record<string, any>): any[] {
+  const out: any[] = [];
   for (let i = 0; i < LEGACY.length; i++) {
     const L = LEGACY[i];
     if (flags[L.flag] != null && flags[L.flag] !== 'yes') {

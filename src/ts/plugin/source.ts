@@ -14,7 +14,6 @@
 import { parsePluginConfig, PLUGIN_CONFIG_KEY } from '../plugin_config';
 import { CoinRow, buildPriceUrl, labelFor as coinLabel, countValidPrices } from '../crypto_parse';
 import { CurrencyRow, distinctBases, buildRateUrl, labelFor as pairLabel } from '../currency_parse';
-import { priceValue } from '../crypto_format';
 import { parseLatestPrices, elecFetchDue, elecExpectedTableEndEpoch } from '../electricity_parse';
 import { snapshot, QUARTER_S, ElecParams } from '../electricity_calc';
 
@@ -121,8 +120,7 @@ function cryptoEnvelope(rows: CoinRow[], json: any): any {
     instances: rows.map((r) => {
       const props: any = { name: { shortText: { text: coinLabel(r) } } };
       const price = json && json[r.coin] ? json[r.coin][r.vs] : undefined;
-      const v = (typeof price === 'number' && isFinite(price)) ? priceValue(price, r.p, r.t) : null;
-      if (v !== null) { props.price = numeric(v, coinLabel(r)); }
+      if (typeof price === 'number' && isFinite(price)) { props.price = numeric(price, coinLabel(r)); }
       return { instanceId: String(r.wid), properties: props };
     }),
   };
@@ -159,8 +157,7 @@ function currencyEnvelope(rows: CurrencyRow[], ratesByBase: any): any {
       const props: any = { name: { shortText: { text: pairLabel(r) } } };
       const rates = ratesByBase[r.base];
       const rate = rates ? rates[r.quote] : undefined;
-      const v = (typeof rate === 'number' && isFinite(rate)) ? priceValue(rate, r.p, r.t) : null;
-      if (v !== null) { props.rate = numeric(v, r.base + '/' + r.quote); }
+      if (typeof rate === 'number' && isFinite(rate)) { props.rate = numeric(rate, r.base + '/' + r.quote); }
       return { instanceId: String(r.wid), properties: props };
     }),
   };

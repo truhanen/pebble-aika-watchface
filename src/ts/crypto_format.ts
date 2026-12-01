@@ -45,14 +45,3 @@ export function formatPrice(price: number, p: number, t: number): string {
   }
   return trimDigits(s, t);
 }
-
-/* The value as a NUMBER for the plugin's numericValue: formatPrice's rendering (so the
-   precision `p` and the digit trim `t` of the row apply) read back as a number, or null when
-   there is nothing to show. Leading zeros / trailing decimal zeros of the rendering are lost
-   (the watch formats numbers itself). */
-export function priceValue(price: number, p: number, t: number): number | null {
-  const s = formatPrice(price, p, t);
-  if (s === '--') { return null; }
-  const n = Number(s);
-  return isFinite(n) ? n : null;
-}

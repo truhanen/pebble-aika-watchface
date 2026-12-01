@@ -105,21 +105,21 @@ test('electricity: no data at all, or "now" outside the table -> an error', () =
 /***** crypto *****/
 
 const COIN_URL = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,monero&vs_currencies=usd,eur&precision=8';
-const coinClay = { CryptoList: [{ wid: 200, coin: 'bitcoin', vs: 'usd', p: -3, t: 0, label: 'BTC' }, { wid: 15, coin: 'monero', vs: 'eur', p: 2, t: 0, label: '' }] };
+const coinClay = { CryptoList: [{ wid: 200, coin: 'bitcoin', vs: 'usd', label: 'BTC' }, { wid: 15, coin: 'monero', vs: 'eur', label: '' }] };
 
 test('finance/crypto: one instance per configured coin, instanceId = the row id, name = the row label as shown today', () => {
   const env = makeEnv({ now: NOW_MS, store: cfgStore(coinClay), responses: { [COIN_URL]: { bitcoin: { usd: 65432.1 }, monero: { eur: 123.456 } } } });
   const r = run(env, 'finance', 'crypto');
   assert.deepStrictEqual(r.data.instances, [
-    { instanceId: '200', properties: { name: { shortText: { text: 'BTC/USD' } }, price: { numericValue: { value: 65, unit: 'BTC/USD' } } } },
-    { instanceId: '15', properties: { name: { shortText: { text: 'MONERO/EUR' } }, price: { numericValue: { value: 123.46, unit: 'MONERO/EUR' } } } }]);
+    { instanceId: '200', properties: { name: { shortText: { text: 'BTC/USD' } }, price: { numericValue: { value: 65432.1, unit: 'BTC/USD' } } } },
+    { instanceId: '15', properties: { name: { shortText: { text: 'MONERO/EUR' } }, price: { numericValue: { value: 123.456, unit: 'MONERO/EUR' } } } }]);
 });
 
-test('finance/crypto: precision p and digit trim t of the row shape the value', () => {
+test('finance/crypto: the raw price is sent (decimals and digit trim are the widget\'s number format); the 1.x p / t of a row are ignored', () => {
   const clay = { CryptoList: [{ wid: 200, coin: 'bitcoin', vs: 'usd', p: 3, t: 2, label: 'X' }] };
   const url = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&precision=8';
-  const env = makeEnv({ now: NOW_MS, store: cfgStore(clay), responses: { [url]: { bitcoin: { usd: 1.16 } } } });
-  assert.strictEqual(props(run(env, 'finance', 'crypto').data.instances[0]).price.numericValue.value, 60);   // 1.160, trim 2 -> "60"
+  const env = makeEnv({ now: NOW_MS, store: cfgStore(clay), responses: { [url]: { bitcoin: { usd: 1.16789 } } } });
+  assert.strictEqual(props(run(env, 'finance', 'crypto').data.instances[0]).price.numericValue.value, 1.16789);
 });
 
 test('finance/crypto: cached for the burst window; a rate-limited answer keeps the last good prices; no data -> error', () => {
@@ -132,7 +132,7 @@ test('finance/crypto: cached for the burst window; a rate-limited answer keeps t
   env.responses[COIN_URL] = { status: { error_code: 429 } };      // parses, but holds no coin
   const r = run(env, 'finance', 'crypto');
   assert.strictEqual(env.calls.length, 2);
-  assert.strictEqual(props(r.data.instances[0]).price.numericValue.value, 65);   // last good data
+  assert.strictEqual(props(r.data.instances[0]).price.numericValue.value, 65000);   // last good data
   const bare = makeEnv({ now: NOW_MS, store: cfgStore(coinClay), responses: {} });
   assert.ok(run(bare, 'finance', 'crypto').error);
   assert.ok(CRYPTO_CACHE_KEY);
@@ -145,7 +145,7 @@ test('finance/crypto: a changed coin list is not served from the old cache', () 
   env.responses['https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&precision=8'] = { bitcoin: { usd: 70000 } };
   const r = run(env, 'finance', 'crypto');
   assert.strictEqual(r.data.instances.length, 1);
-  assert.strictEqual(r.data.instances[0].properties.price.numericValue.value, 70);
+  assert.strictEqual(r.data.instances[0].properties.price.numericValue.value, 70000);
 });
 
 test('finance/crypto: no coins configured -> no instances', () => {
@@ -154,7 +154,7 @@ test('finance/crypto: no coins configured -> no instances', () => {
 
 /***** currency *****/
 
-const clayCur = { CurrencyList: [{ wid: 216, base: 'EUR', quote: 'USD', p: 4, t: 0, label: '' }, { wid: 217, base: 'EUR', quote: 'SEK', p: 2, t: 0, label: 'SEK' }, { wid: 218, base: 'USD', quote: 'JPY', p: 0, t: 0, label: '' }] };
+const clayCur = { CurrencyList: [{ wid: 216, base: 'EUR', quote: 'USD', label: '' }, { wid: 217, base: 'EUR', quote: 'SEK', label: 'SEK' }, { wid: 218, base: 'USD', quote: 'JPY', label: '' }] };
 
 test('finance/currency: one instance per pair, rate unit BASE/QUOTE, one request per distinct base', () => {
   const env = makeEnv({ now: NOW_MS, store: cfgStore(clayCur), responses: {
@@ -165,7 +165,7 @@ test('finance/currency: one instance per pair, rate unit BASE/QUOTE, one request
   assert.deepStrictEqual(r.data.instances.map((i) => i.instanceId), ['216', '217', '218']);
   assert.deepStrictEqual(props(r.data.instances[0]), { name: { shortText: { text: 'EUR/USD' } }, rate: { numericValue: { value: 1.0823, unit: 'EUR/USD' } } });
   assert.strictEqual(props(r.data.instances[1]).name.shortText.text, 'SEK', 'custom label as shown today');
-  assert.strictEqual(props(r.data.instances[2]).rate.numericValue.value, 151);
+  assert.strictEqual(props(r.data.instances[2]).rate.numericValue.value, 151.4);
   // cached for the hour; a failed base keeps its last rates
   env.t += 10 * 60 * 1000;
   run(env, 'finance', 'currency');
@@ -175,7 +175,7 @@ test('finance/currency: one instance per pair, rate unit BASE/QUOTE, one request
   env.responses['https://open.er-api.com/v6/latest/EUR'] = { rates: { USD: 1.1, SEK: 11.6 } };
   const r2 = run(env, 'finance', 'currency');
   assert.strictEqual(props(r2.data.instances[0]).rate.numericValue.value, 1.1);
-  assert.strictEqual(props(r2.data.instances[2]).rate.numericValue.value, 151, 'last good rate for the failed base');
+  assert.strictEqual(props(r2.data.instances[2]).rate.numericValue.value, 151.4, 'last good rate for the failed base');
   assert.ok(CURRENCY_CACHE_KEY);
 });
 

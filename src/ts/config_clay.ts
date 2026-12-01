@@ -279,14 +279,12 @@ const config = [
         'Needs a Pebble app with plugin support and plugins switched on.' },
       { type: 'text', defaultValue:
         '<b>Crypto</b> prices load from CoinGecko. Add coins, then place each in a widget list. ' +
-        'Precision: positive = decimals (2 → 104000.00), negative = round (−3 → 104). ' +
-        'Trim: cut N leading digits (1.160 with trim 2 → 60).' },
+        'Number format (decimals, dropped digits) is set per widget in the widget picker.' },
       { type: 'cryptoList', messageKey: 'CryptoList', defaultValue: [] },
       { type: 'text', id: 'currency-help', defaultValue:
         '<b>Currency pairs</b>: live fiat exchange rates from ExchangeRate-API (open access, no key). ' +
         'Add pairs (base / quote), then place each in a widget list. ' +
-        'Precision: positive = decimals (EUR/USD 4 → 1.0823), negative = round. ' +
-        'Trim: cut N leading digits (1.160, trim 2 → 60). ' +
+        'Number format (decimals, dropped digits) is set per widget in the widget picker. ' +
         'Leave the label empty to show BASE/QUOTE; short labels fit best.' },
       { type: 'currencyList', messageKey: 'CurrencyList', defaultValue: [] },
     ],

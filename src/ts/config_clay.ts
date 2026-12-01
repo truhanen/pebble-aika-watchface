@@ -202,7 +202,7 @@ const config = [
       // Defaults: font 31 = "Default" (the watch maps it per list: Gothic medium on
       // the edges, Bitham large in the center column). Each edge groups an icon-only
       // widget over its value (temperature: no identifier; battery: the % unit) in the top corner and one widget in the
-      // bottom corner; the centre column holds the date at the top and an Empty slot below it; five Empty slots push them apart. Ids: the Weather plugin's condition
+      // bottom corner; the centre column holds the date at the top and an Empty slot below it; Empty slots push them apart (four on the left, where the Bluetooth alarm row keeps a slot of its own; five on the right). Ids: the Weather plugin's condition
       // icon and temperature (plugin slots 0 / 1 = widget ids 144 / 145, see weatherRow and the phone's
       // default plugin_selections in plugin_defaults.ts), 0 Empty, 10 steps, 2 battery (icon only / % unit), 12 heart rate,
       // 30 date "Wkday dd". Must match the watch defaults in src/c/settings.c.

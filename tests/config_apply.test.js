@@ -157,7 +157,7 @@ test('ready on a fresh install or an up-to-date config sends nothing', () => {
   const fresh = loadIndex({});
   fresh.handlers.ready({ ready: true });
   assert.strictEqual(fresh.sent.length, 1);
-  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 8, (2 << 5) | 4, 0, 0, 0, 0]);
+  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 7, (2 << 5) | 4, 0, 0, 0, 0]);
   assert.strictEqual(fresh.ls.alarms_migrated, '1');
   const freshAgain = loadIndex(fresh.ls);
   freshAgain.handlers.ready({ ready: true });

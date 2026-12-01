@@ -50,7 +50,8 @@ static void set_defaults(void) {
 #define VALUE_ONLY (WL_FONT_POS_DEFAULT | WL_FLAG_NONE)
 #define WITH_UNIT (WL_FONT_POS_DEFAULT | WL_FLAG_UNIT)
 #define FIVE_EMPTY EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D
-  static const uint8_t LEFT[] = { WL_PLUGIN_WID_BASE, D | WL_FLAG_ICONONLY, WL_PLUGIN_WID_BASE + 1, VALUE_ONLY, FIVE_EMPTY,
+  static const uint8_t LEFT[] = { WL_PLUGIN_WID_BASE, D | WL_FLAG_ICONONLY, WL_PLUGIN_WID_BASE + 1, VALUE_ONLY,
+                                  EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D,   // four: the Bluetooth row keeps a slot of its own
                                   STEP_COUNTER, D, BLUETOOTH_ICON, D | WL_FLAG_ICONONLY };   // the last row: the Bluetooth alarm (default alarms: alarms.c)
   static const uint8_t RIGHT[] = { BATTERY_METER, D | WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT, FIVE_EMPTY,
                                    HEARTRATE, D };

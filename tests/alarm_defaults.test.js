@@ -28,9 +28,9 @@ test('the default alarms: the watch record (alarms.c) = the phone payload of the
   const payload = widgetAlarmsToPayload([d.center, withIds, d.right]);
   assert.strictEqual(payload.length, 7);
   const c = C('alarms.c');
-  assert.ok(/DEFAULT_ALARM_LEFT_SLOT 8/.test(c));
+  assert.ok(/DEFAULT_ALARM_LEFT_SLOT 7/.test(c));
   assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_SIG_SHOW_ON_ALARM, 0, 0, 0, 0/.test(c));
-  assert.deepStrictEqual(payload, [1, 8, (2 << 5) | 0x04, 0, 0, 0, 0]);   // left list, slot 8, = Off, Show on alarm
+  assert.deepStrictEqual(payload, [1, 7, (2 << 5) | 0x04, 0, 0, 0, 0]);   // left list, slot 7, = Off, Show on alarm
 });
 
 test('the default left list ends with Bluetooth icon-only, like settings.c LEFT[]', () => {
@@ -38,12 +38,17 @@ test('the default left list ends with Bluetooth icon-only, like settings.c LEFT[
   const p = widgetListToPayload(d.left.map((e) => e));
   assert.deepStrictEqual(p.slice(-2), [38, 0x80 | 31]);
   assert.ok(/STEP_COUNTER, D, BLUETOOTH_ICON, D \| WL_FLAG_ICONONLY \}/.test(C('settings.c')));
-  assert.strictEqual(d.left.length, 9);
+  assert.strictEqual(d.left.length, 8);
 });
 
 test('a never-configured user with the old defaults migrates to the default lists + alarms (battery already placed on the right edge)', () => {
   const d = defaultWidgetLists();
-  const s = { WidgetListCenter: d.center.slice(), WidgetList: d.left.slice(0, 8), WidgetListRight: d.right.slice() };
+  // the 1.x default left column: icon, temperature, FIVE Empty, steps (the 2.0 default has four
+  // Empty, since its Bluetooth row keeps a slot of its own); the migration appends the Bluetooth row
+  const empty = { id: 0, ident: 'icon', font: 31 };
+  const oldLeft = d.left.slice(0, 2).concat([empty, empty, empty, empty, empty], [d.left[6]]);
+  const s = { WidgetListCenter: d.center.slice(), WidgetList: oldLeft.slice(), WidgetListRight: d.right.slice() };
   migrateAlarmSettings(s);
-  assert.deepStrictEqual([s.WidgetListCenter, s.WidgetList, s.WidgetListRight], [d.center, d.left, d.right]);
+  assert.deepStrictEqual([s.WidgetListCenter, s.WidgetList, s.WidgetListRight],
+    [d.center, oldLeft.concat([d.left[7]]), d.right]);
 });

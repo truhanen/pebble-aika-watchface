@@ -35,7 +35,7 @@ export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[]
   return {
     center: [{ id: 30, ident: 'icon', font: 31 }, empty()],
     left: [weatherRow('condition', 'i', 'iconly'), weatherRow('temperature', 'n', 'none'),
-      empty(), empty(), empty(), empty(), empty(),
+      empty(), empty(), empty(), empty(),   // four: the Bluetooth alarm row keeps a slot of its own
       { id: 10, ident: 'icon', font: 31 },
       { id: 38, ident: 'iconly', font: 31, alarm: { op: 'eq', value: 0, show: 'alarm' } }],
     right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },

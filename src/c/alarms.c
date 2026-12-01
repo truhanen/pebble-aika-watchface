@@ -22,7 +22,7 @@ static bool s_ready;                           // s_rec follows the current list
 // phone is away, like the old disconnect icon. KEEP IN SYNC with defaultWidgetLists() in src/ts/plugin_defaults.ts
 // (tests/alarm_defaults.test.js). The right edge has a battery placed, so the old auto-battery had
 // nothing to add there and there is no default battery alarm.
-#define DEFAULT_ALARM_LEFT_SLOT 8
+#define DEFAULT_ALARM_LEFT_SLOT 7
 static const uint8_t DEFAULT_ALARMS[ALARM_RECORD_BYTES] = {
   ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_SIG_SHOW_ON_ALARM, 0, 0, 0, 0
 };

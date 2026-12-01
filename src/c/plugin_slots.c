@@ -50,13 +50,17 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
     memset(unit, 0, sizeof(unit));
     if (!next_field(&p, &s, &e, false)) { break; }
     copy_field(value, PLUGIN_VALUE_LEN, s, e);
-    if (!next_field(&p, &s, &e, true)) { break; }   // unit: last field, may end the string
+    if (!next_field(&p, &s, &e, false)) { break; }
     copy_field(unit, PLUGIN_UNIT_LEN, s, e);
+    char iconBuf[3];
+    if (!next_field(&p, &s, &e, true)) { break; }   // icon flag: last field, may end the string
+    copy_field(iconBuf, sizeof(iconBuf), s, e);
     if (idx >= 0 && idx < PLUGIN_SLOT_COUNT) {
       PluginSlot *slot = &slots[idx];
       memcpy(slot->value, value, PLUGIN_VALUE_LEN);
       memcpy(slot->unit, unit, PLUGIN_UNIT_LEN);
       slot->kind = (strcmp(value, PLUGIN_ICON_MARK) == 0) ? PLUGIN_KIND_ICON : PLUGIN_KIND_NUMBER;
+      slot->hasIcon = (slot->kind == PLUGIN_KIND_ICON || iconBuf[0] == '1') ? 1 : 0;
       slot->has = 1;
       applied++;
     }

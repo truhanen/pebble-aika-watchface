@@ -27,7 +27,7 @@ const ENUM = [
 
 test('buildCatalogue keeps supported shapes only, skips series.* and unsupported', () => {
   const cat = buildCatalogue(ENUM);
-  assert.strictEqual(cat.v, 1);
+  assert.strictEqual(cat.v, 2);
   assert.deepStrictEqual(cat.c.map((c) => c.c), ['weather', 'health']);
   const loc = cat.c[0].p[0];
   assert.strictEqual(loc.u, WEATHER);
@@ -40,8 +40,8 @@ test('buildCatalogue keeps supported shapes only, skips series.* and unsupported
 });
 
 test('buildCatalogue: absent / garbage enumeration -> empty catalogue', () => {
-  assert.deepStrictEqual(buildCatalogue(undefined), { v: 1, c: [] });
-  assert.deepStrictEqual(buildCatalogue('x'), { v: 1, c: [] });
+  assert.deepStrictEqual(buildCatalogue(undefined), { v: 2, c: [] });
+  assert.deepStrictEqual(buildCatalogue('x'), { v: 2, c: [] });
 });
 
 test('the catalogue stays small (built-in weather-sized plugin well under 1 KB)', () => {
@@ -111,7 +111,7 @@ test('gatherInstances: errors, throwing subscribe and no subscribe fn all comple
   assert.strictEqual(multiInstanceItems(cat).length, 1);
 });
 
-test('serializeSelections: slot order kept, bad entries null, trailing nulls trimmed, capped at 16', () => {
+test('serializeSelections: slot order kept, bad entries null, trailing nulls trimmed, capped at 32', () => {
   const a = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u1', property: 'temperature' };
   const b = { category: 'health', item: 'steps', property: 'count' };
   const json = serializeSelections([null, a, { category: 'x' }, b, null, null]);
@@ -120,6 +120,22 @@ test('serializeSelections: slot order kept, bad entries null, trailing nulls tri
   assert.strictEqual(serializeSelections([null]), '[]');
   assert.strictEqual(serializeSelections('garbage'), '[]');
   assert.deepStrictEqual(JSON.parse(serializeSelections(JSON.stringify([a]))), [a]);
-  const many = []; for (let i = 0; i < 20; i++) { many.push(a); }
-  assert.strictEqual(JSON.parse(serializeSelections(many)).length, 16);
+  const many = []; for (let i = 0; i < 40; i++) { many.push(a); }
+  assert.strictEqual(JSON.parse(serializeSelections(many)).length, 32);
+});
+
+test('catalogue v2: t (timestamp) and s (series.numericValue) flags, m for supportsMultiple', () => {
+  const cat = buildCatalogue([{ uuid: 'aika', name: 'Aika', sources: [
+    { category: 'electricity', items: ['spot_price'], properties: {
+      price: ['numericValue'], next_cheap: ['timestamp'], prices: ['series.numericValue'],
+      both: ['numericValue', 'timestamp', 'icon', 'series.numericValue'],
+      other: ['series.shortText', 'boolean'] } },
+    { category: 'finance', items: ['crypto'], supportsMultiple: true, properties: { price: ['numericValue'] } },
+  ] }]);
+  assert.strictEqual(cat.v, 2);
+  const spot = cat.c[0].p[0].i[0];
+  assert.deepStrictEqual(spot.s, [['price', 'n'], ['next_cheap', 't'], ['prices', 's'], ['both', 'nits']]);   // `other` has nothing drawable
+  assert.strictEqual(spot.m, undefined);
+  assert.strictEqual(cat.c[1].p[0].i[0].m, 1);
+  assert.ok(JSON.stringify(cat).length < 400);
 });

@@ -120,7 +120,7 @@ static const WidgetDesc *desc_for(uint8_t id);
 // the fallback when the widget has not got it (widget_list.h).
 static WlIdent ident_of(const WidgetCtx *c) {
   const WidgetDesc *d = desc_for(c->id);
-  if (d && d->icon == ICON_PLUGIN) { return WL_IDENT_ICON; }   // icon property: nothing to switch
+  if (d && d->icon == ICON_PLUGIN && !d->value) { return WL_IDENT_ICON; }   // icon-only slot: nothing to switch
   return d ? WidgetList_resolveIdent((WlIdent)c->ident, d->icon != ICON_NONE, d->unit != NULL)
            : WL_IDENT_NONE;
 }
@@ -468,7 +468,7 @@ static bool unit_slot(const WidgetCtx *c, char *buf, size_t n) {
   return true;
 }
 
-/***** plugin slots (phone-side plugin properties, ids 144..159) *****/
+/***** plugin slots (phone-side plugin properties, ids 144..175) *****/
 
 static bool value_plugin(const WidgetCtx *c, char *buf, size_t n) {
   PluginSlot *s = Plugin_find(c->id);
@@ -511,11 +511,16 @@ static const WidgetDesc DESC_ELECTRICITY = { value_electricity, ICON_NONE, unit_
 static const WidgetDesc DESC_CHEAP = { value_cheap_time, ICON_NONE, unit_cheap_price };
 static const WidgetDesc DESC_SLOT = { value_slot, ICON_NONE, unit_slot };
 static const WidgetDesc DESC_PLUGIN = { value_plugin, ICON_NONE, unit_plugin };
+// A value slot whose bitmap has arrived: behaves like the built-in icon+value widgets (V◉ / VU / V / ◉).
+static const WidgetDesc DESC_PLUGIN_VALUE_ICON = { value_plugin, ICON_PLUGIN, unit_plugin };
 static const WidgetDesc DESC_PLUGIN_ICON = { NULL, ICON_PLUGIN, NULL };   // the slot's bitmap alone
 
 static const WidgetDesc *desc_for(uint8_t id) {
   if (Crypto_isWid(id) || Currency_isWid(id)) { return &DESC_SLOT; }
-  if (Plugin_isWid(id)) { return Plugin_isIconWid(id) ? &DESC_PLUGIN_ICON : &DESC_PLUGIN; }
+  if (Plugin_isWid(id)) {   // icon-capability is decided by the bitmap's presence (the watch knows no selections)
+    if (Plugin_isIconWid(id)) { return &DESC_PLUGIN_ICON; }
+    return Plugin_icon(id) ? &DESC_PLUGIN_VALUE_ICON : &DESC_PLUGIN;
+  }
   if (id >= DATE_D_M_DOT && id <= DATE_ISO) { return &DESC_DATE; }
   switch (id) {
     case EMPTY:                return &DESC_EMPTY;

@@ -218,7 +218,7 @@ Pebble.addEventListener('webviewclosed', (e) => {
   if (s.PluginList !== undefined) {
     window.localStorage.setItem('plugin_selections', serializeSelections(s.PluginList));
   }
-  // plugins: enabled iff a placed widget id is in the plugin range [144, 160)
+  // plugins: enabled iff a placed widget id is in the plugin range [144, 176)
   window.localStorage.setItem('disable_plugins', anyPluginWidget(widgetIDs) ? 'no' : 'yes');
 
   console.log('Preparing message: ' + JSON.stringify(dict));

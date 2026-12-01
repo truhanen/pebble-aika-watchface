@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 
 /* Clay custom component "pluginList": the plugin properties to show as widgets. Value =
-   an array of up to 16 selections { plugin, category, item, instanceId?, property } or
+   an array of up to 32 selections { plugin, category, item, instanceId?, property } or
    null (an empty slot) -- exactly the localStorage `plugin_selections` format read by
    plugins.ts. Row n is widget id 144+n (data-wid). Each row has cascading selects
    Category -> Plugin -> Item -> [Instance] -> Property, fed by the PluginCatalog baked
@@ -30,8 +30,8 @@ function pluginListInitialize(this: any, _minified: any, clayConfig: any): void 
   const self = this;
   const root: HTMLElement = self.$element[0];
   const PLUGIN_BASE = 144;
-  const MAX_PLUGINS = 16;   // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
-  let catalogue: any = { v: 1, c: [] };
+  const MAX_PLUGINS = 32;   // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
+  let catalogue: any = { v: 2, c: [] };
 
   // BEGIN naming (KEEP IN SYNC with src/ts/plugin_names.ts; tests/plugin_names.test.js)
   const NAME_START_LEN = 3;
@@ -110,11 +110,11 @@ function pluginListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   function str(v: any): string { return (typeof v === 'string') ? v : (typeof v === 'number' ? String(v) : ''); }
 
-  // ---- catalogue lookups (shape letters: 'n' numeric, 'i' icon bitmap). A property offering
+  // ---- catalogue lookups (shape letters: 'n' numeric, 'i' icon bitmap; this Plugins section ignores the catalogue v2 letters 't' timestamp and 's' series). A property offering
   // both is listed twice; an icon choice is the option value "name|i" (see propValue).
   function itemHasNumeric(it: any): boolean {   // = has any supported property
     const s = it.s || [];
-    for (let i = 0; i < s.length; i++) { if (String(s[i][1]) !== '') { return true; } }
+    for (let i = 0; i < s.length; i++) { if (/[ni]/.test(String(s[i][1]))) { return true; } }
     return false;
   }
   function categories(): any[] {

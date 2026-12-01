@@ -7,12 +7,14 @@
    (tests/plugins_catalog.test.js); index.ts feeds it the live enumeratePlugins() result.
 
    Shape (short keys on purpose):
-     { v: 1, c: [ { c: category, p: [ { u: pluginUuid, n: pluginName, i: [ item... ] } ] } ] }
+     { v: 2, c: [ { c: category, p: [ { u: pluginUuid, n: pluginName, i: [ item... ] } ] } ] }
      item = { i: itemId, m: 1 (supports multiple instances; omitted otherwise),
-              s: [ [propertyId, 'n' | 'i' | 'ni'] ... ],
+              s: [ [propertyId, letters] ... ]   letters = any of n, i, t, s in that order,
               n: [ { i: instanceId, n: name ('' = unnamed) } ... ] (multi-instance items only) }
    Shape letters: n = numericValue, i = icon (the 3-colour bitmap shape; `image` is not
-   drawable by the watch). Everything else (shortText, series.*, ...) is skipped. */
+   drawable by the watch), t = timestamp (epoch seconds; the phone formats it as H:MM),
+   s = series.numericValue (statistic input). Everything else (shortText, other series.*,
+   ...) is skipped. Version 2 added t and s (v 1 had n / i only). */
 
 export interface CatInstance { i: string; n: string; }
 export interface CatItem {
@@ -23,25 +25,27 @@ export interface CatItem {
 }
 export interface CatPlugin { u: string; n: string; i: CatItem[]; }
 export interface CatCategory { c: string; p: CatPlugin[]; }
-export interface PluginCatalog { v: 1; c: CatCategory[]; }
+export interface PluginCatalog { v: 2; c: CatCategory[]; }
 
 const INSTANCE_NAME_MAX = 24;   // keep the injected payload small
 
 function shapeLetters(shapes: any): string {
-  let n = false, i = false;
+  let n = false, i = false, t = false, s = false;
   if (Array.isArray(shapes)) {
     for (let k = 0; k < shapes.length; k++) {
       if (shapes[k] === 'numericValue') { n = true; }
       else if (shapes[k] === 'icon') { i = true; }
+      else if (shapes[k] === 'timestamp') { t = true; }
+      else if (shapes[k] === 'series.numericValue') { s = true; }
     }
   }
-  return (n ? 'n' : '') + (i ? 'i' : '');
+  return (n ? 'n' : '') + (i ? 'i' : '') + (t ? 't' : '') + (s ? 's' : '');
 }
 
 // enumeratePlugins() result -> compact catalogue. Items without any supported property
 // are dropped; so are empty plugins and categories.
 export function buildCatalogue(enumerated: any): PluginCatalog {
-  const cat: PluginCatalog = { v: 1, c: [] };
+  const cat: PluginCatalog = { v: 2, c: [] };
   const plugins: any[] = Array.isArray(enumerated) ? enumerated : [];
   for (let a = 0; a < plugins.length; a++) {
     const pl = plugins[a];

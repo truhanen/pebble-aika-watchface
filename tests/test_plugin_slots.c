@@ -13,47 +13,48 @@ int main(void) {
   memset(slots, 0, sizeof(slots));
 
   // two records; the second has an empty unit
-  assert(PluginSlots_parse("0" US "18.3" US "\xc2\xb0" "C" US "2" US "--" US "", slots) == 2);
+  assert(PluginSlots_parse("0" US "18.3" US "\xc2\xb0" "C" US "0" US "2" US "--" US "" US "0", slots) == 2);
   assert(PluginSlots_get(slots, 0) == &slots[0]);
   assert(strcmp(slots[0].value, "18.3") == 0);
   assert(strcmp(slots[0].unit, "\xc2\xb0" "C") == 0);
   assert(strcmp(slots[2].value, "--") == 0);
   assert(slots[2].unit[0] == '\0');
   assert(PluginSlots_get(slots, 1) == NULL);          // never received
-  assert(PluginSlots_get(slots, 16) == NULL);         // out of range
+  assert(PluginSlots_get(slots, 32) == NULL);         // out of range
 
   // unused tail bytes are zero, so persisted blobs are deterministic
   {
     PluginSlot dirty[PLUGIN_SLOT_COUNT];
     memset(dirty, 0xAA, sizeof(dirty));
-    assert(PluginSlots_parse("3" US "18.3" US "C", dirty) == 1);
+    assert(PluginSlots_parse("3" US "18.3" US "C" US "0", dirty) == 1);
     for (int i = 5; i < PLUGIN_VALUE_LEN; i++) { assert(dirty[3].value[i] == 0); }
     for (int i = 2; i < PLUGIN_UNIT_LEN; i++) { assert(dirty[3].unit[i] == 0); }
   }
 
   // a later message updates only the slots it mentions
-  assert(PluginSlots_parse("0" US "-4" US "\xc2\xb0" "C", slots) == 1);
+  assert(PluginSlots_parse("0" US "-4" US "\xc2\xb0" "C" US "0", slots) == 1);
   assert(strcmp(slots[0].value, "-4") == 0);
   assert(strcmp(slots[2].value, "--") == 0);
   assert(PluginSlots_get(slots, 2) != NULL);
 
-  // a full 16-record message, as the phone sends it
+  // a full 32-record message, as the phone sends it
   {
-    char msg[512] = "";
-    for (int i = 0; i < 16; i++) {
-      char rec[40];
-      snprintf(rec, sizeof(rec), "%s%d" US "%d" US "u%d", i ? US : "", i, i * 10, i);
+    char msg[1024] = "";
+    for (int i = 0; i < 32; i++) {
+      char rec[48];
+      snprintf(rec, sizeof(rec), "%s%d" US "%d" US "u%d" US "0", i ? US : "", i, i * 10, i);
       strcat(msg, rec);
     }
-    assert(PluginSlots_parse(msg, slots) == 16);
+    assert(PluginSlots_parse(msg, slots) == 32);
+    assert(strcmp(slots[31].value, "310") == 0);
+    assert(strcmp(slots[31].unit, "u31") == 0);
     assert(strcmp(slots[15].value, "150") == 0);
-    assert(strcmp(slots[15].unit, "u15") == 0);
     assert(strcmp(slots[7].value, "70") == 0);
   }
 
   // out-of-range slot index skipped; truncated trailing record dropped
-  assert(PluginSlots_parse("16" US "1" US "x", slots) == 0);
-  assert(PluginSlots_parse("3" US "9" US "m" US "4" US "5", slots) == 1);   // slot 4 lacks its unit field
+  assert(PluginSlots_parse("32" US "1" US "x" US "0", slots) == 0);
+  assert(PluginSlots_parse("3" US "9" US "m" US "0" US "4" US "5" US "u", slots) == 1);   // slot 4 lacks its icon field
   assert(strcmp(slots[3].value, "9") == 0);
   assert(strcmp(slots[4].value, "40") == 0);          // untouched by the truncated record
   assert(PluginSlots_parse("5", slots) == 0);
@@ -61,18 +62,32 @@ int main(void) {
   assert(PluginSlots_parse(NULL, slots) == 0);
 
   // over-long fields are cut to the buffers, never in the middle of a UTF-8 character
-  PluginSlots_parse("6" US "123456789012345" US "\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0", slots);
+  PluginSlots_parse("6" US "123456789012345" US "\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0" US "0", slots);
   assert(strlen(slots[6].value) == PLUGIN_VALUE_LEN - 1);
   assert(strcmp(slots[6].unit, "\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0") == 0);   // 10 of 11 bytes: the 6th would split
 
   // the icon marker makes a slot an icon slot; a number makes it a number slot again
-  PluginSlots_parse("7" US "@" US "", slots);
-  assert(slots[7].has && slots[7].kind == PLUGIN_KIND_ICON);
+  PluginSlots_parse("7" US "@" US "" US "0", slots);
+  assert(slots[7].has && slots[7].kind == PLUGIN_KIND_ICON && slots[7].hasIcon);   // an icon slot always has its bitmap
   assert(slots[3].kind == PLUGIN_KIND_NUMBER);
-  PluginSlots_parse("7" US "18" US "C", slots);
+  PluginSlots_parse("7" US "18" US "C" US "0", slots);
+  assert(slots[7].kind == PLUGIN_KIND_NUMBER && !slots[7].hasIcon);
+  PluginSlots_parse("7" US "@x" US "" US "0", slots);
   assert(slots[7].kind == PLUGIN_KIND_NUMBER);
-  PluginSlots_parse("7" US "@x" US "", slots);
-  assert(slots[7].kind == PLUGIN_KIND_NUMBER);
+
+  // a value+icon slot: NUMBER kind with the icon flag; the flag follows the latest record
+  PluginSlots_parse("20" US "21.5" US "\xc2\xb0" "C" US "1", slots);
+  assert(slots[20].has && slots[20].kind == PLUGIN_KIND_NUMBER && slots[20].hasIcon);
+  assert(strcmp(slots[20].value, "21.5") == 0 && strcmp(slots[20].unit, "\xc2\xb0" "C") == 0);
+  PluginSlots_parse("20" US "22" US "\xc2\xb0" "C" US "0", slots);
+  assert(!slots[20].hasIcon);
+  PluginSlots_parse("31" US "1" US "" US "1", slots);   // the last slot, empty unit, flag ends the string
+  assert(slots[31].hasIcon && slots[31].unit[0] == '\0');
+
+  // persistence: 4 blobs of 8 slots, each below the 256-byte persist value limit
+  _Static_assert(PLUGIN_SLOT_COUNT == 32, "32 plugin slots (ids 144..175)");
+  _Static_assert(sizeof(PluginSlot) * 8 <= 256, "8 slots fit one persist value");
+  _Static_assert(sizeof(PluginSlot) * 8 * 4 == sizeof(PluginSlot) * PLUGIN_SLOT_COUNT, "4 blobs cover all slots");
 
   // icon validation: 1..23 square-ish, palette 3 bytes, pixels h * ceil(w/2)
   assert(PLUGIN_ICON_MAX_PIXELS == 276);

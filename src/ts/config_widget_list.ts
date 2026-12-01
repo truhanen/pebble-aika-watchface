@@ -51,8 +51,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The modes the button cycles for an id, in order; [] = no identifier (placeholder).
   function identModes(id: number): string[] {
-    if (id >= 144 && id <= 159 && isPluginIcon(id)) { return []; }   // icon property: just the icon
-    const slot = (id >= 144 && id <= 159) || (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
+    if (id >= 144 && id <= 175 && isPluginIcon(id)) { return []; }   // icon property: just the icon
+    const slot = (id >= 144 && id <= 175) || (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
     const out: string[] = [];
     if (IDENT_ICON_IDS.indexOf(id) !== -1) { out.push('icon'); }
     if (slot || IDENT_UNIT_IDS.indexOf(id) !== -1) { out.push('unit'); }
@@ -90,7 +90,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function hideBtnHtml(id: number, ident: string, cls: string): string {
     if (identModes(id).length === 0) {
       // a plugin icon property: the icon alone, nothing to switch (an inactive label)
-      if (id >= 144 && id <= 159 && isPluginIcon(id)) {
+      if (id >= 144 && id <= 175 && isPluginIcon(id)) {
         return '<button type="button" class="' + cls + ' wl-fixed" disabled data-ident="icon" title="' +
           IDENT_TITLE.iconly + '">' + IDENT_GLYPH.iconly + '</button>';
       }
@@ -245,7 +245,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const arr = readPluginRows();
     for (let i = 0; i < arr.length; i++) {
       const r = arr[i];
-      if (r.wid < 144 || r.wid >= 160 || r.name === '') { continue; }
+      if (r.wid < 144 || r.wid >= 176 || r.name === '') { continue; }
       const cat = r.name.split(' ')[0];
       let at = -1;
       for (let k = 0; k < out.length; k++) { if (out[k].label.split(' ')[0] === cat) { at = k; } }
@@ -286,7 +286,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // id this page doesn't know.
   function missingLabel(id: number): string {
     if (id >= 200 && id <= 222) { return 'RATE #' + id; }
-    if (id >= 144 && id <= 159) { return 'PLUGIN #' + (id - 143); }
+    if (id >= 144 && id <= 175) { return 'PLUGIN #' + (id - 143); }
     return 'Unknown #' + id;
   }
 

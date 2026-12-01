@@ -103,17 +103,17 @@ test('only numeric properties and categories with one are offered', () => {
   assert.deepStrictEqual(props, ['temperature', 'uv_index', 'condition|i']);
 });
 
-test('Add picks first choices, fills the first empty slot, caps at 16', () => {
+test('Add picks first choices, fills the first empty slot, caps at 32', () => {
   const t = setup([]);
   t.click('pl-add');
   assert.deepStrictEqual(t.get(), [{ plugin: WEATHER, category: 'weather', item: 'location',
     instanceId: 'u-jkl', property: 'temperature' }]);
   assert.ok(t.changes > 0);
-  for (let i = 0; i < 20; i++) { t.click('pl-add'); }
-  assert.strictEqual(t.rows().length, 16);
+  for (let i = 0; i < 40; i++) { t.click('pl-add'); }
+  assert.strictEqual(t.rows().length, 32);
   assert.strictEqual(t.root.querySelector('.pl-add').style.display, 'none');
   // identical selections still get unique names
-  assert.strictEqual(new Set(t.names()).size, 16);
+  assert.strictEqual(new Set(t.names()).size, 32);
 });
 
 test('removing a middle row empties its slot; later slots keep their ids; trailing empties drop', () => {
@@ -195,8 +195,8 @@ test('buildOptions appends plugin options; static list unchanged without them', 
 });
 
 test('plugin widgets offer the unit / none identifier modes like other text slots', () => {
-  for (let id = 144; id < 160; id++) { assert.deepStrictEqual(identModes(id), ['unit', 'none']); }
-  assert.deepStrictEqual(identModes(160), []);
+  for (let id = 144; id < 176; id++) { assert.deepStrictEqual(identModes(id), ['unit', 'none']); }
+  assert.deepStrictEqual(identModes(176), []);
 });
 
 test('components are self-contained (toSource-safe)', () => {

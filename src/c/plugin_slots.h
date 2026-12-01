@@ -5,12 +5,14 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// Value/unit slot table for the plugin-sourced widgets (ids 144..159). Pebble-free so
+// Value/unit slot table for the plugin-sourced widgets (ids 144..175). Pebble-free so
 // it host-compiles for tests/test_plugin_slots.c; plugin.c adds persistence.
-// Wire format (src/ts/plugins_parse.ts): "slot<US>value<US>unit<US>slot..." (US =
-// 0x1f), three fields per record. A value of exactly "@" (PLUGIN_ICON_MARK) makes the slot
-// an icon slot (kind PLUGIN_KIND_ICON); its bitmap arrives in a separate message.
-#define PLUGIN_SLOT_COUNT 16
+// Wire format (src/ts/plugins_parse.ts): "slot<US>value<US>unit<US>icon<US>slot..." (US =
+// 0x1f), four fields per record; icon is "1" when a bitmap accompanies the slot, else "0".
+// A value of exactly "@" (PLUGIN_ICON_MARK) makes the slot an icon slot (kind
+// PLUGIN_KIND_ICON, always hasIcon); a NUMBER slot with icon "1" is a value+icon slot (the
+// plugin value of an item plus the item's icon property). Bitmaps arrive in separate messages.
+#define PLUGIN_SLOT_COUNT 32
 #define PLUGIN_VALUE_LEN  12   // up to 11 bytes + NUL
 #define PLUGIN_UNIT_LEN   12   // up to 11 bytes + NUL (UTF-8, e.g. "\xc2\xb0" "C")
 
@@ -23,6 +25,8 @@ typedef struct {
   char    unit[PLUGIN_UNIT_LEN];
   uint8_t has;                 // 1 once the phone has sent this slot (even as "--")
   uint8_t kind;                // PLUGIN_KIND_*
+  uint8_t hasIcon;             // 1: a bitmap belongs to this slot (always for kind ICON; also a
+                               // value slot with an icon property). The bitmap itself is not persisted.
 } PluginSlot;
 
 // Apply the records in `data` to slots[PLUGIN_SLOT_COUNT] IN PLACE (slots the message

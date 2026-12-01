@@ -6,10 +6,10 @@
 #include <stdlib.h>
 #include "plugin.h"
 
-#define HALF (PLUGIN_SLOT_COUNT / 2)
+#define BLOB_BYTES (sizeof(PluginSlot) * PLUGIN_SLOTS_PER_BLOB)
 
-_Static_assert(sizeof(PluginSlot) * HALF <= PERSIST_DATA_MAX_LENGTH,
-               "plugin slot half does not fit one persist value");
+_Static_assert(BLOB_BYTES <= PERSIST_DATA_MAX_LENGTH, "plugin slot blob does not fit one persist value");
+_Static_assert(PLUGIN_SLOTS_PER_BLOB * PLUGIN_PERSIST_BLOBS == PLUGIN_SLOT_COUNT, "slots must fill whole blobs");
 
 PluginSlot Plugin_slots[PLUGIN_SLOT_COUNT];
 static GBitmap *s_icons[PLUGIN_SLOT_COUNT];   // one blank 4bpp-palette bitmap per received icon
@@ -23,14 +23,15 @@ bool Plugin_isWid(uint8_t wid) {
 }
 
 static void save(void) {
-  persist_write_data(PLUGIN_PERSIST_KEY_LO, &Plugin_slots[0], sizeof(PluginSlot) * HALF);
-  persist_write_data(PLUGIN_PERSIST_KEY_HI, &Plugin_slots[HALF], sizeof(PluginSlot) * HALF);
+  for (int b = 0; b < PLUGIN_PERSIST_BLOBS; b++) {
+    persist_write_data(PLUGIN_PERSIST_KEY_BASE + b, &Plugin_slots[b * PLUGIN_SLOTS_PER_BLOB], BLOB_BYTES);
+  }
 }
 
 void Plugin_parse(const char *data) {
   if (PluginSlots_parse(data, Plugin_slots) > 0) {
-    for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a slot that is no longer an icon drops its bitmap
-      if (Plugin_slots[i].kind != PLUGIN_KIND_ICON) { free_icon(i); }
+    for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a slot that no longer has an icon drops its bitmap
+      if (!Plugin_slots[i].hasIcon) { free_icon(i); }
     }
     save();
   }
@@ -42,14 +43,18 @@ bool Plugin_isIconWid(uint8_t wid) {
 }
 
 GBitmap *Plugin_icon(uint8_t wid) {
-  return Plugin_isIconWid(wid) ? s_icons[wid - PLUGIN_WID_BASE] : NULL;
+  return (Plugin_isWid(wid) && Plugin_slots[wid - PLUGIN_WID_BASE].has && Plugin_slots[wid - PLUGIN_WID_BASE].hasIcon)
+      ? s_icons[wid - PLUGIN_WID_BASE] : NULL;
 }
 
-bool Plugin_iconMissing(uint8_t wid) { return Plugin_isIconWid(wid) && Plugin_icon(wid) == NULL; }
+bool Plugin_iconMissing(uint8_t wid) {
+  return Plugin_isWid(wid) && Plugin_slots[wid - PLUGIN_WID_BASE].has && Plugin_slots[wid - PLUGIN_WID_BASE].hasIcon
+      && Plugin_icon(wid) == NULL;
+}
 
 void Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, uint16_t paletteLen,
                     const uint8_t *pixels, uint16_t pixelLen) {
-  if (slot >= PLUGIN_SLOT_COUNT || !Plugin_isIconWid((uint8_t)(PLUGIN_WID_BASE + slot)) || !palette || !pixels
+  if (slot >= PLUGIN_SLOT_COUNT || !Plugin_slots[slot].has || !Plugin_slots[slot].hasIcon || !palette || !pixels
       || !PluginIcon_valid(w, h, paletteLen, pixelLen)) { return; }
   GColor *pal = (GColor *)malloc(16 * sizeof(GColor));   // 4bpp palette: 16 entries
   if (!pal) { return; }
@@ -83,19 +88,17 @@ PluginSlot *Plugin_find(uint8_t wid) {
 void Plugin_init() {
   memset(Plugin_slots, 0, sizeof(Plugin_slots));
   // A blob of another size (an older build's slot layout) is dropped, not misread.
-  const size_t half = sizeof(PluginSlot) * HALF;
-  if (persist_exists(PLUGIN_PERSIST_KEY_LO)
-      && (persist_get_size(PLUGIN_PERSIST_KEY_LO) != (int)half
-          || persist_read_data(PLUGIN_PERSIST_KEY_LO, &Plugin_slots[0], half) != (int)half)) {
-    memset(&Plugin_slots[0], 0, half);
-  }
-  if (persist_exists(PLUGIN_PERSIST_KEY_HI)
-      && (persist_get_size(PLUGIN_PERSIST_KEY_HI) != (int)half
-          || persist_read_data(PLUGIN_PERSIST_KEY_HI, &Plugin_slots[HALF], half) != (int)half)) {
-    memset(&Plugin_slots[HALF], 0, half);
+  for (int b = 0; b < PLUGIN_PERSIST_BLOBS; b++) {
+    const uint32_t key = PLUGIN_PERSIST_KEY_BASE + b;
+    PluginSlot *dst = &Plugin_slots[b * PLUGIN_SLOTS_PER_BLOB];
+    if (persist_exists(key)
+        && (persist_get_size(key) != (int)BLOB_BYTES || persist_read_data(key, dst, BLOB_BYTES) != (int)BLOB_BYTES)) {
+      memset(dst, 0, BLOB_BYTES);
+    }
   }
   for (int i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a corrupt blob must not leave unterminated text
     if (Plugin_slots[i].kind > PLUGIN_KIND_ICON) { Plugin_slots[i].kind = PLUGIN_KIND_NUMBER; }
+    if (Plugin_slots[i].hasIcon > 1) { Plugin_slots[i].hasIcon = 1; }
     Plugin_slots[i].value[PLUGIN_VALUE_LEN - 1] = '\0';
     Plugin_slots[i].unit[PLUGIN_UNIT_LEN - 1] = '\0';
   }

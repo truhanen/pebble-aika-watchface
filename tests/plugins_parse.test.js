@@ -17,7 +17,7 @@ const env = {
   ],
 };
 
-test('parseSelections keeps slot indices, nulls bad entries, caps at 16', () => {
+test('parseSelections keeps slot indices, nulls bad entries, caps at 32', () => {
   const good = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: '2', property: 'temperature' };
   const out = P.parseSelections(JSON.stringify([good, { category: 'x' }, 'junk', good]));
   assert.strictEqual(out.length, 4);
@@ -25,7 +25,7 @@ test('parseSelections keeps slot indices, nulls bad entries, caps at 16', () => 
   assert.strictEqual(out[1], null);
   assert.strictEqual(out[2], null);
   assert.deepStrictEqual(out[3], good);
-  assert.strictEqual(P.parseSelections(JSON.stringify(new Array(20).fill(good))).length, 16);
+  assert.strictEqual(P.parseSelections(JSON.stringify(new Array(40).fill(good))).length, 32);
   assert.deepStrictEqual(P.parseSelections('not json'), []);
   assert.deepStrictEqual(P.parseSelections(null), []);
   assert.deepStrictEqual(P.parseSelections('{"a":1}'), []);
@@ -88,22 +88,23 @@ test('resultFor reads the chosen instance; missing data -> "--"', () => {
   assert.deepStrictEqual(P.resultFor(1, sel, { instances: [{ instanceId: 'bbb', properties: { temperature: { shortText: { text: '1' } } } }] }), P.noData(1));
 });
 
-test('packPluginData: 16 records, three US-separated fields, defaults to "--"', () => {
+test('packPluginData: 32 records, four US-separated fields, defaults to "--"', () => {
   const s = P.packPluginData([{ slot: 2, value: '12', unit: '°C' }]);
   const f = s.split('\x1f');
-  assert.strictEqual(f.length, 48);
-  assert.deepStrictEqual(f.slice(0, 3), ['0', '--', '']);
-  assert.deepStrictEqual(f.slice(6, 9), ['2', '12', '°C']);
-  assert.deepStrictEqual(f.slice(45, 48), ['15', '--', '']);
+  assert.strictEqual(f.length, 128);
+  assert.deepStrictEqual(f.slice(0, 4), ['0', '--', '', '0']);
+  assert.deepStrictEqual(f.slice(8, 12), ['2', '12', '°C', '0']);
+  assert.deepStrictEqual(f.slice(124, 128), ['31', '--', '', '0']);
   assert.deepStrictEqual(Object.keys(P.buildPluginMessage([])), ['PluginData']);
 });
 
-test('anyPluginWidget gates on ids 144..159; the widget list accepts them', () => {
+test('anyPluginWidget gates on ids 144..175; the widget list accepts them', () => {
   assert.strictEqual(P.anyPluginWidget([7, 144]), true);
-  assert.strictEqual(P.anyPluginWidget([159]), true);
-  assert.strictEqual(P.anyPluginWidget([143, 160, 7]), false);
-  assert.deepStrictEqual(widgetListToPayload([{ id: 144, ident: 'unit', font: 31 }, { id: 159, ident: 'none', font: 31 }, { id: 160 }]),
-    [144, 31 | 0x40, 159, 31 | 0x20]);
+  assert.strictEqual(P.anyPluginWidget([175]), true);
+  assert.strictEqual(P.anyPluginWidget([143, 176, 199, 200, 7]), false);
+  assert.deepStrictEqual(widgetListToPayload([{ id: 144, ident: 'unit', font: 31 }, { id: 175, ident: 'none', font: 31 },
+    { id: 176 }, { id: 199 }]), [144, 31 | 0x40, 175, 31 | 0x20]);
+  assert.strictEqual(P.MAX_PLUGINS, 32);
 });
 
 test('allNoData: true only when every result is "--" (failed fetch -> immediate retry)', () => {
@@ -178,7 +179,7 @@ test('resultFor an icon selection: ICON_MARK value + decoded bitmap; missing ico
   assert.deepStrictEqual(P.resultFor(3, ICON_SEL, iconEnv(px23.slice(5), pal, 23, 23)), P.noData(3));
   // an icon slot's PluginData record is just the marker
   const packed = P.packPluginData([r]).split('\x1f');
-  assert.deepStrictEqual(packed.slice(9, 12), ['3', '@', '']);
+  assert.deepStrictEqual(packed.slice(12, 16), ['3', '@', '', '1']);
 });
 
 test('icon messages: own message per slot, byte arrays; unchanged bitmaps are not resent unless forced', () => {
@@ -223,4 +224,81 @@ test('docs/widget_contract.md documents the icon wire format as implemented', ()
   assert.ok(wl.indexOf('#define WL_ICON_H ' + P.ICON_PIXEL_SIZE) !== -1);
   assert.ok(doc.indexOf('`' + P.ICON_MARK + '`') !== -1);
   assert.ok(doc.indexOf('276 bytes at 23 x 23') !== -1);
+});
+
+// ---- value + icon slots ----
+const VI_SEL = { plugin: WEATHER, category: 'weather', item: 'location', property: 'temperature', iconProperty: 'condition' };
+function viEnv(withIcon) {
+  const props = { temperature: { numericValue: { value: 19.4, unit: '°C' } } };
+  if (withIcon) { props.condition = { icon: { pixels: b64(px23), palette: b64([0xc0, 0xff, 0x00]), width: 23, height: 23 } }; }
+  return { instances: [{ instanceId: 'i1', properties: props }] };
+}
+
+test('iconProperty survives parse/serialize, requests iconPixelSize and the extra property', () => {
+  const sels = P.parseSelections(JSON.stringify([VI_SEL, Object.assign({}, VI_SEL, { shape: 'icon' }),
+    Object.assign({}, VI_SEL, { iconProperty: 'temperature' })]));
+  assert.strictEqual(sels[0].iconProperty, 'condition');
+  assert.strictEqual(sels[1].iconProperty, undefined);   // an icon selection has no second icon
+  assert.strictEqual(sels[2].iconProperty, undefined);   // the icon is another property
+  assert.deepStrictEqual(P.parseSelections(P.serializeSelections(sels)), sels);
+  const g = P.groupSelections([sels[0]])[0];
+  assert.strictEqual(g.icons, true);
+  assert.deepStrictEqual(g.properties, ['temperature', 'condition']);
+});
+
+test('resultFor a value + icon selection: value, unit and the icon bitmap', () => {
+  const r = P.resultFor(4, VI_SEL, viEnv(true));
+  assert.strictEqual(r.value, '19.4');
+  assert.strictEqual(r.unit, '°C');
+  assert.strictEqual(r.icon.width, 23);
+  assert.deepStrictEqual(r.icon.pixels, px23);
+  assert.deepStrictEqual(P.packPluginData([r]).split('\x1f').slice(16, 20), ['4', '19.4', '°C', '1']);
+  const plain = P.resultFor(4, VI_SEL, viEnv(false));      // no icon in the data: a plain value slot
+  assert.strictEqual(plain.icon, undefined);
+  assert.strictEqual(plain.value, '19.4');
+  assert.strictEqual(P.packPluginData([plain]).split('\x1f')[19], '0');
+  assert.strictEqual(P.iconMessages([r], {}, false).length, 1);
+  assert.strictEqual(P.iconMessages([r], {}, false)[0].msg.PluginIconSlot, 4);
+});
+
+// ---- timestamps ----
+function localEpoch(h, m) { return Math.floor(new Date(2026, 5, 15, h, m, 30).getTime() / 1000); }
+
+test('formatTimestamp: H:MM local, 24 h and 12 h, midnight and noon', () => {
+  assert.strictEqual(P.formatTimestamp(localEpoch(0, 5), true), '0:05');
+  assert.strictEqual(P.formatTimestamp(localEpoch(0, 5), false), '12:05');
+  assert.strictEqual(P.formatTimestamp(localEpoch(12, 0), true), '12:00');
+  assert.strictEqual(P.formatTimestamp(localEpoch(12, 0), false), '12:00');
+  assert.strictEqual(P.formatTimestamp(localEpoch(13, 40), true), '13:40');
+  assert.strictEqual(P.formatTimestamp(localEpoch(13, 40), false), '1:40');
+  assert.strictEqual(P.formatTimestamp(localEpoch(23, 59), false), '11:59');
+  assert.strictEqual(P.formatTimestamp(localEpoch(9, 7), true), '9:07');
+  assert.strictEqual(P.formatTimestamp('x', true), '--');
+  assert.strictEqual(P.formatTimestamp(NaN, true), '--');
+  assert.strictEqual(P.formatTimestamp(undefined, false), '--');
+});
+
+test('timestamp selections: shape t survives parse, resultFor formats it with an empty unit', () => {
+  const sel = { plugin: 'p', category: 'electricity', item: 'spot_price', property: 'next_cheap', shape: 't' };
+  const sels = P.parseSelections(JSON.stringify([sel]));
+  assert.strictEqual(sels[0].shape, 't');
+  assert.strictEqual(P.groupSelections(sels)[0].icons, false);
+  const mk = (v) => ({ instances: [{ instanceId: '1', properties: { next_cheap: { timestamp: { value: v } } } }] });
+  assert.deepStrictEqual(P.resultFor(2, sel, mk(localEpoch(14, 5)), true), { slot: 2, value: '14:05', unit: '' });
+  assert.deepStrictEqual(P.resultFor(2, sel, mk(localEpoch(14, 5)), false), { slot: 2, value: '2:05', unit: '' });
+  assert.deepStrictEqual(P.resultFor(2, sel, mk(localEpoch(0, 0)), false), { slot: 2, value: '12:00', unit: '' });
+  assert.deepStrictEqual(P.resultFor(2, sel, mk('soon')), P.noData(2));
+  assert.deepStrictEqual(P.resultFor(2, sel, { instances: [{ instanceId: '1', properties: {} }] }), P.noData(2));
+  assert.strictEqual(typeof P.phoneIs24h(), 'boolean');
+});
+
+test('docs describe the 32 slots, the four-field record and the value + icon slot', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'widget_contract.md'), 'utf8');
+  assert.ok(doc.indexOf('144..175') !== -1);
+  assert.ok(doc.indexOf('slot<US>value<US>unit<US>icon') !== -1);
+  assert.ok(doc.indexOf('iconProperty') !== -1);
+  const h = fs.readFileSync(path.join(__dirname, '..', 'src', 'c', 'plugin_slots.h'), 'utf8');
+  assert.ok(h.indexOf('#define PLUGIN_SLOT_COUNT ' + P.MAX_PLUGINS) !== -1);
 });

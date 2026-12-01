@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuomas Airaksinen
 
-/* Widget names for plugin-sourced widgets (ids 144..159), shown in the widget picker:
+/* Widget names for plugin-sourced widgets (ids 144..175), shown in the widget picker:
      CATEGORY Plugin Item Instance Prop      e.g.  WEATHER Wea Loc Lon Tem
    Rules:
    - category: upper case (ASCII-folded).

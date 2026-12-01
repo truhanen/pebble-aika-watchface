@@ -32,7 +32,7 @@ int main(void) {
   assert(!WidgetList_isDrawableId(45));
   assert(!WidgetList_isDrawableId(23));     // Tuya LEDs: retired with Tuya support
   for (int id = 128; id <= 143; id++) { assert(!WidgetList_isDrawableId((uint8_t)id)); }   // Tuya sensors: retired
-  assert(WidgetList_isDrawableId(144) && WidgetList_isDrawableId(159) && !WidgetList_isDrawableId(160));   // plugins
+  assert(WidgetList_isDrawableId(144) && WidgetList_isDrawableId(175) && !WidgetList_isDrawableId(176) && !WidgetList_isDrawableId(199));   // plugins: 32 slots
   assert(WidgetList_isDrawableId(200) && WidgetList_isDrawableId(215));
   assert(WidgetList_isDrawableId(216) && WidgetList_isDrawableId(222) && !WidgetList_isDrawableId(223));
   assert(!WidgetList_isDrawableId(255));    // the group marker is not an id

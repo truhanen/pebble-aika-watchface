@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuomas Airaksinen
 
-/* Pure helpers for the plugin-sourced widgets (ids 144..159): selection parsing,
+/* Pure helpers for the plugin-sourced widgets (ids 144..175): selection parsing,
    instance picking, value formatting and the PluginData wire string. No Pebble
    globals, so unit-testable with `node --test` (tests/plugins_parse.test.js).
    Wire format (KEEP IN SYNC with src/c/plugin_slots.c): PluginData is a string of
-   `slot<US>value<US>unit` records, US = 0x1f, three fields per record, slot 0..15
-   (widget id = 144 + slot). An icon slot's value is ICON_MARK ("@"); its bitmap follows in
-   one AppMessage per slot (buildIconMessage: PluginIconSlot / Width / Height / Palette /
+   `slot<US>value<US>unit<US>icon` records, US = 0x1f, four fields per record, slot 0..31
+   (widget id = 144 + slot); icon is "1" when a bitmap accompanies the slot (an icon slot,
+   or a value slot with an `iconProperty`), else "0". An icon slot's value is ICON_MARK
+   ("@"); a bitmap follows in one AppMessage per slot (buildIconMessage: PluginIconSlot / Width / Height / Palette /
    Pixels, byte arrays), so it never competes with PluginData. */
 
-export const MAX_PLUGINS = 16;       // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
+export const MAX_PLUGINS = 32;       // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 export const PLUGIN_WID_BASE = 144;  // matches WL_PLUGIN_WID_BASE in src/c/widget_list.h
 export const NO_DATA = '--';
 export const ICON_MARK = '@';        // PluginData value of a slot that shows a bitmap
@@ -26,13 +27,16 @@ export interface PluginSelection {
   item: string;
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   property: string;
-  shape?: 'icon';         // absent = numericValue; 'icon' = the 3-colour bitmap shape
+  shape?: 'icon' | 't';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp ("H:MM")
+  iconProperty?: string;  // numeric selections only: an icon property of the same item, shown beside the value
 }
 
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
 // (GColor8: black, white, clear).
 export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; }
 
+// `icon` is the bitmap that accompanies the slot: the whole slot for an icon selection (value
+// ICON_MARK), or the extra icon of a value slot (the selection's iconProperty).
 export interface PluginResult { slot: number; value: string; unit: string; icon?: PluginIcon; }
 
 function str(v: any): string | undefined {
@@ -49,7 +53,10 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   if (plugin) { sel.plugin = plugin; }
   const inst = (typeof raw.instanceId === 'number') ? String(raw.instanceId) : str(raw.instanceId);
   if (inst) { sel.instanceId = inst; }
-  if (raw.shape === 'icon') { sel.shape = 'icon'; }
+  if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
+  else if (raw.shape === 't') { sel.shape = 't'; }
+  const iconProp = str(raw.iconProperty);
+  if (iconProp && !sel.shape && iconProp !== property) { sel.iconProperty = iconProp; }
   return sel;
 }
 
@@ -87,7 +94,7 @@ export interface SelectionGroup {
   item: string;
   properties: string[];
   slots: number[];
-  icons: boolean;         // some slot of the group shows an icon: subscribe with iconPixelSize
+  icons: boolean;         // some slot of the group shows an icon (icon selection or iconProperty): subscribe with iconPixelSize
 }
 
 export function groupSelections(sels: (PluginSelection | null)[]): SelectionGroup[] {
@@ -104,8 +111,9 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
       groups.push(g);
     }
     if (g.properties.indexOf(s.property) === -1) { g.properties.push(s.property); }
+    if (s.iconProperty && g.properties.indexOf(s.iconProperty) === -1) { g.properties.push(s.iconProperty); }
     g.slots.push(i);
-    if (s.shape === 'icon') { g.icons = true; }
+    if (s.shape === 'icon' || s.iconProperty) { g.icons = true; }
   }
   return groups;
 }
@@ -224,14 +232,44 @@ export function pruneIconKeys(sent: Record<string, string>, results: PluginResul
   return out;
 }
 
+// "H:MM" local time of an epoch-seconds timestamp: 24 h ("0:05", "13:40") or 12 h without a
+// suffix ("12:05" at midnight, "1:40" at 13:40). Non-finite / absurd -> "--".
+export function formatTimestamp(epochSec: any, is24h: boolean): string {
+  if (typeof epochSec !== 'number' || !isFinite(epochSec) || Math.abs(epochSec) > 8.64e12) { return NO_DATA; }
+  const d = new Date(epochSec * 1000);
+  let h = d.getHours();
+  if (isNaN(h)) { return NO_DATA; }
+  const m = d.getMinutes();
+  if (!is24h) { h = h % 12; if (h === 0) { h = 12; } }
+  return h + ':' + (m < 10 ? '0' : '') + m;
+}
+
+// The watch's clock style is not available to the phone JS (the shape docs leave rendering to
+// the watch); use the phone's locale clock when Intl reports it, else 24 h. TODO: have the
+// watch report clock_is_24h_style() so a mismatch between phone locale and watch cannot happen.
+export function phoneIs24h(): boolean {
+  try {
+    const o = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions() as any;
+    if (typeof o.hour12 === 'boolean') { return !o.hour12; }
+  } catch (e) { /* no Intl in this JS runtime */ }
+  return true;
+}
+
 // The slot's result for a selection, read from the fetched envelope: formatted value
-// + unit, or "--" / "" when the instance, property or numericValue is missing.
-export function resultFor(slot: number, sel: PluginSelection, envelope: any): PluginResult {
+// + unit, or "--" / "" when the instance, property or shape is missing. `is24h` only matters
+// for timestamp selections. A numeric selection with an iconProperty also carries that
+// property's icon when it decoded (else the slot is a plain value slot).
+export function resultFor(slot: number, sel: PluginSelection, envelope: any, is24h: boolean = true): PluginResult {
   const inst = pickInstance(envelope, sel.instanceId);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   if (sel.shape === 'icon') {
     const icon = decodeIcon(prop ? (prop as any).icon : undefined);
     return icon ? { slot: slot, value: ICON_MARK, unit: '', icon: icon } : noData(slot);
+  }
+  if (sel.shape === 't') {
+    const ts = prop ? (prop as any).timestamp : undefined;
+    const text = ts ? formatTimestamp(ts.value, is24h) : NO_DATA;
+    return text === NO_DATA ? noData(slot) : { slot: slot, value: text, unit: '' };
   }
   const nv = prop ? prop.numericValue : undefined;
   if (!nv || typeof nv.value !== 'number') { return noData(slot); }
@@ -239,7 +277,13 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any): Pl
   if (value === NO_DATA) { return noData(slot); }
   const unit = typeof nv.unit === 'string'
     ? truncateUtf8(nv.unit.replace(/[\x00-\x1f]/g, ''), MAX_UNIT_BYTES) : '';
-  return { slot: slot, value: value, unit: unit };
+  const res: PluginResult = { slot: slot, value: value, unit: unit };
+  if (sel.iconProperty) {
+    const ip = inst && inst.properties ? inst.properties[sel.iconProperty] : undefined;
+    const icon = decodeIcon(ip ? (ip as any).icon : undefined);
+    if (icon) { res.icon = icon; }
+  }
+  return res;
 }
 
 // True when a fetch produced nothing usable (every slot "--": the subscription failed or
@@ -258,7 +302,7 @@ export function packPluginData(results: PluginResult[]): string {
   const parts: string[] = [];
   for (let i = 0; i < MAX_PLUGINS; i++) {
     const r = bySlot[i] || noData(i);
-    parts.push(String(i), r.value, r.unit);
+    parts.push(String(i), r.value, r.unit, r.icon ? '1' : '0');
   }
   return parts.join(DELIM);
 }

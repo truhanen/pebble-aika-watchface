@@ -28,7 +28,7 @@
 #define WL_CURRENCY_WID_BASE 216
 #define WL_MAX_CURRENCY      7
 #define WL_PLUGIN_WID_BASE   144   // src/c/plugin.h (PLUGIN_WID_BASE / PLUGIN_SLOT_COUNT)
-#define WL_MAX_PLUGINS       16
+#define WL_MAX_PLUGINS       32
 
 #define WIDGET_ROTATING_MARKER 0xFF
 #define MAX_GROUP_MEMBERS      6

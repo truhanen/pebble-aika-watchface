@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuomas Airaksinen
 
-/* Plugin-sourced widgets (ids 144..159): numeric properties of phone-side plugins
+/* Plugin-sourced widgets (ids 144..175): numeric properties of phone-side plugins
    (Pebble SDK 4.44+ Pebble.subscribeToSource), e.g. the built-in weather plugin.
    Selections come from localStorage `plugin_selections`, a JSON array whose index n
-   feeds widget id 144+n (max 16); the Settings > Plugins config page writes it. For
+   feeds widget id 144+n (max 32); the Settings > Plugins config page writes it. For
    emulator testing (the config page cannot load there) set it by hand from the pkjs context:
      localStorage.setItem('plugin_selections', JSON.stringify([
        {plugin:'00000000-0000-0000-0001-000000000002', category:'weather',
@@ -15,7 +15,7 @@
    Pure logic lives in plugins_parse.ts (unit-tested). */
 
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
-  buildPluginMessage, allNoData, iconMessages, pruneIconKeys, ICON_PIXEL_SIZE, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+  buildPluginMessage, allNoData, iconMessages, pruneIconKeys, phoneIs24h, ICON_PIXEL_SIZE, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
@@ -41,6 +41,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
     if (sub) { try { sub.unsubscribe(); } catch (e) { /* already gone */ } }
     done(results);
   };
+  const is24h = phoneIs24h();
   const failAll = () => finish(g.slots.map((slot) => noData(slot)));
   timer = setTimeout(failAll, GROUP_TIMEOUT_MS);
   try {
@@ -48,7 +49,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
       plugin: g.plugin, category: g.category, item: g.item, properties: g.properties,
       iconPixelSize: g.icons ? { w: ICON_PIXEL_SIZE, h: ICON_PIXEL_SIZE } : undefined,
       onData: (env) => {
-        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)));
+        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env, is24h)));
       },
       onError: (err) => { console.log('plugins: source error ' + JSON.stringify(err)); failAll(); },
     });

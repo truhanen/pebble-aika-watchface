@@ -71,9 +71,9 @@ uint8_t WidgetList_cleanFlags(uint8_t flags);
 // kept, NONE/UNIT dropped); ICONONLY on an id that does not support it is cleared.
 void WidgetList_canonical(uint8_t *id, uint8_t *flags);
 // True for the widgets that offer ICONONLY: every one with an icon beside a value
-// (2, 9, 10, 12, 20..22, 24, 25) and every plugin slot (144..175: a value slot with an icon
+// (2, 9, 10, 12, 20..22, 24, 25, 38) and every plugin slot (144..175: a value slot with an icon
 // property shows V+icon, the watch decides by the bitmap's presence at draw time; an icon-only
-// slot is icon-only already and ignores the bit). The icon-only widgets (1, 38) do not. Mirrored in ICONLY_IDS of
+// slot is icon-only already and ignores the bit). The icon-only widget 1 does not. Mirrored in ICONLY_IDS of
 // src/ts/widget_options.ts and widget_list_payload.ts.
 bool WidgetList_iconOnlyId(uint8_t id);
 

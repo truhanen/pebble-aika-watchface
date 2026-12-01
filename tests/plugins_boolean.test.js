@@ -138,3 +138,39 @@ test('dialog: choosing a boolean reading drops fmt, property2 and stat; an icon 
   // and from a boolean back to a number
   assert.strictEqual(dlg.applyDetail(r, 'reading', 'battery|n', CAT).sel.shape, 'n');
 });
+
+// ---- Bluetooth (38) as a boolean widget
+
+const { migrateBluetoothRune } = require('../src/pkjs/plugin_slots_alloc');
+const { widgetListToPayload } = require('../src/pkjs/widget_list_payload');
+const { identModes } = require('../src/pkjs/widget_options');
+
+test('38 offers Value + icon, Value and Icon, with a font; the new default is Value + icon', () => {
+  assert.deepStrictEqual(identModes(38), ['icon', 'none', 'iconly']);
+  assert.deepStrictEqual(dlg.nativeIdentModes(38), ['icon', 'none', 'iconly']);
+  assert.strictEqual(dlg.hasFontRow({ id: 38 }), true);
+  assert.strictEqual(dlg.defaultIdentOf({ id: 38 }), 'icon');
+});
+
+test('38 payload: Icon sets the icon-only bit, Value + icon / Value do not', () => {
+  const row = (ident) => ({ id: 38, ident, font: 31 });
+  assert.deepStrictEqual(widgetListToPayload([row('icon'), row('none'), row('iconly')]), [38, 31, 38, 31 | 0x20, 38, 31 | 0x80]);
+});
+
+test('saved 38 rows (icon-only before) become Icon once, rows and rotating members; other ids untouched', () => {
+  const stored = {
+    WidgetList: [{ id: 38, ident: 'icon', font: 31 }, { id: 2, ident: 'icon', font: 31 },
+      { rotating: true, interval: 3, members: [{ id: 38, ident: 'icon', font: 5 }, { id: 10, ident: 'icon', font: 31 }] }],
+    WidgetListRight: [{ id: 38, ident: 'iconly', font: 31 }],
+  };
+  assert.strictEqual(migrateBluetoothRune(stored), true);
+  assert.strictEqual(stored.WidgetList[0].ident, 'iconly');
+  assert.strictEqual(stored.WidgetList[1].ident, 'icon');
+  assert.strictEqual(stored.WidgetList[2].members[0].ident, 'iconly');
+  assert.strictEqual(stored.WidgetList[2].members[1].ident, 'icon');
+  assert.strictEqual(migrateBluetoothRune(stored), false);     // nothing left to change
+  assert.strictEqual(migrateBluetoothRune({}), false);
+  assert.strictEqual(migrateBluetoothRune(null), false);
+  // the watch gets the rune alone, as before
+  assert.deepStrictEqual(widgetListToPayload(stored.WidgetList.slice(0, 1)), [38, 31 | 0x80]);
+});

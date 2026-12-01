@@ -70,9 +70,9 @@ export const FONT_PICKER_ORDER: number[] = [0, 1, 2, 3, 4, 5, 6, 9, 8, 7, 10, 12
 
 // Identifier modes of the native widgets. KEEP IN SYNC with identModes() in widget_options.ts
 // (tests/config_widget_list.test.js compares them for every offered id).
-export const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+export const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
 export const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
-export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
 // The built-in Weather plugin of the phone app (the 1.x weather widgets migrate to it).
 export const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
 // Aika's own plugin (plugin.js in the pbw): its uuid is the app uuid, package.json `pebble.uuid`
@@ -125,10 +125,10 @@ export function identShown(e: any): string {
   if (e.id === 'p' && e.sel && e.sel.shape === 'i') { return 'iconly'; }
   return resolveIdentOf(e, e.ident);
 }
-// Has a font setting: text widgets and Empty (the font sets the slot height), not the
-// icon-only widget nor a rotating group's header (its members have their own).
+// Has a font setting: every widget and Empty (the font sets the slot height), not a rotating
+// group's header (its members have their own).
 export function hasFontRow(e: any): boolean {
-  return e.id === 'p' || (e.id !== 38 && e.id !== ROTATING);
+  return e.id === 'p' || e.id !== ROTATING;
 }
 export function normIdent(raw: any): string {
   if (raw && (raw.ident === 'icon' || raw.ident === 'unit' || raw.ident === 'none' || raw.ident === 'iconly')) { return raw.ident; }

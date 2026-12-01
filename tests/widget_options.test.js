@@ -41,7 +41,7 @@ test('STATIC_WIDGETS labels for the Phase 4 widgets', () => {
     'DATE wkday d.m.', 'DATE wkday', 'DATE dd mon', 'DATE yyyy-mm-dd']);
   assert.strictEqual(label(35), 'TIME digital');
   assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 36), undefined, 'the battery icon (36) was merged into 2');
-  assert.strictEqual(label(38), 'MISC bluetooth icon');
+  assert.strictEqual(label(38), 'MISC bluetooth');
   assert.strictEqual(label(45), 'DATE wkday d');
   const order = STATIC_WIDGETS.map((o) => o.id);
   assert.strictEqual(order.indexOf(45), order.indexOf(30) + 1, 'DATE wkday d follows DATE wkday dd');

@@ -43,7 +43,7 @@ export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 25, label: 'SLEEP hours + deep bar' },
   { id: 2, label: 'BATTERY percentage' },
   { id: 22, label: 'BATTERY days left' },
-  { id: 38, label: 'MISC bluetooth icon' },
+  { id: 38, label: 'MISC bluetooth' },
 ];
 
 // Value-font choices for a widget row. The array index IS the font index sent in the
@@ -98,20 +98,20 @@ export function memberOptions(): WidgetOption[] {
 
 // Identifier modes: what can stand beside a widget's value. KEEP IN SYNC with the
 // WidgetDesc table in src/c/widgets.c (icon / unit per widget) and the inlined copy in
-// config_widget_list.ts. Widgets with neither (Empty, seconds, dates, beats) and the
-// icon-only one (38: nothing to switch off) are not toggleable.
+// config_widget_list.ts. Widgets with neither (Empty, seconds, dates, beats) are not toggleable.
+// 38 (Bluetooth, a boolean: On / Off + the rune) offers VI, V and I.
 // 'iconly' = the icon alone (flags bit 7), offered by every widget that draws an icon next to a
 // value (IDENT_ICON_IDS). KEEP IN SYNC with
 // the WidgetDesc table in src/c/widgets.c (widgets with an icon and a value) and
 // WidgetList_iconOnlyId() in src/c/widget_list.c. Battery's mode is the old widget 36.
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
 // Config button labels: V = the value is shown, I = the icon symbol, U = the unit.
 export const IDENT_GLYPH: { [m: string]: string } = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
 export const IDENT_TITLE: { [m: string]: string } = {
   icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only'
 };
-const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
 const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
 
 // The modes the picker offers for a native widget id, in order; [] = the widget has no

@@ -115,13 +115,13 @@ test('a plugin entry can be picked from a search result', () => {
 
 // ------------------------------------------------------------------ detail chips
 
-test('native entries show only Font and Shown as; Empty only Font; icon-only 38 and Rotating none', () => {
+test('native entries show only Font and Shown as; Empty only Font; Rotating none', () => {
   const { d } = open([w(10)]);
   assert.deepStrictEqual(d.rowKeys(), ['ident', 'font']);
   d.pick('EMPTY');
   assert.deepStrictEqual(d.rowKeys(), ['font']);
-  d.pick('MISC bluetooth icon');
-  assert.deepStrictEqual(d.rowKeys(), []);
+  d.pick('MISC bluetooth');
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font']);   // a boolean: Value + icon / Value / Icon
   d.pick('🔁 Rotating');
   assert.deepStrictEqual(d.rowKeys(), []);
   d.pick('DATE d.m.');

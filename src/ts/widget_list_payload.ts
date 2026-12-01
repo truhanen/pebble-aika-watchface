@@ -47,7 +47,7 @@ const BATTERY_METER = 2;
 // Ids that offer the icon alone (bit 7): every widget with an icon beside a value. KEEP IN SYNC with
 // ICONLY_IDS in widget_options.ts (a test compares them) and WidgetList_iconOnlyId() in src/c/widget_list.c.
 // Every plugin slot (144..175) offers it too (a value + icon slot; see isPluginId).
-const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
 const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 

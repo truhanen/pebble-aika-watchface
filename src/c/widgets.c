@@ -147,14 +147,21 @@ static bool unit_battery_days(const WidgetCtx *c, char *buf, size_t n) {
   return true;
 }
 
-static bool value_steps(const WidgetCtx *c, char *buf, size_t n) {
-  int steps = 0;
-  if (is_health_metric_accessible(HealthMetricStepCount)) {
-    steps = (int)health_service_sum_today(HealthMetricStepCount);
-  }
+// Steps today (0 when health is not accessible: false, then, for the alarms).
+static bool read_steps(int *steps) {
+  *steps = 0;
+  bool ok = is_health_metric_accessible(HealthMetricStepCount);
+  if (ok) { *steps = (int)health_service_sum_today(HealthMetricStepCount); }
 #ifdef SCREENSHOT_FIXTURES
-  steps = 1454;   // demo: renders "1.4k"
+  *steps = 1454;   // demo: renders "1.4k"
+  ok = true;
 #endif
+  return ok;
+}
+
+static bool value_steps(const WidgetCtx *c, char *buf, size_t n) {
+  int steps;
+  read_steps(&steps);
   if (steps < 1000) {
     snprintf(buf, n, "%i", steps);
   } else if (steps < 10000) {
@@ -167,13 +174,23 @@ static bool value_steps(const WidgetCtx *c, char *buf, size_t n) {
 
 // Distance as a bare number in the display unit's own scale: one decimal below 10, a
 // whole number from 10 (0.0 / 0.5 / 5.0 / 9.9 / 12).
+// Metres walked today (0 when health is not accessible: false, then, for the alarms).
+static bool read_distance_m(int *meters) {
+  *meters = 0;
+  bool ok = is_health_metric_accessible(HealthMetricWalkedDistanceMeters);
+  if (ok) { *meters = (int)health_service_sum_today(HealthMetricWalkedDistanceMeters); }
+  return ok;
+}
+
+static bool distance_is_metric(void) {
+  return health_service_get_measurement_system_for_display(
+             HealthMetricWalkedDistanceMeters) == MeasurementSystemMetric;
+}
+
 static bool value_distance(const WidgetCtx *c, char *buf, size_t n) {
-  int distance = 0;
-  if (is_health_metric_accessible(HealthMetricWalkedDistanceMeters)) {
-    distance = (int)health_service_sum_today(HealthMetricWalkedDistanceMeters);
-  }
-  bool metric = health_service_get_measurement_system_for_display(
-                    HealthMetricWalkedDistanceMeters) == MeasurementSystemMetric;
+  int distance;
+  read_distance_m(&distance);
+  bool metric = distance_is_metric();
   int tenths = metric ? distance / 100 : distance * 10 / 1609;   // tenths of a km / mile
   if (tenths < 100) {
     snprintf(buf, n, "%i%c%i", tenths / 10, settings.decimalSeparator, tenths % 10);
@@ -186,19 +203,27 @@ static bool value_distance(const WidgetCtx *c, char *buf, size_t n) {
 static bool unit_steps(const WidgetCtx *c, char *buf, size_t n) { snprintf(buf, n, "steps"); return true; }
 
 static bool unit_distance(const WidgetCtx *c, char *buf, size_t n) {
-  bool metric = health_service_get_measurement_system_for_display(
-                    HealthMetricWalkedDistanceMeters) == MeasurementSystemMetric;
-  snprintf(buf, n, metric ? "km" : "mi");
+  snprintf(buf, n, distance_is_metric() ? "km" : "mi");
   return true;
 }
 
 static bool unit_heart(const WidgetCtx *c, char *buf, size_t n) { snprintf(buf, n, "bpm"); return true; }
 
-static bool value_heart(const WidgetCtx *c, char *buf, size_t n) {
+// The live reading; right after a cold start the peek has none, so the last reading (0 = none).
+static int heart_bpm(void) {
   int bpm = health_service_peek_current_value(HealthMetricHeartRateBPM);
-  // the live peek has no value right after a cold start; use the last reading
   if (bpm <= 0) { bpm = s_last_hr_bpm; }
-  snprintf(buf, n, "%i", bpm);
+  return bpm;
+}
+
+static bool value_heart(const WidgetCtx *c, char *buf, size_t n) {
+  snprintf(buf, n, "%i", heart_bpm());
+  return true;
+}
+
+// Widget 38, a boolean reading (connected): "On" / "Off" (as the plugin booleans), the rune beside it.
+static bool value_bluetooth(const WidgetCtx *c, char *buf, size_t n) {
+  snprintf(buf, n, bluetooth_connection_service_peek() ? "On" : "Off");
   return true;
 }
 
@@ -312,6 +337,15 @@ static void sleep_seconds(int *total, int *deep) {
 #endif
 }
 
+// Can the sleep data be read at all (false: the alarms have no value, not 0 h)?
+static bool sleep_available(void) {
+#ifdef SCREENSHOT_FIXTURES
+  return true;
+#else
+  return is_health_metric_accessible(HealthMetricSleepSeconds);
+#endif
+}
+
 static bool value_sleep(const WidgetCtx *c, char *buf, size_t n) {
   int total, deep;
   sleep_seconds(&total, &deep);
@@ -366,7 +400,7 @@ static bool unit_plugin(const WidgetCtx *c, char *buf, size_t n) {
 
 static const WidgetDesc DESC_EMPTY = { NULL, ICON_NONE, NULL };
 static const WidgetDesc DESC_BT = { NULL, ICON_BT_OFF, NULL };
-static const WidgetDesc DESC_BT_ICON = { NULL, ICON_BT_STATE, NULL };
+static const WidgetDesc DESC_BT_ICON = { value_bluetooth, ICON_BT_STATE, NULL };
 static const WidgetDesc DESC_BATTERY = { value_battery, ICON_BATTERY, unit_battery };
 static const WidgetDesc DESC_BATTERY_DAYS = { value_battery_days, ICON_BATTERY, unit_battery_days };
 static const WidgetDesc DESC_STEPS = { value_steps, ICON_STEPS, unit_steps };
@@ -430,7 +464,7 @@ static const WidgetDesc *desc_for(uint8_t id) {
 #define BATTERY_W BATTERY_ICON_WIDTH
 #define BATTERY_H (BATTERY_ICON_NUB_HEIGHT + BATTERY_ICON_HEIGHT)   // == WL_ICON_H
 
-// The Bluetooth rune (2 px strokes; icon-only Bluetooth widget and the disconnect fallback),
+// The Bluetooth rune (2 px strokes; the Bluetooth widget 38 and the disconnect fallback),
 // same box connected or not.
 #define BT_RUNE_W 14
 #define BT_RUNE_H WL_ICON_H
@@ -706,4 +740,72 @@ static const Widget WIDGET = { measure, draw_icon, draw_value };
 const Widget *Widgets_get(uint8_t id) {
   (void)id;
   return &WIDGET;
+}
+
+/********** alarm values **********/
+
+// The reading of a widget as an alarm compares it, in milli-units of its DISPLAYED unit; false =
+// no value now (the alarm is inactive). Kept next to the value_* functions: the same data, the
+// same displayed unit.
+bool Widgets_alarmValue(uint8_t id, int32_t *milli) {
+  if (Plugin_isWid(id)) {   // the raw reading the phone sent in the plugin's own unit
+    PluginSlot *s = Plugin_find(id);
+    if (!s || !s->has_raw) { return false; }
+    *milli = s->raw_milli;
+    return true;
+  }
+  switch (id) {
+    case BATTERY_METER:   // %
+      *milli = (int32_t)battery_percent() * 1000;
+      return true;
+    case BATTERY_DAYS: {  // days; none while charging or warming up
+      if (battery_state_service_peek().is_charging) { return false; }
+      int tenths = BatteryDays_currentEstimateTenths();
+      if (tenths == BATTERY_DAYS_NONE) { return false; }
+      *milli = (int32_t)tenths * 100;
+      return true;
+    }
+    case STEP_COUNTER: {  // steps
+      int steps;
+      if (!read_steps(&steps)) { return false; }
+      *milli = (int32_t)steps * 1000;
+      return true;
+    }
+    case DISTANCE: {      // km or mi, as the widget shows them
+      int meters;
+      if (!read_distance_m(&meters)) { return false; }
+      *milli = distance_is_metric() ? (int32_t)meters : (int32_t)((int64_t)meters * 1000 / 1609);
+      return true;
+    }
+    case HEARTRATE: {     // bpm
+      int bpm = heart_bpm();
+      if (bpm <= 0) { return false; }
+      *milli = (int32_t)bpm * 1000;
+      return true;
+    }
+    case SLEEP_TIMER: case DEEP_SLEEP_TIMER: case SLEEP_COMBINED: case SLEEP_DEEP_BAR: {   // hours of the main value
+      if (!sleep_available()) { return false; }
+      int total, deep;
+      sleep_seconds(&total, &deep);
+      *milli = (int32_t)((int64_t)(id == DEEP_SLEEP_TIMER ? deep : total) * 1000 / 3600);
+      return true;
+    }
+    case BLUETOOTH_ICON:  // connected 1000, disconnected 0
+      *milli = bluetooth_connection_service_peek() ? 1000 : 0;
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool Widgets_isAlarmable(uint8_t id) {
+  if (Plugin_isWid(id)) { return true; }
+  switch (id) {
+    case BATTERY_METER: case BATTERY_DAYS: case STEP_COUNTER: case DISTANCE: case HEARTRATE:
+    case SLEEP_TIMER: case DEEP_SLEEP_TIMER: case SLEEP_COMBINED: case SLEEP_DEEP_BAR:
+    case BLUETOOTH_ICON:
+      return true;
+    default:
+      return false;
+  }
 }

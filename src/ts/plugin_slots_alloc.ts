@@ -144,6 +144,26 @@ function dropLegacyFormats(rows: any): boolean {
   return changed;
 }
 
+// Widget 38 (Bluetooth) was an icon-only widget with no identifier switch, so every saved row of
+// it stores ident 'icon'; it is a boolean now (On / Off + the rune) and 'icon' means Value + icon.
+// Once, when the 2.0 phone app first runs (the caller keeps the done flag), such rows become 'iconly'
+// (the rune alone), so they keep the look they had. Rows and rotating members, in place; true when
+// any row changed. Not idempotent on its own: a later Value + icon choice is 'icon' again.
+export function migrateBluetoothRune(stored: any): boolean {
+  if (!stored || typeof stored !== 'object') { return false; }
+  let changed = false;
+  const fix = (e: any) => {
+    if (e && typeof e === 'object' && e.id === 38 && e.ident !== 'iconly') { e.ident = 'iconly'; changed = true; }
+  };
+  LIST_KEYS.forEach((k) => {
+    (Array.isArray(stored[k]) ? stored[k] : []).forEach((slot: any) => {
+      if (slot && typeof slot === 'object' && slot.rotating) { (Array.isArray(slot.members) ? slot.members : []).forEach(fix); }
+      else { fix(slot); }
+    });
+  });
+  return changed;
+}
+
 // Migrates 1.x plugin rows (id 144+n), weather widgets and electricity / crypto / currency
 // widgets of a clay-settings object to plugin rows, in place.
 // The slot-n selections come from the 1.x PluginList value when it is there, else from

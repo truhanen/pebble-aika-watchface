@@ -4,7 +4,7 @@
 import * as plugins from './plugins';
 import { parseSelections } from './plugins_parse';
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
-import { migrateClaySettings, legacyNames } from './plugin_slots_alloc';
+import { migrateClaySettings, migrateBluetoothRune, legacyNames } from './plugin_slots_alloc';
 import { applyWidgetLists, writePluginConfig } from './config_apply';
 import pluginCatalogComponent from './config_plugin_catalog';
 import cryptoListComponent from './config_crypto_list';
@@ -128,7 +128,13 @@ function migrateStoredConfig(): any {
   try {
     const stored = JSON.parse(window.localStorage.getItem('clay-settings') || '{}') || {};
     const selections = parseSelections(window.localStorage.getItem('plugin_selections'));
-    if (migrateClaySettings(stored, selections)) {
+    let changed = migrateClaySettings(stored, selections);
+    // Bluetooth (38) is a boolean with Value + icon now: its saved rows were icon-only; convert them once.
+    if (window.localStorage.getItem('bt_rune_migrated') !== '1') {
+      if (migrateBluetoothRune(stored)) { changed = true; }
+      window.localStorage.setItem('bt_rune_migrated', '1');
+    }
+    if (changed) {
       window.localStorage.setItem('clay-settings', JSON.stringify(stored));
       return stored;
     }

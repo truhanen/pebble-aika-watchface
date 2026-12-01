@@ -282,7 +282,7 @@ test('icon-only mode: kept on the ids with an icon beside a value, cleared on th
   assert.deepStrictEqual(widgetListToPayload([iconly(10, 6)]), [10, 6 | 0x80]);   // steps: has an icon
   assert.deepStrictEqual(widgetListToPayload([iconly(9, 6)]), [9, 6 | 0x80]);     // sleep: has an icon
   assert.deepStrictEqual(widgetListToPayload([iconly(3, 6)]), [3, 6]);            // alt clock: no icon
-  assert.deepStrictEqual(widgetListToPayload([iconly(38, 6), iconly(1, 6)]), [38, 6]);   // 38 stays icon-only already (1 is internal)
+  assert.deepStrictEqual(widgetListToPayload([iconly(38, 6), iconly(1, 6)]), [38, 6 | 0x80]);   // 38 (boolean + rune) has an icon beside its value; 1 is internal
   assert.deepStrictEqual(widgetListToPayload([rot(1, [iconly(9), iconly(2)])]), [255, 2, 1, 9, 31 | 0x80, 2, 31 | 0x80]);
 });
 

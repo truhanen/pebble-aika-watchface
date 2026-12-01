@@ -40,11 +40,11 @@ test('the summary shows a compact font label and the identifier label', () => {
   assert.deepStrictEqual([0, 1, 2].map((i) => idt(i).textContent), ['VI', 'VU', 'V']);
 });
 
-test('icon-only widget (38) has no font label, Empty has one but no identifier', () => {
+test('Bluetooth (38) has a font and an identifier label, Empty a font but no identifier', () => {
   const m = mount([w(38), w(0, 3)]);
   const main = (i) => m.rows()[i].querySelector('.wl-main');
-  assert.ok(main(0).querySelector('.wl-fnt').classList.contains('wl-ph'));
-  assert.ok(main(0).querySelector('.wl-idt').classList.contains('wl-ph'));
+  assert.ok(!main(0).querySelector('.wl-fnt').classList.contains('wl-ph'));
+  assert.ok(!main(0).querySelector('.wl-idt').classList.contains('wl-ph'));
   assert.ok(!main(1).querySelector('.wl-fnt').classList.contains('wl-ph'));
   assert.ok(main(1).querySelector('.wl-idt').classList.contains('wl-ph'));
 });

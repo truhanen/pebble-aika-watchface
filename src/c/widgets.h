@@ -37,7 +37,7 @@ typedef enum {
   DATE_ISO                  = 34,   // 2026-07-04
   DIGITAL_TIME              = 35,
   BATTERY_ICON              = 36,   // retired id: saved lists read it as BATTERY_METER + WL_FLAG_ICONONLY
-  BLUETOOTH_ICON            = 38,   // icon only, connected or disconnected glyph
+  BLUETOOTH_ICON            = 38,   // boolean "MISC bluetooth": On / Off, rune (crossed out when disconnected)
   DATE_WKDAY_D              = 45    // Fr 4 (39..44 stay retired: 39 Battery %, 40..44 max-rain weather)
 } WidgetType;
 
@@ -89,3 +89,15 @@ void Widgets_deinit(void);
 // The time the date / time widgets show; call whenever the face's time was set (the
 // test-hook time override is already applied to it).
 void Widgets_updateTime(const struct tm *t);
+
+// Alarms (alarm_calc.h): the numeric reading of widget `id` in milli-units of the unit it DISPLAYS --
+// battery % (2), battery days (22), steps (10), distance in km or mi as shown (21), heart rate bpm
+// (12), the main sleep value in hours (9, 20, 24, 25), Bluetooth connected 1000 / disconnected 0
+// (38), a plugin slot (144..175) the raw reading the phone sent in the plugin's own unit. Returns
+// false when the widget has no value now (charging / warm-up battery days, health not accessible,
+// no heart rate, a plugin slot without raw), and for every other id: no value never alarms.
+bool Widgets_alarmValue(uint8_t id, int32_t *milli);
+// Does the widget id have an alarm value at all (the ids above; every plugin id, the phone only
+// offers alarms for its numeric / boolean / statistic readings)? The is_alarmable callback of
+// AlarmList_sanitize.
+bool Widgets_isAlarmable(uint8_t id);

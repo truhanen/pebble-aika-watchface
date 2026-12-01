@@ -127,9 +127,14 @@ const config = [
     type: 'section',
     items: [
       { type: 'heading', defaultValue: 'Colors' },
-      { type: 'color', messageKey: 'SettingColorTime', label: 'Time text color',
+      { type: 'color', messageKey: 'SettingColorTime', label: 'Foreground',
         defaultValue: '0x000000', sunlight: false, allowGray: true },
-      { type: 'color', messageKey: 'SettingColorBG', label: 'Background color',
+      { type: 'color', messageKey: 'SettingColorBG', label: 'Background',
+        defaultValue: '0xFFFFFF', sunlight: false, allowGray: true },
+      // Used by the widget alarms' border and highlight (src/c/alarms.c); not night-mapped.
+      { type: 'color', messageKey: 'SettingAlarmBgColor', label: 'Alarm background',
+        defaultValue: '0xFF0000', sunlight: false, allowGray: true },
+      { type: 'color', messageKey: 'SettingAlarmFgColor', label: 'Alarm foreground',
         defaultValue: '0xFFFFFF', sunlight: false, allowGray: true },
     ],
   },
@@ -138,7 +143,7 @@ const config = [
   {
     type: 'section',
     items: [
-      { type: 'heading', defaultValue: 'Widgets' },
+      { type: 'heading', defaultValue: 'Widgets & alarms' },
       // Collapsed by default: a native <details> (Clay's text item renders HTML). No CSS: Clay
       // doesn't put the item id on the element, so the summary is one label and the webview's
       // own disclosure marker shows open/closed (tests/config_widgets_help.test.js).
@@ -172,7 +177,19 @@ const config = [
         'only show an icon, such as Bluetooth or an icon from a plugin — have no choice.)<br><br>' +
         'Plugin entries come from the plugins installed on the phone and need a Pebble app ' +
         'with plugin support; without it only the built-in widgets are listed, and a plugin ' +
-        'widget already placed keeps its name and still works.</details>' },
+        'widget already placed keeps its name and still works.<br><br>' +
+        '<b>Alarms.</b> A widget that shows a number (battery, battery days, steps, distance, ' +
+        'heart rate, sleep, a plugin number, statistic or On/Off reading, and Bluetooth) can ' +
+        'carry one alarm: in the widget dialog pick a <b>condition</b> (&lt; ≤ = ≥ &gt;) and a ' +
+        'value, or On / Off for an On/Off reading. While the condition holds the alarm gives ' +
+        'the <b>signals</b> you chose: a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
+        'pulse when it starts (not in Quiet Time), and <b>Highlight</b> of the widget in the ' +
+        'alarm colours (set under Colors). <b>Replace</b> takes no space while the alarm is ' +
+        'off; when it is on, the widget is drawn in the slot above it, taking over from the ' +
+        'widget there (<b>Widget above</b>) or only from an Empty slot (<b>Empty above</b>). ' +
+        'Tip: put an Empty widget above the alarm widget to reserve the space, so nothing ' +
+        'moves when the alarm shows. A row with an alarm shows ⚠ and its condition at the ' +
+        'end of its label. Rotating groups and their members have no alarms.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
         '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">⚡ Battery note</summary>' +
         'The watchface redraws <i>everything</i> at once — ' +
@@ -204,25 +221,6 @@ const config = [
         defaultValue: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },
           emptySlot(), emptySlot(), emptySlot(), emptySlot(), emptySlot(),
           { id: 12, ident: 'icon', font: 31 }] },
-      { type: 'radiogroup', messageKey: 'SettingDisableAutobattery', label: 'Auto-show battery meter',
-        defaultValue: '0', options: [{ label: 'On', value: '0' }, { label: 'Off', value: '1' }] },
-      { type: 'select', messageKey: 'SettingAutoBatteryThreshold', label: 'Auto-show below battery %',
-        defaultValue: '10', options: [
-          { label: '5 %', value: '5' }, { label: '10 %', value: '10' }, { label: '15 %', value: '15' },
-          { label: '20 %', value: '20' }, { label: '25 %', value: '25' }, { label: '30 %', value: '30' },
-          { label: '40 %', value: '40' }, { label: '50 %', value: '50' },
-        ] },
-      { type: 'radiogroup', messageKey: 'SettingFallbackColumn',
-        label: 'Battery / disconnect icon edge', defaultValue: '0', options: [
-          { label: 'Automatic', value: '0' }, { label: 'Left edge', value: '1' }, { label: 'Right edge', value: '2' },
-        ] },
-      { type: 'input', messageKey: 'SettingFallbackPosition', label: 'Position in that edge list',
-        attributes: { type: 'number', min: 1, max: 17, step: 1, placeholder: '1' }, defaultValue: '1' },
-      { type: 'text', id: 'fallback-help', defaultValue:
-        'Position N replaces the Nth widget in the chosen edge list (left or right; the ' +
-        'center column is not used). A position one past the last widget ' +
-        'adds the battery / disconnect icon as an extra at the end instead of ' +
-        'replacing one.' },
       { type: 'pluginCatalog', messageKey: 'PluginCatalog', defaultValue: '' },
     ],
   },
@@ -295,18 +293,6 @@ const config = [
     ],
   },
 
-  // ------------------------------------------------------------- Bluetooth
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', defaultValue: 'Bluetooth' },
-      { type: 'radiogroup', messageKey: 'SettingDisconnectIcon', label: 'Disconnect icon',
-        defaultValue: '1', options: [{ label: 'Show', value: '1' }, { label: 'Hide', value: '0' }] },
-      { type: 'radiogroup', messageKey: 'SettingBluetoothVibe', label: 'Disconnect vibration',
-        defaultValue: '0', options: [{ label: 'Vibrate', value: '1' }, { label: 'None', value: '0' }] },
-    ],
-  },
-
   // -------------------------------------------------------------- Regional
   {
     type: 'section',
@@ -333,49 +319,6 @@ const config = [
         'up-to-date but more battery/Bluetooth use. Data is sent to the watch only when it changed.' },
       { type: 'input', messageKey: 'SettingPollIntervalMin', label: 'Data refresh interval (min)',
         attributes: { type: 'number', min: 5, max: 240, step: 1, placeholder: '30' }, defaultValue: '30' },
-    ],
-  },
-
-  // ------------------------------------------------------------ Warning border
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', defaultValue: 'Warning border' },
-      { type: 'text', defaultValue:
-        'Draws a coloured frame around the clock face when something needs attention. Off by default.' },
-      { type: 'select', messageKey: 'SettingBatteryWarnPct', label: 'Battery warning below',
-        defaultValue: '0', options: [
-          { label: 'Off', value: '0' },
-          { label: '5 %', value: '5' },
-          { label: '10 %', value: '10' },
-          { label: '15 %', value: '15' },
-          { label: '20 %', value: '20' },
-          { label: '25 %', value: '25' },
-          { label: '30 %', value: '30' },
-        ] },
-      { type: 'select', messageKey: 'SettingBatteryWarnDays', label: 'Battery warning below (days left)',
-        defaultValue: '0', options: [
-          { label: 'Off', value: '0' },
-          { label: '0.5 days', value: '5' },
-          { label: '1 day', value: '10' },
-          { label: '2 days', value: '20' },
-          { label: '3 days', value: '30' },
-          { label: '5 days', value: '50' },
-        ] },
-      { type: 'color', messageKey: 'SettingBatteryWarnColor', label: 'Battery border colour',
-        defaultValue: '0xFF0000', sunlight: false, allowGray: true },
-      { type: 'toggle', messageKey: 'SettingBtWarnBorder',
-        label: 'Border while phone is disconnected', defaultValue: false },
-      { type: 'color', messageKey: 'SettingBtWarnColor', label: 'Disconnect border colour',
-        defaultValue: '0xFFFF00', sunlight: false, allowGray: true },
-      { type: 'text', id: 'warn-border-help', defaultValue:
-        'The two battery triggers are independent — either one alone switches the frame ' +
-        'on, and either can be Off. The days trigger uses the same estimate as the ' +
-        '“Battery (days left)” widget, so it does nothing until the watch has learned ' +
-        'your discharge rate. No frame is shown while charging.<br>' +
-        'If both a battery and a disconnect warning apply, the battery one wins. A ' +
-        'colour that matches your clock background is drawn black or white instead, so ' +
-        'the frame is never invisible.' },
     ],
   },
 
@@ -421,7 +364,7 @@ const config = [
         'window is on, then restore your own colours afterwards — nothing is ' +
         'overwritten. The window runs from the start hour up to (not including) the end ' +
         'hour, and may cross midnight. Setting both to the same hour disables it.<br>' +
-        'Warning borders keep their own colours at night, so a low battery still stands ' +
+        'The alarm colours are not changed at night, so an active alarm still stands ' +
         'out.' },
     ],
   },

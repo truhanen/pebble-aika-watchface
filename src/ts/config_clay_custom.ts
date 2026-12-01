@@ -104,32 +104,22 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   // ---- Gating: per-item visibility decisions (a key absent from gk/gi = visible)
   function computeGate(): GateResult {
     const ids = widgetIds();
-    const autoBattery = parseInt(key('SettingDisableAutobattery').get(), 10) === 0;
-    const fallbackManual = parseInt(key('SettingFallbackColumn').get(), 10) !== 0;
     const altClock = has(ids, [3]);
     // 0 == NIGHT_WINDOW_OFF: with no window, nothing below the mode select applies.
     const nightMode = parseInt(key('SettingNightRotationMode').get(), 10);
     const nightOn = nightMode !== 0;
     const nightCustom = nightMode === 2;   // only Custom hours uses the two hour fields
     const nightColors = key('SettingNightColors').get() === true;
-    // Either battery trigger switched on makes the battery colour relevant.
-    const batWarn = parseInt(key('SettingBatteryWarnPct').get(), 10) > 0
-      || parseInt(key('SettingBatteryWarnDays').get(), 10) > 0;
-    const btWarn = key('SettingBtWarnBorder').get() === true;
     const gk: { [k: string]: boolean } = {};
     const gi: { [k: string]: boolean } = {};
     gk.SettingAltClockName = altClock;
     gk.SettingAltClockOffset = altClock;
-    gk.SettingAutoBatteryThreshold = autoBattery;
-    gk.SettingFallbackPosition = fallbackManual;
     gk.SettingNightRotationStart = nightCustom;
     gk.SettingNightRotationEnd = nightCustom;
     gk.SettingNightSlowRotation = nightOn;
     gk.SettingNightColors = nightOn;
     gk.SettingNightBgColor = nightOn && nightColors;
     gk.SettingNightFgColor = nightOn && nightColors;
-    gk.SettingBatteryWarnColor = batWarn;
-    gk.SettingBtWarnColor = btWarn;
     gi['night-rotation-help'] = nightOn;
     gi['night-help'] = nightOn;
     // NOTE: the electricity and crypto & currency headings are deliberately NOT gated — they
@@ -246,9 +236,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     openIndex = -1;
     wireHeadings();
     applyVisibility();
-    ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingDisableAutobattery',
-     'SettingFallbackColumn', 'SettingNightRotationMode', 'SettingNightColors',
-     'SettingBatteryWarnPct', 'SettingBatteryWarnDays', 'SettingBtWarnBorder']
+    ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingNightRotationMode', 'SettingNightColors']
       .forEach((k) => { clayConfig.getItemByMessageKey(k).on('change', applyVisibility); });
   });
 }

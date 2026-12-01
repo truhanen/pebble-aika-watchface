@@ -88,7 +88,7 @@ function makeDocument() {
 }
 
 // widgetVals: left-list widget IDs. opts: {autoBatteryDisabled, rightVals,
-// centerVals, rawLeft, fallbackColumn}
+// centerVals, rawLeft, nightMode, nightColors}
 function makeClay(widgetVals, opts) {
   opts = opts || {};
   const items = flattenConfig(configArr).map(makeItem);
@@ -104,11 +104,6 @@ function makeClay(widgetVals, opts) {
   byKey['WidgetList'].value = opts.rawLeft !== undefined ? opts.rawLeft : slotsOf(widgetVals);
   byKey['WidgetListRight'].value = slotsOf(opts.rightVals);
   byKey['WidgetListCenter'].value = slotsOf(opts.centerVals);
-  byKey['SettingDisableAutobattery'].value = String(opts.autoBatteryDisabled ? 1 : 0);
-  byKey['SettingFallbackColumn'].value = String(opts.fallbackColumn !== undefined ? opts.fallbackColumn : 0);
-  byKey['SettingBatteryWarnPct'].value = String(opts.batteryWarnPct !== undefined ? opts.batteryWarnPct : 0);
-  byKey['SettingBatteryWarnDays'].value = String(opts.batteryWarnDays !== undefined ? opts.batteryWarnDays : 0);
-  byKey['SettingBtWarnBorder'].value = opts.btWarnBorder !== undefined ? opts.btWarnBorder : false;
   byKey['SettingNightRotationMode'].value = String(opts.nightMode !== undefined ? opts.nightMode : 0);
   byKey['SettingNightColors'].value = opts.nightColors !== undefined ? opts.nightColors : false;
   return {
@@ -157,12 +152,12 @@ function openSectionFor(c, keyOrId) {
   return head;
 }
 
-test('no widgets: alt clock hidden; fallback settings shown; the Aika plugin electricity section is always there', () => {
+test('no widgets: alt clock hidden; the Aika plugin electricity section is always there', () => {
   const c = render([]);
-  openSectionFor(c, 'SettingFallbackColumn');
+  openSectionFor(c, 'WidgetList');
   assert.strictEqual(c.byId['heading-electricity'].shown, true);
   assert.strictEqual(c.byKey['SettingAltClockName'].shown, false);
-  assert.strictEqual(c.byKey['SettingFallbackColumn'].shown, true);
+  assert.strictEqual(c.byKey['WidgetList'].shown, true);
 });
 
 test('legacy flat list values (0x20 hide flag, rotating marker) still gate settings', () => {
@@ -207,45 +202,6 @@ test('alt time zone widget (3): alt clock name + offset shown', () => {
   openSectionFor(c, 'SettingAltClockName');
   assert.strictEqual(c.byKey['SettingAltClockName'].shown, true);
   assert.strictEqual(c.byKey['SettingAltClockOffset'].shown, true);
-});
-
-test('battery threshold: shown when auto-battery on, hidden when off', () => {
-  const on = render([]);
-  openSectionFor(on, 'SettingAutoBatteryThreshold');
-  assert.strictEqual(on.byKey['SettingAutoBatteryThreshold'].shown, true);
-  const off = render([], { autoBatteryDisabled: true });
-  openSectionFor(off, 'SettingAutoBatteryThreshold');
-  assert.strictEqual(off.byKey['SettingAutoBatteryThreshold'].shown, false);
-});
-
-test('fallback position: hidden in Automatic column, shown for Left/Right', () => {
-  const auto = render([], { fallbackColumn: 0 });
-  openSectionFor(auto, 'SettingFallbackPosition');
-  assert.strictEqual(auto.byKey['SettingFallbackPosition'].shown, false);
-  const left = render([], { fallbackColumn: 1 });
-  openSectionFor(left, 'SettingFallbackPosition');
-  assert.strictEqual(left.byKey['SettingFallbackPosition'].shown, true);
-  const right = render([], { fallbackColumn: 2 });
-  openSectionFor(right, 'SettingFallbackPosition');
-  assert.strictEqual(right.byKey['SettingFallbackPosition'].shown, true);
-});
-
-test('live change: choosing a fallback column reveals the position input', () => {
-  const c = render([], { fallbackColumn: 0 });
-  openSectionFor(c, 'SettingFallbackPosition');
-  assert.strictEqual(c.byKey['SettingFallbackPosition'].shown, false);
-  c.byKey['SettingFallbackColumn'].value = '1';
-  c.byKey['SettingFallbackColumn'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byKey['SettingFallbackPosition'].shown, true);
-});
-
-test('live change: disabling auto-battery hides the threshold chooser', () => {
-  const c = render([]);
-  openSectionFor(c, 'SettingAutoBatteryThreshold');
-  assert.strictEqual(c.byKey['SettingAutoBatteryThreshold'].shown, true);
-  c.byKey['SettingDisableAutobattery'].value = '1';
-  c.byKey['SettingDisableAutobattery'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byKey['SettingAutoBatteryThreshold'].shown, false);
 });
 
 test('floating save: AFTER_BUILD injects a fixed-position style once (idempotent)', () => {
@@ -341,14 +297,13 @@ test('accordion: chevron flips ▸ -> ▾ when a section opens', () => {
   assert.match(w.$manipulatorTarget.innerHTML, /▾/, 'open shows ▾');
 });
 
-test('accordion: Widgets is a single group (10 rows, not split by sub-labels)', () => {
+test('accordion: Widgets & alarms is a single group (8 rows, not split by sub-labels)', () => {
   const c = render([]);
   const headings = c.getAllItems().filter((it) => it.config.type === 'heading');
-  assert.strictEqual(headings.length, 10, 'exactly 10 accordion heading rows (10 sections 1:1)');
-  const head = openSectionFor(c, 'SettingFallbackColumn');
-  assert.strictEqual(head.config.defaultValue, 'Widgets',
-    'fallback setting opens under the "Widgets" heading, not a sub-label');
-  assert.strictEqual(c.byKey['SettingFallbackColumn'].shown, true);
+  assert.strictEqual(headings.length, 8, 'exactly 8 accordion heading rows (8 sections 1:1)');
+  const head = openSectionFor(c, 'WidgetListCenter');
+  assert.strictEqual(head.config.defaultValue, 'Widgets & alarms',
+    'the lists open under the "Widgets & alarms" heading, not a sub-label');
   ['WidgetListCenter', 'WidgetList', 'WidgetListRight'].forEach((k) => {
     assert.strictEqual(c.byKey[k].shown, true, k + ' shown with the Widgets section');
   });
@@ -369,46 +324,6 @@ test('accordion: custom-component sections collapse (widgetList/cryptoList/... h
   // Electricity..Data Refresh stuck visible).
   assert.strictEqual(c.byKey['SettingElecQuietStart'].shown, false, 'Electricity collapses (after widgetList)');
   assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, false, 'Data Refresh collapses');
-});
-
-// ----------------------------------------------------------- Warning border
-test('warning-frame colours are hidden until their trigger is on', () => {
-  // Both triggers Off, BT border off -> neither colour is shown.
-  const off = render([], { batteryWarnPct: 0, batteryWarnDays: 0, btWarnBorder: false });
-  openSectionFor(off, 'SettingBatteryWarnColor');
-  assert.strictEqual(off.byKey['SettingBatteryWarnColor'].shown, false);
-  assert.strictEqual(off.byKey['SettingBtWarnColor'].shown, false);
-
-  // Either battery trigger alone reveals the battery colour.
-  const pctOn = render([], { batteryWarnPct: 20, batteryWarnDays: 0, btWarnBorder: false });
-  openSectionFor(pctOn, 'SettingBatteryWarnColor');
-  assert.strictEqual(pctOn.byKey['SettingBatteryWarnColor'].shown, true);
-  const daysOn = render([], { batteryWarnPct: 0, batteryWarnDays: 10, btWarnBorder: false });
-  openSectionFor(daysOn, 'SettingBatteryWarnColor');
-  assert.strictEqual(daysOn.byKey['SettingBatteryWarnColor'].shown, true);
-
-  // The toggle reveals the disconnect colour.
-  const btOn = render([], { batteryWarnPct: 0, batteryWarnDays: 0, btWarnBorder: true });
-  openSectionFor(btOn, 'SettingBtWarnColor');
-  assert.strictEqual(btOn.byKey['SettingBtWarnColor'].shown, true);
-});
-
-test('live change: turning on a battery trigger reveals the battery colour without reopening the page', () => {
-  const c = render([], { batteryWarnPct: 0, batteryWarnDays: 0, btWarnBorder: false });
-  openSectionFor(c, 'SettingBatteryWarnColor');
-  assert.strictEqual(c.byKey['SettingBatteryWarnColor'].shown, false);
-  c.byKey['SettingBatteryWarnPct'].value = '20';
-  c.byKey['SettingBatteryWarnPct'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byKey['SettingBatteryWarnColor'].shown, true);
-});
-
-test('live change: enabling the disconnect toggle reveals the disconnect colour', () => {
-  const c = render([], { btWarnBorder: false });
-  openSectionFor(c, 'SettingBtWarnColor');
-  assert.strictEqual(c.byKey['SettingBtWarnColor'].shown, false);
-  c.byKey['SettingBtWarnBorder'].value = true;
-  c.byKey['SettingBtWarnBorder'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byKey['SettingBtWarnColor'].shown, true);
 });
 
 // ----------------------------------------------------------------- Night
@@ -495,3 +410,32 @@ test('no removed settings or sidebar wording remain in the config', () => {
   assert.ok(!/sidebar/i.test(json), 'no "sidebar" wording in user-facing config text');
 });
 
+
+// ----------------------------------------------------- the retired sections
+test('the Bluetooth, Warning border and auto-battery / fallback items are gone from the page; the colours are renamed / added', () => {
+  const items = flattenConfig(configArr);
+  const keys = items.map((it) => it.messageKey).filter(Boolean);
+  ['SettingDisconnectIcon', 'SettingBluetoothVibe', 'SettingDisableAutobattery', 'SettingAutoBatteryThreshold',
+    'SettingFallbackColumn', 'SettingFallbackPosition', 'SettingBatteryWarnPct', 'SettingBatteryWarnDays',
+    'SettingBtWarnBorder', 'SettingBatteryWarnColor', 'SettingBtWarnColor'].forEach((k) => {
+    assert.strictEqual(keys.indexOf(k), -1, k + ' is retired');
+  });
+  assert.strictEqual(items.filter((it) => it.id === 'fallback-help' || it.id === 'warn-border-help').length, 0);
+  const headings = items.filter((it) => it.type === 'heading').map((it) => it.defaultValue);
+  assert.ok(headings.indexOf('Widgets & alarms') !== -1);
+  ['Widgets', 'Bluetooth', 'Warning border'].forEach((h) => assert.strictEqual(headings.indexOf(h), -1, h));
+  const col = (k) => items.filter((it) => it.messageKey === k)[0];
+  assert.strictEqual(col('SettingColorTime').label, 'Foreground');
+  assert.strictEqual(col('SettingColorBG').label, 'Background');
+  assert.strictEqual(col('SettingAlarmBgColor').label, 'Alarm background');
+  assert.strictEqual(col('SettingAlarmBgColor').defaultValue, '0xFF0000');
+  assert.strictEqual(col('SettingAlarmFgColor').label, 'Alarm foreground');
+  assert.strictEqual(col('SettingAlarmFgColor').defaultValue, '0xFFFFFF');
+});
+
+test('the Widgets help has an Alarms paragraph', () => {
+  const help = flattenConfig(configArr).filter((it) => it.id === 'widgets-help')[0].defaultValue;
+  assert.match(help, /<b>Alarms\.<\/b>/);
+  assert.match(help, /Empty above/);
+  assert.match(help, /alarm colours/);
+});

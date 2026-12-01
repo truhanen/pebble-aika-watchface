@@ -235,19 +235,25 @@ void WidgetLayer_prepare(GRect bounds) {
 void WidgetLayer_drawIcons(GContext *ctx) {
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
-    // a highlighted widget is drawn whole above the hands, on its rectangle
-    if (p->has_icon && !p->highlight && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
+    // the highlight covers only the value, so an icon / unit beside it stays below the hands as usual
+    if (p->has_icon && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
   }
 }
 
 #define HIGHLIGHT_PAD 2
 #define HIGHLIGHT_RADIUS 3
 
-// The highlight rectangle of a placed item: its slot rect plus the pad, kept inside the face
-// without the tick strip.
-static GRect highlight_rect(int i, GRect bounds) {
-  const SsRect *r = &s_scene.item[i].slot;
-  int x0 = r->x0 - HIGHLIGHT_PAD, y0 = r->y0 - HIGHLIGHT_PAD, x1 = r->x1 + HIGHLIGHT_PAD, y1 = r->y1 + HIGHLIGHT_PAD;
+// The highlight rectangle of a placed item: around its VALUE only (plus the pad), so the icon / unit
+// beside it and the room for the hands stay as they are; an icon-only widget (no value drawn) gets
+// it around the icon. Kept inside the face without the tick strip.
+static GRect highlight_box(const Placed *p) {
+  return (p->has_value && !Widgets_iconOnTop(&p->ctx)) ? p->value_box : p->icon_box;
+}
+
+static GRect highlight_rect(const Placed *p, GRect bounds) {
+  GRect b = highlight_box(p);
+  int x0 = b.origin.x - HIGHLIGHT_PAD, y0 = b.origin.y - HIGHLIGHT_PAD;
+  int x1 = b.origin.x + b.size.w + HIGHLIGHT_PAD, y1 = b.origin.y + b.size.h + HIGHLIGHT_PAD;
   if (x0 < CF_STRIP_W) { x0 = CF_STRIP_W; }
   if (y0 < CF_STRIP_W) { y0 = CF_STRIP_W; }
   if (x1 > bounds.size.w - CF_STRIP_W) { x1 = bounds.size.w - CF_STRIP_W; }
@@ -265,15 +271,13 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
   for (int i = 0; i < s_placed_count; i++) {
     if (!s_placed[i].highlight || !s_scene.item[i].used) { continue; }
     graphics_context_set_fill_color(ctx, theme.alarmBgColor);
-    graphics_fill_rect(ctx, highlight_rect(i, s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
+    graphics_fill_rect(ctx, highlight_rect(&s_placed[i], s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
   }
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
     WidgetText_setShadowScene(&s_scene, i);
+    // alarm colours only on the highlighted part: the value, or an icon-only widget's icon
     Widgets_setAlarmColors(p->highlight);
-    if (p->highlight && p->has_icon && !Widgets_iconOnTop(&p->ctx)) {
-      Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box);
-    }
     if (p->has_value) {
       Widgets_get(p->ctx.id)->draw_value(ctx, &p->ctx, p->value_box, GTextAlignmentLeft);
     }

@@ -218,6 +218,16 @@ export function selKey(sel: any): string {
 }
 // The distinct plugin selections placed in the given lists (rows and rotating members),
 // first occurrence order.
+// The selection of a plugin row as placed: cleaned, with the icon size (px 46) its font gives
+// in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
+export function placedSel(e: any, def: number): any {
+  if (!e || typeof e !== 'object' || e.id !== 'p') { return null; }
+  const s = cleanSel(e.sel);
+  if (!s) { return null; }
+  delete s.px;
+  if (selHasIcon(s) && iconPxFor(normFont(e.font), def) === ICON_PX_LARGE) { s.px = ICON_PX_LARGE; }
+  return s;
+}
 // `defaults[i]` is the default font of lists[i] (it resolves font 31): an icon selection placed
 // in a large font gets px 46, so the same reading at two sizes takes two slots.
 export function collectSels(lists: any[], defaults?: number[]): any[] {
@@ -226,10 +236,8 @@ export function collectSels(lists: any[], defaults?: number[]): any[] {
   let def = -1;
   function add(e: any): void {
     if (!e || typeof e !== 'object' || e.id !== 'p') { return; }
-    const s = cleanSel(e.sel);
+    const s = placedSel(e, def);
     if (!s) { return; }
-    delete s.px;
-    if (selHasIcon(s) && iconPxFor(normFont(e.font), def) === ICON_PX_LARGE) { s.px = ICON_PX_LARGE; }
     const k = selKey(s);
     if (!seen[k]) { seen[k] = true; out.push(s); }
   }
@@ -725,9 +733,12 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
 }
 // Would this row push the distinct plugin selections over the 32 slots? `others` are the
 // distinct selections used elsewhere (everything but this row).
-export function overLimit(row: any, others: any[]): boolean {
+// The row's own key carries its icon size (from its font and `defaultFont`), like the allocation's.
+export function overLimit(row: any, others: any[], defaultFont?: number): boolean {
   if (row.id !== 'p') { return false; }
-  const k = selKey(row.sel);
+  const mine = placedSel(row, (typeof defaultFont === 'number' && !isNaN(defaultFont)) ? defaultFont : -1);
+  if (!mine) { return false; }
+  const k = selKey(mine);
   for (let i = 0; i < others.length; i++) { if (selKey(others[i]) === k) { return false; } }
   return others.length >= MAX_PLUGIN_SELECTIONS;
 }
@@ -856,7 +867,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     rowsEl.innerHTML = html;
     let note = '';
     if (row.id === 'p' && !pluginAvailable(row.sel, cat)) { note = (row.sel.label || selLabel(row.sel, cat)) + ': plugin not available'; }
-    const over = overLimit(row, others);
+    const over = overLimit(row, others, p.defaultFont);
     if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
     noteEl.textContent = note;
     noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over ? ' wd-note-bad' : '');

@@ -235,6 +235,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The distinct plugin selections placed in the given lists (rows and rotating members),
   // first occurrence order.
+  // The selection of a plugin row as placed: cleaned, with the icon size (px 46) its font gives
+  // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
+  function placedSel(e: any, def: number): any {
+    if (!e || typeof e !== 'object' || e.id !== 'p') { return null; }
+    const s = cleanSel(e.sel);
+    if (!s) { return null; }
+    delete s.px;
+    if (selHasIcon(s) && iconPxFor(normFont(e.font), def) === ICON_PX_LARGE) { s.px = ICON_PX_LARGE; }
+    return s;
+  }
   // `defaults[i]` is the default font of lists[i] (it resolves font 31): an icon selection placed
   // in a large font gets px 46, so the same reading at two sizes takes two slots.
   function collectSels(lists: any[], defaults?: number[]): any[] {
@@ -243,10 +253,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     let def = -1;
     function add(e: any): void {
       if (!e || typeof e !== 'object' || e.id !== 'p') { return; }
-      const s = cleanSel(e.sel);
+      const s = placedSel(e, def);
       if (!s) { return; }
-      delete s.px;
-      if (selHasIcon(s) && iconPxFor(normFont(e.font), def) === ICON_PX_LARGE) { s.px = ICON_PX_LARGE; }
       const k = selKey(s);
       if (!seen[k]) { seen[k] = true; out.push(s); }
     }
@@ -742,9 +750,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // Would this row push the distinct plugin selections over the 32 slots? `others` are the
   // distinct selections used elsewhere (everything but this row).
-  function overLimit(row: any, others: any[]): boolean {
+  // The row's own key carries its icon size (from its font and `defaultFont`), like the allocation's.
+  function overLimit(row: any, others: any[], defaultFont?: number): boolean {
     if (row.id !== 'p') { return false; }
-    const k = selKey(row.sel);
+    const mine = placedSel(row, (typeof defaultFont === 'number' && !isNaN(defaultFont)) ? defaultFont : -1);
+    if (!mine) { return false; }
+    const k = selKey(mine);
     for (let i = 0; i < others.length; i++) { if (selKey(others[i]) === k) { return false; } }
     return others.length >= MAX_PLUGIN_SELECTIONS;
   }
@@ -873,7 +884,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       rowsEl.innerHTML = html;
       let note = '';
       if (row.id === 'p' && !pluginAvailable(row.sel, cat)) { note = (row.sel.label || selLabel(row.sel, cat)) + ': plugin not available'; }
-      const over = overLimit(row, others);
+      const over = overLimit(row, others, p.defaultFont);
       if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
       noteEl.textContent = note;
       noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over ? ' wd-note-bad' : '');
@@ -1275,18 +1286,20 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         lists.push(items[i].get());
       }
     } catch (e) { /* only this list */ }
-    return collectSels(lists);
+    return collectSels(lists, defs);
   }
 
   function openFor(sumEl: HTMLElement): void {
     const rowEl = topRowOf(sumEl);
     const idx = rowEl ? rowIndexOf(rowEl) : -1;
     if (idx === -1 || !slots[idx]) { return; }
+    const defs: number[] = [cfgDefFont];   // each list's default font: it fixes the icon size (selection identity)
     const memEl = sumEl.closest('.wl-mem') as HTMLElement;
     let mi = -1;
     if (memEl) {
       const mems = (memEl.parentNode as HTMLElement).querySelectorAll('.wl-mem');
       for (let k = 0; k < mems.length; k++) { if (mems[k] === memEl) { mi = k; break; } }
+        defs.push(parseInt(items[i].config && items[i].config.defaultFont, 10));
     }
     let current: any;
     if (mi >= 0) { current = slots[idx].members[mi]; }

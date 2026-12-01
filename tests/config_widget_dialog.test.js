@@ -545,3 +545,33 @@ test('migration: precision / trim of the 1.x coin and pair rows become sel.fmt (
   assert.deepStrictEqual(dlg.fmtFromLegacy(0, 0), { dp: 0 });
   assert.deepStrictEqual(dlg.fmtFromLegacy(-1, 2), { trim: 2 });
 });
+
+// -------------------------------------------- 32 readings count icon sizes (allocation identity)
+
+test('limit: an icon reading at 23 and at 46 px are two of the 32; Done is disabled before an overflow', () => {
+  const COND = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'condition', shape: 'i' };
+  const nums = (n) => Array.from({ length: n }, (_, i) => plug({ plugin: 'p', category: 'misc', item: 'x', property: 'p' + i, shape: 'n' }));
+  const group = (rows) => ({ rotating: true, interval: 3, members: rows });
+  const build = (n) => { const a = nums(n); const g = []; for (let i = 2; i < n; i += 6) { g.push(group(a.slice(i, i + 6))); }
+    return a.slice(0, 2).concat(g); };
+  // 31 numeric readings + the condition icon at 23 px (font 5, M Gothic) = 32 slots, plus an Empty row to edit
+  const m = mount(build(31).concat([plug(COND, 'icon', 5), w(0)]), { catalogue: SAMPLE_CATALOGUE });
+  assert.strictEqual(dlg.collectSels([m.value()], [5]).length, 32);
+  const d = m.open(m.rows().length - 1);
+  d.pick('WEATHER Weather: location');
+  d.tap('reading', 'Condition icon');
+  d.tap('font', 'M Gothic');                                  // the same icon at 23 px: nothing new
+  assert.ok(!d.doneDisabled(), 'same size shares the slot');
+  d.tap('font', '5XL Leco bold');                             // 46 px: a 33rd slot
+  assert.ok(d.doneDisabled(), 'the icon at 46 px needs its own slot');
+  assert.ok(/32/.test(d.note()));
+  d.tap('font', 'M Gothic');
+  assert.ok(!d.doneDisabled());
+  d.cancel();
+  // pure model: overLimit resolves the row's px from its font and the list default
+  const others = dlg.collectSels([[plug(COND, 'icon', 5)].concat(nums(31))], [5]);
+  assert.strictEqual(others.length, 32);
+  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 16), others, 5), true);
+  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 5), false, 'font 31 = the list default (M Gothic, 23 px)');
+  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 7), true, 'default XL Bitham = 46 px');
+});

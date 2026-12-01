@@ -240,7 +240,7 @@ void WidgetLayer_drawIcons(GContext *ctx) {
   }
 }
 
-#define HIGHLIGHT_PAD 2
+#define HIGHLIGHT_PAD 3
 #define HIGHLIGHT_RADIUS 3
 
 // The highlight rectangle of a placed item: around its VALUE only (plus the pad), so the icon / unit

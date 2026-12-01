@@ -363,6 +363,7 @@ void bluetoothStateChanged(bool newConnectionState) {
   }
 
   isPhoneConnected = newConnectionState;
+  Widgets_setBluetooth(newConnectionState);   // the event's state: peek may still report the old one here
 
   ClockFace_redraw();
 }

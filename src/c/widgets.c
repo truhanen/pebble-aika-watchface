@@ -80,6 +80,18 @@ static void hr_health_handler(HealthEventType event, void *context) {
   }
 }
 
+// The Bluetooth state the widgets and the Bluetooth alarm read. Set from the connection event
+// (main.c bluetoothStateChanged) because the service's peek can still report the old state while
+// that event is being handled, which left the alarm (and the rune) up to a minute late, until the
+// next tick's redraw. -1 = not set yet: ask the service.
+static int8_t s_bt_connected = -1;
+
+void Widgets_setBluetooth(bool connected) { s_bt_connected = connected ? 1 : 0; }
+
+static bool bt_connected(void) {
+  return s_bt_connected >= 0 ? s_bt_connected != 0 : bluetooth_connection_service_peek();
+}
+
 void Widgets_init(void) {
   s_steps_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_STEPS);
   s_heart_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_HEART);
@@ -223,7 +235,7 @@ static bool value_heart(const WidgetCtx *c, char *buf, size_t n) {
 
 // Widget 38, a boolean reading (connected): "On" / "Off" (as the plugin booleans), the rune beside it.
 static bool value_bluetooth(const WidgetCtx *c, char *buf, size_t n) {
-  snprintf(buf, n, bluetooth_connection_service_peek() ? "On" : "Off");
+  snprintf(buf, n, bt_connected() ? "On" : "Off");
   return true;
 }
 
@@ -685,7 +697,7 @@ bool Widgets_iconOnTop(const WidgetCtx *c) {
 static void draw_icon_silhouette(GContext *g, const WidgetCtx *c, GRect box, GColor color) {
   const WidgetDesc *d = desc_for(c->id);
   switch (d->icon) {
-    case ICON_BT_STATE: draw_bt_strokes(g, box, bluetooth_connection_service_peek(), color); break;
+    case ICON_BT_STATE: draw_bt_strokes(g, box, bt_connected(), color); break;
     case ICON_BT_OFF:   draw_bt_strokes(g, box, false, color); break;
     case ICON_BATTERY:  draw_battery_silhouette(g, box, color); break;
     case ICON_PLUGIN:   Plugin_drawIcon(g, c->id, box.origin, color, color); break;
@@ -722,7 +734,7 @@ static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
   if (Widgets_iconOnTop(c)) { draw_icon_shadow(g, c, box, bg); }
   switch (kind) {
     case ICON_NONE:      break;
-    case ICON_BT_STATE:  draw_bt_rune(g, box, bluetooth_connection_service_peek(), fg, bg); break;
+    case ICON_BT_STATE:  draw_bt_rune(g, box, bt_connected(), fg, bg); break;
     case ICON_BT_OFF:    draw_bt_rune(g, box, false, fg, bg); break;
     case ICON_BATTERY:   draw_battery(g, box, fg, bg); break;
     case ICON_SLEEP_BAR: draw_sleep_bar(g, box, fg); break;
@@ -800,7 +812,7 @@ bool Widgets_alarmValue(uint8_t id, int32_t *milli) {
       return true;
     }
     case BLUETOOTH_ICON:  // connected 1000, disconnected 0
-      *milli = bluetooth_connection_service_peek() ? 1000 : 0;
+      *milli = bt_connected() ? 1000 : 0;
       return true;
     default:
       return false;

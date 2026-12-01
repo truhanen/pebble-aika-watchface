@@ -5,6 +5,7 @@
 
 #include "settings.h"
 #include "widget_list.h"
+#include "widgets.h"
 
 static int32_t s_time = -1;         // HHMM
 static int32_t s_battery = -1;      // percent, +1000 = charging
@@ -30,7 +31,7 @@ bool TestHooks_handleMessage(DictionaryIterator *iter) {
   bool any = false;
   any |= read_key(iter, MESSAGE_KEY_TestTime, &s_time);
   any |= read_key(iter, MESSAGE_KEY_TestBattery, &s_battery);
-  any |= read_key(iter, MESSAGE_KEY_TestBt, &s_bt);
+  if (read_key(iter, MESSAGE_KEY_TestBt, &s_bt)) { any = true; Widgets_setBluetooth(s_bt != 0); }
   any |= read_key(iter, MESSAGE_KEY_TestSteps, &s_steps);
   any |= read_key(iter, MESSAGE_KEY_TestSleepMin, &s_sleep_min);
   any |= read_key(iter, MESSAGE_KEY_TestDeepSleepMin, &s_deep_sleep_min);

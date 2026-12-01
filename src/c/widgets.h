@@ -89,6 +89,8 @@ bool Widgets_iconOnTop(const WidgetCtx *ctx);
 void Widgets_setAlarmColors(bool on);
 
 void Widgets_init(void);
+// The phone connection as reported by the connection event (main.c); see widgets.c.
+void Widgets_setBluetooth(bool connected);
 void Widgets_deinit(void);
 // The time the date / time widgets show; call whenever the face's time was set (the
 // test-hook time override is already applied to it).

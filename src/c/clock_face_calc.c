@@ -155,6 +155,34 @@ bool cf_in_band(int w, int h, int r, int x, int y, int depth) {
   return m < depth;
 }
 
+int cf_band_rects(int w, int h, int r, int depth, CfRect *out, int max) {
+  int n = 0, prev_runs = 0, prev_first = 0;   // runs of the previous row; index of its first rect
+  int16_t prev[4] = { 0 };
+  for (int y = 0; y < h; y++) {
+    int16_t runs[4];   // {x0, x1} pairs, x1 exclusive (a row has at most two runs)
+    int nr = 0;
+    for (int x = 0; x < w; x++) {
+      if (cf_in_band(w, h, r, x, y, depth)) {
+        if (nr > 0 && runs[2 * nr - 1] == x) { runs[2 * nr - 1] = (int16_t)(x + 1); }
+        else if (nr < 2) { runs[2 * nr] = (int16_t)x; runs[2 * nr + 1] = (int16_t)(x + 1); nr++; }
+      }
+    }
+    bool same = nr == prev_runs && nr > 0;
+    for (int i = 0; same && i < 2 * nr; i++) { same = runs[i] == prev[i]; }
+    if (same) {
+      for (int i = 0; i < nr; i++) { out[prev_first + i].h++; }
+      continue;
+    }
+    prev_first = n;
+    for (int i = 0; i < nr && n < max; i++) {
+      out[n++] = (CfRect){ runs[2 * i], (int16_t)y, (int16_t)(runs[2 * i + 1] - runs[2 * i]), 1 };
+    }
+    prev_runs = nr;
+    for (int i = 0; i < 4; i++) { prev[i] = i < 2 * nr ? runs[i] : 0; }
+  }
+  return n;
+}
+
 // s of the tick centre for the boundary point (hx,hy): arc length along C.
 static float centre_s(int w, int h, int r, const CRing *c, float hx, float hy) {
   bool left = hx < r, right = hx > w - r, top = hy < r, bot = hy > h - r;

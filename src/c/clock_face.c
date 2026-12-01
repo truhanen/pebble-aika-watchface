@@ -138,21 +138,33 @@ static void draw_ticks(GContext *ctx, GColor bg, GColor fg) {
   graphics_release_frame_buffer(ctx, fb);
 }
 
-// Frame thickness. The SDK's graphics_context_set_stroke_width only supports ODD
-// widths (even values round down at draw time), and graphics_draw_rect strokes
-// centred on the path, so a width-3 stroke on a path inset 1 px occupies 3 rows.
-#define WARN_BORDER_WIDTH 3
+// Alarm border: a band from the screen edge inwards, WARN_BORDER_DEPTH px deep (the tick ring is
+// CF_STRIP_W deep: the band reaches 1 px past it), following the same rounded rectangle
+// (CF_CORNER_R) as the ticks, its inner edge concentric with theirs (cf_band_rects). The old
+// frame was a 3 px stroke centred on the rect inset CF_STRIP_W + 1 = 6, i.e. rows 5..7, inner
+// edge at x = 8; the band's inner edge is 2 px further out, at x = 6.
+#define WARN_BORDER_DEPTH 6
+static CfRect s_band_rects[CF_BAND_RECT_MAX];
+static int s_band_rect_count = -1;
 
-// Alarm border just inside the edge strip, while an active alarm carries the border signal, in the
-// alarm background colour (kept visible against the face background). Drawn last so nothing
-// occludes it. The alarm states are the ones WidgetLayer_prepare just evaluated.
-static void draw_warn_border(GContext *ctx, GRect bounds) {
+// Colour of the band while an active alarm carries the border signal (the alarm background,
+// guarded against the face background), or a GColor with argb 0 when there is no border.
+static GColor warn_border_now(void) {
   GColor c;
   c.argb = warn_border_color(Alarms_borderActive(), theme.alarmBgColor.argb, theme.timeBgColor.argb);
-  if (c.argb == 0) { return; }
-  graphics_context_set_stroke_color(ctx, c);
-  graphics_context_set_stroke_width(ctx, WARN_BORDER_WIDTH);
-  graphics_draw_rect(ctx, grect_inset(bounds, GEdgeInsets(CF_STRIP_W + 1)));
+  return c;
+}
+
+static void draw_warn_border(GContext *ctx, GRect bounds, GColor c) {
+  if (s_band_rect_count < 0) {
+    s_band_rect_count = cf_band_rects(bounds.size.w, bounds.size.h, CF_CORNER_R, WARN_BORDER_DEPTH,
+                                      s_band_rects, CF_BAND_RECT_MAX);
+  }
+  graphics_context_set_fill_color(ctx, c);
+  for (int i = 0; i < s_band_rect_count; i++) {
+    const CfRect *r = &s_band_rects[i];
+    graphics_fill_rect(ctx, GRect(r->x, r->y, r->w, r->h), 0, GCornerNone);
+  }
 }
 
 static void face_update_proc(Layer *l, GContext *ctx) {
@@ -171,8 +183,15 @@ static void face_update_proc(Layer *l, GContext *ctx) {
   graphics_context_set_fill_color(ctx, bg);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
-  // Icons and units of value widgets sit below the hands; the values and the icon-only widgets above them.
+  // Evaluates the alarms (the border below depends on them).
   WidgetLayer_prepare(bounds);
+  // The alarm border band lies under everything else: the hands cross it, the ticks sit on it
+  // in the alarm foreground over an alarm-background shadow.
+  GColor border = warn_border_now();
+  bool border_on = border.argb != 0;
+  if (border_on) { draw_warn_border(ctx, bounds, border); }
+
+  // Icons and units of value widgets sit below the hands; the values and the icon-only widgets above them.
   WidgetLayer_drawIcons(ctx);
 
   int32_t minute_angle = s_minutes * TRIG_MAX_ANGLE / 60;
@@ -196,8 +215,8 @@ static void face_update_proc(Layer *l, GContext *ctx) {
 
   WidgetLayer_drawValues(ctx, &hour, &minute, center);
 
-  draw_ticks(ctx, bg, fg);
-  draw_warn_border(ctx, bounds);
+  if (border_on) { draw_ticks(ctx, border, theme.alarmFgColor); }
+  else { draw_ticks(ctx, bg, fg); }
 }
 
 void ClockFace_init(Window *window) {

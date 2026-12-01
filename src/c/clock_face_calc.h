@@ -163,6 +163,13 @@ int cf_shadow_band(int w, int h, const uint8_t *ticks, int n, uint8_t *scratch, 
 // Sorts n {x, y} byte pairs by y, then x, in place (insertion sort, no heap).
 void cf_sort_xy(uint8_t *xy, int n);
 
+// Alarm border band: the pixels of cf_in_band(w, h, r, x, y, depth) (the outer rounded rectangle
+// with corner radius r, inner edge `depth` px in, rounded concentric with the tick ring), as
+// the fewest rectangles of identical consecutive rows. Returns the count, at most `max`.
+#define CF_BAND_RECT_MAX 64
+typedef struct { int16_t x, y, w, h; } CfRect;
+int cf_band_rects(int w, int h, int r, int depth, CfRect *out, int max);
+
 // True when tick b is a major (5-minute) tick: all ticks at b % 5 == 0 (0 = 12 o'clock included).
 // Major ticks use the foreground colour; minor ticks use light gray.
 bool cf_tick_is_major(int b);

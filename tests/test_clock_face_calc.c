@@ -653,7 +653,27 @@ static void test_band_build_matches_reference(void) {
   printf("edge band: deepest tick/shadow pixel is %d px in (CF_BAND_DEPTH %d)\n", max_depth, CF_BAND_DEPTH);
 }
 
+// The alarm border band rectangles cover exactly the cf_in_band pixels, no overlap.
+static void test_band_rects(void) {
+  static uint8_t cov[200 * 228];
+  for (int r = 0; r <= 12; r += (r < 1 ? 1 : 3)) {
+    CfRect rc[CF_BAND_RECT_MAX];
+    int n = cf_band_rects(200, 228, r, 6, rc, CF_BAND_RECT_MAX);
+    assert(n > 0 && n < CF_BAND_RECT_MAX);
+    for (int i = 0; i < 200 * 228; i++) { cov[i] = 0; }
+    for (int i = 0; i < n; i++)
+      for (int y = rc[i].y; y < rc[i].y + rc[i].h; y++)
+        for (int x = rc[i].x; x < rc[i].x + rc[i].w; x++) { assert(cov[y * 200 + x] == 0); cov[y * 200 + x] = 1; }
+    for (int y = 0; y < 228; y++)
+      for (int x = 0; x < 200; x++) assert(cov[y * 200 + x] == cf_in_band(200, 228, r, x, y, 6));
+  }
+  // The default radius: the screen edge rows are in, the inner edge is 6 px in on a straight.
+  assert(cf_in_band(200, 228, 10, 100, 0, 6) && cf_in_band(200, 228, 10, 5, 100, 6));
+  assert(!cf_in_band(200, 228, 10, 6, 100, 6) && !cf_in_band(200, 228, 10, 100, 6, 6));
+}
+
 int main(void) {
+  test_band_rects();
   test_band_build_matches_reference();
   test_moving_pivot();
   test_pivot_profile();

@@ -40,9 +40,9 @@ test('migration table: 7 iconly and 37 -> the condition icon', () => {
   assert.deepStrictEqual(migrateLegacyEntry(old(37, 'none', 31), []), want(31));
 });
 
-test('migration table: 8 -> high, 13 -> uv_index (identifier: unit / none kept, icon falls to unit)', () => {
+test('migration table: 8 -> low + second high, 13 -> uv_index (identifier: unit / none kept, icon falls to unit)', () => {
   assert.deepStrictEqual(migrateLegacyEntry(old(8, 'none'), []),
-    { id: 'p', sel: wsel('high', 'n', { label: 'WEATHER High' }), ident: 'none', font: 31 });
+    { id: 'p', sel: wsel('low', 'n', { property2: 'high', label: 'WEATHER Low/High' }), ident: 'none', font: 31 });
   assert.deepStrictEqual(migrateLegacyEntry(old(8, 'icon'), []).ident, 'unit');
   assert.deepStrictEqual(migrateLegacyEntry(old(8, 'iconly'), []).ident, 'unit');
   assert.deepStrictEqual(migrateLegacyEntry(old(13, 'unit', 9), []),
@@ -76,7 +76,7 @@ test('migrateClaySettings (phone, at ready / showConfiguration) migrates all thr
   assert.strictEqual(migrateClaySettings(stored, []), true);
   assert.deepStrictEqual(stored.WidgetListCenter, [old(30)]);
   assert.deepStrictEqual(stored.WidgetList.map((e) => e.id), ['p', 'p', 'p', 0]);
-  assert.deepStrictEqual(stored.WidgetList.slice(0, 3).map((e) => e.sel.property + '/' + e.ident), ['condition/iconly', 'temperature/none', 'high/unit']);
+  assert.deepStrictEqual(stored.WidgetList.slice(0, 3).map((e) => e.sel.property + '/' + e.ident), ['condition/iconly', 'temperature/none', 'low/unit']);
   assert.deepStrictEqual(stored.WidgetListRight[0].members.map((e) => e.sel.property), ['hourly_precipitation_amount', 'condition']);
   assert.strictEqual(migrateClaySettings(stored, []), false, 'idempotent');
 });

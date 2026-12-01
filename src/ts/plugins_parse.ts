@@ -31,6 +31,7 @@ export interface PluginSelection {
   item: string;
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   property: string;
+  property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
   shape?: 'icon' | 't' | 's';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum'; hours: number };   // shape 's': a statistic over the next `hours` of a series property (seriesStat)
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
@@ -81,6 +82,8 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   }
   const iconProp = str(raw.iconProperty);
   if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's') && iconProp !== property) { sel.iconProperty = iconProp; }
+  const p2 = str(raw.property2);
+  if (p2 && sel.shape === undefined && p2 !== property) { sel.property2 = p2; }
   if (sel.shape === undefined || sel.shape === 's') {
     const fmt = normalizeFmt(raw.fmt);
     if (fmt) { sel.fmt = fmt; }
@@ -143,6 +146,7 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
       groups.push(g);
     }
     if (g.properties.indexOf(s.property) === -1) { g.properties.push(s.property); }
+    if (s.property2 && g.properties.indexOf(s.property2) === -1) { g.properties.push(s.property2); }
     if (s.iconProperty && g.properties.indexOf(s.iconProperty) === -1) { g.properties.push(s.iconProperty); }
     g.slots.push(i);
     if (s.shape === 'icon' || s.iconProperty) { g.icons = true; }
@@ -395,12 +399,20 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     return tres;
   }
   const nv = prop ? prop.numericValue : undefined;
-  if (!nv || typeof nv.value !== 'number') { return noData(slot); }
-  const value = formatValue(nv.value, sel.fmt);
-  if (value === NO_DATA) { return noData(slot); }
-  const unit = typeof nv.unit === 'string'
+  const first = (nv && typeof nv.value === 'number') ? formatValue(nv.value, sel.fmt) : NO_DATA;
+  const unit = (nv && typeof nv.unit === 'string')
     ? truncateUtf8(nv.unit.replace(/[\x00-\x1f]/g, ''), MAX_UNIT_BYTES) : '';
-  const res: PluginResult = { slot: slot, value: value, unit: unit };
+  let value = first;
+  if (sel.property2) {
+    // "first/second": a missing part reads "--"; both missing, or too long for the value field, "--"
+    const prop2 = inst && inst.properties ? inst.properties[sel.property2] : undefined;
+    const nv2 = prop2 ? prop2.numericValue : undefined;
+    const second = (nv2 && typeof nv2.value === 'number') ? formatValue(nv2.value, sel.fmt) : NO_DATA;
+    value = (first === NO_DATA && second === NO_DATA) ? NO_DATA : first + '/' + second;
+    if (value.length > MAX_VALUE_BYTES) { value = NO_DATA; }
+  }
+  if (value === NO_DATA) { return noData(slot); }
+  const res: PluginResult = { slot: slot, value: value, unit: first === NO_DATA ? '' : unit };
   const icon = iconOf(inst, sel);
   if (icon) { res.icon = icon; }
   return res;

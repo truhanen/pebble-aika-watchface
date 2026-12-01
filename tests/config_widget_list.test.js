@@ -303,7 +303,7 @@ test('saved 1.x weather widgets load as rows bound to the Weather plugin (the co
   // an icon reading has no identifier choice: the config page stores 'icon' (shown as I), the same bytes as iconly
   assert.deepStrictEqual(v[2], row(WSEL('condition', 'i', { label: 'WEATHER Condition' }), 'icon', 6));
   assert.deepStrictEqual(v[3], row(WSEL('condition', 'i', { label: 'WEATHER Condition' }), 'icon', 4));
-  assert.deepStrictEqual(v[4], row(WSEL('high', 'n', { label: 'WEATHER High' }), 'unit', 31));
+  assert.deepStrictEqual(v[4], row(WSEL('low', 'n', { property2: 'high', label: 'WEATHER Low/High' }), 'unit', 31));
   assert.deepStrictEqual(v[5], row(WSEL('uv_index', 'n', { label: 'WEATHER UV index' }), 'none', 31));
   assert.deepStrictEqual(v[6], row({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
     stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, 'unit', 31));

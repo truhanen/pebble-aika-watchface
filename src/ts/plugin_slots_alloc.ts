@@ -21,6 +21,7 @@ import { normalizeRows as normalizeCurrencyRows, labelFor as pairLabel } from '.
 // A row selection -> the phone-side stored form (shape 'icon' / 't' / 's' + stat / absent = numeric, no label).
 export function toStoredSelection(sel: any): PluginSelection {
   const out: PluginSelection = { category: sel.category, item: sel.item, property: sel.property };
+  if (sel.shape === 'n' && sel.property2) { out.property2 = sel.property2; }
   if (sel.plugin) { out.plugin = sel.plugin; }
   if (sel.instanceId) { out.instanceId = sel.instanceId; }
   if (sel.shape === 'i') { out.shape = 'icon'; }

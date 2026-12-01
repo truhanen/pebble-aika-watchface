@@ -216,6 +216,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (inst !== '') { sel.instanceId = inst; }
     const ip = nonEmpty(raw.iconProperty);
     if (ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's') && ip !== property) { sel.iconProperty = ip; }
+    const p2 = nonEmpty(raw.property2);
+    if (p2 !== '' && sel.shape === 'n' && p2 !== property) { sel.property2 = p2; }   // second reading: "first/second"
     if (sel.shape === 'n' || sel.shape === 's') {
       const fmt = cleanFmt(raw.fmt);
       if (fmt) { sel.fmt = fmt; }
@@ -227,14 +229,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // Identity of a selection (the label is not part of it).
   function selKey(sel: any): string {
-    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property,
+    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
       normShape(sel.shape), sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       sel.px === ICON_PX_LARGE ? String(ICON_PX_LARGE) : ''].join('|');
   }
-  // The distinct plugin selections placed in the given lists (rows and rotating members),
-  // first occurrence order.
   // The selection of a plugin row as placed: cleaned, with the icon size (px 46) its font gives
   // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
   function placedSel(e: any, def: number): any {
@@ -245,6 +245,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (selHasIcon(s) && iconPxFor(normFont(e.font), def) === ICON_PX_LARGE) { s.px = ICON_PX_LARGE; }
     return s;
   }
+  // The distinct plugin selections placed in the given lists (rows and rotating members),
+  // first occurrence order.
   // `defaults[i]` is the default font of lists[i] (it resolves font 31): an icon selection placed
   // in a large font gets px 46, so the same reading at two sizes takes two slots.
   function collectSels(lists: any[], defaults?: number[]): any[] {
@@ -279,7 +281,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // Weather plugin (weather / location, first instance), or null for an id that is not one.
   // The max-rain windows 40..43 have no successor and become EMPTY (font kept).
   //   7 -> temperature + the condition icon (ident kept)   7 iconly, 37 -> condition icon
-  //   8 -> high   13 -> uv_index   44 -> the "hi rain 12 h" statistic preset (no plugin)
+  //   8 -> low + second reading high (low/high)   13 -> uv_index   44 -> the "hi rain 12 h" statistic preset (no plugin)
   const RAIN_PROPERTY = 'hourly_precipitation_amount';
   const OLD_RAIN_PROPERTY = 'hourly_precipitation';
   function weatherSel(property: string, shape: string, extra: any): any {
@@ -297,7 +299,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     } else if (id === 7 || id === 37) {
       sel = weatherSel('condition', 'i', null);
     } else if (id === 8) {
-      sel = weatherSel('high', 'n', null);
+      sel = weatherSel('low', 'n', { property2: 'high' });
     } else if (id === 13) {
       sel = weatherSel('uv_index', 'n', null);
     } else if (id === 44) {
@@ -513,7 +515,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (sel.shape === 's' && !sel.plugin) { return statLabel(sel); }
     const base = catWord(sel.category) + ' ' +
       (sel.shape === 's' && sel.stat ? sel.stat.fn + ' ' + capital(humanize(sel.property)) + ' ' + sel.stat.hours + ' h'
-        : capital(humanize(sel.property)));
+        : capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
     const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
     if (!it) { return sel.label ? sel.label : base; }
     if (!it.m) { return base; }
@@ -661,6 +663,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         p.property === sel.property && p.shape === normShape(sel.shape)));
     }
     out.push({ key: 'reading', label: 'Reading', chips: rc });
+    if (normShape(sel.shape) === 'n') {
+      const nums: any[] = [];
+      for (let i = 0; i < props.length; i++) { if (props[i].shape === 'n' && props[i].property !== sel.property) { nums.push(props[i]); } }
+      if (nums.length) {
+        const sc: any[] = [chip('', 'none', !sel.property2)];
+        for (let i = 0; i < nums.length; i++) { sc.push(chip(nums[i].property, capital(humanize(nums[i].property)), sel.property2 === nums[i].property)); }
+        out.push({ key: 'second', label: 'Second', chips: sc });
+      }
+    }
     if (normShape(sel.shape) === 's' && sel.stat) {
       const fc: any[] = [];
       for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FNS[i], sel.stat.fn === STAT_FNS[i])); }
@@ -725,8 +736,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.shape = value.substring(k + 1);
       if (sel.shape === 's') { if (!sel.stat) { sel.stat = { fn: 'hi', hours: 12 }; } } else { delete sel.stat; }
       if (sel.shape === 'i' || sel.iconProperty === sel.property) { delete sel.iconProperty; }
+      if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
       if (sel.shape === 'i' || sel.shape === 't') { delete sel.fmt; }
       r.ident = resolveIdentOf(r, r.ident);
+    } else if (key === 'second') {
+      if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
     } else if (key === 'fn' && sel.stat) {
       sel.stat.fn = value;
     } else if (key === 'window' && sel.stat) {
@@ -946,6 +960,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 5, label: 'TIME seconds' },
     { id: 11, label: 'TIME swatch beats' },
     { id: 30, label: 'DATE wkday dd' },
+    { id: 45, label: 'DATE wkday d' },
     { id: 31, label: 'DATE wkday d.m.' },
     { id: 32, label: 'DATE wkday' },
     { id: 26, label: 'DATE d.m.' },
@@ -971,7 +986,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { code: 0, label: '5 s' },
     { code: 1, label: '10 s' },
     { code: 2, label: '30 s' },
-    { id: 45, label: 'DATE wkday d' },
     { code: 3, label: '1 min' },
     { code: 4, label: '2 min' },
     { code: 5, label: '5 min' },
@@ -1279,11 +1293,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const own = JSON.parse(JSON.stringify(slots));
     if (mi >= 0) { own[idx].members[mi] = { id: 0 }; } else { own[idx] = { id: 0 }; }
     const lists: any[] = [own];
+    const defs: number[] = [cfgDefFont];   // each list's default font: it fixes the icon size (selection identity)
     try {
       const items = (clayConfig && clayConfig.getItemsByType) ? clayConfig.getItemsByType('widgetList') : [];
       for (let i = 0; i < items.length; i++) {
         if (items[i].$element && items[i].$element[0] === root) { continue; }
         lists.push(items[i].get());
+        defs.push(parseInt(items[i].config && items[i].config.defaultFont, 10));
       }
     } catch (e) { /* only this list */ }
     return collectSels(lists, defs);
@@ -1293,13 +1309,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const rowEl = topRowOf(sumEl);
     const idx = rowEl ? rowIndexOf(rowEl) : -1;
     if (idx === -1 || !slots[idx]) { return; }
-    const defs: number[] = [cfgDefFont];   // each list's default font: it fixes the icon size (selection identity)
     const memEl = sumEl.closest('.wl-mem') as HTMLElement;
     let mi = -1;
     if (memEl) {
       const mems = (memEl.parentNode as HTMLElement).querySelectorAll('.wl-mem');
       for (let k = 0; k < mems.length; k++) { if (mems[k] === memEl) { mi = k; break; } }
-        defs.push(parseInt(items[i].config && items[i].config.defaultFont, 10));
     }
     let current: any;
     if (mi >= 0) { current = slots[idx].members[mi]; }

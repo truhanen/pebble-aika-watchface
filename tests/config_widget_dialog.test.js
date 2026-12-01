@@ -131,7 +131,7 @@ test('native entries show only Font and Shown as; Empty only Font; icon-only 38 
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'dp', 'trim', 'ident', 'font']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'dp', 'trim', 'ident', 'font']);
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
@@ -544,6 +544,46 @@ test('migration: precision / trim of the 1.x coin and pair rows become sel.fmt (
   assert.deepStrictEqual(dlg.fmtFromLegacy(8, 5), { dp: 4, trim: 3 });
   assert.deepStrictEqual(dlg.fmtFromLegacy(0, 0), { dp: 0 });
   assert.deepStrictEqual(dlg.fmtFromLegacy(-1, 2), { trim: 2 });
+});
+
+// ------------------------------------------------------------ second reading
+
+test('Second: none + the other numeric readings, only for a numeric reading; stored as property2', () => {
+  const { m, d } = open();
+  d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(d.chips('second'), ['none', 'High', 'Low', 'UV index']);   // not Temperature itself, no icon / series
+  assert.deepStrictEqual(d.on('second'), ['none']);
+  d.tap('reading', 'Low');
+  assert.deepStrictEqual(d.chips('second'), ['none', 'Temperature', 'High', 'UV index']);
+  d.tap('second', 'High');
+  assert.deepStrictEqual(d.on('second'), ['High']);
+  d.done().click();
+  const v = m.value()[0];
+  assert.strictEqual(v.sel.property, 'low');
+  assert.strictEqual(v.sel.property2, 'high');
+  assert.strictEqual(v.sel.label, 'WEATHER Low/High · Jyväskylä');
+  const d2 = m.open(0);
+  d2.tap('second', 'none');
+  d2.done().click();
+  assert.strictEqual(m.value()[0].sel.property2, undefined);
+  const d3 = m.open(0);
+  d3.tap('second', 'High');
+  d3.tap('reading', 'Condition icon');
+  assert.ok(d3.rowKeys().indexOf('second') === -1, 'no Second row for an icon reading');
+  d3.tap('reading', 'Hourly temperature series');
+  assert.ok(d3.rowKeys().indexOf('second') === -1, 'nor for a series');
+  d3.tap('reading', 'High');
+  assert.deepStrictEqual(d3.on('second'), ['none'], 'leaving a numeric reading dropped the second one');
+});
+
+test('Second: picking it as the Reading drops it; property2 is part of the selection identity', () => {
+  const lowHigh = Object.assign({}, TEMP, { property: 'low', property2: 'high' });
+  const { d } = open([plug(lowHigh)]);
+  d.tap('reading', 'High');
+  assert.deepStrictEqual(d.on('second'), ['none']);
+  assert.notStrictEqual(dlg.selKey(lowHigh), dlg.selKey(Object.assign({}, lowHigh, { property2: undefined })));
+  assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { property2: 'low' })).property2, undefined);
+  assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { shape: 't' })).property2, undefined);
 });
 
 // -------------------------------------------- 32 readings count icon sizes (allocation identity)

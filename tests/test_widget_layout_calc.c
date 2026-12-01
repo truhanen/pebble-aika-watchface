@@ -59,6 +59,17 @@ static void test_runs(void) {
   assert(wl_split_runs(leco60, "1%2%3%", r, 2) == 2);         // overflow merges into the last
   assert(r[1].start + r[1].len == 6);
   assert(wl_split_runs(wl_metrics(5), "-3\xc2\xb0", r, 4) == 1);   // all in Gothic
+  // A plugin value "low/high" ("--/8", "12.5/-8.3") is plain text: every font covers or falls back
+  // for '/', the runs tile the whole string, and only a UNIT label is split into a fraction.
+  const char *two[] = { "12.5/-8.3", "--/8", "-3.04/10", "1/--" };
+  for (int f = 0; f < WL_FONT_COUNT; f++) {
+    for (int k = 0; k < 4; k++) {
+      int n = wl_split_runs(wl_metrics(f), two[k], r, 4), end = 0;
+      assert(n >= 1);
+      for (int i = 0; i < n; i++) { assert(r[i].start == end); end += r[i].len; }
+      assert(end == (int)strlen(two[k]));
+    }
+  }
 }
 
 static void test_vertical(void) {

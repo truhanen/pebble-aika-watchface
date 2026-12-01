@@ -23,7 +23,7 @@ typedef enum {
 // Settings struct. Persisted as one raw blob (SETTINGS_PERSIST_KEY); a blob written
 // with a different CURRENT_SETTINGS_VERSION is discarded and defaults are used. Fields may
 // be appended at the END without a version bump: a shorter stored blob (down to the end of
-// btWarnColor, the last field of the original layout) is loaded over the defaults.
+// alarmFgColor, the last field of the original layout) is loaded over the defaults.
 typedef struct {
   // Colors. A colour a user can configure must ALSO be mapped in Theme_update
   // (src/c/theme.c): drawing code reads theme.*, never settings.*Color, directly.
@@ -33,25 +33,23 @@ typedef struct {
   // general
   uint8_t languageId;
   bool showLeadingZero;
-  bool btVibe;
+  bool reserved_btVibe;          // unused since the alarms (alarm_list.h); kept so the persisted layout is unchanged
   VibeIntervalType hourlyVibe;
   uint8_t pollIntervalMin;   // watch->phone data request interval (min)
 
   // widget options
-  bool activateDisconnectIcon;
+  bool reserved_activateDisconnectIcon;   // unused since the alarms; kept for the same reason
   bool reserved_useMetric;       // unused since the built-in weather was dropped; kept so the persisted layout is unchanged
-  bool disableAutobattery;
-  uint8_t autoBatteryThreshold;  // auto-battery shows at or below this percent (or while charging)
+  bool reserved_disableAutobattery;       // unused since the alarms; kept for the same reason
+  uint8_t reserved_autoBatteryThreshold;  // unused since the alarms; kept for the same reason
   char altclockName[8];
   int altclockOffset;
   char decimalSeparator;
   uint8_t reserved_precipUnit;   // unused since the built-in rain widgets were dropped; kept for the same reason
 
-  // Fallback (auto-battery / BT-disconnect) placement:
-  //   fallbackColumn: 0 = Automatic, 1 = Left list, 2 = Right list.
-  //   fallbackPosition: 1-based slot; <= count replaces, == count+1 appends.
-  uint8_t fallbackColumn;
-  uint8_t fallbackPosition;
+  // The auto-battery / BT-disconnect fallback placement; unused since the alarms' Replace signal.
+  uint8_t reserved_fallbackColumn;
+  uint8_t reserved_fallbackPosition;
 
   // Unused since the electricity logic moved into Aika's phone plugin (2.0); the fields stay (same
   // types, same order) so the persisted layout is unchanged (no CURRENT_SETTINGS_VERSION bump),
@@ -82,13 +80,15 @@ typedef struct {
   GColor nightBgColor;
   GColor nightFgColor;
 
-  // Warning frame: battery percent / battery-days (tenths) triggers (0 = off) and
-  // the BT-disconnect trigger.
-  uint8_t batteryWarnPct;
-  uint8_t batteryWarnDaysTenths;
-  GColor batteryWarnColor;
-  uint8_t btWarnBorder;   // bool
-  GColor btWarnColor;
+  // The old warning-frame triggers are unused since the alarms (alarm_list.h); their bytes stay.
+  // The two colour bytes were the warning-frame colours and are now the alarm colours (the
+  // border and the highlight): alarmBgColor (default red), alarmFgColor (default white). Not
+  // night-mapped (Theme exposes them as they are).
+  uint8_t reserved_batteryWarnPct;
+  uint8_t reserved_batteryWarnDaysTenths;
+  GColor alarmBgColor;
+  uint8_t reserved_btWarnBorder;
+  GColor alarmFgColor;
 
   // Clock centre. Stored INVERTED (0 = the centre moves, the default) so a blob written
   // before this field existed -- whose trailing bytes are zero -- reads as "moving".
@@ -102,7 +102,6 @@ typedef struct {
 // Dynamic settings (calculated at runtime based on currently-selected widgets)
 typedef struct {
   bool updateScreenEverySecond;
-  bool enableAutoBatteryWidget;
   bool enableBeats;
   bool enableAltTimeZone;
 } DynamicSettings;

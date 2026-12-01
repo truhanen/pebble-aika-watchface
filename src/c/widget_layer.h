@@ -10,7 +10,7 @@ void WidgetLayer_init(void);
 void WidgetLayer_deinit(void);
 // Re-parse the three widget lists; call after settings.*WidgetList changed.
 void WidgetLayer_reload(void);
-// Resolve the active member of every slot (rotation, auto-battery / BT fallback) and
+// Resolve the active member of every slot (rotation, the alarms' Replace rule) and
 // place everything for a face of the given bounds.
 void WidgetLayer_prepare(GRect bounds);
 void WidgetLayer_drawIcons(GContext *ctx);

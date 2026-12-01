@@ -9,15 +9,12 @@
 // default. Kept in its own module so tests can assert coverage without loading
 // index.ts's Pebble runtime.
 export const STRAIGHT_THROUGH_KEYS: string[] = [
-  'SettingLanguageID', 'SettingShowLeadingZero', 'SettingDisconnectIcon',
-  'SettingBluetoothVibe', 'SettingHourlyVibe',
-  'SettingDisableAutobattery', 'SettingAltClockName', 'SettingAltClockOffset',
+  'SettingLanguageID', 'SettingShowLeadingZero', 'SettingHourlyVibe',
+  'SettingAltClockName', 'SettingAltClockOffset',
   'SettingDecimalSep',
   'SettingPollIntervalMin',
-  'SettingAutoBatteryThreshold', 'SettingFallbackColumn', 'SettingFallbackPosition',
   'SettingNightRotationMode', 'SettingNightRotationStart', 'SettingNightRotationEnd',
   'SettingNightSlowRotation', 'SettingNightColors',
-  'SettingBatteryWarnPct', 'SettingBatteryWarnDays', 'SettingBtWarnBorder',
   'SettingMovingCentre', 'SettingMinuteOffscreen',
 ];
 
@@ -29,12 +26,23 @@ export const PHONE_ONLY_KEYS: string[] = [
   'SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct',
 ];
 
+// Clay items of the retired Bluetooth / auto-battery / warning-border features. The watch no longer
+// reads them (the alarms replace them: docs/widget_contract.md), so they are NOT sent; the items
+// stay in config_clay.ts until the alarm config page removes them, and the migration (which turns
+// them into alarm rows) still reads their stored values.
+export const RETIRED_WATCH_KEYS: string[] = [
+  'SettingDisconnectIcon', 'SettingBluetoothVibe', 'SettingDisableAutobattery',
+  'SettingAutoBatteryThreshold', 'SettingFallbackColumn', 'SettingFallbackPosition',
+  'SettingBatteryWarnPct', 'SettingBatteryWarnDays', 'SettingBtWarnBorder',
+  'SettingBatteryWarnColor', 'SettingBtWarnColor',
+];
+
 // Colour settings, sent on index.ts's own path: Clay yields a 24-bit RGB value which the
 // watch decodes with GColorFromHEX. Kept here, not inline in index.ts, so
 // config_send_keys.test.js can assert that every Clay colour item is actually sent -- the same class of silent bug the
 // straight-through coverage test exists for.
 export const COLOR_KEYS: string[] = [
   'SettingColorTime', 'SettingColorBG',
-  'SettingBatteryWarnColor', 'SettingBtWarnColor',
+  'SettingAlarmBgColor', 'SettingAlarmFgColor',
   'SettingNightBgColor', 'SettingNightFgColor',
 ];

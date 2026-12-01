@@ -7,6 +7,7 @@
 #include "night_window_calc.h"
 #include "widget_list.h"
 #include "test_hooks.h"
+#include "alarms.h"
 
 void (*message_processed_callback)(void);
 
@@ -75,7 +76,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   // does this message contain new config information?
   Tuple *timeColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingColorTime);
   Tuple *bgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingColorBG);
-  Tuple *btVibe_tuple = dict_find(iterator, MESSAGE_KEY_SettingBluetoothVibe);
   Tuple *pollInterval_tuple = dict_find(iterator, MESSAGE_KEY_SettingPollIntervalMin);
   Tuple *nightRotMode_tuple = dict_find(iterator, MESSAGE_KEY_SettingNightRotationMode);
   Tuple *nightRotStart_tuple = dict_find(iterator, MESSAGE_KEY_SettingNightRotationStart);
@@ -84,13 +84,10 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *nightColors_tuple = dict_find(iterator, MESSAGE_KEY_SettingNightColors);
   Tuple *nightBgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingNightBgColor);
   Tuple *nightFgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingNightFgColor);
-  Tuple *batWarnPct_tuple = dict_find(iterator, MESSAGE_KEY_SettingBatteryWarnPct);
-  Tuple *batWarnDays_tuple = dict_find(iterator, MESSAGE_KEY_SettingBatteryWarnDays);
-  Tuple *batWarnColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingBatteryWarnColor);
-  Tuple *btWarnBorder_tuple = dict_find(iterator, MESSAGE_KEY_SettingBtWarnBorder);
+  Tuple *alarmBgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingAlarmBgColor);
+  Tuple *alarmFgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingAlarmFgColor);
   Tuple *movingCentre_tuple = dict_find(iterator, MESSAGE_KEY_SettingMovingCentre);
   Tuple *minuteOffscreen_tuple = dict_find(iterator, MESSAGE_KEY_SettingMinuteOffscreen);
-  Tuple *btWarnColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingBtWarnColor);
   Tuple *language_tuple = dict_find(iterator, MESSAGE_KEY_SettingLanguageID);
   Tuple *leadingZero_tuple = dict_find(iterator, MESSAGE_KEY_SettingShowLeadingZero);
   Tuple *hourlyVibe_tuple = dict_find(iterator, MESSAGE_KEY_SettingHourlyVibe);
@@ -107,13 +104,7 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
 
   Tuple *decimalSeparator_tuple = dict_find(iterator, MESSAGE_KEY_SettingDecimalSep);
 
-  Tuple *autobattery_tuple = dict_find(iterator, MESSAGE_KEY_SettingDisableAutobattery);
-
-  Tuple *activateDisconnectIcon_tuple = dict_find(iterator, MESSAGE_KEY_SettingDisconnectIcon);
-
-  Tuple *autoBatteryThreshold_tuple = dict_find(iterator, MESSAGE_KEY_SettingAutoBatteryThreshold);
-  Tuple *fallbackColumn_tuple = dict_find(iterator, MESSAGE_KEY_SettingFallbackColumn);
-  Tuple *fallbackPosition_tuple = dict_find(iterator, MESSAGE_KEY_SettingFallbackPosition);
+  Tuple *alarms_tuple = dict_find(iterator, MESSAGE_KEY_WidgetAlarms);
 
   if(timeColor_tuple != NULL) {
     settings.timeColor = GColorFromHEX(timeColor_tuple->value->int32);
@@ -123,35 +114,18 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     settings.timeBgColor = GColorFromHEX(bgColor_tuple->value->int32);
   }
 
-  // Warning frame. Out-of-range values are ignored rather than clamped, matching the
-  // night-window apply above: a garbled message must not rewrite a good setting.
-  if(batWarnPct_tuple != NULL) {
-    int v = batWarnPct_tuple->value->int32;
-    if (v >= 0 && v <= 100) { settings.batteryWarnPct = (uint8_t)v; }
+  // The alarm colours (24-bit RGB like the others; not night-mapped).
+  if(alarmBgColor_tuple != NULL) {
+    settings.alarmBgColor = GColorFromHEX(alarmBgColor_tuple->value->int32);
   }
-  if(batWarnDays_tuple != NULL) {
-    int v = batWarnDays_tuple->value->int32;
-    if (v >= 0 && v <= 100) { settings.batteryWarnDaysTenths = (uint8_t)v; }
-  }
-  if(batWarnColor_tuple != NULL) {
-    settings.batteryWarnColor = GColorFromHEX(batWarnColor_tuple->value->int32);
-  }
-  if(btWarnBorder_tuple != NULL) {
-    settings.btWarnBorder = btWarnBorder_tuple->value->int32 ? 1 : 0;
+  if(alarmFgColor_tuple != NULL) {
+    settings.alarmFgColor = GColorFromHEX(alarmFgColor_tuple->value->int32);
   }
   if(movingCentre_tuple != NULL) {
     settings.fixedCentre = movingCentre_tuple->value->int32 ? 0 : 1;
   }
   if(minuteOffscreen_tuple != NULL) {
     settings.minuteFinite = minuteOffscreen_tuple->value->int32 ? 0 : 1;
-  }
-  if(btWarnColor_tuple != NULL) {
-    settings.btWarnColor = GColorFromHEX(btWarnColor_tuple->value->int32);
-  }
-
-
-  if(btVibe_tuple != NULL) {
-    settings.btVibe = (bool)btVibe_tuple->value->int8;
   }
 
 
@@ -201,9 +175,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     settings.showLeadingZero = (bool)leadingZero_tuple->value->int8;
   }
 
-  if(autobattery_tuple != NULL) {
-    settings.disableAutobattery = (bool)autobattery_tuple->value->int8;
-  }
 
 
 
@@ -233,6 +204,15 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   apply_widget_list(rightWidgetList_tuple, WIDGET_POS_RIGHT);
   apply_widget_list(centerWidgetList_tuple, WIDGET_POS_CENTER);
 
+  // The alarm records (WidgetAlarms) go with the lists: a message that carries lists but no
+  // WidgetAlarms means no alarms (the phone leaves the key out then). They are sanitized against
+  // the lists at the next layout (WidgetLayer_reload).
+  if (alarms_tuple != NULL && alarms_tuple->type == TUPLE_BYTE_ARRAY) {
+    Alarms_set(alarms_tuple->value->data, alarms_tuple->length);
+  } else if (widgetList_tuple || rightWidgetList_tuple || centerWidgetList_tuple) {
+    Alarms_set(NULL, 0);
+  }
+
   if(altclockName_tuple != NULL) {
     strncpy(settings.altclockName, altclockName_tuple->value->cstring, sizeof(settings.altclockName));
   }
@@ -245,23 +225,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     settings.decimalSeparator = (char)decimalSeparator_tuple->value->int8;
   }
 
-
-  if(activateDisconnectIcon_tuple != NULL) {
-    settings.activateDisconnectIcon = (bool)activateDisconnectIcon_tuple->value->int8;
-  }
-
-  if(autoBatteryThreshold_tuple != NULL) {
-    int v = autoBatteryThreshold_tuple->value->int32;
-    if (v >= 1 && v <= 100) { settings.autoBatteryThreshold = (uint8_t)v; }
-  }
-  if(fallbackColumn_tuple != NULL) {
-    int v = fallbackColumn_tuple->value->int32;
-    if (v >= 0 && v <= 2) { settings.fallbackColumn = (uint8_t)v; }
-  }
-  if(fallbackPosition_tuple != NULL) {
-    int v = fallbackPosition_tuple->value->int32;
-    if (v >= 1 && v <= MAX_WIDGET_SLOTS + 1) { settings.fallbackPosition = (uint8_t)v; }
-  }
 
   // Save the new settings to persistent storage -- but only if a Setting* key actually
   // changed the struct. Settings_saveToStorage() also re-derives dynamicSettings, which

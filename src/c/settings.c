@@ -24,13 +24,8 @@ static void set_defaults(void) {
   settings.hourlyVibe = NO_VIBE;
   settings.pollIntervalMin = 30;
 
-  settings.activateDisconnectIcon = true;
-  settings.autoBatteryThreshold = 10;
   strncpy(settings.altclockName, "ALT", sizeof(settings.altclockName));
   settings.decimalSeparator = '.';
-  settings.fallbackColumn = 0;
-  settings.fallbackPosition = 1;
-
 
   settings.nightMode = NIGHT_WINDOW_OFF;
   settings.nightStartHour = 23;
@@ -40,8 +35,8 @@ static void set_defaults(void) {
   settings.nightBgColor = GColorBlack;
   settings.nightFgColor = GColorWhite;
 
-  settings.batteryWarnColor = GColorRed;
-  settings.btWarnColor = GColorYellow;
+  settings.alarmBgColor = GColorRed;
+  settings.alarmFgColor = GColorWhite;
 
   settings.fixedCentre = 0;   // moving clock centre ON
   settings.minuteFinite = 0;   // minute hand runs off the screen; 1 = finite with its head
@@ -69,8 +64,8 @@ static void set_defaults(void) {
   Settings_setWidgetList(WIDGET_POS_CENTER, CENTER, sizeof CENTER);
 }
 
-// Size of the blob before fixedCentre was appended (end of btWarnColor).
-#define LEGACY_SETTINGS_SIZE (offsetof(Settings, btWarnColor) + sizeof(GColor))
+// Size of the blob before fixedCentre was appended (end of alarmFgColor, once btWarnColor).
+#define LEGACY_SETTINGS_SIZE (offsetof(Settings, alarmFgColor) + sizeof(GColor))
 
 void Settings_loadFromStorage() {
   set_defaults();
@@ -98,13 +93,6 @@ void Settings_loadFromStorage() {
   if (settings.nightEndHour > 23) { settings.nightEndHour = 7; }
   if (settings.nightSlowRotation > 1) { settings.nightSlowRotation = 1; }
   if (settings.nightColors > 1) { settings.nightColors = 0; }
-  if (settings.autoBatteryThreshold < 1 || settings.autoBatteryThreshold > 100) { settings.autoBatteryThreshold = 10; }
-  if (settings.fallbackColumn > 2) { settings.fallbackColumn = 0; }
-  if (settings.fallbackPosition < 1 || settings.fallbackPosition > MAX_WIDGET_SLOTS + 1) { settings.fallbackPosition = 1; }
-  if (settings.batteryWarnPct > 100) { settings.batteryWarnPct = 0; }
-  // 100 tenths = 10 days; a larger threshold would mean "always warning".
-  if (settings.batteryWarnDaysTenths > 100) { settings.batteryWarnDaysTenths = 0; }
-  if (settings.btWarnBorder > 1) { settings.btWarnBorder = 0; }
   if (settings.fixedCentre > 1) { settings.fixedCentre = 0; }
   if (settings.minuteFinite > 1) { settings.minuteFinite = 0; }
 
@@ -137,14 +125,12 @@ void Settings_saveToStorage() {
 static void dyn_scan_cb(uint8_t w, void *ctx) {
   (void)ctx;
   if (w == SECONDS) { dynamicSettings.updateScreenEverySecond = true; }
-  if (w == BATTERY_METER) { dynamicSettings.enableAutoBatteryWidget = false; }
   if (w == BEATS) { dynamicSettings.enableBeats = true; }
   if (w == ALT_TIME_ZONE) { dynamicSettings.enableAltTimeZone = true; }
 }
 
 void Settings_updateDynamicSettings() {
   dynamicSettings.updateScreenEverySecond = false;
-  dynamicSettings.enableAutoBatteryWidget = true;
   dynamicSettings.enableBeats = false;
   dynamicSettings.enableAltTimeZone = false;
 

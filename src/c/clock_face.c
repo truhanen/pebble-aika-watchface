@@ -17,6 +17,7 @@
 #include "settings.h"
 #include "theme.h"
 #include "warn_border_calc.h"
+#include "alarms.h"
 #include "battery_days.h"
 #include "test_hooks.h"
 #include "font_specimen.h"
@@ -142,23 +143,13 @@ static void draw_ticks(GContext *ctx, GColor bg, GColor fg) {
 // centred on the path, so a width-3 stroke on a path inset 1 px occupies 3 rows.
 #define WARN_BORDER_WIDTH 3
 
-// Warning frame just inside the edge strip. Drawn last so nothing occludes it.
+// Alarm border just inside the edge strip, while an active alarm carries the border signal, in the
+// alarm background colour (kept visible against the face background). Drawn last so nothing
+// occludes it. The alarm states are the ones WidgetLayer_prepare just evaluated.
 static void draw_warn_border(GContext *ctx, GRect bounds) {
-  // Feature entirely off (the default): skip the service peeks.
-  if (settings.batteryWarnPct == 0 && settings.batteryWarnDaysTenths == 0
-      && settings.btWarnBorder == 0) { return; }
-
-  BatteryChargeState charge = battery_state_service_peek();
-  int kind = warn_border_kind(charge.charge_percent, charge.is_charging,
-                              BatteryDays_currentEstimateTenths(),
-                              settings.batteryWarnPct, settings.batteryWarnDaysTenths,
-                              bluetooth_connection_service_peek(),
-                              settings.btWarnBorder != 0);
-  if (kind == WARN_BORDER_NONE) { return; }
-
   GColor c;
-  c.argb = warn_border_color(kind, settings.batteryWarnColor.argb,
-                             settings.btWarnColor.argb, theme.timeBgColor.argb);
+  c.argb = warn_border_color(Alarms_borderActive(), theme.alarmBgColor.argb, theme.timeBgColor.argb);
+  if (c.argb == 0) { return; }
   graphics_context_set_stroke_color(ctx, c);
   graphics_context_set_stroke_width(ctx, WARN_BORDER_WIDTH);
   graphics_draw_rect(ctx, grect_inset(bounds, GEdgeInsets(CF_STRIP_W + 1)));

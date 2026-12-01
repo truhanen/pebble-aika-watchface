@@ -16,6 +16,8 @@ typedef struct {
   GColor timeBgColor;
   GColor iconFillColor;        // widget icons follow the hands: fill = background,
   GColor iconStrokeColor;      // stroke = hand colour
+  GColor alarmBgColor;         // the alarm border and the highlight rectangle (not night-mapped)
+  GColor alarmFgColor;         // the highlighted widget's value / unit / icon
 } Theme;
 
 extern Theme theme;

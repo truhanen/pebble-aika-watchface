@@ -8,6 +8,9 @@
 #include "shadow_skip_calc.h"
 #include "clock_face_calc.h"
 #include "test_hooks.h"
+#include "alarms.h"
+#include "alarm_layout.h"
+#include "theme.h"
 
 // One slot as shown right now: the active member, its size, and the height the slot
 // reserves (the tallest member, so the column does not reflow as a group rotates).
@@ -16,6 +19,7 @@ typedef struct {
   WidgetSize size;
   int16_t slot_h;
   WlItemDims dims;   // of the active member
+  bool highlight;    // the widget drawn here has an active alarm with the highlight signal
 } Active;
 
 // An item with its final boxes.
@@ -23,6 +27,7 @@ typedef struct {
   WidgetCtx ctx;
   GRect icon_box, value_box;
   bool has_icon, has_value;
+  bool highlight;    // alarm colours on a rounded rectangle
 } Placed;
 
 #define MAX_PLACED (2 * MAX_WIDGET_SLOTS + 2)
@@ -31,7 +36,13 @@ static WidgetSlot s_slots[WIDGET_POS_COUNT][MAX_WIDGET_SLOTS];
 static int s_slot_count[WIDGET_POS_COUNT];
 static Placed s_placed[MAX_PLACED];
 static int s_placed_count;
+static GRect s_bounds;    // the face's bounds of this frame
 static SsScene s_scene;   // this frame's hands and widget boxes, for skipping invisible shadows
+
+// The WidgetAlarms list number of a widget position (alarm_list.h: 0 centre, 1 left, 2 right).
+static int alarm_list_of(int pos) {
+  return pos == WIDGET_POS_CENTER ? ALARM_LIST_CENTRE : (pos == WIDGET_POS_LEFT ? ALARM_LIST_LEFT : ALARM_LIST_RIGHT);
+}
 
 void WidgetLayer_init(void) {
   Widgets_init();
@@ -46,6 +57,14 @@ void WidgetLayer_reload(void) {
     const uint8_t *list = Settings_widgetList(pos, &n);
     s_slot_count[pos] = WidgetList_parse(list, n, s_slots[pos], MAX_WIDGET_SLOTS);
   }
+  // The alarm records follow the lists (every list change ends here).
+  const WidgetSlot *lists[ALARM_LIST_COUNT];
+  int counts[ALARM_LIST_COUNT];
+  for (int pos = 0; pos < WIDGET_POS_COUNT; pos++) {
+    lists[alarm_list_of(pos)] = s_slots[pos];
+    counts[alarm_list_of(pos)] = s_slot_count[pos];
+  }
+  Alarms_sanitize(lists, counts);
 }
 
 static WlItemDims dims_of(const WidgetCtx *c, const WidgetSize *s) {
@@ -80,6 +99,7 @@ static void measure_member(int pos, const WidgetSlot *slot, int member, WidgetCt
 static void resolve_slot(int pos, const WidgetSlot *slot, int sod, Active *a) {
   int active = WidgetSlot_activeIndex(slot, sod);
   a->slot_h = 0;
+  a->highlight = false;
   for (int m = 0; m < slot->count; m++) {
     WidgetCtx c;
     WidgetSize s;
@@ -101,66 +121,52 @@ static int seconds_of_day(void) {
 #endif
 }
 
-static bool auto_battery_shown(void) {
-  if (settings.disableAutobattery || !dynamicSettings.enableAutoBatteryWidget) { return false; }
-  BatteryChargeState st = battery_state_service_peek();
-  return st.charge_percent <= settings.autoBatteryThreshold || st.is_charging;
-}
-
 static void column_heights(const Active *col, int n, int16_t *h) {
   for (int i = 0; i < n; i++) { h[i] = col[i].slot_h; }
 }
 
-static void set_fallback(int pos, Active *a, uint8_t id, int font) {
-  a->ctx.id = id;
-  a->ctx.font = (uint8_t)font;
-  a->ctx.ident = WL_IDENT_ICON;
-  Widgets_get(id)->measure(&a->ctx, &a->size);
-  a->dims = dims_of(&a->ctx, &a->size);
-  a->slot_h = (int16_t)widget_height(&a->ctx, &a->size);
-  (void)pos;
-}
-
-// Auto-battery / BT-disconnect substitution into the edge columns (battery has
-// priority over BT).
-static void apply_fallback(Active col[2][MAX_WIDGET_SLOTS + 1], int n[2], int inner) {
-  bool disconnected = settings.activateDisconnectIcon && !bluetooth_connection_service_peek();
-  bool battery = auto_battery_shown();
-  if (!battery && !disconnected) { return; }
-  uint8_t fb = battery ? BATTERY_METER : BLUETOOTH_DISCONNECT;
-
-  int16_t h[2][MAX_WIDGET_SLOTS + 1];
-  int vis[2];
-  for (int c = 0; c < 2; c++) {
-    column_heights(col[c], n[c], h[c]);
-    vis[c] = wl_column_visible(h[c], n[c], inner, WL_MIN_COLUMN_GAP);
+// The Replace rule (alarm_layout.h) on one column: inactive replacers drop out, an active one is
+// drawn in the slot it took (that slot keeps its font and position; the widget's height may
+// differ, so the slot's height does) or keeps a slot of its own. Compacts col in place, returns the new count.
+static int apply_replace(int pos, Active *col, int n) {
+  AlSlotIn in[MAX_WIDGET_SLOTS];
+  uint8_t sig[MAX_WIDGET_SLOTS];
+  bool act[MAX_WIDGET_SLOTS], has[MAX_WIDGET_SLOTS];
+  bool any = false;
+  for (int i = 0; i < n; i++) {
+    const WidgetSlot *sl = &s_slots[pos][i];
+    sig[i] = 0;
+    act[i] = false;
+    has[i] = Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, &sig[i], &act[i]);
+    in[i].is_replacer = has[i] && (sig[i] & ALARM_SIG_REPLACE_ANY) != 0;
+    in[i].target_empty = has[i] && !(sig[i] & ALARM_SIG_REPLACE) && (sig[i] & ALARM_SIG_REPLACE_EMPTY);
+    in[i].active = act[i];
+    in[i].is_empty = sl->count == 1 && sl->members[0] == EMPTY;
+    if (has[i]) { any = true; }
   }
-
-  if (settings.fallbackColumn == 0) {
-    // AUTOMATIC: the left column hosts it if anything is visible there, else the right
-    int c = vis[0] > 0 ? 0 : (vis[1] > 0 ? 1 : -1);
-    if (c >= 0) {
-      int idx = vis[c] - 1;   // the last visible slot (vis[c] > 0 here)
-      set_fallback(c, &col[c][idx], fb, col[c][idx].ctx.font);
+  if (!any) { return n; }   // no alarm in this column
+  int8_t out[MAX_WIDGET_SLOTS];
+  AlarmLayout_resolve(in, n, out);
+  int m = 0;
+  for (int i = 0; i < n; i++) {
+    int src = out[i];
+    if (src == AL_HIDDEN) { continue; }
+    Active a = col[i];
+    if (src != i) {   // the replacer takes slot i, keeping its font (the old fallback semantics)
+      WidgetCtx c;
+      WidgetSize sz;
+      measure_member(pos, &s_slots[pos][src], 0, &c, &sz);
+      c.font = a.ctx.font;
+      Widgets_get(c.id)->measure(&c, &sz);
+      a.ctx = c;
+      a.size = sz;
+      a.dims = dims_of(&c, &sz);
+      a.slot_h = (int16_t)widget_height(&c, &sz);
     }
-    return;
+    a.highlight = has[src] && act[src] && (sig[src] & ALARM_SIG_HIGHLIGHT);
+    col[m++] = a;
   }
-  // MANUAL: pinned to the chosen column at the configured position
-  int c = settings.fallbackColumn - 1;
-  Active probe;
-  set_fallback(c, &probe, fb, WIDGET_FONT_DEFAULT_SIDE);
-  int total = 0;
-  for (int i = 0; i < n[c]; i++) { total += h[c][i]; }
-  bool append_fits = vis[c] == n[c] && n[c] < MAX_WIDGET_SLOTS &&
-                     total + probe.slot_h + n[c] * WL_MIN_COLUMN_GAP <= inner;
-  int idx;
-  bool append;
-  WidgetList_fallbackPlace(n[c], vis[c], append_fits, settings.fallbackPosition, &idx, &append);
-  if (append) {
-    col[c][n[c]++] = probe;
-  } else {
-    set_fallback(c, &col[c][idx], fb, col[c][idx].ctx.font);
-  }
+  return m;
 }
 
 // Place an item whose slot is slot_h high from slot_top (wl_place_v keeps everything it
@@ -173,6 +179,7 @@ static void place(const Active *a, int pos, int screen_w, int slot_top, int slot
   wl_place_v(&a->dims, slot_h, &vp);
   Placed *p = &s_placed[s_placed_count++];
   p->ctx = a->ctx;
+  p->highlight = a->highlight;
   p->has_value = a->size.value_w > 0;
   p->has_icon = a->size.icon_w > 0;
   p->value_box = GRect(hp.value_x, slot_top + vp.ink_top, a->size.value_w, a->size.ink_h);
@@ -206,13 +213,12 @@ static void place_column(const Active *col, int n, int pos, GRect bounds) {
 }
 
 void WidgetLayer_prepare(GRect bounds) {
+  s_bounds = bounds;
   s_placed_count = 0;
   s_scene.n_items = 0;
   s_scene.has_hands = false;
   int sod = seconds_of_day();
-  int ctop, cbottom;
-  wl_column_bounds(bounds.size.h, CF_STRIP_W, &ctop, &cbottom);
-  int inner = cbottom - ctop;
+  Alarms_evaluate();   // the states the layout and the signals below read
 
   static Active col[WIDGET_POS_COUNT][MAX_WIDGET_SLOTS + 1];
   int n[WIDGET_POS_COUNT];
@@ -220,7 +226,7 @@ void WidgetLayer_prepare(GRect bounds) {
     n[c] = s_slot_count[c];
     for (int i = 0; i < n[c]; i++) { resolve_slot(c, &s_slots[c][i], sod, &col[c][i]); }
   }
-  apply_fallback(col, n, inner);
+  for (int c = 0; c < WIDGET_POS_COUNT; c++) { n[c] = apply_replace(c, col[c], n[c]); }
   place_column(col[0], n[0], WIDGET_POS_LEFT, bounds);
   place_column(col[1], n[1], WIDGET_POS_RIGHT, bounds);
 
@@ -230,8 +236,24 @@ void WidgetLayer_prepare(GRect bounds) {
 void WidgetLayer_drawIcons(GContext *ctx) {
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
-    if (p->has_icon && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
+    // a highlighted widget is drawn whole above the hands, on its rectangle
+    if (p->has_icon && !p->highlight && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
   }
+}
+
+#define HIGHLIGHT_PAD 2
+#define HIGHLIGHT_RADIUS 3
+
+// The highlight rectangle of a placed item: its slot rect plus the pad, kept inside the face
+// without the tick strip.
+static GRect highlight_rect(int i, GRect bounds) {
+  const SsRect *r = &s_scene.item[i].slot;
+  int x0 = r->x0 - HIGHLIGHT_PAD, y0 = r->y0 - HIGHLIGHT_PAD, x1 = r->x1 + HIGHLIGHT_PAD, y1 = r->y1 + HIGHLIGHT_PAD;
+  if (x0 < CF_STRIP_W) { x0 = CF_STRIP_W; }
+  if (y0 < CF_STRIP_W) { y0 = CF_STRIP_W; }
+  if (x1 > bounds.size.w - CF_STRIP_W) { x1 = bounds.size.w - CF_STRIP_W; }
+  if (y1 > bounds.size.h - CF_STRIP_W) { y1 = bounds.size.h - CF_STRIP_W; }
+  return GRect(x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0);
 }
 
 void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandPose *minute, GPoint pivot) {
@@ -240,9 +262,19 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
   s_scene.cx = pivot.x;
   s_scene.cy = pivot.y;
   s_scene.has_hands = true;
+  // the highlight rectangles first, so no neighbour's ink is painted over
+  for (int i = 0; i < s_placed_count; i++) {
+    if (!s_placed[i].highlight || !s_scene.item[i].used) { continue; }
+    graphics_context_set_fill_color(ctx, theme.alarmBgColor);
+    graphics_fill_rect(ctx, highlight_rect(i, s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
+  }
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
     WidgetText_setShadowScene(&s_scene, i);
+    Widgets_setAlarmColors(p->highlight);
+    if (p->highlight && p->has_icon && !Widgets_iconOnTop(&p->ctx)) {
+      Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box);
+    }
     if (p->has_value) {
       Widgets_get(p->ctx.id)->draw_value(ctx, &p->ctx, p->value_box, GTextAlignmentLeft);
     }
@@ -250,5 +282,6 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
       Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box);
     }
   }
+  Widgets_setAlarmColors(false);
   WidgetText_setShadowScene(NULL, 0);
 }

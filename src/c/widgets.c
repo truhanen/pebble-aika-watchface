@@ -492,6 +492,15 @@ static void draw_battery_silhouette(GContext *g, GRect box, GColor color) {
                               BATTERY_ICON_WIDTH, BATTERY_ICON_HEIGHT), 2, GCornersAll);
 }
 
+// While a highlighted alarm widget is drawn (Widgets_setAlarmColors) the colours are the alarm ones.
+static bool s_alarm_colors;
+static GColor text_fg(void) { return s_alarm_colors ? theme.alarmFgColor : theme.timeColor; }
+static GColor text_bg(void) { return s_alarm_colors ? theme.alarmBgColor : theme.timeBgColor; }
+static GColor icon_stroke(void) { return s_alarm_colors ? theme.alarmFgColor : theme.iconStrokeColor; }
+static GColor icon_fill(void) { return s_alarm_colors ? theme.alarmBgColor : theme.iconFillColor; }
+
+void Widgets_setAlarmColors(bool on) { s_alarm_colors = on; }
+
 static void draw_battery(GContext *g, GRect box, GColor fg, GColor bg) {
   BatteryChargeState st = battery_state_service_peek();
   uint8_t pct = battery_percent();
@@ -512,7 +521,7 @@ static void draw_battery(GContext *g, GRect box, GColor fg, GColor bg) {
                               BATTERY_ICON_WIDTH - 2 * BATTERY_ICON_BORDER,
                               BATTERY_ICON_HEIGHT - 2 * BATTERY_ICON_BORDER), 1, GCornersAll);
 #ifdef PBL_COLOR
-  graphics_context_set_fill_color(g, pct <= 20 ? GColorRed : fg);
+  graphics_context_set_fill_color(g, (pct <= 20 && !s_alarm_colors) ? GColorRed : fg);
 #else
   graphics_context_set_fill_color(g, fg);
 #endif
@@ -703,7 +712,7 @@ static void draw_icon_shadow(GContext *g, const WidgetCtx *c, GRect box, GColor 
 static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
   const WidgetDesc *d = desc_for(c->id);
   if (!d || ident_of(c) == WL_IDENT_NONE) { return; }
-  GColor fg = theme.timeColor, bg = theme.timeBgColor;
+  GColor fg = text_fg(), bg = text_bg();
   IconKind kind = d->icon;
   char buf[24];
   if (ident_of(c) == WL_IDENT_UNIT) {
@@ -717,11 +726,11 @@ static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
     case ICON_BT_OFF:    draw_bt_rune(g, box, false, fg, bg); break;
     case ICON_BATTERY:   draw_battery(g, box, fg, bg); break;
     case ICON_SLEEP_BAR: draw_sleep_bar(g, box, fg); break;
-    case ICON_PLUGIN:    Plugin_drawIcon(g, c->id, box.origin, theme.iconStrokeColor, theme.iconFillColor); break;
+    case ICON_PLUGIN:    Plugin_drawIcon(g, c->id, box.origin, icon_stroke(), icon_fill()); break;
     default: {
       GDrawCommandImage *img = icon_image(kind);
       if (img) {
-        gdraw_command_image_recolor(img, theme.iconFillColor, theme.iconStrokeColor);
+        gdraw_command_image_recolor(img, icon_fill(), icon_stroke());
         gdraw_command_image_draw(g, img, box.origin);
       }
     }
@@ -732,7 +741,7 @@ static void draw_value(GContext *g, const WidgetCtx *c, GRect box, GTextAlignmen
   const WidgetDesc *d = desc_for(c->id);
   char buf[24];
   if (!d || !d->value || icon_only(c, d) || !d->value(c, buf, sizeof(buf))) { return; }
-  WidgetText_drawValue(g, buf, c->font, box.origin.x, box.origin.y, theme.timeColor, theme.timeBgColor);
+  WidgetText_drawValue(g, buf, c->font, box.origin.x, box.origin.y, text_fg(), text_bg());
 }
 
 static const Widget WIDGET = { measure, draw_icon, draw_value };

@@ -21,6 +21,9 @@ void Theme_update(bool nightActive) {
   theme.timeColor          = mapc(settings.timeColor, false, nightActive);
   theme.timeBgColor        = mapc(settings.timeBgColor, true, nightActive);
 
+  theme.alarmBgColor       = settings.alarmBgColor;   // not night-mapped
+  theme.alarmFgColor       = settings.alarmFgColor;
+
   theme.iconFillColor = theme.timeBgColor;
   theme.iconStrokeColor = theme.timeColor;
 }

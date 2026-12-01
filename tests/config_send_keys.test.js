@@ -3,7 +3,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { STRAIGHT_THROUGH_KEYS, PHONE_ONLY_KEYS } = require('../src/pkjs/config_send_keys');
+const { STRAIGHT_THROUGH_KEYS, PHONE_ONLY_KEYS, RETIRED_WATCH_KEYS } = require('../src/pkjs/config_send_keys');
 const configArr = require('../src/pkjs/config_clay');
 
 // Mirror the section/item shape of config_clay (sections carry an items[] array).
@@ -26,7 +26,7 @@ function flattenConfig(cfg) {
 // SettingStatusClockDigital shipped broken; this test fails if any toggle is
 // forgotten again.
 test('every config toggle setting is wired into the straight-through send path', () => {
-  const set = new Set(STRAIGHT_THROUGH_KEYS);
+  const set = new Set(STRAIGHT_THROUGH_KEYS.concat(RETIRED_WATCH_KEYS));
   const toggles = flattenConfig(configArr)
     .filter((it) => it && it.type === 'toggle' && typeof it.messageKey === 'string'
       && it.messageKey.indexOf('Setting') === 0)
@@ -46,7 +46,7 @@ test('every config toggle setting is wired into the straight-through send path',
 // (Colours, widget lists and the crypto/currency custom components are deliberately
 // NOT covered: they are not scalars and index.ts handles them on their own paths.)
 test('every scalar config setting is wired into the straight-through send path', () => {
-  const set = new Set(STRAIGHT_THROUGH_KEYS.concat(PHONE_ONLY_KEYS));
+  const set = new Set(STRAIGHT_THROUGH_KEYS.concat(PHONE_ONLY_KEYS, RETIRED_WATCH_KEYS));
   const SCALAR_TYPES = ['toggle', 'select', 'radiogroup', 'input'];
   const scalars = flattenConfig(configArr)
     .filter((it) => it && SCALAR_TYPES.indexOf(it.type) !== -1
@@ -74,7 +74,7 @@ test('the night-rotation settings reach the watch', () => {
 // the list into this module so it can be asserted here too.
 test('every config colour setting is wired into the colour send path', () => {
   const { COLOR_KEYS } = require('../src/pkjs/config_send_keys');
-  const set = new Set(COLOR_KEYS);
+  const set = new Set(COLOR_KEYS.concat(RETIRED_WATCH_KEYS));
   const colors = flattenConfig(configArr)
     .filter((it) => it && it.type === 'color' && typeof it.messageKey === 'string'
       && it.messageKey.indexOf('Setting') === 0)
@@ -86,14 +86,14 @@ test('every config colour setting is wired into the colour send path', () => {
     + missing.join(', '));
 });
 
-test('the warning-frame settings reach the watch', () => {
+test('the alarm colours reach the watch; the retired warning-frame keys do not', () => {
   const { COLOR_KEYS } = require('../src/pkjs/config_send_keys');
-  ['SettingBatteryWarnPct', 'SettingBatteryWarnDays', 'SettingBtWarnBorder'].forEach((k) => {
-    assert.ok(STRAIGHT_THROUGH_KEYS.indexOf(k) !== -1,
-      k + ' must be sent, or the warning frame silently stays at the C default (off)');
-  });
-  ['SettingBatteryWarnColor', 'SettingBtWarnColor'].forEach((k) => {
+  ['SettingAlarmBgColor', 'SettingAlarmFgColor'].forEach((k) => {
     assert.ok(COLOR_KEYS.indexOf(k) !== -1, k + ' must be sent as a colour');
+  });
+  RETIRED_WATCH_KEYS.forEach((k) => {
+    assert.ok(STRAIGHT_THROUGH_KEYS.indexOf(k) === -1 && COLOR_KEYS.indexOf(k) === -1,
+      k + ' is retired: the watch no longer reads it');
   });
 });
 

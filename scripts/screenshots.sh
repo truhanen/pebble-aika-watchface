@@ -28,6 +28,7 @@
 #   steps N | hr N        step count / heart rate
 #   sleep TOTAL DEEP      minutes slept / minutes of it restful
 #   int Key=V ...         any integer AppMessage key (emu.sh int), e.g. SettingShowLeadingZero
+#   alarms HEX            raw WidgetAlarms bytes (7-byte records); send AFTER the lists of the scene
 #   left|right|center LIST   widget list of a column, space separated slots:
 #                           ID[/FONT][:i|u|n|o]   i = icon, u = unit, n = no identifier,
 #                           o = icon only (any widget with an icon beside a value:
@@ -56,11 +57,9 @@ steps 4321
 hr 72
 # no data poll during a run (it fires on real time and overwrites the pinned data)
 int SettingPollIntervalMin=240
-int SettingShowLeadingZero=0 SettingDisableAutobattery=1
-int SettingDisconnectIcon=0 SettingLanguageID=0 SettingDecimalSep=46
+int SettingShowLeadingZero=0 SettingLanguageID=0 SettingDecimalSep=46
 int SettingColorTime=0 SettingColorBG=16777215
 int SettingNightRotationMode=0 SettingNightColors=0 SettingNightSlowRotation=0
-int SettingBatteryWarnPct=0 SettingBatteryWarnDays=0 SettingBtWarnBorder=0
 left
 right
 center
@@ -117,11 +116,13 @@ right bat hr
 night
 
 scene battery-warning
-caption Battery warning: a coloured border when the charge drops below the threshold
+caption Battery alarm: a coloured border when the charge drops to 20 % or below
 battery 12
-int SettingBatteryWarnPct=20 SettingBatteryWarnColor=16711680
+int SettingAlarmBgColor=16711680 SettingAlarmFgColor=16777215
 left weather steps
 right bat hr
+# right list slot 0 (battery %), `<= 20`, border; sent after the lists (a list message without alarms clears them)
+alarms 020021204e0000
 EOF
 )
 
@@ -423,6 +424,7 @@ apply_line() {
     battery) send_int TestBattery="$rest" ;;
     steps)   send_int TestSteps="$rest" ;;
     hr)      send_int TestHeartRate="$rest" ;;
+    alarms)  send_bytes "WidgetAlarms=$rest" ;;   # raw WidgetAlarms hex (docs/widget_contract.md); empty = none
     delay)   FRAME_DELAY=$rest ;;
     clock)   ;;   # handled by the GIF loop before the frame is applied
     colors)  send_int SettingColorTime=$((${rest% *})) SettingColorBG=$((${rest#* })) ;;

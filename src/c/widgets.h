@@ -84,6 +84,10 @@ const Widget *Widgets_get(uint8_t id);
 // with the values, and draw_icon gives it the background shadow.
 bool Widgets_iconOnTop(const WidgetCtx *ctx);
 
+// Draw the next widget(s) in the alarm colours (theme.alarmFgColor on theme.alarmBgColor) instead of
+// the face colours: the highlight of an active alarm. Always switch back off afterwards.
+void Widgets_setAlarmColors(bool on);
+
 void Widgets_init(void);
 void Widgets_deinit(void);
 // The time the date / time widgets show; call whenever the face's time was set (the

@@ -2,20 +2,6 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 
 #include "warn_border_calc.h"
-#include "battery_days_calc.h"
-
-int warn_border_kind(int batteryPct, bool isCharging, int batteryDaysTenths,
-                     int warnPct, int warnDaysTenths,
-                     bool btConnected, bool btWarnEnabled) {
-  bool pctLow = (warnPct > 0) && (batteryPct <= warnPct);
-  // BATTERY_DAYS_NONE (-1) means "no learned rate yet", NOT "zero days left".
-  bool daysLow = (warnDaysTenths > 0)
-      && (batteryDaysTenths != BATTERY_DAYS_NONE)
-      && (batteryDaysTenths <= warnDaysTenths);
-  if (!isCharging && (pctLow || daysLow)) { return WARN_BORDER_BATTERY; }
-  if (btWarnEnabled && !btConnected) { return WARN_BORDER_BT; }
-  return WARN_BORDER_NONE;
-}
 
 // Weighted luminance over the three 2-bit channels (0..27): r*3 + g*6 + b,
 // >= 15 = light. An unweighted
@@ -28,12 +14,9 @@ static bool argb_is_light(uint8_t argb) {
   return (r * 3 + g * 6 + b) >= 15;
 }
 
-uint8_t warn_border_color(int kind, uint8_t batteryArgb, uint8_t btArgb,
-                          uint8_t effectiveBgArgb) {
-  uint8_t c;
-  if (kind == WARN_BORDER_BATTERY) { c = batteryArgb; }
-  else if (kind == WARN_BORDER_BT) { c = btArgb; }
-  else { return 0; }
+uint8_t warn_border_color(bool wanted, uint8_t alarmBgArgb, uint8_t effectiveBgArgb) {
+  if (!wanted) { return 0; }
+  uint8_t c = alarmBgArgb;
   // Compare the visible RGB only: the same colour with a different alpha is still the
   // same colour on screen, and the frame would still be invisible.
   if ((c & 0x3F) == (effectiveBgArgb & 0x3F)) {

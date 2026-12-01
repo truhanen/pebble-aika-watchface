@@ -54,7 +54,11 @@ int AlarmList_sanitize(AlarmRec *recs, int count, const WidgetSlot *const lists[
     if (s->count != 1) { continue; }                                   // rotating groups get no alarm
     if (!is_alarmable || !is_alarmable(s->members[0])) { continue; }
     if (AlarmList_find(recs, n, r->list, r->slot)) { continue; }       // one alarm per widget
-    recs[n++] = *r;
+    recs[n] = *r;
+    if ((recs[n].signals & ALARM_SIG_REPLACE_ANY) == ALARM_SIG_REPLACE_ANY) {   // the two targets exclude each other
+      recs[n].signals &= (uint8_t)~ALARM_SIG_REPLACE_EMPTY;
+    }
+    n++;
   }
   return n;
 }

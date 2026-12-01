@@ -26,7 +26,7 @@ int main(void) {
   assert(out[0].signals == 3 && out[0].threshold_milli == 10000);
 
   // negative and extreme thresholds
-  rec(b, 0, 0, ALARM_OP_GT, ALARM_SIG_SHOW, -12345);
+  rec(b, 0, 0, ALARM_OP_GT, ALARM_SIG_REPLACE_EMPTY, -12345);
   assert(AlarmList_parse(b, 7, out, 48) == 1 && out[0].threshold_milli == -12345);
   rec(b, 2, 15, ALARM_OP_GE, ALARM_SIG_REPLACE, INT32_MIN);
   assert(AlarmList_parse(b, 7, out, 48) == 1 && out[0].threshold_milli == INT32_MIN && out[0].slot == 15);
@@ -111,6 +111,19 @@ int main(void) {
     assert(AlarmList_sanitize(s, 0, lists, counts, alarmable) == 0);
     AlarmRec t[1] = { { 1, 0, 0, 1, 1 } };
     assert(AlarmList_sanitize(t, 1, lists, counts, NULL) == 0);
+  }
+  // sanitize: both Replace targets -> only REPLACE (widget above) stays
+  {
+    uint8_t left[] = { 2, 0 };
+    WidgetSlot l[2], c[1], rr[1];
+    int nl = WidgetList_parse(left, 2, l, 2);
+    const WidgetSlot *lists[3] = { c, l, rr };
+    int counts[3] = { 0, nl, 0 };
+    AlarmRec r[1] = { { 1, 0, 0, ALARM_SIG_REPLACE | ALARM_SIG_REPLACE_EMPTY | ALARM_SIG_BORDER, 1 } };
+    assert(AlarmList_sanitize(r, 1, lists, counts, alarmable) == 1);
+    assert(r[0].signals == (ALARM_SIG_REPLACE | ALARM_SIG_BORDER));
+    AlarmRec e[1] = { { 1, 0, 0, ALARM_SIG_REPLACE_EMPTY, 1 } };
+    assert(AlarmList_sanitize(e, 1, lists, counts, alarmable) == 1 && e[0].signals == ALARM_SIG_REPLACE_EMPTY);
   }
   printf("test_alarm_list: OK\n");
   return 0;

@@ -47,7 +47,7 @@ int main(void) {
   assert(!AlarmCalc_active(5, 0, true, 0));
   assert(!AlarmCalc_active(255, 0, true, 0));
   // signal bits are distinct, within the 5-bit field
-  assert((ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_SHOW | ALARM_SIG_HIGHLIGHT | ALARM_SIG_REPLACE) == ALARM_SIG_MASK);
+  assert((ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_REPLACE_EMPTY | ALARM_SIG_HIGHLIGHT | ALARM_SIG_REPLACE) == ALARM_SIG_MASK);
   printf("test_alarm_calc: OK\n");
   return 0;
 }

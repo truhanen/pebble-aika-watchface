@@ -11,6 +11,7 @@
 #include "poll_state_calc.h"
 #include "night_window_calc.h"
 #include "theme.h"
+#include "alarms.h"
 #include "test_hooks.h"
 
 // windows and layers
@@ -339,17 +340,7 @@ void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
 }
 
 void bluetoothStateChanged(bool newConnectionState) {
-  // if the phone was connected but isn't anymore and the user has opted in,
-  // trigger a vibration
-  if(!quiet_time_is_active() && isPhoneConnected && !newConnectionState && settings.btVibe) {
-    static uint32_t const segments[] = { 200, 100, 100, 100, 500 };
-    VibePattern pat = {
-      .durations = segments,
-      .num_segments = ARRAY_LENGTH(segments),
-      };
-    vibes_enqueue_custom_pattern(pat);
-    light_enable_interaction();   // briefly light the backlight, per the user's watch light settings
-  }
+  // (The disconnect vibration is an alarm now: Bluetooth 38 = Off with the vibrate signal, alarms.c.)
 
   // A genuine disconnect->connect transition can have left the data stale, so refresh
   // it -- but gated exactly like the tick poll (a phone source is actually in use AND
@@ -404,6 +395,7 @@ static void init() {
 
   // init settings
   Settings_init();
+  Alarms_init();   // the persisted alarm records; seeded silently at the first draw
 
   // Resolve the palette so the very first paint (before redrawScreen ever runs) is
   // already correct.
@@ -455,8 +447,7 @@ static void init() {
   // SEED the connection state directly instead of calling bluetoothStateChanged():
   // isPhoneConnected is zero-initialised at every launch, so the synthetic first call
   // read as a disconnect->connect transition and sent a data request on EVERY relaunch
-  // (a watchface is killed whenever any watchapp runs). The disconnect vibe could never fire at launch anyway
-  // (it requires the previous state to be connected).
+  // (a watchface is killed whenever any watchapp runs). 
   isPhoneConnected = bluetooth_connection_service_peek();
   bluetooth_connection_service_subscribe(bluetoothStateChanged);
 

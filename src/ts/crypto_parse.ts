@@ -59,7 +59,7 @@ export function buildPriceUrl(rows: CoinRow[]): string {
     '&vs_currencies=' + vs.join(',') + '&precision=8';
 }
 
-function labelFor(r: CoinRow): string {
+export function labelFor(r: CoinRow): string {
   const name = r.label !== '' ? r.label : r.coin.toUpperCase();
   // If the name already contains '/', send it unchanged (custom label with fraction).
   // Otherwise, append the quote currency to form BASE/QUOTE for stacked display.

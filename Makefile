@@ -12,8 +12,13 @@ EMULATOR_SCENE_INT = \
 	TestHeartRate=72
 
 .PHONY: build
-build:
+build: plugin
 	pebble build
+
+# Aika's own phone plugin: tsc + esbuild -> plugin.js (pebble build's wscript does the same).
+.PHONY: plugin
+plugin:
+	npm run build:plugin
 
 # Build with the emulator test-hook AppMessages (src/c/test_hooks.c).
 .PHONY: build_test_hooks

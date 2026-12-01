@@ -35,8 +35,11 @@ int main(void) {
   assert(!WidgetList_isDrawableId(23));     // Tuya LEDs: retired with Tuya support
   for (int id = 128; id <= 143; id++) { assert(!WidgetList_isDrawableId((uint8_t)id)); }   // Tuya sensors: retired
   assert(WidgetList_isDrawableId(144) && WidgetList_isDrawableId(175) && !WidgetList_isDrawableId(176) && !WidgetList_isDrawableId(199));   // plugins: 32 slots
-  assert(WidgetList_isDrawableId(200) && WidgetList_isDrawableId(215));
-  assert(WidgetList_isDrawableId(216) && WidgetList_isDrawableId(222) && !WidgetList_isDrawableId(223));
+  // electricity (14, 18, 19), crypto (15..17, 200..215) and currency (216..222): retired, Aika's own plugin serves them now
+  assert(!WidgetList_isDrawableId(14) && !WidgetList_isDrawableId(18) && !WidgetList_isDrawableId(19));
+  assert(!WidgetList_isDrawableId(15) && !WidgetList_isDrawableId(16) && !WidgetList_isDrawableId(17));
+  for (int id = 200; id <= 223; id++) { assert(!WidgetList_isDrawableId((uint8_t)id)); }
+  assert(WidgetList_isDrawableId(13 + 7) && WidgetList_isDrawableId(20) && WidgetList_isDrawableId(12));   // their neighbours stay
   assert(!WidgetList_isDrawableId(255));    // the group marker is not an id
   // the old 0x20 hide-in-id encoding is gone; legacy format migration happens in TypeScript layer
 
@@ -83,12 +86,12 @@ int main(void) {
   assert(WidgetList_intervalSeconds(9) == 60);   // unknown -> 1min
 
   // --- sanitize: a canonical plain list is unchanged ---
-  { uint8_t b[] = {12, D, 15, 3, 17, D | H}; int n = SAN(b, 64, 16);
-    assert(n == 6 && b[0] == 12 && b[1] == D && b[2] == 15 && b[3] == 3 && b[4] == 17 && b[5] == (D | H)); }
+  { uint8_t b[] = {12, D, 26, 3, 28, D | H}; int n = SAN(b, 64, 16);
+    assert(n == 6 && b[0] == 12 && b[1] == D && b[2] == 26 && b[3] == 3 && b[4] == 28 && b[5] == (D | H)); }
 
   // --- sanitize: EMPTY kept, invalid ids dropped with their flags (pairs stay aligned) ---
-  { uint8_t b[] = {12, D, 0, D, 99, 5, 17, D}; int n = SAN(b, 64, 16);
-    assert(n == 6 && b[0] == 12 && b[2] == 0 && b[4] == 17 && b[5] == D); }
+  { uint8_t b[] = {12, D, 0, D, 99, 5, 28, D}; int n = SAN(b, 64, 16);
+    assert(n == 6 && b[0] == 12 && b[2] == 0 && b[4] == 28 && b[5] == D); }
 
   // --- sanitize: the retired DATE id and a stray marker-valued id are dropped ---
   { uint8_t b[] = {4, D, 9, D}; int n = SAN(b, 64, 16);
@@ -99,37 +102,37 @@ int main(void) {
     assert(n == 4 && b[1] == D && b[3] == (4 | H)); }
 
   // --- sanitize: a valid group is preserved with each member's flags ---
-  { uint8_t b[] = {2, D, 0xFF, 2, 1, 15, 4, 16, D | H}; int n = SAN(b, 64, 16);
+  { uint8_t b[] = {2, D, 0xFF, 2, 1, 26, 4, 27, D | H}; int n = SAN(b, 64, 16);
     assert(n == 9 && b[2] == 0xFF && b[3] == 2 && b[4] == 1);
-    assert(b[5] == 15 && b[6] == 4 && b[7] == 16 && b[8] == (D | H)); }
+    assert(b[5] == 26 && b[6] == 4 && b[7] == 27 && b[8] == (D | H)); }
 
   // --- sanitize: drop invalid members, fix the count ---
-  { uint8_t b[] = {0xFF, 3, 0, 15, D, 99, D, 16, D}; int n = SAN(b, 64, 16);
-    assert(n == 7 && b[0] == 0xFF && b[1] == 2 && b[2] == 0 && b[3] == 15 && b[5] == 16); }
+  { uint8_t b[] = {0xFF, 3, 0, 26, D, 99, D, 27, D}; int n = SAN(b, 64, 16);
+    assert(n == 7 && b[0] == 0xFF && b[1] == 2 && b[2] == 0 && b[3] == 26 && b[5] == 27); }
 
   // --- sanitize: a single valid member degrades to a plain slot ---
-  { uint8_t b[] = {0xFF, 2, 1, 15, 7, 99, D}; int n = SAN(b, 64, 16);
-    assert(n == 2 && b[0] == 15 && b[1] == 7); }
+  { uint8_t b[] = {0xFF, 2, 1, 26, 7, 99, D}; int n = SAN(b, 64, 16);
+    assert(n == 2 && b[0] == 26 && b[1] == 7); }
   // ...and a one-member group as sent is a plain slot too
-  { uint8_t b[] = {0xFF, 1, 4, 15, 9}; int n = SAN(b, 64, 16);
-    assert(n == 2 && b[0] == 15 && b[1] == 9); }
+  { uint8_t b[] = {0xFF, 1, 4, 26, 9}; int n = SAN(b, 64, 16);
+    assert(n == 2 && b[0] == 26 && b[1] == 9); }
 
   // --- sanitize: an empty group is dropped ---
   { uint8_t b[] = {12, D, 0xFF, 0, 3, 9, D}; int n = SAN(b, 64, 16);
     assert(n == 4 && b[0] == 12 && b[2] == 9); }
 
   // --- sanitize: bad interval code clamped to 3 ---
-  { uint8_t b[] = {0xFF, 2, 9, 15, D, 16, D}; int n = SAN(b, 64, 16);
+  { uint8_t b[] = {0xFF, 2, 9, 26, D, 27, D}; int n = SAN(b, 64, 16);
     assert(n == 7 && b[2] == 3); }
 
   // --- sanitize: truncated input ---
-  { uint8_t b[] = {12, D, 0xFF, 3, 1, 15, D}; int n = SAN(b, 64, 16);   // group declares 3, has 1 pair
-    assert(n == 4 && b[0] == 12 && b[2] == 15); }
+  { uint8_t b[] = {12, D, 0xFF, 3, 1, 26, D}; int n = SAN(b, 64, 16);   // group declares 3, has 1 pair
+    assert(n == 4 && b[0] == 12 && b[2] == 26); }
   { uint8_t b[] = {12, D, 0xFF, 3, 1}; int n = SAN(b, 64, 16);          // group with no members
     assert(n == 2 && b[0] == 12); }
   { uint8_t b[] = {12, D, 0xFF, 3}; int n = SAN(b, 64, 16);             // group header cut off
     assert(n == 2); }
-  { uint8_t b[] = {12, D, 15}; int n = SAN(b, 64, 16);                  // odd trailing byte
+  { uint8_t b[] = {12, D, 26}; int n = SAN(b, 64, 16);                  // odd trailing byte
     assert(n == 2 && b[0] == 12); }
   { uint8_t b[] = {0xFF}; assert(SAN(b, 64, 16) == 0); }
   assert(WidgetList_sanitize((uint8_t[]){1}, 0, 64, 16) == 0);          // empty list
@@ -169,21 +172,21 @@ int main(void) {
     assert(s[2].members[0] == 9 && WidgetList_flagFont(s[2].flags[0]) == 5 && WidgetList_flagIdent(s[2].flags[0]) == WL_IDENT_NONE); }
 
   // --- parse: group -> members, per-member flags, interval ---
-  { WidgetSlot s[MAX_WIDGET_SLOTS]; uint8_t b[] = {2, D, 0xFF, 3, 1, 15, 4, 16, D | H, 17, 16};
+  { WidgetSlot s[MAX_WIDGET_SLOTS]; uint8_t b[] = {2, D, 0xFF, 3, 1, 26, 4, 27, D | H, 28, 16};
     int n = WidgetList_parse(b, 11, s, MAX_WIDGET_SLOTS);
     assert(n == 2);
     assert(s[0].count == 1 && s[0].members[0] == 2);
     assert(s[1].count == 3 && s[1].interval_code == 1);
-    assert(s[1].members[0] == 15 && s[1].flags[0] == 4);
-    assert(s[1].members[1] == 16 && s[1].flags[1] == (D | H));
-    assert(s[1].members[2] == 17 && s[1].flags[2] == 16);
+    assert(s[1].members[0] == 26 && s[1].flags[0] == 4);
+    assert(s[1].members[1] == 27 && s[1].flags[1] == (D | H));
+    assert(s[1].members[2] == 28 && s[1].flags[2] == 16);
     assert(WidgetSlot_activeIndex(&s[1], 0) == 0 && WidgetSlot_activeIndex(&s[1], 10) == 1);
     assert(WidgetSlot_activeIndex(&s[0], 99) == 0); }
 
   // --- parse: maxSlots, and agreement with sanitize on a messy list ---
   { WidgetSlot s[2]; uint8_t b[] = {1, D, 2, D, 3, D};
     assert(WidgetList_parse(b, 6, s, 2) == 2); }
-  { uint8_t raw[] = {3, 0xE0 | 4, 99, 0, 0xFF, 3, 9, 15, D, 4, D, 16, 0x30};
+  { uint8_t raw[] = {3, 0xE0 | 4, 99, 0, 0xFF, 3, 9, 26, D, 4, D, 27, 0x30};
     WidgetSlot s[MAX_WIDGET_SLOTS];
     int n = WidgetList_parse(raw, (int)sizeof(raw), s, MAX_WIDGET_SLOTS);
     uint8_t c[sizeof(raw)]; memcpy(c, raw, sizeof(raw));
@@ -194,19 +197,19 @@ int main(void) {
     (void)s2; }
 
   // --- forEachId: members + plain ids, hidden or not ---
-  { collectedN = 0; uint8_t b[] = {2, D, 0xFF, 2, 1, 15, D | H, 16, 3, 3, 4};
+  { collectedN = 0; uint8_t b[] = {2, D, 0xFF, 2, 1, 26, D | H, 27, 3, 3, 4};
     WidgetList_forEachId(b, (int)sizeof(b), collect_cb, NULL);
-    assert(collectedN == 4 && collected[0] == 2 && collected[1] == 15
-           && collected[2] == 16 && collected[3] == 3); }
+    assert(collectedN == 4 && collected[0] == 2 && collected[1] == 26
+           && collected[2] == 27 && collected[3] == 3); }
 
   // --- minSubMinuteIntervalSec ---
-  { uint8_t none[] = {12, D, 0xFF, 2, 3, 15, D, 16, D};   // group @ 1min -> no sub-minute
+  { uint8_t none[] = {12, D, 0xFF, 2, 3, 26, D, 27, D};   // group @ 1min -> no sub-minute
     assert(WidgetList_minSubMinuteIntervalSec(none, (int)sizeof(none)) == 0); }
-  { uint8_t a[] = {0xFF, 2, 1, 15, D, 16, D};             // 10s
+  { uint8_t a[] = {0xFF, 2, 1, 26, D, 27, D};             // 10s
     assert(WidgetList_minSubMinuteIntervalSec(a, (int)sizeof(a)) == 10); }
-  { uint8_t a[] = {0xFF, 2, 2, 15, D, 16, D, 0xFF, 2, 1, 17, D, 200, D}; // 30s + 10s -> min 10
+  { uint8_t a[] = {0xFF, 2, 2, 26, D, 27, D, 0xFF, 2, 1, 28, D, 146, D}; // 30s + 10s -> min 10
     assert(WidgetList_minSubMinuteIntervalSec(a, (int)sizeof(a)) == 10); }
-  { uint8_t a[] = {0xFF, 1, 0, 15, D};                    // a one-member "group" does not rotate
+  { uint8_t a[] = {0xFF, 1, 0, 26, D};                    // a one-member "group" does not rotate
     assert(WidgetList_minSubMinuteIntervalSec(a, (int)sizeof(a)) == 0); }
 
   // --- activeIndex: rotation by seconds ---
@@ -237,8 +240,17 @@ int main(void) {
   { const uint8_t yes[] = {2, 9, 10, 12, 20, 21, 22, 24, 25};
     int count = 0;
     for (int id = 0; id < 256; id++) { if (WidgetList_iconOnlyId((uint8_t)id)) { count++; } }
-    assert(count == (int)sizeof yes);
-    for (unsigned k = 0; k < sizeof yes; k++) { assert(WidgetList_iconOnlyId(yes[k])); } }
+    assert(count == (int)sizeof yes + 32);   // + the 32 plugin slots 144..175
+    for (unsigned k = 0; k < sizeof yes; k++) { assert(WidgetList_iconOnlyId(yes[k])); }
+    assert(WidgetList_iconOnlyId(144) && WidgetList_iconOnlyId(175));
+    assert(!WidgetList_iconOnlyId(143) && !WidgetList_iconOnlyId(176)); }
+  // ICONONLY survives on plugin ids (a value + icon slot), alone and in a group, and is still cleared on a plain id
+  { uint8_t b[] = {144, D | 0x80, 175, D | 0x40, 26, D | 0x80}; int n = SAN(b, 64, 16);
+    assert(n == 6 && b[0] == 144 && b[1] == (D | 0x80) && b[2] == 175 && b[3] == (D | 0x40) && b[4] == 26 && b[5] == D); }
+  { uint8_t b[] = {0xFF, 2, 1, 150, D | 0x80, 151, 4 | 0x80}; int n = SAN(b, 64, 16);
+    assert(n == 7 && b[4] == (D | 0x80) && b[6] == (4 | 0x80)); }
+  { uint8_t b[] = {144, 5 | 0x80 | 0x20}; int n = SAN(b, 64, 16);   // ICONONLY dominates NONE on a plugin id too
+    assert(n == 2 && b[1] == (5 | 0x80)); }
   { uint8_t b[] = {23, D, 9, D, 128, D, 143, D, 10, D}; int n = SAN(b, 64, 16);   // retired Tuya ids are dropped
     assert(n == 4 && b[0] == 9 && b[2] == 10); }
   // --- battery merge: legacy id 36 reads as id 2 + ICONONLY, font kept ---

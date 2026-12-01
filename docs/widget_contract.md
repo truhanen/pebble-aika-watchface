@@ -34,7 +34,7 @@ A list is a sequence of slots. Each slot is either:
 | 0–4 | Font index 0..16, see the table below. 31 means "position default": 5 for the edges, 7 (Bitham large) for the centre column. |
 | 5 | Identifier NONE (hidden). |
 | 6 | Identifier UNIT (the widget's unit label instead of its icon). |
-| 7 | Identifier ICONONLY: draw only the widget's icon, in the standard icon box (for id 2 this is the old widget 36). Valid on the widgets that have an icon beside a value only: ids 2, 9, 10, 12, 20, 21, 22, 24, 25 (`WidgetList_iconOnlyId`, `ICONLY_IDS`). It dominates bits 5/6. Cleared by the sanitizers (watch and phone) on every other id. |
+| 7 | Identifier ICONONLY: draw only the widget's icon, in the standard icon box (for id 2 this is the old widget 36). Valid on the widgets that have an icon beside a value: ids 2, 9, 10, 12, 20, 21, 22, 24, 25 and every plugin slot 144..175 (`WidgetList_iconOnlyId`, `ICONLY_IDS`, `isPluginId`: a plugin value with an `iconProperty` shows value + icon, and `◉` the icon alone; the watch decides by the bitmap's presence at draw time, so on a slot without a bitmap the bit has no effect). It dominates bits 5/6. Cleared by the sanitizers (watch and phone) on every other id. |
 
 Identifier mode = bits 5/6: neither = ICON, bit 6 = UNIT, bit 5 = NONE. Both bits set is invalid and is read as NONE (the sanitizer rewrites it to NONE). Bit 7 on an id that supports it selects ICONONLY and overrides bits 5/6 (the sanitizer clears them).
 
@@ -53,11 +53,10 @@ Each widget declares which identifiers it has (an icon, a unit, or both). When t
 | 6 week | (no icon; shows the unit) | week word (`Wk`, localised) |
 | 3 alt time | (no icon; shows the unit) | the alt-zone name |
 | 35 digital time | (no icon; shows the unit) | AM / PM (12 h only) |
-| 14, 18, 19 electricity | (no icon; shows the unit) | `c/kWh` fraction |
-| crypto / currency | (no icon; shows the unit) | the label |
 | 144..175 plugin, numeric property | (no icon; shows the unit) | the plugin value's unit (`°C`); none = no identifier |
 | 144..175 plugin, numeric property + `iconProperty` | the bitmap + value (V◉); `◉` = bitmap alone | the unit (VU) / none (V) |
-| 144..175 plugin, timestamp property | (no icon; shows the unit) | (value `H:MM`, no unit) |
+| 144..175 plugin, timestamp property | (no icon; shows the unit) | (value `H:MM` formatted by the watch, no unit) |
+| Aika plugin electricity / crypto / currency rows | numeric plugin rows: the unit is the plugin's (`c/kWh`; crypto `BTC/USD`, currency `EUR/USD`, drawn as a fraction) | |
 | 144..175 plugin, icon property | the plugin's bitmap alone (always shown; no identifier switch) | (same) |
 | 26..34 dates, 5 seconds, 11 beats, 37 (legacy), 38 icon-only | no identifier switch | |
 
@@ -118,9 +117,6 @@ These ids are kept, ported to the new API, and listed on the config page:
 | 10 | Steps | HEALTH steps |
 | 11 | Swatch beats | TIME swatch beats |
 | 12 | Heart rate | HEALTH heart rate |
-| 14 | Electricity price | ELECTR price |
-| 18 | Next cheap electricity | ELECTR next cheap |
-| 19 | Cheapest electricity hour | ELECTR cheapest hour |
 | 20 | Deep sleep | SLEEP deep hours |
 | 21 | Distance | HEALTH distance |
 | 22 | Battery days left | BATTERY days left |
@@ -132,9 +128,7 @@ These are dynamic ranges, unchanged:
 | Ids | Source |
 |---|---|
 | 128..143 | Retired (Tuya sensors, support removed): not accepted by the phone, dropped by the watch |
-| 144..175 | Plugin properties (32 slots; 176..199 are invalid): selection `n` (localStorage `plugin_selections`, index `n`) is id 144+n. The phone sends `PluginData`, a string of `slot<US>value<US>unit<US>icon` records (US = 0x1f), `slot` = `id - 144`, `icon` = `1` when a bitmap accompanies the slot, else `0`. The watch shows `--` until a slot has arrived. The slots (value + unit) are persisted (keys 320..323, 8 slots each, 216 bytes per blob; a blob of another size is dropped), so they show at once after a restart. Layout note: a plugin widget in the top slot of the left edge sits beside the date, so its unit (and a long value) can be squeezed out -- the same rule as for every other widget there (e.g. the `37/43` forecast), not a plugin-specific bug. Icon properties (the plugin `icon` shape, `selection.shape = 'icon'`): the `PluginData` value of such a slot is the marker `@` (and `icon` is `1`) and the bitmap follows in its own AppMessage per slot, so it never competes with `PluginData`: `PluginIconSlot` (int 0..31), `PluginIconWidth`, `PluginIconHeight` (int, <= 23), `PluginIconPalette` (bytes, exactly 3: GColor8 black `c0`, white `ff`, clear `00`), `PluginIconPixels` (bytes: 4bpp palette indices, high nibble first, rows of `ceil(w/2)` bytes, `h` rows; 276 bytes at 23 x 23). The phone requests `iconPixelSize` 23 x 23 (= the icon box) only for groups with an icon selection or a selection with `iconProperty`, and resends a bitmap only when it changed (or on a cold request). The watch draws it in the icon box with black -> the theme's icon stroke colour, white -> the icon fill colour, clear transparent. Icons are NOT persisted (32 x 276 bytes would not fit the persist store): the slot kind and `icon` flag are, the bitmap is re-sent by the phone after a restart (the watch counts a missing bitmap as missing data and asks for a cold refresh), and the icon is blank until then. **Value + icon slots**: a numeric selection may carry `iconProperty` (an icon-shaped property of the same item and instance). The slot then has its normal value/unit in `PluginData` with `icon` = `1`, and the icon of `iconProperty` arrives in the `PluginIcon*` messages for that slot. The watch decides icon-capability from the bitmap's presence at draw time; without a bitmap yet the slot draws as a plain value slot (unit / none). A slot flagged `icon` but without a bitmap counts as missing data (cold refresh). |
-| 200..215 | Crypto |
-| 216..222 | Currency |
+| 144..175 | Plugin properties (32 slots; 176..199 are invalid): selection `n` (localStorage `plugin_selections`, index `n`) is id 144+n. The phone sends `PluginData`, a string of `slot<US>value<US>unit<US>icon` records (US = 0x1f), `slot` = `id - 144`, `icon` = `1` when a bitmap accompanies the slot, else `0`. The watch shows `--` until a slot has arrived. A **timestamp** reading (the plugin `timestamp` shape, `selection.shape = 't'`) is sent as the value `T<epoch seconds>` (e.g. `T1781787680`, at most 11 bytes) and the watch formats it at draw time: local time (`localtime`), `H:MM`, 24 h or 12 h without a suffix by `clock_is_24h_style()`, with a `+` appended when the time is on a later local day than today (`PluginTime_parse` / `PluginTime_format` in `src/c/plugin_slots.c`, `widgets.c`; the slot kind is `PLUGIN_KIND_TIME`). The phone therefore needs no clock-style guess and the text stays correct as time passes. A timestamp with an `iconProperty` carries the icon flag like any value slot. The slots (value + unit) are persisted (keys 320..323, 8 slots each, 216 bytes per blob; a blob of another size is dropped), so they show at once after a restart. Layout note: a plugin widget in the top slot of the left edge sits beside the date, so its unit (and a long value) can be squeezed out -- the same rule as for every other widget there (e.g. the `37/43` forecast), not a plugin-specific bug. Icon properties (the plugin `icon` shape, `selection.shape = 'icon'`): the `PluginData` value of such a slot is the marker `@` (and `icon` is `1`) and the bitmap follows in its own AppMessage per slot, so it never competes with `PluginData`: `PluginIconSlot` (int 0..31), `PluginIconWidth`, `PluginIconHeight` (int, <= 23), `PluginIconPalette` (bytes, exactly 3: GColor8 black `c0`, white `ff`, clear `00`), `PluginIconPixels` (bytes: 4bpp palette indices, high nibble first, rows of `ceil(w/2)` bytes, `h` rows; 276 bytes at 23 x 23). The phone requests `iconPixelSize` 23 x 23 (= the icon box) only for groups with an icon selection or a selection with `iconProperty`, and resends a bitmap only when it changed (or on a cold request). The watch draws it in the icon box with black -> the theme's icon stroke colour, white -> the icon fill colour, clear transparent. Icons are NOT persisted (32 x 276 bytes would not fit the persist store): the slot kind and `icon` flag are, the bitmap is re-sent by the phone after a restart (the watch counts a missing bitmap as missing data and asks for a cold refresh), and the icon is blank until then. **Value + icon slots**: a numeric selection may carry `iconProperty` (an icon-shaped property of the same item and instance). The slot then has its normal value/unit in `PluginData` with `icon` = `1`, and the icon of `iconProperty` arrives in the `PluginIcon*` messages for that slot. The watch decides icon-capability from the bitmap's presence at draw time; without a bitmap yet the slot draws as a plain value slot (unit / none). A slot flagged `icon` but without a bitmap counts as missing data (cold refresh). |
 
 Other existing ids:
 
@@ -142,7 +136,7 @@ Other existing ids:
 - **23** (Tuya LEDs) and **128..143** (Tuya sensors): **retired** with Tuya support. The phone no longer accepts them and the watch drops them on sanitize (`WidgetList_isDrawableId`); the id numbers are not reused.
 - **7, 8, 13, 37, 40..44** (the built-in weather: current weather, forecast low/high, UV index, the old weather icon, max rain 1..12 h): **retired** with the built-in weather (2.0). Weather is read from the phone's Weather plugin through plugin rows (uuid `00000000-0000-0000-0001-000000000002`, `weather/location`); Aika no longer fetches any weather and needs no weather domain. The phone no longer accepts these ids (`widgetListToPayload`), the watch drops them on sanitize (`WidgetList_isDrawableId`), the numbers are not reused, and `WL_MAX_WIDGET_TYPE` / `MAX_WIDGET_TYPE` is 38. Saved lists migrate on the phone (see "Migration of the 1.x weather widgets"). The persisted weather blob (key 223) is deleted at start-up; the `useMetric` / `precipUnit` fields of the settings blob stay as reserved bytes (`reserved_useMetric`, `reserved_precipUnit`) so the persisted layout is unchanged (no `CURRENT_SETTINGS_VERSION` bump).
 - **4** (old date): **retired**. Drop it from the config page; it is replaced by 26..34.
-- **15/16/17**: legacy crypto ids. Treat them as crypto, but don't list them.
+- **14, 18, 19** (electricity price, next cheap, cheapest hour), **15, 16, 17** (legacy crypto), **200..215** (crypto) and **216..222** (currency): **retired** with the move of those sources into Aika's own phone plugin (2.0). The phone no longer accepts them (`widgetListToPayload`), the watch drops them on sanitize (`WidgetList_isDrawableId`), the numbers are not reused. Saved lists migrate on the phone (see "Migration of the 1.x electricity, crypto and currency widgets"). The persisted blobs (keys 310..312 the price table, 313 crypto, 316 currency) are deleted at start-up (`persist_delete`, a no-op when absent); the `elec*` fields of the settings blob stay as reserved bytes (`reserved_elec*`) so the layout is unchanged. The `ElecStartEpoch`, `ElecPrices`, `CryptoData`, `CurrencyData` and `SettingElec*` AppMessage keys are removed.
 
 ### New ids
 
@@ -177,9 +171,31 @@ Other existing ids:
 
 The flat int encoding of very old lists is migrated the same way (a hidden 7 is the temperature, value only). A watch that still holds a 1.x list of retired ids simply drops them until the next config save.
 
+**Migration of the 1.x electricity, crypto and currency widgets (phone).** Same pass and same rules as the weather migration (`migrateAikaEntry` in `config_widget_dialog.ts`); the rows are bound to Aika's own plugin (uuid = the app uuid `55a7038e-c87b-432a-8816-50108f72670c`, `AIKA_PLUGIN`); font and identifier are kept, `sel.label` is a snapshot such as `ELECTR Price` or `FINANCE Price · BTC/USD`:
+
+| 1.x widget | New row |
+|---|---|
+| 14 | `electricity` / `spot_price`, `price` (shape `n`) |
+| 18 | `next_cheap` (shape `t`, a timestamp: its old unit, the window's average price, is the separate reading `next_cheap_price`) |
+| 19 | `cheapest_hour` (shape `t`; `cheapest_hour_price` likewise) |
+| 15, 16, 17, 200..215 | `finance` / `crypto`, `instanceId` = `String(id)`, `price` |
+| 216..222 | `finance` / `currency`, `instanceId` = `String(id)`, `rate` |
+
+The instance ids are the stable row ids of the crypto / currency lists, so no further mapping is needed. After the migration at `ready` the phone sends the migrated lists to the watch at once (`pushWidgetLists` in `index.ts`, the same path as a config save).
+
+**Aika's plugin manifest** (`package.json` `pebble.plugin`; the phone app reads it from the pbw, the script is the root `plugin.js` bundled by esbuild). Sources:
+
+| Source | Properties (shapes) | Instances | Refresh |
+|---|---|---|---|
+| `electricity/spot_price` | `price` (numericValue, c/kWh), `next_cheap`, `cheapest_hour` (timestamp), `next_cheap_price`, `cheapest_hour_price` (numericValue, c/kWh), `prices` (series.numericValue, 900 s step from the current quarter, up to 48 h) | one (`default`) | 900 s |
+| `finance/crypto` | `name` (shortText, the row label as shown in 1.x, `BTC/USD`), `price` (numericValue, unit = that label; the row's precision / digit trim are applied to the value) | one per coin, `instanceId` = row id | 240 s |
+| `finance/currency` | `name` (shortText), `rate` (numericValue, unit `BASE/QUOTE`) | one per pair, `instanceId` = row id | 3600 s |
+
+The plugin reads its settings from `localStorage` key `aika_plugin_config` (JSON `{v:1, crypto:[rows], currency:[rows], elec:{quietStart, quietEnd, factorPct, floorCenti, ceilingCenti}}`, written by the PKJS from the Clay settings on every save and at `ready`; `plugin_config.ts`). Internet domains: `api.porssisahko.net`, `api.coingecko.com`, `open.er-api.com`. The electricity table is cached in `aika_elec_cache`, crypto and currency responses in `aika_crypto_cache` / `aika_currency_cache`. The "now" electricity price lags by up to one poll interval (the watch no longer indexes a price table).
+
 **Migration of id 36 (battery merge).** Id 36 is accepted as legacy input only and is rewritten to `2` with the ICONONLY bit (font bits kept, bits 5/6 dropped), alone or as a rotating-group member, on the watch (`WidgetList_canonical`, used by sanitize / parse / the settings-load rewrite and by the auto-battery scan, so an icon-only id 2 or a stored 36 both disable the auto-battery substitution) and on the phone (`widgetListToPayload`, `normEntry`; an object-encoded Clay value `{id: 36, ...}` loads as `{id: 2, ident: 'iconly', font}`). Id 36 is no longer offered in the picker. The legacy FLAT int encoding is unchanged: there the 0x20 hide flag window is `0x21..0x39`, so a bare `36` (= 0x20 | 4) has always meant the hidden retired date (4) and is dropped, exactly as before; flat lists predate ids 26+, so no real stored value ever meant 36. A list holding both 2 and 36 becomes two id-2 slots. No settings-version bump: the persisted layout does not change. The default right edge is `[2 ICONONLY, 2 UNIT, ...]`.
 
 **Fallback slot (auto-battery / BT disconnect).** In Automatic column mode the substitution replaces the last visible slot of the host column (`widget_layer.c`); it no longer prefers a weather slot.
 
-**Permissions.** `package.json` keeps the `Location` permission (and drops the `location` capability and the FMI / Open-Meteo domains): the phone app's built-in Weather plugin declares `callerPermissions: Location`, so a caller reading weather through `Pebble.subscribeToSource` must hold it. Aika itself reads no location.
-- `MAX_WIDGET_TYPE` is 38 (`BLUETOOTH_ICON`; the retired id 36 stays inside the range as accepted legacy input; 4, 7, 8, 13, 23, 37 inside the range are retired and dropped). Id 39 (a separate Battery % widget) existed briefly and is gone: widget 2 in unit mode replaces it.
+**Permissions.** `package.json` keeps the porssisahko, coingecko and er-api Internet domains (Aika's plugin fetches them) and the `Location` permission (it dropped the `location` capability and the FMI / Open-Meteo domains): the phone app's built-in Weather plugin declares `callerPermissions: Location`, so a caller reading weather through `Pebble.subscribeToSource` must hold it. Aika itself reads no location.
+- `MAX_WIDGET_TYPE` is 38 (`BLUETOOTH_ICON`; the retired id 36 stays inside the range as accepted legacy input; 4, 7, 8, 13, 14, 15, 16, 17, 18, 19, 23, 37 inside the range are retired and dropped). Id 39 (a separate Battery % widget) existed briefly and is gone: widget 2 in unit mode replaces it.

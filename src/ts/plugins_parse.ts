@@ -8,13 +8,14 @@
    `slot<US>value<US>unit<US>icon` records, US = 0x1f, four fields per record, slot 0..31
    (widget id = 144 + slot); icon is "1" when a bitmap accompanies the slot (an icon slot,
    or a value slot with an `iconProperty`), else "0". An icon slot's value is ICON_MARK
-   ("@"); a bitmap follows in one AppMessage per slot (buildIconMessage: PluginIconSlot / Width / Height / Palette /
+   ("@"); a timestamp slot's value is "T" + epoch seconds (TIME_MARK, formatted by the watch); a bitmap follows in one AppMessage per slot (buildIconMessage: PluginIconSlot / Width / Height / Palette /
    Pixels, byte arrays), so it never competes with PluginData. */
 
 export const MAX_PLUGINS = 32;       // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 export const PLUGIN_WID_BASE = 144;  // matches WL_PLUGIN_WID_BASE in src/c/widget_list.h
 export const NO_DATA = '--';
 export const ICON_MARK = '@';        // PluginData value of a slot that shows a bitmap
+export const TIME_MARK = 'T';        // PluginData value prefix of a timestamp slot: "T<epoch seconds>"
 export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the size requested via iconPixelSize
 const MAX_ICON_DIM = 23;             // matches PLUGIN_ICON_MAX_DIM in src/c/plugin_slots.h
 const MAX_VALUE_BYTES = 11;          // watch buffers are 12 incl. NUL
@@ -27,7 +28,7 @@ export interface PluginSelection {
   item: string;
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   property: string;
-  shape?: 'icon' | 't' | 's';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp ("H:MM"); 's' = series statistic (`stat`)
+  shape?: 'icon' | 't' | 's';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum'; hours: number };   // shape 's': a statistic over the next `hours` of a series property (computed in phase 6; reads "--" until then)
   iconProperty?: string;  // numeric / timestamp selections: an icon property of the same item, shown beside the value
 }
@@ -239,27 +240,13 @@ export function pruneIconKeys(sent: Record<string, string>, results: PluginResul
   return out;
 }
 
-// "H:MM" local time of an epoch-seconds timestamp: 24 h ("0:05", "13:40") or 12 h without a
-// suffix ("12:05" at midnight, "1:40" at 13:40). Non-finite / absurd -> "--".
-export function formatTimestamp(epochSec: any, is24h: boolean): string {
-  if (typeof epochSec !== 'number' || !isFinite(epochSec) || Math.abs(epochSec) > 8.64e12) { return NO_DATA; }
-  const d = new Date(epochSec * 1000);
-  let h = d.getHours();
-  if (isNaN(h)) { return NO_DATA; }
-  const m = d.getMinutes();
-  if (!is24h) { h = h % 12; if (h === 0) { h = 12; } }
-  return h + ':' + (m < 10 ? '0' : '') + m;
-}
-
-// The watch's clock style is not available to the phone JS (the shape docs leave rendering to
-// the watch); use the phone's locale clock when Intl reports it, else 24 h. TODO: have the
-// watch report clock_is_24h_style() so a mismatch between phone locale and watch cannot happen.
-export function phoneIs24h(): boolean {
-  try {
-    const o = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions() as any;
-    if (typeof o.hour12 === 'boolean') { return !o.hour12; }
-  } catch (e) { /* no Intl in this JS runtime */ }
-  return true;
+// The PluginData value of a timestamp: "T" + the whole epoch seconds ("T1781787680"). The watch
+// formats it at draw time (local time zone, its own 12 / 24 h style; src/c/plugin_slots.c
+// PluginTime_format), so the phone neither guesses the clock style nor needs to resend it as time
+// passes. Non-finite / absurd / non-integer-able values -> "--". At most 11 bytes (watch buffer).
+export function timestampValue(epochSec: any): string {
+  if (typeof epochSec !== 'number' || !isFinite(epochSec) || epochSec < 0 || epochSec > 9999999999) { return NO_DATA; }
+  return TIME_MARK + Math.floor(epochSec);
 }
 
 // The decoded icon of a selection's iconProperty, or null (none chosen / not decodable).
@@ -270,10 +257,10 @@ function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
 }
 
 // The slot's result for a selection, read from the fetched envelope: formatted value
-// + unit, or "--" / "" when the instance, property or shape is missing. `is24h` only matters
-// for timestamp selections. A numeric selection with an iconProperty also carries that
+// + unit, or "--" / "" when the instance, property or shape is missing. A timestamp selection
+// carries "T<epoch>" (timestampValue), formatted on the watch. A numeric selection with an iconProperty also carries that
 // property's icon when it decoded (else the slot is a plain value slot).
-export function resultFor(slot: number, sel: PluginSelection, envelope: any, is24h: boolean = true): PluginResult {
+export function resultFor(slot: number, sel: PluginSelection, envelope: any): PluginResult {
   if (sel.shape === 's') { return noData(slot); }   // series statistics: phase 6 computes them
   const inst = pickInstance(envelope, sel.instanceId);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
@@ -283,7 +270,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, is2
   }
   if (sel.shape === 't') {
     const ts = prop ? (prop as any).timestamp : undefined;
-    const text = ts ? formatTimestamp(ts.value, is24h) : NO_DATA;
+    const text = ts ? timestampValue(ts.value) : NO_DATA;
     if (text === NO_DATA) { return noData(slot); }
     const tres: PluginResult = { slot: slot, value: text, unit: '' };
     const ticon = iconOf(inst, sel);

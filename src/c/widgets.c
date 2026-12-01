@@ -11,10 +11,6 @@
 #include "languages.h"
 #include "theme.h"
 #include "util.h"
-#include "electricity.h"
-#include "electricity_calc.h"
-#include "crypto.h"
-#include "currency.h"
 #include "plugin.h"
 #include "battery_days.h"
 #include "sleep_calc.h"
@@ -335,77 +331,25 @@ static bool value_sleep_combined(const WidgetCtx *c, char *buf, size_t n) {
 
 static bool unit_hours(const WidgetCtx *c, char *buf, size_t n) { snprintf(buf, n, "h"); return true; }
 
-/***** electricity *****/
-
-static bool value_electricity(const WidgetCtx *c, char *buf, size_t n) {
-  int16_t v;
-  if (Electricity_getCurrentPrice(&v)) {
-    elec_format_price(v, settings.decimalSeparator, buf, n);
-  } else {
-    snprintf(buf, n, "--");
-  }
-  return true;
-}
-
-static bool unit_electricity(const WidgetCtx *c, char *buf, size_t n) { snprintf(buf, n, "c/kWh"); return true; }
-
-// The window the cheap-electricity widgets show, or false when there is none.
-static bool cheap_window(uint8_t id, ElecDisplay *d) {
-  return id == NEXT_CHEAP_ELEC
-      ? Electricity_getNextCheap(settings.elecQuietStart, settings.elecQuietEnd,
-                                 settings.elecCheapFactorPct, settings.elecCheapFloorCenti,
-                                 settings.elecCheapCeilingCenti, d)
-      : Electricity_getCheapestHour(settings.elecQuietStart, settings.elecQuietEnd, d);
-}
-
-// When the window starts: "NOW", "14:00", or "3:15+" when it is on a later day.
-static bool value_cheap_time(const WidgetCtx *c, char *buf, size_t n) {
-  ElecDisplay d;
-  if (!cheap_window(c->id, &d)) {
-    snprintf(buf, n, "--");
-  } else if (d.now) {
-    snprintf(buf, n, "NOW");
-  } else {
-    snprintf(buf, n, "%d:%02d%s", d.startHour, d.startMin, d.today ? "" : "+");
-  }
-  return true;
-}
-
-// The window's average price as the unit, a stacked "2.1c" over "kWh".
-static bool unit_cheap_price(const WidgetCtx *c, char *buf, size_t n) {
-  ElecDisplay d;
-  if (!cheap_window(c->id, &d)) {
-    snprintf(buf, n, "c/kWh");
-    return true;
-  }
-  char price[12];
-  elec_format_price(d.avgCenti, settings.decimalSeparator, price, sizeof(price));
-  snprintf(buf, n, "%sc/kWh", price);
-  return true;
-}
-
-/***** phone data slots (crypto, currency) *****/
-
-static CryptoSlot *data_slot(uint8_t wid) {
-  return Crypto_isWid(wid) ? Crypto_find(wid) : Currency_find(wid);
-}
-
-static bool value_slot(const WidgetCtx *c, char *buf, size_t n) {
-  CryptoSlot *s = data_slot(c->id);
-  snprintf(buf, n, "%s", (s && s->valid) ? s->value : "--");
-  return true;
-}
-
-static bool unit_slot(const WidgetCtx *c, char *buf, size_t n) {
-  CryptoSlot *s = data_slot(c->id);
-  snprintf(buf, n, "%s", (s && s->label[0]) ? s->label : "--");
-  return true;
-}
-
 /***** plugin slots (phone-side plugin properties, ids 144..175) *****/
+
+// A timestamp slot ("T<epoch>"): H:MM in local time, 12 h without a suffix or 24 h by the
+// watch's clock style, "+" when it is on a later day than today.
+static bool format_plugin_time(const PluginSlot *s, char *buf, size_t n) {
+  int64_t epoch;
+  if (!PluginTime_parse(s->value, &epoch)) { return false; }
+  time_t t = (time_t)epoch;
+  time_t nowT = time(NULL);
+  struct tm tm = *localtime(&t);
+  struct tm nowTm = *localtime(&nowT);
+  bool later = tm.tm_year > nowTm.tm_year || (tm.tm_year == nowTm.tm_year && tm.tm_yday > nowTm.tm_yday);
+  PluginTime_format(tm.tm_hour, tm.tm_min, clock_is_24h_style(), later, buf, n);
+  return true;
+}
 
 static bool value_plugin(const WidgetCtx *c, char *buf, size_t n) {
   PluginSlot *s = Plugin_find(c->id);
+  if (s && s->kind == PLUGIN_KIND_TIME && format_plugin_time(s, buf, n)) { return true; }
   snprintf(buf, n, "%s", s ? s->value : "--");
   return true;
 }
@@ -437,16 +381,12 @@ static const WidgetDesc DESC_SLEEP = { value_sleep, ICON_SLEEP, unit_hours };
 static const WidgetDesc DESC_DEEP_SLEEP = { value_sleep, ICON_DEEP_SLEEP, unit_hours };
 static const WidgetDesc DESC_SLEEP_COMBINED = { value_sleep_combined, ICON_SLEEP, unit_hours };
 static const WidgetDesc DESC_SLEEP_BAR = { value_sleep, ICON_SLEEP_BAR, unit_hours };
-static const WidgetDesc DESC_ELECTRICITY = { value_electricity, ICON_NONE, unit_electricity };
-static const WidgetDesc DESC_CHEAP = { value_cheap_time, ICON_NONE, unit_cheap_price };
-static const WidgetDesc DESC_SLOT = { value_slot, ICON_NONE, unit_slot };
 static const WidgetDesc DESC_PLUGIN = { value_plugin, ICON_NONE, unit_plugin };
 // A value slot whose bitmap has arrived: behaves like the built-in icon+value widgets (V◉ / VU / V / ◉).
 static const WidgetDesc DESC_PLUGIN_VALUE_ICON = { value_plugin, ICON_PLUGIN, unit_plugin };
 static const WidgetDesc DESC_PLUGIN_ICON = { NULL, ICON_PLUGIN, NULL };   // the slot's bitmap alone
 
 static const WidgetDesc *desc_for(uint8_t id) {
-  if (Crypto_isWid(id) || Currency_isWid(id)) { return &DESC_SLOT; }
   if (Plugin_isWid(id)) {   // icon-capability is decided by the bitmap's presence (the watch knows no selections)
     if (Plugin_isIconWid(id)) { return &DESC_PLUGIN_ICON; }
     return Plugin_icon(id) ? &DESC_PLUGIN_VALUE_ICON : &DESC_PLUGIN;
@@ -463,9 +403,6 @@ static const WidgetDesc *desc_for(uint8_t id) {
     case STEP_COUNTER:         return &DESC_STEPS;
     case BEATS:                return &DESC_BEATS;
     case HEARTRATE:            return &DESC_HEART;
-    case ELECTRICITY:          return &DESC_ELECTRICITY;
-    case NEXT_CHEAP_ELEC:
-    case CHEAPEST_ELEC_HOUR:   return &DESC_CHEAP;
     case DEEP_SLEEP_TIMER:     return &DESC_DEEP_SLEEP;
     case DISTANCE:             return &DESC_DISTANCE;
     case BATTERY_DAYS:         return &DESC_BATTERY_DAYS;

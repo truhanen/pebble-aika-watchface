@@ -34,7 +34,7 @@ bool WidgetList_iconOnlyId(uint8_t id) {
     case 20: case 21: case 22: case 24: case 25:
       return true;
     default:
-      return false;
+      return id >= WL_PLUGIN_WID_BASE && id < WL_PLUGIN_WID_BASE + WL_MAX_PLUGINS;
   }
 }
 
@@ -54,9 +54,10 @@ bool WidgetList_isDrawableId(uint8_t id) {
   if (id == WL_RETIRED_WEATHER_CURRENT_ID || id == WL_RETIRED_WEATHER_FORECAST_ID
       || id == WL_RETIRED_WEATHER_UV_ID || id == WL_RETIRED_WEATHER_ICON_ID) { return false; }   // built-in weather (now plugin rows)
   if (id == WL_RETIRED_TUYA_LEDS_ID) { return false; }       // Tuya LEDs (support removed; 128..143 too)
+  // electricity (14, 18, 19), crypto (15..17, 200..215) and currency (216..222): Aika's own plugin now
+  if (id == WL_RETIRED_ELEC_PRICE_ID || id == WL_RETIRED_ELEC_NEXT_ID || id == WL_RETIRED_ELEC_CHEAPEST_ID
+      || (id >= WL_RETIRED_CRYPTO_FIRST_ID && id <= WL_RETIRED_CRYPTO_LAST_ID)) { return false; }
   if (id <= WL_MAX_WIDGET_TYPE) { return true; }
-  if (id >= WL_CRYPTO_WID_BASE && id < WL_CRYPTO_WID_BASE + WL_MAX_CRYPTO) { return true; }
-  if (id >= WL_CURRENCY_WID_BASE && id < WL_CURRENCY_WID_BASE + WL_MAX_CURRENCY) { return true; }
   if (id >= WL_PLUGIN_WID_BASE && id < WL_PLUGIN_WID_BASE + WL_MAX_PLUGINS) { return true; }
   return false;
 }

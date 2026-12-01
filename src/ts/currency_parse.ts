@@ -62,7 +62,7 @@ export function buildRateUrl(base: string): string {
   return BASE_URL + base;
 }
 
-function labelFor(r: CurrencyRow): string {
+export function labelFor(r: CurrencyRow): string {
   // Empty label -> "BASE/QUOTE" (e.g. "EUR/USD") for stacked display as a fraction.
   // Custom labels are sent unchanged.
   return r.label !== '' ? r.label : r.base + '/' + r.quote;

@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { mount, SAMPLE_CATALOGUE, WEATHER, component } = require('./widget_list_harness');
+const { mount, SAMPLE_CATALOGUE, WEATHER, AIKA, component } = require('./widget_list_harness');
 const { widgetListToPayload } = require('../src/pkjs/widget_list_payload');
 const { identModes, STATIC_WIDGETS } = require('../src/pkjs/widget_options');
 
@@ -28,7 +28,7 @@ test('rows are one-line summaries: no native selects, the label opens the dialog
 });
 
 test('the summary shows a compact font label and the identifier label', () => {
-  const m = mount([{ id: 10, ident: 'icon', font: 5 }, { id: 10, ident: 'unit', font: 13 }, { id: 14, ident: 'none', font: 31 }],
+  const m = mount([{ id: 10, ident: 'icon', font: 5 }, { id: 10, ident: 'unit', font: 13 }, { id: 6, ident: 'none', font: 31 }],
     { config: { defaultFont: 7 } });
   const fnt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-fnt')[i];
   const idt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-idt')[i];
@@ -126,8 +126,8 @@ test('Done applies the choice (native), keeps the font, and fires a change', () 
 test('a freshly chosen widget starts in its first mode: unit where it has no icon, else icon', () => {
   const m = mount([w(10)]);
   let d = m.open(0);
-  d.pick('ELECTR price'); d.done().click();
-  assert.deepStrictEqual(m.value()[0], { id: 14, ident: 'unit', font: 31 });
+  d.pick('DATE week number'); d.done().click();
+  assert.deepStrictEqual(m.value()[0], { id: 6, ident: 'unit', font: 31 });
   d = m.open(0);
   d.pick('HEALTH heart rate'); d.done().click();
   assert.deepStrictEqual(m.value()[0], { id: 12, ident: 'icon', font: 31 });
@@ -184,7 +184,7 @@ test('up / down / remove reorder the model; first up and last down are disabled'
 // ---------------------------------------------------------------- rotating groups
 
 test('rotating group: header summary, interval select, members open the dialog without Empty/Rotating', () => {
-  const m = mount([{ rotating: true, interval: 4, members: [wid(9, 'icon'), wid(14, 'unit')] }]);
+  const m = mount([{ rotating: true, interval: 4, members: [wid(9, 'icon'), wid(6, 'unit')] }]);
   assert.strictEqual(m.label(0), '🔁 Rotating');
   assert.strictEqual(m.root.querySelector('.wl-int').value, '4');
   const mems = m.root.querySelectorAll('.wl-mem');
@@ -196,13 +196,13 @@ test('rotating group: header summary, interval select, members open the dialog w
   const d = m.openMember(0, 1);
   const items = d.items();
   assert.ok(items.indexOf('EMPTY') === -1 && items.indexOf('🔁 Rotating') === -1);
-  assert.deepStrictEqual(d.current(), ['ELECTR price']);
+  assert.deepStrictEqual(d.current(), ['DATE week number']);
   d.pick('HEALTH steps'); d.done().click();
   assert.deepStrictEqual(m.value()[0].members[1], { id: 10, ident: 'icon', font: 31 });
 });
 
 test('the group header dialog offers Empty and Rotating; a plain choice replaces the group, Rotating keeps it', () => {
-  const g = { rotating: true, interval: 3, members: [wid(9, 'icon'), wid(14, 'unit')] };
+  const g = { rotating: true, interval: 3, members: [wid(9, 'icon'), wid(6, 'unit')] };
   const m = mount([g]);
   let d = m.open(0);
   assert.deepStrictEqual(d.current(), ['🔁 Rotating']);
@@ -339,21 +339,28 @@ test('the preset row (a statistic without a plugin) opens its dialog without chi
   assert.strictEqual(m.value()[0].sel.stat.hours, 12);
 });
 
-test('an unknown id is labelled "Unknown #N", an unbuilt coin row "RATE #N"', () => {
-  const m = mount([{ id: 99, ident: 'icon', font: 31 }, { id: 205, ident: 'unit', font: 31 }]);
+test('an unknown id is labelled "Unknown #N"', () => {
+  const m = mount([{ id: 99, ident: 'icon', font: 31 }]);
   assert.ok(/Unknown #99/.test(m.root.innerHTML));
-  assert.ok(/RATE #205/.test(m.root.innerHTML));
 });
 
-test('crypto and currency rows appear as "RATE NAME/QUOTE" rows and dialog entries', () => {
-  const extra = '<div class="cl-root"><div class="cl-row" data-wid="200"><select class="cl-coin"><option value="bitcoin" selected>BTC</option></select>' +
-    '<select class="cl-vs"><option value="usd" selected>USD</option></select><input class="cl-label" value="BTC"></div></div>' +
-    '<div class="cul-root"><div class="cul-row" data-wid="216"><select class="cul-base"><option value="EUR" selected>EUR</option></select>' +
-    '<select class="cul-quote"><option value="USD" selected>USD</option></select><input class="cul-label" value=""></div></div>';
-  const m = mount([{ id: 200, ident: 'unit', font: 31 }, { id: 216, ident: 'unit', font: 31 }], { extraHtml: extra });
-  assert.deepStrictEqual([m.label(0), m.label(1)], ['RATE BTC/USD', 'RATE EUR/USD']);
-  const items = m.open(0).items();
-  assert.ok(items.indexOf('RATE BTC/USD') !== -1 && items.indexOf('RATE EUR/USD') !== -1);
+test('1.x electricity / crypto / currency widgets load as rows of Aika\'s plugin, with their label snapshot', () => {
+  const nm = { c: { 200: 'BTC/USD' }, u: { 216: 'EUR/USD' } };
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.nm = nm;
+  const m = mount([{ id: 14, ident: 'unit', font: 31 }, { id: 18, ident: 'unit', font: 5 }, { id: 200, ident: 'unit', font: 31 },
+    { id: 216, ident: 'none', font: 31 }, { id: 16, ident: 'unit', font: 31 }], { catalogue: cat });
+  const v = m.value();
+  assert.deepStrictEqual(v.map((e) => e.id), ['p', 'p', 'p', 'p', 'p']);
+  assert.deepStrictEqual(v.map((e) => [e.sel.plugin, e.sel.category, e.sel.item, e.sel.instanceId, e.sel.property, e.sel.shape]), [
+    [AIKA, 'electricity', 'spot_price', undefined, 'price', 'n'],
+    [AIKA, 'electricity', 'spot_price', undefined, 'next_cheap', 't'],
+    [AIKA, 'finance', 'crypto', '200', 'price', 'n'],
+    [AIKA, 'finance', 'currency', '216', 'rate', 'n'],
+    [AIKA, 'finance', 'crypto', '16', 'price', 'n']]);
+  assert.strictEqual(v[1].font, 5);
+  assert.strictEqual(v[3].ident, 'none');
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => m.label(i)), ['ELECTR Price', 'ELECTR Next cheap', 'FINANCE Price · BTC/USD', 'FINANCE Rate · EUR/USD']);
 });
 
 // -------------------------------------------------- 1.x plugin rows (id 144+n) migration

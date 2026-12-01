@@ -4,6 +4,7 @@
 #include "plugin_slots.h"
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #define PLUGIN_DELIM '\x1f'
 
@@ -35,6 +36,23 @@ static bool next_field(const char **p, const char **start, const char **end, boo
   return true;
 }
 
+bool PluginTime_parse(const char *value, int64_t *epoch) {
+  if (!value || value[0] != PLUGIN_TIME_MARK || value[1] == '\0') { return false; }
+  int64_t v = 0;
+  for (const char *p = value + 1; *p; p++) {
+    if (*p < '0' || *p > '9') { return false; }
+    v = v * 10 + (*p - '0');
+  }
+  if (epoch) { *epoch = v; }
+  return true;
+}
+
+void PluginTime_format(int hour, int minute, bool is24h, bool laterDay, char *buf, size_t n) {
+  int h = hour;
+  if (!is24h) { h = h % 12; if (h == 0) { h = 12; } }
+  snprintf(buf, n, "%d:%02d%s", h, minute, laterDay ? "+" : "");
+}
+
 uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
   uint8_t applied = 0;
   if (!data) { return 0; }
@@ -59,7 +77,8 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
       PluginSlot *slot = &slots[idx];
       memcpy(slot->value, value, PLUGIN_VALUE_LEN);
       memcpy(slot->unit, unit, PLUGIN_UNIT_LEN);
-      slot->kind = (strcmp(value, PLUGIN_ICON_MARK) == 0) ? PLUGIN_KIND_ICON : PLUGIN_KIND_NUMBER;
+      slot->kind = (strcmp(value, PLUGIN_ICON_MARK) == 0) ? PLUGIN_KIND_ICON
+                 : (PluginTime_parse(value, NULL) ? PLUGIN_KIND_TIME : PLUGIN_KIND_NUMBER);
       slot->hasIcon = (slot->kind == PLUGIN_KIND_ICON || iconBuf[0] == '1') ? 1 : 0;
       slot->has = 1;
       applied++;

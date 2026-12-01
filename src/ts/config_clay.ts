@@ -226,13 +226,18 @@ const config = [
   {
     type: 'section',
     items: [
-      { type: 'heading', id: 'heading-electricity', defaultValue: 'Electricity' },
+      { type: 'heading', id: 'heading-electricity', defaultValue: 'Aika plugin: Electricity' },
+      { type: 'text', id: 'elec-plugin-help', defaultValue:
+        'These settings configure Aika\'s own phone plugin (Finnish spot prices from ' +
+        'porssisahko.net); other watchfaces that use Aika\'s plugin see the same data. ' +
+        'Add its readings to a widget list from the widget picker (ELECTR Aika: spot price). ' +
+        'Needs a Pebble app with plugin support and plugins switched on.' },
       { type: 'input', messageKey: 'SettingElecQuietStart', label: 'Quiet hours start (0-23)',
         attributes: { type: 'number', min: 0, max: 23, placeholder: '23' }, defaultValue: '23' },
       { type: 'input', messageKey: 'SettingElecQuietEnd', label: 'Quiet hours end (0-23)',
         attributes: { type: 'number', min: 0, max: 23, placeholder: '7' }, defaultValue: '7' },
       { type: 'text', id: 'elec-cheap-help', defaultValue:
-        'The “Next cheap electricity” and “Cheapest electricity hour” widgets ' +
+        'The plugin\'s “next cheap” and “cheapest hour” readings ' +
         'find upcoming low-price hours. An hour counts as ' +
         '<b>cheap</b> when its price is below a threshold worked out from the ' +
         'three settings below:<br>' +
@@ -262,31 +267,27 @@ const config = [
     ],
   },
 
-  // --------------------------------------------------------------- Crypto
+  // ------------------------------------------------- Crypto and currency
   {
     type: 'section',
     items: [
-      { type: 'heading', id: 'heading-crypto', defaultValue: 'Crypto' },
+      { type: 'heading', id: 'heading-crypto', defaultValue: 'Aika plugin: Crypto & currency' },
+      { type: 'text', id: 'finance-plugin-help', defaultValue:
+        'These lists configure Aika\'s own phone plugin (also usable by other watchfaces): ' +
+        'each coin or pair becomes an instance of FINANCE Aika: crypto / currency in the widget picker. ' +
+        'The Data Refresh interval (bottom of this page) sets how often the watch asks for new data. ' +
+        'Needs a Pebble app with plugin support and plugins switched on.' },
       { type: 'text', defaultValue:
-        'Prices load from CoinGecko; the Data Refresh interval (bottom of this page) ' +
-        'sets how often. Add coins, then place each in one of the widget lists above. ' +
+        '<b>Crypto</b> prices load from CoinGecko. Add coins, then place each in a widget list. ' +
         'Precision: positive = decimals (2 → 104000.00), negative = round (−3 → 104). ' +
         'Trim: cut N leading digits (1.160 with trim 2 → 60).' },
       { type: 'cryptoList', messageKey: 'CryptoList', defaultValue: [] },
-    ],
-  },
-
-  // ------------------------------------------------------------- Currency
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', id: 'heading-currency', defaultValue: 'Currency pairs' },
-      { type: 'text', defaultValue:
-        'Live fiat exchange rates from ExchangeRate-API (open access, no key). ' +
-        'Add pairs (base / quote), then place each in one of the widget lists above. ' +
+      { type: 'text', id: 'currency-help', defaultValue:
+        '<b>Currency pairs</b>: live fiat exchange rates from ExchangeRate-API (open access, no key). ' +
+        'Add pairs (base / quote), then place each in a widget list. ' +
         'Precision: positive = decimals (EUR/USD 4 → 1.0823), negative = round. ' +
         'Trim: cut N leading digits (1.160, trim 2 → 60). ' +
-        'Leave the label empty to show the quote currency (e.g. USD); short labels fit best.' },
+        'Leave the label empty to show BASE/QUOTE; short labels fit best.' },
       { type: 'currencyList', messageKey: 'CurrencyList', defaultValue: [] },
     ],
   },
@@ -325,9 +326,8 @@ const config = [
       { type: 'heading', defaultValue: 'Data Refresh' },
       { type: 'text', defaultValue:
         'How often the watch asks the phone for fresh online data: plugin ' +
-        'readings (weather, ...), electricity (spot prices) and crypto / currency prices. Lower = more ' +
-        'up-to-date but more battery/Bluetooth use. (Electricity self-limits to ' +
-        '~2 fetches/day; crypto is sent only when a displayed price changes.)' },
+        'readings (weather, electricity, crypto, currency, ...). Lower = more ' +
+        'up-to-date but more battery/Bluetooth use. Data is sent to the watch only when it changed.' },
       { type: 'input', messageKey: 'SettingPollIntervalMin', label: 'Data refresh interval (min)',
         attributes: { type: 'number', min: 5, max: 240, step: 1, placeholder: '30' }, defaultValue: '30' },
     ],

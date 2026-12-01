@@ -5,9 +5,10 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { STATIC_WIDGETS, buildOptions, identModes } = require('../src/pkjs/widget_options');
 
-test('STATIC_WIDGETS contains no crypto coin entries (those are dynamic)', () => {
+test('STATIC_WIDGETS contains no electricity / crypto / currency entries (Aika plugin entries come from the catalogue)', () => {
   const ids = STATIC_WIDGETS.map((o) => o.id);
-  [15, 16, 17].forEach((cid) => assert.strictEqual(ids.indexOf(cid), -1));
+  [14, 15, 16, 17, 18, 19, 200, 216].forEach((cid) => assert.strictEqual(ids.indexOf(cid), -1));
+  assert.ok(!STATIC_WIDGETS.some((o) => /^(ELECTR|RATE)/.test(o.label)));
   assert.ok(ids.indexOf(0) !== -1, 'Empty present');
   assert.ok(ids.indexOf(2) !== -1, 'Battery present');
 });
@@ -24,9 +25,9 @@ test('STATIC_WIDGETS includes the Distance widget (id 21)', () => {
   assert.strictEqual(opt.label, 'HEALTH distance');
 });
 
-test('STATIC_WIDGETS offers exactly the contract ids (no 1, no retired 4, no legacy 15/16/17)', () => {
+test('STATIC_WIDGETS offers exactly the contract ids (no 1, no retired 4, no retired electricity / crypto ids)', () => {
   const ids = STATIC_WIDGETS.map((o) => o.id).sort((a, b) => a - b);
-  assert.deepStrictEqual(ids, [0, 2, 3, 5, 6, 9, 10, 11, 12, 14, 18, 19, 20, 21, 22, 24, 25,
+  assert.deepStrictEqual(ids, [0, 2, 3, 5, 6, 9, 10, 11, 12, 20, 21, 22, 24, 25,
     26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 38, 255]);
   assert.strictEqual(new Set(ids).size, ids.length, 'ids are unique');
 });
@@ -72,46 +73,21 @@ test('STATIC_WIDGETS includes the Battery Days widget (id 22)', () => {
   assert.strictEqual(opt.label, 'BATTERY days left');
 });
 
-test('buildOptions appends one RATE option per crypto row (NAME/QUOTE) and per currency row', () => {
-  const opts = buildOptions([
-    { wid: 15, coin: 'bitcoin', label: 'BTC' },
-    { wid: 200, coin: 'dogecoin', label: '', vs: 'eur' },
-    { wid: 201, coin: 'x', label: 'ETH/USD', vs: 'eur' },
-  ], [
-    { wid: 216, base: 'EUR', quote: 'USD', label: '' },
-    { wid: 217, base: 'EUR', quote: 'SEK', label: 'Euro' },
-  ]);
-  const tail = opts.slice(STATIC_WIDGETS.length);
-  assert.deepStrictEqual(tail, [
-    { id: 15, label: 'RATE BTC' },
-    { id: 200, label: 'RATE DOGECOIN/EUR' },
-    { id: 201, label: 'RATE ETH/USD' },
-    { id: 216, label: 'RATE EUR/USD' },
-    { id: 217, label: 'RATE Euro' },
-  ]);
-});
-
-test('buildOptions tolerates an empty / non-array row list', () => {
-  assert.deepStrictEqual(buildOptions([]), STATIC_WIDGETS);
-  assert.deepStrictEqual(buildOptions(null), STATIC_WIDGETS);
+test('buildOptions is the static list (no per-row RATE options any more)', () => {
+  assert.deepStrictEqual(buildOptions(), STATIC_WIDGETS);
 });
 
 const { ROTATING_ID, memberOptions } = require('../src/pkjs/widget_options');
 
 test('buildOptions includes the Rotating pseudo-widget', () => {
-  const ids = buildOptions([]).map((o) => o.id);
+  const ids = buildOptions().map((o) => o.id);
   assert.ok(ids.indexOf(255) !== -1);
 });
 
 test('memberOptions excludes Empty and Rotating', () => {
-  const ids = memberOptions([]).map((o) => o.id);
+  const ids = memberOptions().map((o) => o.id);
   assert.ok(ids.indexOf(0) === -1);
   assert.ok(ids.indexOf(255) === -1);
   assert.ok(ids.indexOf(2) !== -1);   // Battery still present
 });
 
-test('memberOptions includes crypto coins', () => {
-  const ids = memberOptions([{ wid: 200, coin: 'btc', label: 'BTC' }]).map((o) => o.id);
-  assert.ok(ids.indexOf(200) !== -1);
-  assert.ok(ids.indexOf(255) === -1);
-});

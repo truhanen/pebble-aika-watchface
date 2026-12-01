@@ -20,6 +20,10 @@ def configure(ctx):
     change after calling ctx.load('pebble_sdk') and make sure to set the correct environment first.
     Universal configuration: add your change prior to calling ctx.load('pebble_sdk').
     """
+    # The SDK's configure validates that the plugin script named in package.json exists, and
+    # configure runs before build(): on a clean checkout plugin.js (gitignored, generated) must
+    # already be there, so compile + bundle here as well.
+    compile_typescript(ctx)
     ctx.load('pebble_sdk')
 
 
@@ -58,7 +62,8 @@ def build(ctx):
     ctx.pbl_bundle(binaries=binaries,
                    js=ctx.path.ant_glob(['src/pkjs/**/*.js',
                                          'src/pkjs/**/*.json',
-                                         'src/common/**/*.js']),
+                                         'src/common/**/*.js'],
+                                        excl=['src/pkjs/plugin/**']),   # the plugin is bundled separately into plugin.js
                    js_entry_file='src/pkjs/index.js')
 
 
@@ -85,3 +90,23 @@ def compile_typescript(ctx):
         subprocess.run(cmd, cwd=root, check=True)
     except subprocess.CalledProcessError:
         ctx.fatal('TypeScript compilation failed')
+    bundle_plugin(ctx, root)
+
+
+def bundle_plugin(ctx, root):
+    """Bundle Aika's own phone plugin (src/pkjs/plugin/index.js, tsc's ES5 output of
+    src/ts/plugin/) into the root `plugin.js` that package.json's `pebble.plugin.script` names;
+    the SDK puts it into the pbw. Same step as `npm run build:plugin` (esbuild, gitignored output)."""
+    import subprocess, os
+    entry = os.path.join(root, 'src', 'pkjs', 'plugin', 'index.js')
+    if not os.path.exists(entry):
+        return
+    esbuild = os.path.join(root, 'node_modules', '.bin', 'esbuild')
+    cmd = [esbuild] if os.path.exists(esbuild) else ['npx', 'esbuild']
+    cmd += [entry, '--bundle', '--format=iife', '--target=es5', '--outfile=' + os.path.join(root, 'plugin.js')]
+    from waflib import Logs
+    Logs.pprint('CYAN', 'Bundling the Aika plugin (plugin.js)')
+    try:
+        subprocess.run(cmd, cwd=root, check=True)
+    except subprocess.CalledProcessError:
+        ctx.fatal('Bundling plugin.js failed')

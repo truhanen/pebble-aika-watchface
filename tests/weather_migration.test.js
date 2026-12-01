@@ -88,7 +88,7 @@ test('after the migration the save path gives every selection a slot and the wat
   // condition (twice: 7 iconly and 37) shares a slot; temperature, uv_index and the statistic follow
   assert.deepStrictEqual(r.lists[1].map((e) => e.id), [144, 145, 146, 147, 0]);
   assert.strictEqual(r.lists[2][0].id, 144);
-  assert.deepStrictEqual(widgetListToPayload(r.lists[1]), [144, 31, 145, 0x20 | 5, 146, 0x40 | 31, 147, 0x40 | 31, 0, 31]);
+  assert.deepStrictEqual(widgetListToPayload(r.lists[1]), [144, 0x80 | 31, 145, 0x20 | 5, 146, 0x40 | 31, 147, 0x40 | 31, 0, 31]);   // the condition icon row keeps its icon-only bit
   assert.strictEqual(r.dropped, 0);
   const s = r.selections;
   assert.deepStrictEqual(s[0], { plugin: UUID, category: 'weather', item: 'location', property: 'condition', shape: 'icon' });

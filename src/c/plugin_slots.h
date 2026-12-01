@@ -4,9 +4,13 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 // Value/unit slot table for the plugin-sourced widgets (ids 144..175). Pebble-free so
 // it host-compiles for tests/test_plugin_slots.c; plugin.c adds persistence.
+// Timestamps (the plugin `timestamp` shape) are NOT formatted by the phone: the value of such a
+// slot is "T" + the epoch seconds (e.g. "T1781787680", at most 11 bytes) and the watch formats it
+// at draw time in the local time zone with the watch's own 12 / 24 h style (PluginTime_format).
 // Wire format (src/ts/plugins_parse.ts): "slot<US>value<US>unit<US>icon<US>slot..." (US =
 // 0x1f), four fields per record; icon is "1" when a bitmap accompanies the slot, else "0".
 // A value of exactly "@" (PLUGIN_ICON_MARK) makes the slot an icon slot (kind
@@ -18,7 +22,9 @@
 
 #define PLUGIN_KIND_NUMBER 0
 #define PLUGIN_KIND_ICON   1
+#define PLUGIN_KIND_TIME   2     // a timestamp: the value is "T<epoch seconds>", formatted at draw time
 #define PLUGIN_ICON_MARK   "@"
+#define PLUGIN_TIME_MARK   'T'
 
 typedef struct {
   char    value[PLUGIN_VALUE_LEN];
@@ -33,6 +39,13 @@ typedef struct {
 // does not mention keep their data; a slot index >= PLUGIN_SLOT_COUNT is skipped; a
 // truncated trailing record is dropped). Returns the number of records applied.
 uint8_t PluginSlots_parse(const char *data, PluginSlot *slots);
+
+// True iff `value` is a timestamp marker "T<digits>"; sets *epoch (seconds, UTC) when non-NULL.
+bool PluginTime_parse(const char *value, int64_t *epoch);
+
+// "H:MM" of a local time: 24 h ("0:05", "13:40") or 12 h without a suffix ("12:05" at midnight,
+// "1:40" at 13:40); `laterDay` appends "+" (the time is on a later day than today). buf >= 8 bytes.
+void PluginTime_format(int hour, int minute, bool is24h, bool laterDay, char *buf, size_t n);
 
 // The slot with data, or NULL (index out of range or never received).
 PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index);

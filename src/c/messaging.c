@@ -2,9 +2,6 @@
 #include <string.h>
 #include "settings.h"
 #include "messaging.h"
-#include "electricity.h"
-#include "crypto.h"
-#include "currency.h"
 #include "plugin.h"
 #include "languages.h"
 #include "night_window_calc.h"
@@ -32,7 +29,7 @@ void messaging_init(void (*processed_callback)(void)) {
   app_message_register_outbox_sent(outbox_sent_callback);
 
   // Open AppMessage
-  // inbox must hold the 384-byte electricity price table (192 * int16) + overhead
+  // inbox must hold the largest message: PluginData (32 slot records, up to ~1 KB) or a widget list + settings
   app_message_open(1024, 64);
 
   // APP_LOG(APP_LOG_LEVEL_DEBUG, "Watch messaging is started!");
@@ -58,44 +55,7 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
 
   TestHooks_handleMessage(iterator);
 
-  // does this message contain electricity price data?
-  bool electricityUpdated = false;
-  Tuple *elecStart_tuple = dict_find(iterator, MESSAGE_KEY_ElecStartEpoch);
-  if (elecStart_tuple != NULL) {
-    Electricity_info.startEpoch = (uint32_t)elecStart_tuple->value->uint32;
-    electricityUpdated = true;
-  }
-  Tuple *elecPrices_tuple = dict_find(iterator, MESSAGE_KEY_ElecPrices);
-  if (elecPrices_tuple != NULL) {
-    int n = elecPrices_tuple->length / 2;          // little-endian int16 per quarter
-    if (n > ELEC_MAX_QUARTERS) { n = ELEC_MAX_QUARTERS; }
-    uint8_t *d = elecPrices_tuple->value->data;
-    for (int i = 0; i < n; i++) {
-      Electricity_info.prices[i] =
-          (int16_t)((uint16_t)d[2 * i] | ((uint16_t)d[2 * i + 1] << 8));
-    }
-    Electricity_info.count = (uint16_t)n;
-    electricityUpdated = true;
-  }
-  if (electricityUpdated) {
-    Electricity_saveData();
-  }
-
-  // Crypto: one packed string of wid/label/value triplets; parse + persist it.
-  Tuple *crypto_tuple = dict_find(iterator, MESSAGE_KEY_CryptoData);
-  if (crypto_tuple != NULL && crypto_tuple->type == TUPLE_CSTRING) {
-    Crypto_parse(crypto_tuple->value->cstring);
-    persist_write_string(CRYPTO_PERSIST_KEY_DATA, crypto_tuple->value->cstring);
-  }
-
-  // Currency: same packed wid/label/value format as crypto, own message key.
-  Tuple *currency_tuple = dict_find(iterator, MESSAGE_KEY_CurrencyData);
-  if (currency_tuple != NULL && currency_tuple->type == TUPLE_CSTRING) {
-    Currency_parse(currency_tuple->value->cstring);
-    persist_write_string(CURRENCY_PERSIST_KEY_DATA, currency_tuple->value->cstring);
-  }
-
-  // Plugin widgets: slot/value/unit records for ids 144..159; Plugin_parse persists.
+  // Plugin widgets: slot/value/unit records for ids 144..175; Plugin_parse persists.
   Tuple *plugin_tuple = dict_find(iterator, MESSAGE_KEY_PluginData);
   if (plugin_tuple != NULL && plugin_tuple->type == TUPLE_CSTRING) {
     Plugin_parse(plugin_tuple->value->cstring);
@@ -131,11 +91,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *movingCentre_tuple = dict_find(iterator, MESSAGE_KEY_SettingMovingCentre);
   Tuple *minuteOffscreen_tuple = dict_find(iterator, MESSAGE_KEY_SettingMinuteOffscreen);
   Tuple *btWarnColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingBtWarnColor);
-  Tuple *elecQuietStart_tuple = dict_find(iterator, MESSAGE_KEY_SettingElecQuietStart);
-  Tuple *elecQuietEnd_tuple = dict_find(iterator, MESSAGE_KEY_SettingElecQuietEnd);
-  Tuple *elecFactor_tuple = dict_find(iterator, MESSAGE_KEY_SettingElecCheapFactorPct);
-  Tuple *elecFloor_tuple = dict_find(iterator, MESSAGE_KEY_SettingElecCheapFloorCenti);
-  Tuple *elecCeiling_tuple = dict_find(iterator, MESSAGE_KEY_SettingElecCheapCeilingCenti);
   Tuple *language_tuple = dict_find(iterator, MESSAGE_KEY_SettingLanguageID);
   Tuple *leadingZero_tuple = dict_find(iterator, MESSAGE_KEY_SettingShowLeadingZero);
   Tuple *hourlyVibe_tuple = dict_find(iterator, MESSAGE_KEY_SettingHourlyVibe);
@@ -241,24 +196,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     settings.nightFgColor = GColorFromHEX(nightFgColor_tuple->value->int32);
   }
 
-  if(elecQuietStart_tuple != NULL) {
-    int v = elecQuietStart_tuple->value->int32;
-    if (v >= 0 && v <= 23) { settings.elecQuietStart = (uint8_t)v; }
-  }
-  if(elecQuietEnd_tuple != NULL) {
-    int v = elecQuietEnd_tuple->value->int32;
-    if (v >= 0 && v <= 23) { settings.elecQuietEnd = (uint8_t)v; }
-  }
-  if(elecFactor_tuple != NULL) {
-    int v = elecFactor_tuple->value->int32;
-    if (v >= 1 && v <= 100) { settings.elecCheapFactorPct = (uint8_t)v; }
-  }
-  if(elecFloor_tuple != NULL) {
-    settings.elecCheapFloorCenti = (int16_t)elecFloor_tuple->value->int32;
-  }
-  if(elecCeiling_tuple != NULL) {
-    settings.elecCheapCeilingCenti = (int16_t)elecCeiling_tuple->value->int32;
-  }
 
   if(leadingZero_tuple != NULL) {
     settings.showLeadingZero = (bool)leadingZero_tuple->value->int8;

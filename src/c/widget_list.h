@@ -16,15 +16,18 @@
    both bits = invalid, read as NONE), bit 7 ICONONLY (valid on the widgets with an icon beside a
    value, WidgetList_iconOnlyId: draws just that icon; it dominates bits 5/6; cleared on every other id). */
 
-// Numeric mirrors -- keep in sync with src/c/widgets.h (MAX_WIDGET_TYPE),
-// src/c/crypto.h (CRYPTO_WID_BASE / MAX_CRYPTO), src/ts/widget_list_payload.ts.
-#define WL_MAX_WIDGET_TYPE   38    // BLUETOOTH_ICON; ids above it (39..44 and up to 143) are retired / unused
+// Numeric mirrors -- keep in sync with src/c/widgets.h (MAX_WIDGET_TYPE), src/ts/widget_list_payload.ts.
+#define WL_MAX_WIDGET_TYPE   38    // BLUETOOTH_ICON; ids above it (39..44 and up to 143, 176..255) are retired / unused
 #define WL_RETIRED_TUYA_LEDS_ID 23 // the old Tuya LEDs widget (Tuya support removed; 128..143 retired too)
 #define WL_RETIRED_DATE_ID   4     // the old DATE widget, replaced by 26..34
-#define WL_CRYPTO_WID_BASE   200
-#define WL_MAX_CRYPTO        16
-#define WL_CURRENCY_WID_BASE 216
-#define WL_MAX_CURRENCY      7
+// Retired with the move of electricity, crypto and currency into Aika's own phone plugin (their
+// successors are plugin rows with Aika's uuid; the phone migrates saved lists, the watch drops
+// these ids): 14, 15, 16, 17, 18, 19 inside the range, 200..222 above it.
+#define WL_RETIRED_ELEC_PRICE_ID  14
+#define WL_RETIRED_CRYPTO_FIRST_ID 15   // 15, 16, 17 (legacy crypto ids)
+#define WL_RETIRED_CRYPTO_LAST_ID  17
+#define WL_RETIRED_ELEC_NEXT_ID   18
+#define WL_RETIRED_ELEC_CHEAPEST_ID 19
 #define WL_PLUGIN_WID_BASE   144   // src/c/plugin.h (PLUGIN_WID_BASE / PLUGIN_SLOT_COUNT)
 #define WL_MAX_PLUGINS       32
 
@@ -65,8 +68,9 @@ uint8_t WidgetList_cleanFlags(uint8_t flags);
 // kept, NONE/UNIT dropped); ICONONLY on an id that does not support it is cleared.
 void WidgetList_canonical(uint8_t *id, uint8_t *flags);
 // True for the widgets that offer ICONONLY: every one with an icon beside a value
-// (2, 9, 10, 12, 20..22, 24, 25). The icon-only widgets (1, 38, plugin icons) are icon-only
-// already and do not. Mirrored in ICONLY_IDS of
+// (2, 9, 10, 12, 20..22, 24, 25) and every plugin slot (144..175: a value slot with an icon
+// property shows V+icon, the watch decides by the bitmap's presence at draw time; an icon-only
+// slot is icon-only already and ignores the bit). The icon-only widgets (1, 38) do not. Mirrored in ICONLY_IDS of
 // src/ts/widget_options.ts and widget_list_payload.ts.
 bool WidgetList_iconOnlyId(uint8_t id);
 
@@ -77,8 +81,7 @@ typedef struct {
   uint8_t interval_code;  // 0..5, meaningful only when count > 1
 } WidgetSlot;
 
-// Drawable id: a normal type 0..WL_MAX_WIDGET_TYPE (not the retired DATE) or a crypto /
-// currency / plugin wid. EMPTY(0) draws nothing but is a real slot (it reserves the ink
+// Drawable id: a normal type 0..WL_MAX_WIDGET_TYPE (not a retired one) or a plugin wid. EMPTY(0) draws nothing but is a real slot (it reserves the ink
 // height of its font), so lists keep it.
 bool WidgetList_isDrawableId(uint8_t id);
 

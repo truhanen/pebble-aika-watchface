@@ -7,6 +7,7 @@
  * we'll give them numbers so that we can index them in settings.
  * Retired and unused ids: 4 (the old DATE widget), 7 / 8 / 13 / 37 / 40..44 (the built-in weather
  * and rain widgets, replaced by plugin rows of the phone's Weather plugin), 23 (Tuya LEDs),
+ * 14 / 18 / 19 (electricity) and 15..17 / 200..222 (crypto, currency): Aika's own phone plugin serves these now,
  * 39 (Battery %). See widget_list.h.
  */
 typedef enum {
@@ -20,12 +21,6 @@ typedef enum {
   STEP_COUNTER              = 10,
   BEATS                     = 11,
   HEARTRATE                 = 12,
-  ELECTRICITY               = 14,
-  BTC_PRICE                 = 15,
-  XMR_PRICE                 = 16,
-  EURUSD_RATE               = 17,
-  NEXT_CHEAP_ELEC           = 18,
-  CHEAPEST_ELEC_HOUR        = 19,
   DEEP_SLEEP_TIMER          = 20,
   DISTANCE                  = 21,
   BATTERY_DAYS              = 22,
@@ -55,7 +50,7 @@ typedef enum {
 
 // What the widget layer hands every widget call.
 typedef struct {
-  uint8_t id;         // WidgetType, or a crypto / currency / plugin wid
+  uint8_t id;         // WidgetType, or a plugin wid
   uint8_t font;       // widget_fonts.h index of the value font
   uint8_t ident;      // WlIdent the user asked for (widget_list.h); the widget resolves it
 } WidgetCtx;

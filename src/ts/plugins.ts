@@ -4,7 +4,7 @@
 /* Plugin-sourced widgets (ids 144..175): numeric properties of phone-side plugins
    (Pebble SDK 4.44+ Pebble.subscribeToSource), e.g. the built-in weather plugin.
    Selections come from localStorage `plugin_selections`, a JSON array whose index n
-   feeds widget id 144+n (max 32); the Settings > Plugins config page writes it. For
+   feeds widget id 144+n (max 32); the config save writes it (config_apply.ts). For
    emulator testing (the config page cannot load there) set it by hand from the pkjs context:
      localStorage.setItem('plugin_selections', JSON.stringify([
        {plugin:'00000000-0000-0000-0001-000000000002', category:'weather',
@@ -14,8 +14,9 @@
    is sent as one PluginData string, only when it changed (or on a cold request).
    Pure logic lives in plugins_parse.ts (unit-tested). */
 
+import { AIKA_PLUGIN } from './config_widget_dialog';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
-  buildPluginMessage, allNoData, iconMessages, pruneIconKeys, phoneIs24h, ICON_PIXEL_SIZE, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+  buildPluginMessage, allNoData, iconMessages, pruneIconKeys, ICON_PIXEL_SIZE, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
@@ -29,7 +30,10 @@ export function readSelections(): (PluginSelection | null)[] {
   return parseSelections(window.localStorage.getItem('plugin_selections'));
 }
 
-function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
+// `fresh`: read Aika's own plugin without a cached envelope (maxStalenessMs 0): after a config
+// save its coins / pairs / parameters changed, so the data the phone app cached is stale. Other
+// plugins' data is not Aika's to force.
+function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], fresh: boolean,
                     done: (results: PluginResult[]) => void): void {
   let finished = false;
   let sub: PebbleSourceSubscription | undefined;
@@ -41,15 +45,15 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
     if (sub) { try { sub.unsubscribe(); } catch (e) { /* already gone */ } }
     done(results);
   };
-  const is24h = phoneIs24h();
   const failAll = () => finish(g.slots.map((slot) => noData(slot)));
   timer = setTimeout(failAll, GROUP_TIMEOUT_MS);
   try {
     sub = Pebble.subscribeToSource!({
       plugin: g.plugin, category: g.category, item: g.item, properties: g.properties,
+      maxStalenessMs: (fresh && g.plugin === AIKA_PLUGIN) ? 0 : undefined,
       iconPixelSize: g.icons ? { w: ICON_PIXEL_SIZE, h: ICON_PIXEL_SIZE } : undefined,
       onData: (env) => {
-        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env, is24h)));
+        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)));
       },
       onError: (err) => { console.log('plugins: source error ' + JSON.stringify(err)); failAll(); },
     });
@@ -60,7 +64,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
   }
 }
 
-export function updatePlugins(forceUpdate?: boolean): void {
+export function updatePlugins(forceUpdate?: boolean, fresh?: boolean): void {
   if (window.localStorage.getItem('disable_plugins') !== 'no') { return; }
   if (typeof Pebble.subscribeToSource !== 'function') { return; }   // old phone app
   const sels = readSelections();
@@ -88,7 +92,7 @@ export function updatePlugins(forceUpdate?: boolean): void {
   let results: PluginResult[] = [];
   let pending = groups.length;
   groups.forEach((g) => {
-    fetchGroup(g, sels, (r) => {
+    fetchGroup(g, sels, !!fresh, (r) => {
       results = results.concat(r);
       if (--pending > 0) { return; }
       const packed = packPluginData(results);

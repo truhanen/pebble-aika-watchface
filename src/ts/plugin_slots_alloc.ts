@@ -15,6 +15,8 @@
 
 import { cleanSel, selKey, collectSels, migrateLegacyList, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
 import { PluginSelection } from './plugins_parse';
+import { normalizeRows as normalizeCoinRows, labelFor as coinLabel } from './crypto_parse';
+import { normalizeRows as normalizeCurrencyRows, labelFor as pairLabel } from './currency_parse';
 
 // A row selection -> the phone-side stored form (shape 'icon' / 't' / 's' + stat / absent = numeric, no label).
 export function toStoredSelection(sel: any): PluginSelection {
@@ -92,19 +94,32 @@ export function allocatePluginSlots(lists: any[], prev: (PluginSelection | null)
   return { lists: out, selections: selections, dropped: dropped };
 }
 
-const LIST_KEYS = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'];
+export const LIST_KEYS = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'];
 
-// Migrates 1.x plugin rows (id 144+n) of a clay-settings object to plugin rows, in place.
+// The display names of the configured coins / pairs ({ c: { wid: 'BTC/USD' }, u: { wid: 'EUR/USD' } }
+// from the Clay CryptoList / CurrencyList), the label snapshots of the migrated 1.x
+// crypto / currency rows (migrateAikaEntry in config_widget_dialog.ts).
+export function legacyNames(stored: any): { c: Record<string, string>; u: Record<string, string> } {
+  const out = { c: {} as Record<string, string>, u: {} as Record<string, string> };
+  if (!stored || typeof stored !== 'object') { return out; }
+  normalizeCoinRows(stored.CryptoList).forEach((r) => { out.c[String(r.wid)] = coinLabel(r); });
+  normalizeCurrencyRows(stored.CurrencyList).forEach((r) => { out.u[String(r.wid)] = pairLabel(r); });
+  return out;
+}
+
+// Migrates 1.x plugin rows (id 144+n), weather widgets and electricity / crypto / currency
+// widgets of a clay-settings object to plugin rows, in place.
 // The slot-n selections come from the 1.x PluginList value when it is there, else from
 // `selections` (plugin_selections). Removes the obsolete PluginList key. Returns whether
 // anything changed. Idempotent.
 export function migrateClaySettings(stored: any, selections: (PluginSelection | null)[]): boolean {
   if (!stored || typeof stored !== 'object') { return false; }
   const legacy: any = (Array.isArray(stored.PluginList) && stored.PluginList.length > 0) ? stored.PluginList : selections;
+  const names = legacyNames(stored);
   let changed = false;
   LIST_KEYS.forEach((k) => {
     if (!Array.isArray(stored[k])) { return; }
-    const r = migrateLegacyList(stored[k], legacy);
+    const r = migrateLegacyList(stored[k], legacy, names);
     if (r.changed) { stored[k] = r.list; changed = true; }
   });
   if (stored.PluginList !== undefined) { delete stored.PluginList; changed = true; }

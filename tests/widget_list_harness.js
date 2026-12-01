@@ -9,6 +9,7 @@ const { JSDOM } = require('jsdom');
 const component = require('../src/pkjs/config_widget_list');
 
 const WEATHER = '00000000-0000-0000-0001-000000000002';
+const AIKA = '55a7038e-c87b-432a-8816-50108f72670c';   // Aika's own plugin (= package.json pebble.uuid)
 // Weather (multi-instance location: temperature / high / low / UV numeric, condition icon, an
 // hourly series), Phone, Calendar (timestamp), Aika's electricity (value + timestamp), a
 // preferences source (never listed) and a series-only item (no usable reading).
@@ -21,7 +22,10 @@ const SAMPLE_CATALOGUE = {
       n: [{ i: 'u-jkl', n: 'Jyväskylä' }, { i: 'u-hki', n: 'Helsinki' }] }] }] },
     { c: 'phone', p: [{ u: 'phone-uuid', n: 'Phone', i: [{ i: 'phone_state', s: [['battery_level', 'n']] }] }] },
     { c: 'calendar', p: [{ u: 'cal-uuid', n: 'Calendar', i: [{ i: 'event', s: [['starts_at', 't']] }] }] },
-    { c: 'electricity', p: [{ u: 'aika-uuid', n: 'Aika', i: [{ i: 'spot_price', s: [['price', 'n'], ['next_cheap', 't']] }] }] },
+    { c: 'electricity', p: [{ u: AIKA, n: 'Aika', i: [{ i: 'spot_price', s: [['price', 'n'], ['next_cheap', 't']] }] }] },
+    { c: 'finance', p: [{ u: AIKA, n: 'Aika', i: [
+      { i: 'crypto', m: 1, s: [['price', 'n']], n: [{ i: '200', n: 'BTC/USD' }, { i: '201', n: 'ETH/USD' }] },
+      { i: 'currency', m: 1, s: [['rate', 'n']], n: [{ i: '216', n: 'EUR/USD' }] }] }] },
     { c: 'preferences', p: [{ u: 'pref-uuid', n: 'Prefs', i: [{ i: 'units', s: [['metric', 'n']] }] }] },
     { c: 'misc', p: [{ u: 'misc-uuid', n: 'Misc', i: [{ i: 'series_only', s: [['values', 's']] }] }] },
   ],
@@ -99,4 +103,4 @@ function dialogOf(doc) {
     backdrop: () => overlay.click(),
   };
 }
-module.exports = { mount, dialogOf, SAMPLE_CATALOGUE, WEATHER, component };
+module.exports = { mount, dialogOf, SAMPLE_CATALOGUE, WEATHER, AIKA, component };

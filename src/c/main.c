@@ -4,9 +4,6 @@
 #include "settings.h"
 #include "widget_layer.h"
 #include "util.h"
-#include "electricity.h"
-#include "crypto.h"
-#include "currency.h"
 #include "plugin.h"
 #include "widgets.h"
 #include "widget_list.h"
@@ -209,12 +206,10 @@ static void main_window_unload(Window *window) {
 }
 
 
-// Widgets whose data comes from the phone JS on the shared poll. Crypto covers
-// every coin wid (legacy 15/16/17 and the configurable 200+ range).
+// Widgets whose data comes from the phone JS on the shared poll: the plugin slots (the phone
+// app's plugins, Aika's own included).
 static bool isPhoneDataWidget(WidgetType w) {
-  return w == ELECTRICITY || w == NEXT_CHEAP_ELEC || w == CHEAPEST_ELEC_HOUR
-      || Crypto_isWid((uint8_t)w) || Currency_isWid((uint8_t)w)
-      || Plugin_isWid((uint8_t)w);
+  return Plugin_isWid((uint8_t)w);
 }
 
 static void phone_data_scan_cb(uint8_t w, void *ctx) {
@@ -240,17 +235,8 @@ static int poll_interval_sec(void) {
 // A placed widget whose data the watch does NOT have. Per-wid for the phone-data
 // slots, so a newly configured coin/sensor also counts as missing.
 static bool widget_source_missing(uint8_t w) {
-  switch (w) {
-    case ELECTRICITY:
-    case NEXT_CHEAP_ELEC:
-    case CHEAPEST_ELEC_HOUR:
-      return !Electricity_hasData();
-    default:
-      if (Crypto_isWid(w))   { return Crypto_find(w) == NULL; }
-      if (Currency_isWid(w)) { return Currency_find(w) == NULL; }
-      if (Plugin_isWid(w))   { return Plugin_find(w) == NULL || Plugin_iconMissing(w); }
-      return false;
-  }
+  if (Plugin_isWid(w)) { return Plugin_find(w) == NULL || Plugin_iconMissing(w); }
+  return false;
 }
 
 static void cold_scan_cb(uint8_t w, void *ctx) {
@@ -278,10 +264,10 @@ void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   }
 
   // One watch-driven request per configured interval serves ALL phone-fetched
-  // data (plugins, electricity, crypto, currency). This is the documented Pebble pattern:
-  // the tick service is always running and the AppMessage wakes the phone JS out
-  // of power-save. The JS side throttles per source (electricity ~2/day; crypto
-  // sends only on change), so a short interval does not over-fetch slow sources.
+  // data (the plugin slots, Aika's own plugin's electricity / crypto / currency included).
+  // This is the documented Pebble pattern: the tick service is always running and the
+  // AppMessage wakes the phone JS out of power-save. The JS side throttles and sends only
+  // on change, so a short interval does not over-fetch slow sources.
   //
   // tm_sec first: in seconds mode this runs every tick, and the widget-list scan
   // inside needs_phone_data() is only worth doing on the minute boundary.
@@ -297,8 +283,7 @@ void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     // The rate limit BACKS OFF, because a source can be permanently missing (a coin the phone cannot price, denied
     // location). At a flat 10 min that
     // meant 144 forced rounds a day instead of 48 -- and a cold request bypasses every
-    // phone-side throttle, including electricity's 11 h one and its ~400 B message, the
-    // largest in the system. So: double the spacing after each cold round that fails to
+    // phone-side throttle. So: double the spacing after each cold round that fails to
     // resolve the gap (10 min -> ... -> 6 h), and reset the moment nothing is missing.
     bool missing = false;
     Settings_forEachWidgetId(cold_scan_cb, &missing);
@@ -432,9 +417,13 @@ static void init() {
   // The built-in weather's persisted blob (key 223, never reused) is dead since weather became
   // a phone plugin: free its space. Deleting an absent key is a no-op.
   persist_delete(223);
-  Electricity_init();
-  Crypto_init();
-  Currency_init();
+  // Likewise the electricity table (310..312), crypto (313) and currency (316) blobs: those sources are
+  // Aika's own phone plugin now. Deleting an absent key is a no-op.
+  persist_delete(310);
+  persist_delete(311);
+  persist_delete(312);
+  persist_delete(313);
+  persist_delete(316);
   Plugin_init();
 
   // init the messaging thing
@@ -485,7 +474,6 @@ static void deinit() {
   // Destroy Window
   window_destroy(mainWindow);
 
-  Electricity_deinit();
   Plugin_deinit();
   Settings_deinit();
   BatteryDays_save();

@@ -132,20 +132,13 @@ test('nativeIdentModes (dialog) equals identModes (widget_options) for every id'
   assert.deepStrictEqual(dlg.IDENT_TITLE, require('../src/pkjs/widget_options').IDENT_TITLE);
 });
 
-// The inlined STATIC_OPTIONS plus the crypto / currency rows the component reads from the DOM
-// are exactly buildOptions() (the full native list incl. the RATE labels).
-test('the component native option list equals buildOptions for the same crypto / currency rows', () => {
+// The inlined STATIC_OPTIONS are exactly buildOptions() (the native list; plugin entries are
+// added from the catalogue).
+test('the component native option list equals buildOptions', () => {
   const { JSDOM } = require('jsdom');
   const { buildOptions } = require('../src/pkjs/widget_options');
   const component = require('../src/pkjs/config_widget_list');
-  const dom = new JSDOM('<!doctype html><html><body>' +
-    '<div class="cl-root"><div class="cl-row" data-wid="200"><select class="cl-coin"><option value="bitcoin" selected>BTC</option></select>' +
-    '<select class="cl-vs"><option value="usd" selected>USD</option></select><input class="cl-label" value="BTC"></div>' +
-    '<div class="cl-row" data-wid="201"><select class="cl-coin"><option value="dogecoin" selected>DOGE</option></select>' +
-    '<select class="cl-vs"><option value="eur" selected>EUR</option></select><input class="cl-label" value=""></div></div>' +
-    '<div class="cul-root"><div class="cul-row" data-wid="216"><select class="cul-base"><option value="EUR" selected>EUR</option></select>' +
-    '<select class="cul-quote"><option value="USD" selected>USD</option></select><input class="cul-label" value=""></div></div>' +
-    '<div id="root"></div></body></html>');
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>');
   global.window = dom.window;
   global.document = dom.window.document;
   const host = dom.window.document.getElementById('root');
@@ -156,8 +149,5 @@ test('the component native option list equals buildOptions for the same crypto /
   host.querySelector('.wl-sum').click();
   const items = Array.from(dom.window.document.querySelectorAll('.wd-item'));
   const got = items.map((e) => e.querySelector('.wd-lbl').textContent);
-  const want = buildOptions(
-    [{ wid: 200, coin: 'bitcoin', vs: 'usd', label: 'BTC' }, { wid: 201, coin: 'dogecoin', vs: 'eur', label: '' }],
-    [{ wid: 216, base: 'EUR', quote: 'USD', label: '' }]).map((o) => o.label);
-  assert.deepStrictEqual(got, want);
+  assert.deepStrictEqual(got, buildOptions().map((o) => o.label));
 });

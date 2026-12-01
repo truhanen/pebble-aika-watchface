@@ -13,13 +13,20 @@ export const STRAIGHT_THROUGH_KEYS: string[] = [
   'SettingBluetoothVibe', 'SettingHourlyVibe',
   'SettingDisableAutobattery', 'SettingAltClockName', 'SettingAltClockOffset',
   'SettingDecimalSep',
-  'SettingPollIntervalMin', 'SettingElecQuietStart', 'SettingElecQuietEnd',
-  'SettingElecCheapFactorPct',
+  'SettingPollIntervalMin',
   'SettingAutoBatteryThreshold', 'SettingFallbackColumn', 'SettingFallbackPosition',
   'SettingNightRotationMode', 'SettingNightRotationStart', 'SettingNightRotationEnd',
   'SettingNightSlowRotation', 'SettingNightColors',
   'SettingBatteryWarnPct', 'SettingBatteryWarnDays', 'SettingBtWarnBorder',
   'SettingMovingCentre', 'SettingMinuteOffscreen',
+];
+
+// Clay settings that are NOT sent to the watch: they configure Aika's own phone plugin (the
+// electricity parameters; plugin_config.ts stores them in localStorage). Their messageKey names
+// stay `Setting*` so the values 1.x users already saved keep loading; they are not declared in
+// package.json messageKeys either.
+export const PHONE_ONLY_KEYS: string[] = [
+  'SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct',
 ];
 
 // Colour settings, sent on index.ts's own path: Clay yields a 24-bit RGB value which the

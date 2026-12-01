@@ -264,32 +264,33 @@ test('resultFor a value + icon selection: value, unit and the icon bitmap', () =
 // ---- timestamps ----
 function localEpoch(h, m) { return Math.floor(new Date(2026, 5, 15, h, m, 30).getTime() / 1000); }
 
-test('formatTimestamp: H:MM local, 24 h and 12 h, midnight and noon', () => {
-  assert.strictEqual(P.formatTimestamp(localEpoch(0, 5), true), '0:05');
-  assert.strictEqual(P.formatTimestamp(localEpoch(0, 5), false), '12:05');
-  assert.strictEqual(P.formatTimestamp(localEpoch(12, 0), true), '12:00');
-  assert.strictEqual(P.formatTimestamp(localEpoch(12, 0), false), '12:00');
-  assert.strictEqual(P.formatTimestamp(localEpoch(13, 40), true), '13:40');
-  assert.strictEqual(P.formatTimestamp(localEpoch(13, 40), false), '1:40');
-  assert.strictEqual(P.formatTimestamp(localEpoch(23, 59), false), '11:59');
-  assert.strictEqual(P.formatTimestamp(localEpoch(9, 7), true), '9:07');
-  assert.strictEqual(P.formatTimestamp('x', true), '--');
-  assert.strictEqual(P.formatTimestamp(NaN, true), '--');
-  assert.strictEqual(P.formatTimestamp(undefined, false), '--');
+test('timestampValue: "T" + whole epoch seconds, "--" for anything unusable', () => {
+  assert.strictEqual(P.timestampValue(1781787680), 'T1781787680');
+  assert.strictEqual(P.timestampValue(1781787680.9), 'T1781787680');
+  assert.strictEqual(P.timestampValue(0), 'T0');
+  assert.strictEqual(P.timestampValue('x'), '--');
+  assert.strictEqual(P.timestampValue(NaN), '--');
+  assert.strictEqual(P.timestampValue(undefined), '--');
+  assert.strictEqual(P.timestampValue(-5), '--');
+  assert.strictEqual(P.timestampValue(1e12), '--');            // beyond 10 digits: would not fit the watch's 11-byte value
+  assert.ok(P.timestampValue(9999999999).length <= 11);
 });
 
-test('timestamp selections: shape t survives parse, resultFor formats it with an empty unit', () => {
+test('timestamp selections: shape t survives parse, resultFor sends T<epoch> with an empty unit (the watch formats it)', () => {
   const sel = { plugin: 'p', category: 'electricity', item: 'spot_price', property: 'next_cheap', shape: 't' };
   const sels = P.parseSelections(JSON.stringify([sel]));
   assert.strictEqual(sels[0].shape, 't');
   assert.strictEqual(P.groupSelections(sels)[0].icons, false);
   const mk = (v) => ({ instances: [{ instanceId: '1', properties: { next_cheap: { timestamp: { value: v } } } }] });
-  assert.deepStrictEqual(P.resultFor(2, sel, mk(localEpoch(14, 5)), true), { slot: 2, value: '14:05', unit: '' });
-  assert.deepStrictEqual(P.resultFor(2, sel, mk(localEpoch(14, 5)), false), { slot: 2, value: '2:05', unit: '' });
-  assert.deepStrictEqual(P.resultFor(2, sel, mk(localEpoch(0, 0)), false), { slot: 2, value: '12:00', unit: '' });
+  assert.deepStrictEqual(P.resultFor(2, sel, mk(1781787680)), { slot: 2, value: 'T1781787680', unit: '' });
   assert.deepStrictEqual(P.resultFor(2, sel, mk('soon')), P.noData(2));
   assert.deepStrictEqual(P.resultFor(2, sel, { instances: [{ instanceId: '1', properties: {} }] }), P.noData(2));
-  assert.strictEqual(typeof P.phoneIs24h(), 'boolean');
+  // on the wire, in the slot's record
+  assert.deepStrictEqual(P.packPluginData([P.resultFor(2, sel, mk(1781787680))]).split('\x1f').slice(8, 12), ['2', 'T1781787680', '', '0']);
+  // a timestamp with an icon property carries the icon flag
+  const withIcon = { plugin: 'p', category: 'c', item: 'i', property: 'sunrise', shape: 't', iconProperty: 'icon' };
+  const env = { instances: [{ instanceId: '1', properties: { sunrise: { timestamp: { value: 1781787680 } } } }] };
+  assert.strictEqual(P.resultFor(1, withIcon, env).value, 'T1781787680');
 });
 
 test('docs describe the 32 slots, the four-field record and the value + icon slot', () => {

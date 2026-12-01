@@ -12,7 +12,7 @@
               s: [ [propertyId, letters] ... ]   letters = any of n, i, t, s in that order,
               n: [ { i: instanceId, n: name ('' = unnamed) } ... ] (multi-instance items only) }
    Shape letters: n = numericValue, i = icon (the 3-colour bitmap shape; `image` is not
-   drawable by the watch), t = timestamp (epoch seconds; the phone formats it as H:MM),
+   drawable by the watch), t = timestamp (epoch seconds; the watch formats it as H:MM),
    s = series.numericValue (statistic input). Everything else (shortText, other series.*,
    ...) is skipped. Version 2 added t and s (v 1 had n / i only). */
 

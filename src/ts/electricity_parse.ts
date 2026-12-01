@@ -18,11 +18,11 @@ interface LatestPricesResponse {
 export interface ParsedPrices {
   startEpoch: number; // UTC seconds
   count: number;
-  bytes: number[]; // little-endian int16 per quarter, unit 0.01 snt/kWh
+  prices: number[]; // int16 per quarter, unit 0.01 snt/kWh
 }
 
-// The watch indexes the table arithmetically as startEpoch + i*900s, so we must
-// emit entries ascending by startDate. The v2 endpoint is documented ascending,
+// The table is indexed arithmetically as startEpoch + i*900s (electricity_calc.ts), so we
+// must emit entries ascending by startDate. The v2 endpoint is documented ascending,
 // but we sort defensively so the result is correct regardless of API order.
 export function parseLatestPrices(json: LatestPricesResponse | null | undefined): ParsedPrices {
   const prices = json?.prices ? json.prices.slice() : [];
@@ -31,21 +31,19 @@ export function parseLatestPrices(json: LatestPricesResponse | null | undefined)
   const count = Math.min(prices.length, ELEC_MAX_QUARTERS);
   const startEpoch = count ? Math.floor(Date.parse(prices[0].startDate) / 1000) : 0;
 
-  const bytes: number[] = [];
+  const out: number[] = [];
   for (let i = 0; i < count; i++) {
     let centi = Math.round(prices[i].price * 100);
     if (centi > 32767) { centi = 32767; }
     if (centi < -32768) { centi = -32768; }
-    const u = centi & 0xFFFF;
-    bytes.push(u & 0xFF);
-    bytes.push((u >> 8) & 0xFF);
+    out.push(centi);
   }
 
-  return { startEpoch, count, bytes };
+  return { startEpoch, count, prices: out };
 }
 
 // --- Fetch scheduling --------------------------------------------------------
-// Normal throttle once the watch holds the prices it can have (a "safety"
+// Normal throttle once the plugin holds the prices it can have (a "safety"
 // refresh that also picks up any same-day price corrections).
 export const ELEC_FULL_INTERVAL_S = 11 * 3600;
 // Shorter "catch-up" throttle used while the held table falls short of what

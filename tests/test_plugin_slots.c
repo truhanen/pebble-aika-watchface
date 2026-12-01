@@ -118,6 +118,34 @@ int main(void) {
   assert(PluginIcon_colour(2, 0xc0, 0xff) == 0x00);
   assert(PluginIcon_colour(9, 0xc0, 0xff) == 0x00);
 
+  // timestamps: "T<epoch>" makes a TIME slot (kept verbatim, formatted at draw time)
+  PluginSlots_parse("8" US "T1781787680" US "" US "0", slots);
+  assert(slots[8].has && slots[8].kind == PLUGIN_KIND_TIME && !slots[8].hasIcon);
+  assert(strcmp(slots[8].value, "T1781787680") == 0);
+  PluginSlots_parse("8" US "T1781787680" US "" US "1", slots);      // a timestamp with an icon property
+  assert(slots[8].kind == PLUGIN_KIND_TIME && slots[8].hasIcon);
+  PluginSlots_parse("8" US "T" US "" US "0", slots);                // no digits: not a timestamp
+  assert(slots[8].kind == PLUGIN_KIND_NUMBER);
+  PluginSlots_parse("8" US "T12x" US "" US "0", slots);
+  assert(slots[8].kind == PLUGIN_KIND_NUMBER);
+  PluginSlots_parse("8" US "18.3" US "" US "0", slots);
+  assert(slots[8].kind == PLUGIN_KIND_NUMBER);
+  {
+    int64_t e = 0;
+    assert(PluginTime_parse("T1781787680", &e) && e == 1781787680LL);
+    assert(PluginTime_parse("T0", &e) && e == 0);
+    assert(PluginTime_parse("T5", NULL));
+    assert(!PluginTime_parse("", &e) && !PluginTime_parse("T", &e) && !PluginTime_parse("1781787680", &e));
+    assert(!PluginTime_parse("T-5", &e) && !PluginTime_parse(NULL, &e));
+    char b[12];
+    PluginTime_format(0, 5, true, false, b, sizeof(b));    assert(strcmp(b, "0:05") == 0);
+    PluginTime_format(13, 40, true, false, b, sizeof(b));  assert(strcmp(b, "13:40") == 0);
+    PluginTime_format(0, 5, false, false, b, sizeof(b));   assert(strcmp(b, "12:05") == 0);   // 12 h: no suffix
+    PluginTime_format(13, 40, false, false, b, sizeof(b)); assert(strcmp(b, "1:40") == 0);
+    PluginTime_format(12, 0, false, false, b, sizeof(b));  assert(strcmp(b, "12:00") == 0);
+    PluginTime_format(3, 15, true, true, b, sizeof(b));    assert(strcmp(b, "3:15+") == 0);   // a later day
+  }
+
   printf("PASS\n");
   return 0;
 }

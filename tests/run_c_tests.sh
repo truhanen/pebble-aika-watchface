@@ -27,8 +27,7 @@ run_one() {
 run_one t_battery_days       tests/test_battery_days.c       src/c/battery_days_calc.c
 run_one t_widget_list        tests/test_widget_list.c        src/c/widget_list.c
 run_one t_fallback_place     tests/test_fallback_place.c     src/c/widget_list.c
-run_one t_electricity_calc   tests/test_electricity_calc.c   src/c/electricity_calc.c
-run_one t_night_window       tests/test_night_window_calc.c  src/c/night_window_calc.c src/c/electricity_calc.c
+run_one t_night_window       tests/test_night_window_calc.c  src/c/night_window_calc.c
 run_one t_night_theme_calc   tests/test_night_theme_calc.c   src/c/night_theme_calc.c
 run_one t_warn_border_calc   tests/test_warn_border_calc.c   src/c/warn_border_calc.c
 run_one t_poll_state_calc    tests/test_poll_state_calc.c    src/c/poll_state_calc.c
@@ -36,7 +35,6 @@ run_one t_clock_face_calc   tests/test_clock_face_calc.c   src/c/clock_face_calc
 run_one t_widget_layout_calc tests/test_widget_layout_calc.c src/c/widget_layout_calc.c
 run_one t_shadow_skip_calc  tests/test_shadow_skip_calc.c  src/c/shadow_skip_calc.c src/c/clock_face_calc.c -lm
 run_one t_sleep_calc         tests/test_sleep_calc.c         src/c/sleep_calc.c
-run_one t_data_slots         tests/test_data_slots.c         src/c/data_slots.c
 run_one t_plugin_slots       tests/test_plugin_slots.c       src/c/plugin_slots.c
 run_one t_text_case          tests/test_text_case.c          src/c/text_case.c
 

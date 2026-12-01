@@ -7,7 +7,7 @@
 
 // The slot table is persisted in PLUGIN_PERSIST_BLOBS blobs of PLUGIN_SLOTS_PER_BLOB slots
 // (one persist value is capped at 256 bytes), keys PLUGIN_PERSIST_KEY_BASE + n.
-// 310-318 are crypto/currency/etc., 319 is the poll state, so 320..323 are ours.
+// 310-318 were the electricity / crypto / currency blobs (deleted at start-up, never reused), 319 is the poll state, so 320..323 are ours.
 #define PLUGIN_PERSIST_KEY_BASE 320
 #define PLUGIN_SLOTS_PER_BLOB   8
 #define PLUGIN_PERSIST_BLOBS    (PLUGIN_SLOT_COUNT / PLUGIN_SLOTS_PER_BLOB)

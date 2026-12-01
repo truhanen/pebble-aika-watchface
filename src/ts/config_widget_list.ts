@@ -70,10 +70,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // Identifier modes of the native widgets. KEEP IN SYNC with identModes() in widget_options.ts
   // (tests/config_widget_list.test.js compares them for every offered id).
   const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
-  const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 14, 18, 19, 20, 21, 22, 24, 25, 35];
+  const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
   const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
   // The built-in Weather plugin of the phone app (the 1.x weather widgets migrate to it).
   const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
+  // Aika's own plugin (plugin.js in the pbw): its uuid is the app uuid, package.json `pebble.uuid`
+  // (tests/aika_plugin.test.js keeps the two equal). The 1.x electricity / crypto / currency
+  // widgets migrate to it.
+  const AIKA_PLUGIN = '55a7038e-c87b-432a-8816-50108f72670c';
   // Button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
   const IDENT_GLYPH: any = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
   const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
@@ -82,10 +86,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // The modes a native widget offers, in order; [] = no identifier.
   function nativeIdentModes(id: number): string[] {
-    const slot = (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
     const out: string[] = [];
     if (IDENT_ICON_IDS.indexOf(id) !== -1) { out.push('icon'); }
-    if (slot || IDENT_UNIT_IDS.indexOf(id) !== -1) { out.push('unit'); }
+    if (IDENT_UNIT_IDS.indexOf(id) !== -1) { out.push('unit'); }
     if (out.length) { out.push('none'); }
     if (ICONLY_IDS.indexOf(id) !== -1) { out.push('iconly'); }   // the icon alone
     return out;
@@ -256,12 +259,44 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.ident = id === 37 || sel.shape === 'i' ? 'iconly' : resolveIdentOf(out, ident);
     return out;
   }
+  // A 1.x electricity / crypto / currency widget -> the row bound to Aika's own plugin (null for
+  // another id). `names` = { c: { wid: 'BTC/USD' }, u: { wid: 'EUR/USD' } }, the display names of
+  // the configured coins / pairs (the label snapshot; optional).
+  //   14 -> electricity/spot_price price   18 -> next_cheap   19 -> cheapest_hour (timestamps)
+  //   15, 16, 17 (legacy) and 200..215 -> finance/crypto, instanceId String(id), price
+  //   216..222 -> finance/currency, instanceId String(id), rate
+  function migrateAikaEntry(raw: any, names: any): any {
+    const id = parseInt(raw.id, 10);
+    let sel: any = null;
+    if (id === 14) {
+      sel = { plugin: AIKA_PLUGIN, category: 'electricity', item: 'spot_price', property: 'price', shape: 'n' };
+    } else if (id === 18 || id === 19) {
+      sel = { plugin: AIKA_PLUGIN, category: 'electricity', item: 'spot_price', property: id === 18 ? 'next_cheap' : 'cheapest_hour', shape: 't' };
+    } else if ((id >= 15 && id <= 17) || (id >= 200 && id <= 215)) {
+      sel = { plugin: AIKA_PLUGIN, category: 'finance', item: 'crypto', instanceId: String(id), property: 'price', shape: 'n' };
+    } else if (id >= 216 && id <= 222) {
+      sel = { plugin: AIKA_PLUGIN, category: 'finance', item: 'currency', instanceId: String(id), property: 'rate', shape: 'n' };
+    } else {
+      return null;
+    }
+    sel.label = selLabel(sel, null);
+    const nm = names ? (sel.item === 'crypto' ? names.c : (sel.item === 'currency' ? names.u : null)) : null;
+    if (nm && typeof nm[String(id)] === 'string' && nm[String(id)] !== '') { sel.label += ' · ' + nm[String(id)]; }
+    const out: any = { id: 'p', sel: sel, ident: normIdent(raw), font: normFont(raw.font) };
+    out.ident = resolveIdentOf(out, out.ident);
+    return out;
+  }
   // A 1.x entry -> its 2.0 form. Weather ids (see migrateWeatherEntry) become Weather plugin
-  // rows; id 144+n (slot n of the old Plugins section) -> the plugin row of that
-  // selection, or EMPTY when no selection is known for n. Anything else is returned as is.
-  function migrateLegacyEntry(raw: any, legacy: any): any {
+  // rows; electricity / crypto / currency ids (see migrateAikaEntry) rows of Aika's plugin; id
+  // 144+n (slot n of the old Plugins section) -> the plugin row of that selection, or EMPTY when
+  // no selection is known for n. Anything else is returned as is.
+  function migrateLegacyEntry(raw: any, legacy: any, names?: any): any {
     if (!raw || typeof raw !== 'object') { return raw; }
     const id = parseInt(raw.id, 10);
+    if (raw.id !== 'p' && (id === 14 || id === 18 || id === 19 || (id >= 15 && id <= 17) || (id >= 200 && id <= 222))) {
+      const a = migrateAikaEntry(raw, names);
+      if (a) { return a; }
+    }
     if (raw.id !== 'p' && (id === 7 || id === 8 || id === 13 || id === 37 || (id >= 40 && id <= 44))) {
       const w = migrateWeatherEntry(raw);
       if (w) { return w; }
@@ -277,7 +312,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return out;
   }
   // A whole list (rows and rotating members) migrated; `changed` says whether anything moved.
-  function migrateLegacyList(list: any, legacy: any): { list: any[]; changed: boolean } {
+  function migrateLegacyList(list: any, legacy: any, names?: any): { list: any[]; changed: boolean } {
     const arr: any[] = Array.isArray(list) ? list : [];
     const out: any[] = [];
     let changed = false;
@@ -287,7 +322,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         const mems: any[] = [];
         const src: any[] = Array.isArray(s.members) ? s.members : [];
         for (let m = 0; m < src.length; m++) {
-          const n = migrateLegacyEntry(src[m], legacy);
+          const n = migrateLegacyEntry(src[m], legacy, names);
           if (n !== src[m]) { changed = true; }
           mems.push(n);
         }
@@ -296,7 +331,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         g.members = mems;
         out.push(g);
       } else {
-        const n = migrateLegacyEntry(s, legacy);
+        const n = migrateLegacyEntry(s, legacy, names);
         if (n !== s) { changed = true; }
         out.push(n);
       }
@@ -713,9 +748,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 25, label: 'SLEEP hours + deep bar' },
     { id: 2, label: 'BATTERY percentage' },
     { id: 22, label: 'BATTERY days left' },
-    { id: 14, label: 'ELECTR price' },
-    { id: 18, label: 'ELECTR next cheap' },
-    { id: 19, label: 'ELECTR cheapest hour' },
     { id: 38, label: 'MISC bluetooth icon' },
   ];
 
@@ -728,83 +760,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { code: 5, label: '5 min' },
   ];
 
-  function readCryptoRows(): { wid: number; coin: string; vs: string; label: string }[] {
-    const out: { wid: number; coin: string; vs: string; label: string }[] = [];
-    const rowEls = document.querySelectorAll('.cl-root .cl-row');
-    for (let i = 0; i < rowEls.length; i++) {
-      const el = rowEls[i] as HTMLElement;
-      const wid = parseInt(el.getAttribute('data-wid') || '0', 10) || 0;
-      const coinSel = el.querySelector('.cl-coin') as HTMLSelectElement;
-      let coin = coinSel ? coinSel.value : '';
-      if (coin === 'custom') {
-        const cust = el.querySelector('.cl-custom') as HTMLInputElement;
-        coin = cust ? cust.value : '';
-      }
-      const labelIn = el.querySelector('.cl-label') as HTMLInputElement;
-      const vsSel = el.querySelector('.cl-vs') as HTMLSelectElement;
-      out.push({ wid: wid, coin: coin, vs: vsSel ? vsSel.value : '', label: labelIn ? labelIn.value : '' });
-    }
-    return out;
-  }
-  function readCurrencyRows(): { wid: number; base: string; quote: string; label: string }[] {
-    const out: { wid: number; base: string; quote: string; label: string }[] = [];
-    const rowEls = document.querySelectorAll('.cul-root .cul-row');
-    for (let i = 0; i < rowEls.length; i++) {
-      const el = rowEls[i] as HTMLElement;
-      const wid = parseInt(el.getAttribute('data-wid') || '0', 10) || 0;
-      const baseSel = el.querySelector('.cul-base') as HTMLSelectElement;
-      let base = baseSel ? baseSel.value : '';
-      if (base === 'custom') {
-        const c = el.querySelector('.cul-base-custom') as HTMLInputElement;
-        base = c ? c.value.toUpperCase() : '';
-      }
-      const quoteSel = el.querySelector('.cul-quote') as HTMLSelectElement;
-      let quote = quoteSel ? quoteSel.value : '';
-      if (quote === 'custom') {
-        const c = el.querySelector('.cul-quote-custom') as HTMLInputElement;
-        quote = c ? c.value.toUpperCase() : '';
-      }
-      const labelIn = el.querySelector('.cul-label') as HTMLInputElement;
-      out.push({ wid: wid, base: base, quote: quote, label: labelIn ? labelIn.value : '' });
-    }
-    return out;
-  }
-  // The native widget options as the picker lists them: the static ones plus the crypto /
-  // currency rows. KEEP IN SYNC with buildOptions() in src/ts/widget_options.ts (tests/
-  // widget_options_sync.test.js compares them).
+  // The native widget options as the picker lists them. KEEP IN SYNC with buildOptions() in
+  // src/ts/widget_options.ts (tests/widget_options_sync.test.js compares them). The plugin
+  // entries (Aika's electricity / crypto / currency sources included) come from the catalogue.
   function currentOptions(): { id: number; label: string }[] {
-    const out: { id: number; label: string }[] = STATIC_OPTIONS.slice();
-    const arr = readCryptoRows();
-    for (let i = 0; i < arr.length; i++) {
-      const r = arr[i];
-      if (!r) { continue; }
-      const wid = r.wid;
-      if (isNaN(wid) || wid === 0) { continue; }
-      const coin = (typeof r.coin === 'string') ? r.coin : '';
-      // Same pair the watch shows as the unit (crypto_parse.ts labelFor): NAME/QUOTE.
-      const name = (typeof r.label === 'string' && r.label !== '') ? r.label : coin.toUpperCase();
-      const vs = (typeof r.vs === 'string') ? r.vs.toUpperCase() : '';
-      const label = (name.indexOf('/') !== -1 || vs === '') ? name : name + '/' + vs;
-      out.push({ id: wid, label: 'RATE ' + label });
-    }
-    const carr = readCurrencyRows();
-    for (let i = 0; i < carr.length; i++) {
-      const r = carr[i];
-      if (!r) { continue; }
-      const cwid = r.wid;
-      if (isNaN(cwid) || cwid === 0) { continue; }
-      const base = (typeof r.base === 'string') ? r.base : '';
-      const quote = (typeof r.quote === 'string') ? r.quote : '';
-      const label = (typeof r.label === 'string' && r.label !== '') ? r.label : (base + '/' + quote);
-      out.push({ id: cwid, label: 'RATE ' + label });
-    }
-    return out;
+    return STATIC_OPTIONS.slice();
   }
 
-  // Label for an id with no option: a coin whose row isn't built yet, or an id this page
-  // doesn't know.
+  // Label for an id with no option: an id this page doesn't know.
   function missingLabel(id: number): string {
-    if (id >= 200 && id <= 222) { return 'RATE #' + id; }
     return 'Unknown #' + id;
   }
 
@@ -829,6 +793,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function legacySels(): any {
     const c = getCatalogue();
     return (c && Array.isArray(c.l)) ? c.l : null;
+  }
+  // The display names of the 1.x coins / pairs ({ c: { wid: name }, u: { wid: name } }), likewise.
+  function legacyNamesOf(): any {
+    const c = getCatalogue();
+    return (c && c.nm && typeof c.nm === 'object') ? c.nm : null;
   }
 
   function firstMemberId(): number {
@@ -856,7 +825,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // 1..25 there). 1.x plugin ids 144+n are migrated to plugin rows.
   function normEntry(raw: any): any {
     if (raw && typeof raw === 'object') {
-      raw = migrateLegacyEntry(raw, legacySels());
+      raw = migrateLegacyEntry(raw, legacySels(), legacyNamesOf());
       if (raw.id === 'p') {
         const sel = cleanSel(raw.sel);
         if (!sel) { return { id: 0, ident: 'icon', font: normFont(raw.font) }; }
@@ -1234,8 +1203,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     self.trigger('change');
   });
 
-  // After ALL components build (the crypto / currency rows and the catalogue item now
-  // exist), redraw with the real labels. The labels also follow later edits of those rows.
+  // After ALL components build (the catalogue item now exists), redraw with the real labels.
   if (clayConfig && clayConfig.on && clayConfig.EVENTS) {
     clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, draw);
   }

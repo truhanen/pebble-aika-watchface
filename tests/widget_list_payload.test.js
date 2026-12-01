@@ -52,7 +52,7 @@ test('Empty (0) is a valid slot', () => {
 });
 
 test('every contract id is accepted, in order', () => {
-  const ok = [0, 2, 3, 5, 6, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24,
+  const ok = [0, 2, 3, 5, 6, 9, 10, 11, 12, 20, 21, 22, 24,
     25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 38];   // 36 = legacy input, sent as 2
   const sent = ok.map((id) => (id === 36 ? 2 : id));
   // list in two halves so the 64-byte cap does not truncate
@@ -62,9 +62,17 @@ test('every contract id is accepted, in order', () => {
   assert.deepStrictEqual(rest.filter((_, i) => i % 2 === 0), sent.slice(16));
 });
 
-test('accepts the dynamic ranges: plugins 144..175, crypto 200..215, currency 216..222', () => {
-  const ids = [144, 175, 200, 215, 216, 222];
+test('accepts the dynamic range: plugins 144..175', () => {
+  const ids = [144, 150, 175];
   assert.deepStrictEqual(widgetListToPayload(ids.map((id) => w(id))).filter((_, i) => i % 2 === 0), ids);
+});
+
+test('drops the retired electricity (14, 18, 19), legacy crypto (15..17), crypto (200..215) and currency (216..222) ids', () => {
+  [14, 15, 16, 17, 18, 19, 200, 201, 215, 216, 222].forEach((id) => {
+    assert.deepStrictEqual(widgetListToPayload([w(id)]), [], 'id ' + id + ' must be dropped');
+    assert.deepStrictEqual(widgetListToPayload([w(id), w(10)]), [10, 31]);
+  });
+  assert.deepStrictEqual(widgetListToPayload([14, 18, 19, 10]), [10, 31]);   // legacy flat forms too
 });
 
 test('drops the retired Tuya ids: 23 (LEDs) and 128..143 (sensors)', () => {
@@ -92,9 +100,9 @@ test('side lists are capped at 64 bytes (32 plain slots)', () => {
 });
 
 test('a rotating group encodes as 0xFF, count, interval, (id, flags) x count', () => {
-  const g = rot(1, [w(15, false, 3), w(16, true, 31), w(3, false, 0)]);
+  const g = rot(1, [w(26, false, 3), w(27, true, 31), w(3, false, 0)]);
   assert.deepStrictEqual(widgetListToPayload([w(2), g]),
-    [2, 31, 255, 3, 1, 15, 3, 16, 0x20 | 31, 3, 0]);
+    [2, 31, 255, 3, 1, 26, 3, 27, 0x20 | 31, 3, 0]);
 });
 
 test('every group member keeps its own font and hide flag', () => {
@@ -103,13 +111,13 @@ test('every group member keeps its own font and hide flag', () => {
 });
 
 test('drops invalid members (and Empty) and fixes the group count', () => {
-  const g = rot(0, [w(0), w(15), w(99), w(16)]);
-  assert.deepStrictEqual(widgetListToPayload([g]), [255, 2, 0, 15, 31, 16, 31]);
+  const g = rot(0, [w(0), w(26), w(99), w(27)]);
+  assert.deepStrictEqual(widgetListToPayload([g]), [255, 2, 0, 26, 31, 27, 31]);
 });
 
 test('a group left with one valid member degrades to a plain slot', () => {
-  assert.deepStrictEqual(widgetListToPayload([rot(1, [w(15, true, 4), w(99)])]), [15, 0x20 | 4]);
-  assert.deepStrictEqual(widgetListToPayload([rot(1, [w(15, false, 4)])]), [15, 4]);
+  assert.deepStrictEqual(widgetListToPayload([rot(1, [w(26, true, 4), w(99)])]), [26, 0x20 | 4]);
+  assert.deepStrictEqual(widgetListToPayload([rot(1, [w(26, false, 4)])]), [26, 4]);
 });
 
 test('a group with no valid members is dropped', () => {
@@ -120,22 +128,22 @@ test('a group with no valid members is dropped', () => {
 
 test('clamps a bad interval code to 1 min (3)', () => {
   [9, -1, 'x', undefined].forEach((iv) => {
-    assert.deepStrictEqual(widgetListToPayload([rot(iv, [w(15), w(16)])]), [255, 2, 3, 15, 31, 16, 31]);
+    assert.deepStrictEqual(widgetListToPayload([rot(iv, [w(26), w(27)])]), [255, 2, 3, 26, 31, 27, 31]);
   });
   // 0 (5 s) is a valid interval and must not be coerced
-  assert.deepStrictEqual(widgetListToPayload([rot(0, [w(15), w(16)])]), [255, 2, 0, 15, 31, 16, 31]);
-  assert.deepStrictEqual(widgetListToPayload([rot(5, [w(15), w(16)])]), [255, 2, 5, 15, 31, 16, 31]);
+  assert.deepStrictEqual(widgetListToPayload([rot(0, [w(26), w(27)])]), [255, 2, 0, 26, 31, 27, 31]);
+  assert.deepStrictEqual(widgetListToPayload([rot(5, [w(26), w(27)])]), [255, 2, 5, 26, 31, 27, 31]);
 });
 
 test('clamps a group to 6 members', () => {
-  const eight = rot(1, [200, 201, 202, 203, 204, 205, 206, 207].map((id) => w(id)));
+  const eight = rot(1, [144, 145, 146, 147, 148, 149, 150, 151].map((id) => w(id)));
   assert.deepStrictEqual(widgetListToPayload([eight]),
-    [255, 6, 1, 200, 31, 201, 31, 202, 31, 203, 31, 204, 31, 205, 31]);
+    [255, 6, 1, 144, 31, 145, 31, 146, 31, 147, 31, 148, 31, 149, 31]);
 });
 
 test('packs whole groups only within the 64-byte cap', () => {
   // each 6-member group is 15 bytes; four fit (60), a fifth (-> 75) is dropped whole
-  const mk = () => rot(1, [200, 201, 202, 203, 204, 205].map((id) => w(id)));
+  const mk = () => rot(1, [144, 145, 146, 147, 148, 149].map((id) => w(id)));
   const one = widgetListToPayload([mk()]);
   assert.strictEqual(one.length, 15);
   const five = widgetListToPayload([mk(), mk(), mk(), mk(), mk()]);
@@ -144,7 +152,7 @@ test('packs whole groups only within the 64-byte cap', () => {
 });
 
 test('stops at the first group that does not fit, even if later plain slots would', () => {
-  const g = rot(1, [200, 201, 202, 203, 204, 205].map((id) => w(id)));
+  const g = rot(1, [144, 145, 146, 147, 148, 149].map((id) => w(id)));
   const slots = [g, g, g, g, w(5), w(5)];   // 60 bytes, then plain slots (2 bytes each)
   const p = widgetListToPayload(slots);
   assert.strictEqual(p.length, 64);
@@ -168,7 +176,7 @@ test("centre column: the default [date, Empty] and several slots, same caps as t
 
 test('centre column: invalid slots are skipped, a rotating group is one slot', () => {
   assert.deepStrictEqual(widgetListToPayload([w(99), w(4), w(30)]), [30, 31]);
-  const g = rot(2, [200, 201, 202].map((id) => w(id)));
+  const g = rot(2, [144, 145, 146].map((id) => w(id)));
   const p = widgetListToPayload([g, w(9)]);
   assert.deepStrictEqual(p.slice(0, 3), [255, 3, 2]);
   assert.strictEqual(p.length, 9 + 2);
@@ -177,7 +185,7 @@ test('centre column: invalid slots are skipped, a rotating group is one slot', (
 // ----------------------------------------------------------- legacy stored values
 
 test('legacy flat lists: plain ids get the default font', () => {
-  assert.deepStrictEqual(widgetListToPayload([12, 15, 17]), [12, 31, 15, 31, 17, 31]);
+  assert.deepStrictEqual(widgetListToPayload([12, 26, 28]), [12, 31, 26, 31, 28, 31]);
 });
 
 test('legacy flat lists: the 0x20 hide flag in the id becomes the hide bit', () => {
@@ -186,13 +194,13 @@ test('legacy flat lists: the 0x20 hide flag in the id becomes the hide bit', () 
 });
 
 test('legacy flat lists: rotating group markers still parse', () => {
-  assert.deepStrictEqual(widgetListToPayload([2, 255, 2, 1, 15, 16, 3]),
-    [2, 31, 255, 2, 1, 15, 31, 16, 31, 3, 31]);
-  // a hidden member: 15|0x20 = 47
-  assert.deepStrictEqual(widgetListToPayload([255, 2, 1, 47, 16]), [255, 2, 1, 15, 0x20 | 31, 16, 31]);
+  assert.deepStrictEqual(widgetListToPayload([2, 255, 2, 1, 26, 27, 3]),
+    [2, 31, 255, 2, 1, 26, 31, 27, 31, 3, 31]);
+  // a hidden member: 26|0x20 = 58 is out of the legacy window (<= 0x39), use 25|0x20 = 57
+  assert.deepStrictEqual(widgetListToPayload([255, 2, 1, 57, 20]), [255, 2, 1, 25, 0x20 | 31, 20, 31]);
   // invalid member + degrade + clamp
-  assert.deepStrictEqual(widgetListToPayload([255, 3, 0, 15, 99, 16]), [255, 2, 0, 15, 31, 16, 31]);
-  assert.deepStrictEqual(widgetListToPayload([255, 2, 1, 15, 99]), [15, 31]);
+  assert.deepStrictEqual(widgetListToPayload([255, 3, 0, 26, 99, 27]), [255, 2, 0, 26, 31, 27, 31]);
+  assert.deepStrictEqual(widgetListToPayload([255, 2, 1, 26, 99]), [26, 31]);
 });
 
 test('legacy flat lists: the retired date (4) and its hidden form (36) are dropped', () => {
@@ -206,14 +214,14 @@ test('legacy flat lists: a malformed group tail stops parsing', () => {
 // ----------------------------------------------------------- widgetListIds
 
 test('widgetListIds returns the plain ids, without flags or group markers', () => {
-  const list = [w(9, true, 5), rot(1, [w(15, true, 3), w(16)]), w(10, false, 12)];
-  assert.deepStrictEqual(widgetListIds(list), [9, 15, 16, 10]);
+  const list = [w(9, true, 5), rot(1, [w(26, true, 3), w(27)]), w(10, false, 12)];
+  assert.deepStrictEqual(widgetListIds(list), [9, 26, 27, 10]);
   assert.deepStrictEqual(widgetListIds(undefined), []);
 });
 
 test('widgetListIds covers every slot and honours legacy hide flags', () => {
   assert.deepStrictEqual(widgetListIds([w(30), w(9)]), [30, 9]);
-  assert.deepStrictEqual(widgetListIds([9 | 0x20, 255, 2, 3, 14, 18]), [9, 14, 18]);
+  assert.deepStrictEqual(widgetListIds([9 | 0x20, 255, 2, 3, 20, 21]), [9, 20, 21]);
 });
 
 // ----------------------------------------------------------- identifier modes
@@ -276,6 +284,12 @@ test('icon-only mode: kept on the ids with an icon beside a value, cleared on th
   assert.deepStrictEqual(widgetListToPayload([iconly(3, 6)]), [3, 6]);            // alt clock: no icon
   assert.deepStrictEqual(widgetListToPayload([iconly(38, 6), iconly(1, 6)]), [38, 6]);   // 38 stays icon-only already (1 is internal)
   assert.deepStrictEqual(widgetListToPayload([rot(1, [iconly(9), iconly(2)])]), [255, 2, 1, 9, 31 | 0x80, 2, 31 | 0x80]);
+});
+
+test('icon-only mode is kept on plugin ids 144..175 (a value + icon slot), alone and in a group', () => {
+  assert.deepStrictEqual(widgetListToPayload([iconly(144, 6), iconly(175)]), [144, 6 | 0x80, 175, 31 | 0x80]);
+  assert.deepStrictEqual(widgetListToPayload([rot(1, [iconly(150), iconly(9)])]), [255, 2, 1, 150, 31 | 0x80, 9, 31 | 0x80]);
+  assert.deepStrictEqual(widgetListToPayload([{ id: 144, ident: 'unit', font: 31 }]), [144, 0x40 | 31]);   // the other modes are unchanged
 });
 
 test('the built-in weather ids 7, 8, 13, 37 and the rain ids 40..44 are retired: dropped from every list', () => {

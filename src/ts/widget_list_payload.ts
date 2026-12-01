@@ -27,10 +27,10 @@ export const MAX_LIST_BYTES = 64;
 const MAX_WIDGET_TYPE = 38;         // MISC_BT_ICON. Retired inside the range: 4 (date), 7, 8, 13, 37 (the 1.x weather
                                     // widgets: they migrate to Weather plugin rows, config_widget_dialog.ts), 23 (Tuya)
 const RETIRED_WEATHER_IDS: number[] = [7, 8, 13, 37];
-const CRYPTO_WID_BASE = 200;
-const MAX_CRYPTO = 16;
-const CURRENCY_WID_BASE = 216;
-const MAX_CURRENCY = 7;
+// Electricity (14, 18, 19) and the legacy crypto ids (15, 16, 17) lie inside the range; crypto
+// 200..215 and currency 216..222 above it. All are plugin rows of Aika's own plugin now (the
+// migration in config_widget_dialog.ts rewrites saved lists) and are not accepted as widget ids.
+const RETIRED_AIKA_SOURCE_IDS: number[] = [14, 15, 16, 17, 18, 19];
 const RETIRED_TUYA_LEDS = 23;       // retired with Tuya support (128..143 are retired too: not accepted)
 const PLUGIN_WID_BASE = 144;
 const MAX_PLUGINS = 32;
@@ -46,6 +46,7 @@ const LEGACY_BATTERY_ICON = 36;     // retired: read as BATTERY_METER (2) in 'ic
 const BATTERY_METER = 2;
 // Ids that offer the icon alone (bit 7): every widget with an icon beside a value. KEEP IN SYNC with
 // ICONLY_IDS in widget_options.ts (a test compares them) and WidgetList_iconOnlyId() in src/c/widget_list.c.
+// Every plugin slot (144..175) offers it too (a value + icon slot; see isPluginId).
 const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
 const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
@@ -54,16 +55,17 @@ export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
 interface Entry { id: number; ident: WidgetIdent; font: number; }
 interface Slot { members: Entry[]; interval: number; group: boolean; }
 
-// Offerable ids plus the legacy crypto ids 15/16/17. 1 (BT, internal) and 4 (retired
-// date) are never sent.
+function isPluginId(id: number): boolean {
+  return id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + MAX_PLUGINS;
+}
+
+// Offerable ids. 1 (BT, internal), 4 (retired date) and the other retired ids are never sent.
 function isValidId(id: number): boolean {
   if (id === 0) { return true; }
   if (id === 2 || id === 3) { return true; }
-  if (id >= 5 && id <= MAX_WIDGET_TYPE && id !== RETIRED_TUYA_LEDS && RETIRED_WEATHER_IDS.indexOf(id) === -1) { return true; }
-  if (id >= CRYPTO_WID_BASE && id < CRYPTO_WID_BASE + MAX_CRYPTO) { return true; }
-  if (id >= CURRENCY_WID_BASE && id < CURRENCY_WID_BASE + MAX_CURRENCY) { return true; }
-  if (id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + MAX_PLUGINS) { return true; }
-  return false;
+  if (id >= 5 && id <= MAX_WIDGET_TYPE && id !== RETIRED_TUYA_LEDS && RETIRED_WEATHER_IDS.indexOf(id) === -1
+      && RETIRED_AIKA_SOURCE_IDS.indexOf(id) === -1) { return true; }
+  return isPluginId(id);
 }
 
 function fontOf(raw: any): number {
@@ -87,7 +89,7 @@ function identOf(o: any): WidgetIdent {
 // Mirrors WidgetList_canonical in src/c/widget_list.c.
 function canonical(e: Entry): Entry {
   if (e.id === LEGACY_BATTERY_ICON) { return { id: BATTERY_METER, ident: 'iconly', font: e.font }; }
-  if (e.ident === 'iconly' && ICONLY_IDS.indexOf(e.id) === -1) { return { id: e.id, ident: 'icon', font: e.font }; }
+  if (e.ident === 'iconly' && ICONLY_IDS.indexOf(e.id) === -1 && !isPluginId(e.id)) { return { id: e.id, ident: 'icon', font: e.font }; }
   return e;
 }
 

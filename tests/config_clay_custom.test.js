@@ -157,34 +157,32 @@ function openSectionFor(c, keyOrId) {
   return head;
 }
 
-test('no widgets: electricity/alt hidden; fallback settings shown', () => {
+test('no widgets: alt clock hidden; fallback settings shown; the Aika plugin electricity section is always there', () => {
   const c = render([]);
   openSectionFor(c, 'SettingFallbackColumn');
-  assert.strictEqual(c.byId['heading-electricity'].shown, false);
-  assert.strictEqual(c.byKey['SettingElecQuietStart'].shown, false);
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false);
+  assert.strictEqual(c.byId['heading-electricity'].shown, true);
   assert.strictEqual(c.byKey['SettingAltClockName'].shown, false);
   assert.strictEqual(c.byKey['SettingFallbackColumn'].shown, true);
 });
 
 test('legacy flat list values (0x20 hide flag, rotating marker) still gate settings', () => {
-  const hidden = render([], { rawLeft: [18 | 0x20] });   // a hidden next-cheap widget is still next-cheap
-  openSectionFor(hidden, 'SettingElecCheapFactorPct');
-  assert.strictEqual(hidden.byKey['SettingElecCheapFactorPct'].shown, true);
+  const hidden = render([], { rawLeft: [3 | 0x20] });   // a hidden alt-time widget is still alt time
+  openSectionFor(hidden, 'SettingAltClockName');
+  assert.strictEqual(hidden.byKey['SettingAltClockName'].shown, true);
   // rotating group: 255, count, interval, members... (count/interval are NOT ids)
   const rot = render([], { rawLeft: [255, 2, 3, 3, 5] });
   openSectionFor(rot, 'SettingAltClockName');
   assert.strictEqual(rot.byKey['SettingAltClockName'].shown, true);
-  assert.strictEqual(rot.byId['heading-electricity'].shown, false);
 });
 
 test('the centre column list gates settings too', () => {
-  const top = render([], { centerVals: [19] });
-  assert.strictEqual(top.byId['heading-electricity'].shown, true);
-  const later = render([], { centerVals: [30, 0, 18] });   // any slot of the column counts
-  assert.strictEqual(later.byId['heading-electricity'].shown, true);
+  assert.strictEqual(render([], { centerVals: [3] }).byKey['SettingAltClockName'].shown, false, 'collapsed until opened');
+  const c = render([], { centerVals: [30, 0, 3] });   // any slot of the column counts
+  openSectionFor(c, 'SettingAltClockName');
+  assert.strictEqual(c.byKey['SettingAltClockName'].shown, true);
   const none = render([]);
-  assert.strictEqual(none.byId['heading-electricity'].shown, false);
+  openSectionFor(none, 'SettingAltClockName');
+  assert.strictEqual(none.byKey['SettingAltClockName'].shown, false);
 });
 
 test('rotating-group members gate settings', () => {
@@ -194,32 +192,14 @@ test('rotating-group members gate settings', () => {
   assert.strictEqual(c.byKey['SettingAltClockName'].shown, true);
 });
 
-test('current-price electricity only (14): whole electricity section hidden', () => {
-  const c = render([14]);
-  assert.strictEqual(c.byId['heading-electricity'].shown, false);
-  assert.strictEqual(c.byKey['SettingElecQuietStart'].shown, false);
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false);
-});
-
-test('cheapest-hour (19): heading + quiet hours shown; cheap factor/floor/ceiling hidden', () => {
-  const c = render([19]);
-  openSectionFor(c, 'SettingElecQuietStart');
-  assert.strictEqual(c.byId['heading-electricity'].shown, true);
-  assert.strictEqual(c.byKey['SettingElecQuietStart'].shown, true);
-  assert.strictEqual(c.byKey['SettingElecQuietEnd'].shown, true);
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false);
-  assert.strictEqual(c.byKey['elec_cheap_floor'].shown, false);
-  assert.strictEqual(c.byKey['elec_cheap_ceiling'].shown, false);
-});
-
-test('next-cheap (18): quiet hours + cheap factor/floor/ceiling all shown', () => {
-  const c = render([18]);
-  openSectionFor(c, 'SettingElecQuietStart');
-  assert.strictEqual(c.byId['heading-electricity'].shown, true);
-  assert.strictEqual(c.byKey['SettingElecQuietStart'].shown, true);
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
-  assert.strictEqual(c.byKey['elec_cheap_floor'].shown, true);
-  assert.strictEqual(c.byKey['elec_cheap_ceiling'].shown, true);
+test('the Aika plugin electricity settings are always shown in their section, whatever is placed', () => {
+  [[], [3], [10]].forEach((ids) => {
+    const c = render(ids);
+    assert.strictEqual(c.byId['heading-electricity'].shown, true);
+    openSectionFor(c, 'SettingElecQuietStart');
+    ['SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct', 'elec_cheap_floor', 'elec_cheap_ceiling']
+      .forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
+  });
 });
 
 test('alt time zone widget (3): alt clock name + offset shown', () => {
@@ -227,16 +207,6 @@ test('alt time zone widget (3): alt clock name + offset shown', () => {
   openSectionFor(c, 'SettingAltClockName');
   assert.strictEqual(c.byKey['SettingAltClockName'].shown, true);
   assert.strictEqual(c.byKey['SettingAltClockOffset'].shown, true);
-});
-
-test('live change: selecting a next-cheap widget reveals the electricity section after re-render', () => {
-  const c = render([]);
-  assert.strictEqual(c.byId['heading-electricity'].shown, false);
-  c.byKey['WidgetList'].value = [{ id: 18, hide: false, font: 31 }];
-  c.byKey['WidgetList'].changeHandlers.forEach((fn) => fn());
-  openSectionFor(c, 'SettingElecCheapFactorPct');
-  assert.strictEqual(c.byId['heading-electricity'].shown, true);
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
 });
 
 test('battery threshold: shown when auto-battery on, hidden when off', () => {
@@ -310,25 +280,19 @@ test('floating save: AFTER_BUILD injects a fixed-position style once (idempotent
 // Gating them on placement (fb27e08 / 5553520) deadlocked adding the first
 // coin/pair — the widget only appears in the picker after a row exists, but a
 // row can only be added inside the (then-hidden) section.
-test('currency heading always shown (only place to add a pair)', () => {
-  assert.strictEqual(render([]).byId['heading-currency'].shown, true);
-  assert.strictEqual(render([18]).byId['heading-currency'].shown, true);   // electricity only
-  assert.strictEqual(render([216]).byId['heading-currency'].shown, true); // pair placed
-});
-
-test('crypto heading always shown (only place to add a coin)', () => {
+test('the crypto & currency section heading is always shown (the only place to add a coin or pair)', () => {
   assert.strictEqual(render([]).byId['heading-crypto'].shown, true);
-  assert.strictEqual(render([18]).byId['heading-crypto'].shown, true);
+  assert.strictEqual(render([10]).byId['heading-crypto'].shown, true);
 });
 
 // ---------------------------------------------------------------- Accordion
 test('accordion: all section items collapsed on open; non-gated headings shown', () => {
-  const c = render([18]);   // next-cheap widget -> electricity heading gated-visible
+  const c = render([]);
   // Non-gated headings visible (find the Clock heading = first heading).
   const items = c.getAllItems();
   const firstHeading = items.filter((it) => it.config.type === 'heading')[0];
   assert.strictEqual(firstHeading.shown, true, 'first heading (Clock) visible');
-  assert.strictEqual(c.byId['heading-electricity'].shown, true, 'gated-on heading visible');
+  assert.strictEqual(c.byId['heading-electricity'].shown, true, 'the plugin heading is always visible');
   // Every non-heading, non-submit item starts hidden (nothing open).
   items.forEach((it) => {
     if (it.config.type !== 'heading' && it.config.type !== 'submit') {
@@ -345,14 +309,14 @@ test('accordion: submit (Save) stays visible while collapsed', () => {
 });
 
 test('accordion: clicking a heading opens only that section', () => {
-  const c = render([18]);
+  const c = render([]);
   openSectionFor(c, 'SettingElecCheapFactorPct');   // opens Electricity
   assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true, 'opened section item shown');
   assert.strictEqual(c.byKey['SettingHourlyVibe'].shown, false, 'other section stays collapsed');
 });
 
 test('accordion: opening a second section closes the first (one open at a time)', () => {
-  const c = render([18]);
+  const c = render([]);
   openSectionFor(c, 'SettingElecCheapFactorPct');    // Electricity open
   assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
   openSectionFor(c, 'SettingHourlyVibe');   // Clock open -> Electricity closes
@@ -361,7 +325,7 @@ test('accordion: opening a second section closes the first (one open at a time)'
 });
 
 test('accordion: clicking an open heading again collapses it', () => {
-  const c = render([18]);
+  const c = render([]);
   openSectionFor(c, 'SettingElecCheapFactorPct');   // open
   assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
   openSectionFor(c, 'SettingElecCheapFactorPct');   // toggle closed
@@ -369,7 +333,7 @@ test('accordion: clicking an open heading again collapses it', () => {
 });
 
 test('accordion: chevron flips ▸ -> ▾ when a section opens', () => {
-  const c = render([18]);
+  const c = render([]);
   const w = c.byId['heading-electricity'];
   openSectionFor(c, 'SettingHourlyVibe');  // Electricity collapsed
   assert.match(w.$manipulatorTarget.innerHTML, /▸/, 'collapsed shows ▸');
@@ -377,10 +341,10 @@ test('accordion: chevron flips ▸ -> ▾ when a section opens', () => {
   assert.match(w.$manipulatorTarget.innerHTML, /▾/, 'open shows ▾');
 });
 
-test('accordion: Widgets is a single group (11 rows, not split by sub-labels)', () => {
+test('accordion: Widgets is a single group (10 rows, not split by sub-labels)', () => {
   const c = render([]);
   const headings = c.getAllItems().filter((it) => it.config.type === 'heading');
-  assert.strictEqual(headings.length, 11, 'exactly 11 accordion heading rows (11 sections 1:1)');
+  assert.strictEqual(headings.length, 10, 'exactly 10 accordion heading rows (10 sections 1:1)');
   const head = openSectionFor(c, 'SettingFallbackColumn');
   assert.strictEqual(head.config.defaultValue, 'Widgets',
     'fallback setting opens under the "Widgets" heading, not a sub-label');
@@ -388,20 +352,6 @@ test('accordion: Widgets is a single group (11 rows, not split by sub-labels)', 
   ['WidgetListCenter', 'WidgetList', 'WidgetListRight'].forEach((k) => {
     assert.strictEqual(c.byKey[k].shown, true, k + ' shown with the Widgets section');
   });
-});
-
-test('accordion: removing an open section\'s gating widget closes it; re-adding reopens collapsed', () => {
-  const c = render([18]);                    // next-cheap widget present
-  openSectionFor(c, 'SettingElecCheapFactorPct');    // open Electricity
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
-  c.byKey['WidgetList'].value = [];         // remove the widget
-  c.byKey['WidgetList'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byId['heading-electricity'].shown, false, 'heading hidden when gated off');
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false, 'items hidden when force-closed');
-  c.byKey['WidgetList'].value = [{ id: 18, hide: false, font: 31 }];        // re-add the widget
-  c.byKey['WidgetList'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byId['heading-electricity'].shown, true, 'heading shown again');
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false, 'came back collapsed, not auto-opened');
 });
 
 test('accordion: custom-component sections collapse (widgetList/cryptoList/... have no hide/show manipulator)', () => {

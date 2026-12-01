@@ -53,12 +53,14 @@ typedef struct {
   uint8_t fallbackColumn;
   uint8_t fallbackPosition;
 
-  // cheap-electricity widgets
-  uint8_t elecQuietStart;        // quiet-hours start hour 0-23
-  uint8_t elecQuietEnd;          // quiet-hours end hour 0-23
-  uint8_t elecCheapFactorPct;    // cheapBar = mean*pct/100
-  int16_t elecCheapFloorCenti;   // cheapBar floor, 0.01 snt
-  int16_t elecCheapCeilingCenti; // cheapBar ceiling, 0.01 snt
+  // Unused since the electricity logic moved into Aika's phone plugin (2.0); the fields stay (same
+  // types, same order) so the persisted layout is unchanged (no CURRENT_SETTINGS_VERSION bump),
+  // as reserved_useMetric.
+  uint8_t reserved_elecQuietStart;
+  uint8_t reserved_elecQuietEnd;
+  uint8_t reserved_elecCheapFactorPct;
+  int16_t reserved_elecCheapFloorCenti;
+  int16_t reserved_elecCheapCeilingCenti;
 
   // widget lists (payload v2, see widget_list.h and docs/widget_contract.md; the
   // per-widget font and hide bits live in the list bytes themselves)

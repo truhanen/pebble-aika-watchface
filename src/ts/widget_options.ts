@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuomas Airaksinen
 
-/* Pure widget-picker option model. The static (built-in) widgets are fixed; the
-   crypto / currency options are appended dynamically from their list rows. The unit tests use buildOptions as the reference for what config_widget_list.ts (which
-   cannot import: Clay serialises it with toSource()) inlines and reads from the DOM; the
-   sync tests compare the two. */
+/* Pure widget-picker option model: the native (watch-local) widgets, fixed. Everything that
+   comes from a phone plugin, Aika's own electricity / crypto / currency sources included, is a
+   plugin entry built from the catalogue (config_widget_dialog.ts). The unit tests use these as
+   the reference for what config_widget_list.ts (which cannot import: Clay serialises it with
+   toSource()) inlines; the sync tests compare the two. */
 
 export interface WidgetOption { id: number; label: string; }
 
@@ -12,7 +13,9 @@ export interface WidgetOption { id: number; label: string; }
 // inlined STATIC_OPTIONS copy in config_widget_list.ts (tests/widget_options_sync).
 // Id 1 (BT disconnect, internal), 4 (retired date), 36 (the old battery icon, merged into 2 as
 // its icon-only mode, see ICONLY below) and the retired weather ids 7, 8, 13, 37, 40..44 (their
-// successors are rows bound to the phone's Weather plugin) are deliberately not listed.
+// successors are rows bound to the phone's Weather plugin) and the retired electricity, crypto and
+// currency ids 14, 15..19, 200..222 (rows bound to Aika's own plugin: "ELECTR Aika: spot price",
+// "FINANCE Aika: crypto" / "currency") are deliberately not listed.
 export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 0, label: 'EMPTY' },
   { id: 255, label: '🔁 Rotating' },
@@ -39,9 +42,6 @@ export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 25, label: 'SLEEP hours + deep bar' },
   { id: 2, label: 'BATTERY percentage' },
   { id: 22, label: 'BATTERY days left' },
-  { id: 14, label: 'ELECTR price' },
-  { id: 18, label: 'ELECTR next cheap' },
-  { id: 19, label: 'ELECTR cheapest hour' },
   { id: 38, label: 'MISC bluetooth icon' },
 ];
 
@@ -76,44 +76,18 @@ export const FONT_PICKER_ORDER: number[] = [0, 1, 2, 3, 4, 5, 6, 9, 8, 7, 10, 12
 
 export const ROTATING_ID = 255;
 
-// The native options of the widget picker dialog: the static ones, then one "RATE ..." entry
-// per crypto row ({wid, coin, vs, label}) and per currency row ({wid, base, quote, label}).
-// Plugin entries are not listed here (config_widget_dialog.ts builds them from the catalogue).
-// KEEP IN SYNC with currentOptions() inlined in config_widget_list.ts (tests/widget_options_sync
-// compares them for the same rows). Labels are the same pair the watch shows as the unit.
-export function buildOptions(rows: any, currencyRows?: any): WidgetOption[] {
-  const out: WidgetOption[] = STATIC_WIDGETS.slice();
-  const arr: any[] = Array.isArray(rows) ? rows : [];
-  for (let i = 0; i < arr.length; i++) {
-    const r = arr[i];
-    if (!r) { continue; }
-    const wid = parseInt(r.wid, 10);
-    if (isNaN(wid) || wid === 0) { continue; }
-    const coin = (typeof r.coin === 'string') ? r.coin : '';
-    const name = (typeof r.label === 'string' && r.label !== '') ? r.label : coin.toUpperCase();
-    const vs = (typeof r.vs === 'string') ? r.vs.toUpperCase() : '';
-    const label = (name.indexOf('/') !== -1 || vs === '') ? name : name + '/' + vs;
-    out.push({ id: wid, label: 'RATE ' + label });
-  }
-  const carr: any[] = Array.isArray(currencyRows) ? currencyRows : [];
-  for (let i = 0; i < carr.length; i++) {
-    const r = carr[i];
-    if (!r) { continue; }
-    const wid = parseInt(r.wid, 10);
-    if (isNaN(wid) || wid === 0) { continue; }
-    const base = (typeof r.base === 'string') ? r.base : '';
-    const quote = (typeof r.quote === 'string') ? r.quote : '';
-    const label = (typeof r.label === 'string' && r.label !== '') ? r.label : (base + '/' + quote);
-    out.push({ id: wid, label: 'RATE ' + label });
-  }
-  return out;
+// The native options of the widget picker dialog (Empty and Rotating included). Plugin entries
+// are not listed here (config_widget_dialog.ts builds them from the catalogue).
+// KEEP IN SYNC with currentOptions() inlined in config_widget_list.ts (tests/widget_options_sync).
+export function buildOptions(): WidgetOption[] {
+  return STATIC_WIDGETS.slice();
 }
 
 // Options valid as a rotating-group MEMBER: every drawable widget except Empty (0)
 // and Rotating (255) — no nesting, no empty members.
-export function memberOptions(rows: any, currencyRows?: any): WidgetOption[] {
-  const all = buildOptions(rows, currencyRows);
+export function memberOptions(): WidgetOption[] {
   const out: WidgetOption[] = [];
+  const all = buildOptions();
   for (let i = 0; i < all.length; i++) {
     const o = all[i];
     if (o.id !== 0 && o.id !== ROTATING_ID) { out.push(o); }
@@ -137,15 +111,14 @@ export const IDENT_TITLE: { [m: string]: string } = {
   icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only'
 };
 const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
-const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 14, 18, 19, 20, 21, 22, 24, 25, 35];
+const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
 
 // The modes the picker offers for a native widget id, in order; [] = the widget has no
 // identifier. Plugin rows ({id:'p'}) get their modes from the selection (selIdentModes in
 // config_widget_dialog.ts).
 export function identModes(id: number): WidgetIdent[] {
-  const slot = (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
   const icon = IDENT_ICON_IDS.indexOf(id) !== -1;
-  const unit = slot || IDENT_UNIT_IDS.indexOf(id) !== -1;
+  const unit = IDENT_UNIT_IDS.indexOf(id) !== -1;
   const out: WidgetIdent[] = [];
   if (icon) { out.push('icon'); }
   if (unit) { out.push('unit'); }

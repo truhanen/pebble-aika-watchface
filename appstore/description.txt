@@ -14,12 +14,10 @@ Widget fonts, sizes, positions, icons, & units are fully customizable. Available
 - Time
 - Date
 - Plugins from your phone (weather, calendar, ...)
+- Aika's own plugin: electricity spot price, crypto, currency
 - Health
 - Sleep
 - Battery
-- Crypto
-- Currency
-- Electricity spot price
 - Bluetooth
 
 Other configurable features:

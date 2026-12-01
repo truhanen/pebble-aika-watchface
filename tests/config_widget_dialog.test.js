@@ -36,6 +36,7 @@ test('list: one plugin entry per (plugin, category, item) with a n / i / t prope
   assert.ok(items.indexOf('PHONE Phone: phone state') !== -1, 'item humanised');
   assert.ok(items.indexOf('CALENDAR Calendar: event') !== -1);
   assert.ok(items.indexOf('ELECTR Aika: spot price') !== -1, 'electricity category word is ELECTR');
+  assert.ok(items.indexOf('FINANCE Aika: crypto') !== -1 && items.indexOf('FINANCE Aika: currency') !== -1, 'Aika\'s own plugin is listed like any other');
   assert.ok(!items.some((l) => /Prefs|units/.test(l)), 'preferences skipped');
   assert.ok(!items.some((l) => /series only/.test(l)), 'a series-only item has no usable reading');
 });
@@ -44,7 +45,8 @@ test('list: a plugin entry follows the last native entry of its category; other 
   const items = open().d.items();
   const at = (l) => items.indexOf(l);
   assert.ok(items.indexOf('WEATHER condition') === -1 && !items.some((l) => /max rain/.test(l)), 'no native weather entries any more');
-  assert.strictEqual(at('ELECTR Aika: spot price'), at('ELECTR cheapest hour') + 1);
+  assert.ok(items.indexOf('ELECTR price') === -1, 'no native electricity entries any more: Aika\'s plugin entry replaces them');
+  assert.ok(at('CALENDAR Calendar: event') < at('ELECTR Aika: spot price') && at('ELECTR Aika: spot price') < at('PHONE Phone: phone state'), 'A-Z with the other plugin categories');
   const lastNative = Math.max.apply(null, STATIC_WIDGETS.map((o) => at(o.label)));
   assert.ok(at('CALENDAR Calendar: event') > lastNative && at('PHONE Phone: phone state') > lastNative);
   assert.ok(at('CALENDAR Calendar: event') < at('PHONE Phone: phone state'), 'A-Z');
@@ -92,11 +94,13 @@ test('search filters on any word, case-insensitively', () => {
   assert.deepStrictEqual(d.items(), ['WEATHER Weather: location']);
   d.search('  phone  ');
   assert.deepStrictEqual(d.items(), ['PHONE Phone: phone state']);
+  d.search('aika');
+  assert.deepStrictEqual(d.items(), ['ELECTR Aika: spot price', 'FINANCE Aika: crypto', 'FINANCE Aika: currency']);
   d.search('nonexistentzz');
   assert.deepStrictEqual(d.items(), []);
   assert.ok(/No match/.test(d.overlay.querySelector('.wd-list').textContent));
   d.search('');
-  assert.ok(d.items().length > 30);
+  assert.ok(d.items().length > 28);
 });
 
 test('a plugin entry can be picked from a search result', () => {
@@ -205,7 +209,7 @@ test('Font chips are width-sorted with a "default" chip first (31); Shown as is 
 test('Shown as: native widgets offer what identModes says', () => {
   const { d } = open([w(10)]);
   assert.deepStrictEqual(d.chips('ident'), ['V◉', 'VU', 'V', '◉']);
-  d.pick('ELECTR price');
+  d.pick('DATE week number');
   assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
   assert.deepStrictEqual(d.on('ident'), ['VU']);
 });

@@ -1,6 +1,5 @@
 #include "settings.h"
 #include "languages.h"
-#include "crypto.h"
 #include "widget_list.h"
 #include "widget_fonts.h"
 #include "night_window_calc.h"
@@ -31,12 +30,6 @@ static void set_defaults(void) {
   settings.decimalSeparator = '.';
   settings.fallbackColumn = 0;
   settings.fallbackPosition = 1;
-
-  settings.elecQuietStart = 23;
-  settings.elecQuietEnd = 7;
-  settings.elecCheapFactorPct = 70;
-  settings.elecCheapFloorCenti = 200;   // 2.0 snt/kWh
-  settings.elecCheapCeilingCenti = 800; // 8.0 snt/kWh
 
 
   settings.nightMode = NIGHT_WINDOW_OFF;
@@ -100,9 +93,6 @@ void Settings_loadFromStorage() {
   }
   settings.altclockName[sizeof(settings.altclockName) - 1] = '\0';
   if (settings.pollIntervalMin < 5 || settings.pollIntervalMin > 240) { settings.pollIntervalMin = 30; }
-  if (settings.elecQuietStart > 23) { settings.elecQuietStart = 23; }
-  if (settings.elecQuietEnd > 23) { settings.elecQuietEnd = 7; }
-  if (settings.elecCheapFactorPct < 1 || settings.elecCheapFactorPct > 100) { settings.elecCheapFactorPct = 70; }
   if (settings.nightMode > NIGHT_WINDOW_CUSTOM) { settings.nightMode = NIGHT_WINDOW_OFF; }
   if (settings.nightStartHour > 23) { settings.nightStartHour = 23; }
   if (settings.nightEndHour > 23) { settings.nightEndHour = 7; }
@@ -121,7 +111,7 @@ void Settings_loadFromStorage() {
 #ifdef SCREENSHOT_FIXTURES
   // Appstore screenshot scene config (no phone); not persisted.
   {
-    static const uint8_t L[] = { 15, 31, 201, 31, 17, 31, ELECTRICITY, 31 };
+    static const uint8_t L[] = { WL_PLUGIN_WID_BASE + 2, 31, WL_PLUGIN_WID_BASE + 3, 31, WL_PLUGIN_WID_BASE + 4, 31, WL_PLUGIN_WID_BASE + 5, 31 };
     static const uint8_t R[] = { SLEEP_TIMER, 31, STEP_COUNTER, 31 };
     Settings_setWidgetList(WIDGET_POS_LEFT, L, sizeof L);
     Settings_setWidgetList(WIDGET_POS_RIGHT, R, sizeof R);

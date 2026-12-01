@@ -25,16 +25,17 @@ function readySource() {
 
 test("the 'ready' handler performs no data fetches", () => {
   const src = readySource();
-  const calls = ['updateElectricity', 'updateCrypto', 'updateCurrency', 'updatePlugins'];
-  const found = calls.filter((c) => src.indexOf(c) !== -1);
-  assert.deepStrictEqual(found, [],
-    "'ready' must not call any updateX (it runs on every watchface relaunch): " + found.join(', '));
+  // updatePlugins only inside pushWidgetLists' send callback (the migration push, a one-time event), never directly
+  assert.ok(src.indexOf('updatePlugins') === -1,
+    "'ready' must not call updatePlugins (it runs on every watchface relaunch)");
+  ['updateElectricity', 'updateCrypto', 'updateCurrency'].forEach((c) =>
+    assert.ok(src.indexOf(c) === -1, c + ' no longer exists: those sources are Aika\'s plugin now'));
 });
 
-test("the 'ready' handler still seeds the disable_* defaults", () => {
+test("the 'ready' handler still seeds the disable_plugins default; the per-source flags are gone", () => {
   const src = readySource();
-  ['disable_electricity', 'disable_crypto', 'disable_currency', 'disable_plugins']
-    .forEach((k) => assert.ok(src.indexOf(k) !== -1, k + ' default must still be seeded on ready'));
+  assert.ok(src.indexOf('disable_plugins') !== -1, 'disable_plugins default must still be seeded on ready');
+  ['disable_electricity', 'disable_crypto', 'disable_currency'].forEach((k) => assert.ok(src.indexOf(k) === -1, k));
 });
 
 test('the appmessage poll handler routes the cold flag into every source', () => {
@@ -43,7 +44,7 @@ test('the appmessage poll handler routes the cold flag into every source', () =>
   assert.ok(start !== -1);
   const src = js.slice(start, start + 1800);
   assert.ok(src.indexOf('isColdPollRequest') !== -1, 'the poll handler must detect a cold request');
-  ['updateElectricity(', 'updateCrypto(', 'updateCurrency(', 'updatePlugins(']
+  ['updatePlugins(']
     .forEach((c) => {
       const at = src.indexOf(c);
       assert.ok(at !== -1, c + ' must be called from the poll handler');

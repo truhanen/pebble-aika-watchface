@@ -11,9 +11,8 @@
    code must not reference TS downlevel helpers (__spreadArray / _this etc.), which
    live in module scope and would be undefined once re-evaluated in the webview.
    Keep to native array methods; NO spread / destructuring / for...of. Widget-id
-   gating rationale (verified against src/c/widgets.c): widget 14 (current
-   price) uses none of the electricity inputs; 19 (cheapest hour) uses quiet hours
-   only; 18 (next cheap) uses quiet hours + cheap factor/floor/ceiling. */
+   gating: the Aika plugin sections (electricity, crypto & currency) are always shown, since
+   the plugin serves other watchfaces too and each list is the only place to add its rows. */
 
 interface ClayElement {
   on(event: string, cb: () => void): void;
@@ -64,7 +63,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
       if (raw && typeof raw === 'object') {
         const id = parseInt(raw.id, 10) || 0;
         // A widget in icon-only mode is listed as id + 1000: it shows no value, so the settings
-        // that only shape a value (cheap-hour inputs, ...) do not apply to it.
+        // that only shape a value do not apply to it.
         ids.push(raw.ident === 'iconly' ? id + 1000 : id);
         return;
       }
@@ -105,8 +104,6 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   // ---- Gating: per-item visibility decisions (a key absent from gk/gi = visible)
   function computeGate(): GateResult {
     const ids = widgetIds();
-    const cheapHour = has(ids, [18, 19]);
-    const nextCheap = has(ids, [18]);
     const autoBattery = parseInt(key('SettingDisableAutobattery').get(), 10) === 0;
     const fallbackManual = parseInt(key('SettingFallbackColumn').get(), 10) !== 0;
     const altClock = has(ids, [3]);
@@ -121,11 +118,6 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     const btWarn = key('SettingBtWarnBorder').get() === true;
     const gk: { [k: string]: boolean } = {};
     const gi: { [k: string]: boolean } = {};
-    gk.SettingElecQuietStart = cheapHour;
-    gk.SettingElecQuietEnd = cheapHour;
-    gk.SettingElecCheapFactorPct = nextCheap;
-    gk.elec_cheap_floor = nextCheap;
-    gk.elec_cheap_ceiling = nextCheap;
     gk.SettingAltClockName = altClock;
     gk.SettingAltClockOffset = altClock;
     gk.SettingAutoBatteryThreshold = autoBattery;
@@ -138,12 +130,12 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     gk.SettingNightFgColor = nightOn && nightColors;
     gk.SettingBatteryWarnColor = batWarn;
     gk.SettingBtWarnColor = btWarn;
-    gi['heading-electricity'] = cheapHour;
     gi['night-rotation-help'] = nightOn;
     gi['night-help'] = nightOn;
-    // NOTE: heading-crypto / heading-currency are deliberately NOT gated — each
-    // section is the only place to create its widget type, so gating it on
-    // placement deadlocks adding the first coin/pair (fb27e08 / 5553520 bug).
+    // NOTE: the electricity and crypto & currency headings are deliberately NOT gated — they
+    // configure Aika's plugin (other watchfaces use it too), and the crypto / currency sections are the only
+    // place to create their rows, so gating on placement would deadlock adding the first coin/pair
+    // (fb27e08 / 5553520 bug).
     return { gk: gk, gi: gi };
   }
 

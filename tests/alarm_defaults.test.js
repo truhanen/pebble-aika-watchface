@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+// The default lists and their default alarms agree: Clay (config_clay.ts) = defaultWidgetLists
+// (plugin_defaults.ts) = the watch (src/c/settings.c lists, src/c/alarms.c DEFAULT_ALARMS), and a
+// migration of a never-configured, old-defaults user gives the same alarm rows as the defaults.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { defaultWidgetLists } = require('../src/pkjs/plugin_defaults');
+const { widgetAlarmsToPayload, widgetListToPayload } = require('../src/pkjs/widget_list_payload');
+const { migrateAlarmSettings } = require('../src/pkjs/alarm_migrate');
+const configArr = require('../src/pkjs/config_clay');
+
+const C = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'c', f), 'utf8');
+
+test('the Clay default lists are defaultWidgetLists()', () => {
+  const lists = configArr.reduce((acc, e) => acc.concat(e.items || [e]), []).filter((i) => i.type === 'widgetList');
+  const d = defaultWidgetLists();
+  assert.deepStrictEqual(lists.map((l) => l.defaultValue), [d.center, d.left, d.right]);
+});
+
+test('the default alarms: the watch record (alarms.c) = the phone payload of the default lists', () => {
+  const d = defaultWidgetLists();
+  // the plugin rows (ids 144 / 145 after the slot allocation) are what the payload indexes
+  const withIds = d.left.map((e, i) => (e.id === 'p' ? { id: 144 + i, ident: e.ident, font: 31 } : e));
+  const payload = widgetAlarmsToPayload([d.center, withIds, d.right]);
+  assert.strictEqual(payload.length, 7);
+  const c = C('alarms.c');
+  assert.ok(/DEFAULT_ALARM_LEFT_SLOT 8/.test(c));
+  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_SIG_REPLACE_EMPTY, 0, 0, 0, 0/.test(c));
+  assert.deepStrictEqual(payload, [1, 8, (2 << 5) | 0x04, 0, 0, 0, 0]);   // left list, slot 8, = Off, Replace (Empty above)
+});
+
+test('the default left list ends with Bluetooth icon-only, like settings.c LEFT[]', () => {
+  const d = defaultWidgetLists();
+  const p = widgetListToPayload(d.left.map((e) => e));
+  assert.deepStrictEqual(p.slice(-2), [38, 0x80 | 31]);
+  assert.ok(/STEP_COUNTER, D, BLUETOOTH_ICON, D \| WL_FLAG_ICONONLY \}/.test(C('settings.c')));
+  assert.strictEqual(d.left.length, 9);
+});
+
+test('a never-configured user with the old defaults migrates to the default lists + alarms (battery already placed on the right edge)', () => {
+  const d = defaultWidgetLists();
+  const s = { WidgetListCenter: d.center.slice(), WidgetList: d.left.slice(0, 8), WidgetListRight: d.right.slice() };
+  migrateAlarmSettings(s);
+  assert.deepStrictEqual([s.WidgetListCenter, s.WidgetList, s.WidgetListRight], [d.center, d.left, d.right]);
+});

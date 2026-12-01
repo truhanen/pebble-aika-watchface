@@ -7,17 +7,15 @@
 /* The Replace signal of the alarms (docs/widget_contract.md), as a pure function so it is
    host-tested (tests/test_alarm_layout.c). One column at a time: columns never interact.
 
-   A replacer is a slot whose alarm carries ALARM_SIG_REPLACE (target: the nearest non-replacer
-   slot above, Empty included) or ALARM_SIG_REPLACE_EMPTY (target: the nearest Empty slot above).
+   A replacer is a slot whose alarm carries the Replace signal; its target is the nearest Empty slot above.
    - An inactive replacer takes no space.
-   - Active replacers are processed top-down. Each takes the nearest PRECEDING slot that matches its
-     target and is not a replacer and not already taken by another replacer: that slot then shows the
+   - Active replacers are processed top-down. Each takes the nearest PRECEDING Empty slot that is
+     not a replacer and not already taken by another replacer: that slot then shows the
      replacer's widget (it keeps its position and font), and the replacer's own slot takes no space.
    - With no such slot left, the replacer keeps a slot of its own, at its own position. */
 
 typedef struct {
   bool is_replacer;     // the slot's alarm has a Replace signal
-  bool target_empty;    // replacer: the target is an Empty slot (else any non-replacer widget)
   bool active;          // replacer: its alarm is active now
   bool is_empty;        // the slot is an Empty widget (a replacer is never one)
 } AlSlotIn;

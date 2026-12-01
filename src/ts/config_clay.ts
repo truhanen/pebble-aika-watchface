@@ -10,7 +10,7 @@
    index.js webviewclosed handler (written to localStorage; never sent to the
    watch). */
 
-import { weatherRow } from './plugin_defaults';
+import { defaultWidgetLists } from './plugin_defaults';
 
 interface ClayOption {
   label: string;
@@ -90,7 +90,7 @@ const ALT_CLOCK_OFFSETS: ClayOption[] = [
   { label: 'UTC+14:00 (Kiritimati, Line Islands)', value: 14 },
 ];
 
-function emptySlot() { return { id: 0, ident: 'icon', font: 31 }; }
+const DEFAULT_LISTS = defaultWidgetLists();
 
 const config = [
   // ------------------------------------------------------------------ Clock
@@ -185,8 +185,8 @@ const config = [
         'the <b>signals</b> you chose: a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
         'pulse when it starts (not in Quiet Time), and <b>Highlight</b> of the widget in the ' +
         'alarm colours (set under Colors). <b>Replace</b> takes no space while the alarm is ' +
-        'off; when it is on, the widget is drawn in the slot above it, taking over from the ' +
-        'widget there (<b>Widget above</b>) or only from an Empty slot (<b>Empty above</b>). ' +
+        'off; when it is on, the widget is shown in the nearest <b>Empty</b> widget above it ' +
+        '(<b>Show in Empty above</b>), or in a slot of its own if there is none free. ' +
         'Tip: put an Empty widget above the alarm widget to reserve the space, so nothing ' +
         'moves when the alarm shows. A row with an alarm shows ⚠ and its condition at the ' +
         'end of its label. Rotating groups and their members have no alarms.</details>' },
@@ -210,17 +210,15 @@ const config = [
       // 30 date "Wkday dd". Must match the watch defaults in src/c/settings.c.
       { type: 'text', defaultValue: '<b>Center column</b>' },
       { type: 'widgetList', messageKey: 'WidgetListCenter', defaultFont: 7,
-        defaultValue: [{ id: 30, ident: 'icon', font: 31 }, emptySlot()] },
+        defaultValue: DEFAULT_LISTS.center },
       { type: 'text', defaultValue: '<b>Left edge</b>' },
+      // The last left row: Bluetooth, an alarm "= Off" shown in an Empty above (or its own slot) while disconnected
+      // (the old disconnect icon); matches the watch's default alarm record (alarms.c).
       { type: 'widgetList', messageKey: 'WidgetList', defaultFont: 5,
-        defaultValue: [weatherRow('condition', 'i', 'iconly'), weatherRow('temperature', 'n', 'none'),
-          emptySlot(), emptySlot(), emptySlot(), emptySlot(), emptySlot(),
-          { id: 10, ident: 'icon', font: 31 }] },
+        defaultValue: DEFAULT_LISTS.left },
       { type: 'text', defaultValue: '<b>Right edge</b>' },
       { type: 'widgetList', messageKey: 'WidgetListRight', defaultFont: 5,
-        defaultValue: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },
-          emptySlot(), emptySlot(), emptySlot(), emptySlot(), emptySlot(),
-          { id: 12, ident: 'icon', font: 31 }] },
+        defaultValue: DEFAULT_LISTS.right },
       { type: 'pluginCatalog', messageKey: 'PluginCatalog', defaultValue: '' },
     ],
   },

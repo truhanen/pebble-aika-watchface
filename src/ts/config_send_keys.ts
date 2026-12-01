@@ -62,3 +62,18 @@ export function restoreRetiredKeys(before: string | null, after: string | null):
     return changed ? JSON.stringify(a) : null;
   } catch (e) { return null; }
 }
+
+// Clay colour (a number, or "0xRRGGBB" text) -> the 24-bit RGB int the watch decodes with GColorFromHEX.
+export function colorInt(v: string | number): number {
+  return (typeof v === 'string') ? (parseInt(v.replace(/^0x/, ''), 16) & 0xFFFFFF) : (v & 0xFFFFFF);
+}
+
+// The alarm colours of `settings` as AppMessage entries. The watch keeps the old warning colours' bytes
+// as the alarm colours, so after the migration both are sent whatever the page has stored.
+export function alarmColorDict(settings: any): Record<string, number> {
+  const d: Record<string, number> = {};
+  ['SettingAlarmBgColor', 'SettingAlarmFgColor'].forEach((k) => {
+    if (settings && settings[k] !== undefined && settings[k] !== null && settings[k] !== '') { d[k] = colorInt(settings[k]); }
+  });
+  return d;
+}

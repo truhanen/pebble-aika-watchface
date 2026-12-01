@@ -127,8 +127,14 @@ test('ready after a 1.x upgrade: the migrated lists are pushed to the watch at o
   p.handlers.ready({ ready: true });
   assert.strictEqual(p.sent.length, 1, 'one AppMessage with the three lists');
   const msg = p.sent[0].msg;
-  assert.deepStrictEqual(Object.keys(msg).sort(), ['SettingCenterWidgetList', 'SettingRightWidgetList', 'SettingWidgetList']);
-  assert.deepStrictEqual(msg.SettingWidgetList, [144, 31, 145, 0x40 | 31, 10, 31]);   // weather temperature + condition icon (slot 0), electricity price (slot 1), steps
+  assert.deepStrictEqual(Object.keys(msg).sort(), ['SettingAlarmBgColor', 'SettingAlarmFgColor', 'SettingCenterWidgetList',
+    'SettingRightWidgetList', 'SettingWidgetList', 'WidgetAlarms']);
+  // weather temperature + condition icon (slot 0), electricity price (slot 1), steps; then the migrated
+  // battery (<= 10 %, Replace) and Bluetooth (= Off, Replace) rows of the old defaults (docs/widget_contract.md)
+  assert.deepStrictEqual(msg.SettingWidgetList, [144, 31, 145, 0x40 | 31, 10, 31, 2, 0x80 | 31, 38, 0x80 | 31]);
+  assert.deepStrictEqual(msg.WidgetAlarms, [1, 3, (1 << 5) | 4, 10000 & 255, 10000 >> 8, 0, 0, 1, 4, (2 << 5) | 4, 0, 0, 0, 0]);
+  assert.strictEqual(msg.SettingAlarmBgColor, 0xFF0000);
+  assert.strictEqual(msg.SettingAlarmFgColor, 0xFFFFFF);
   assert.deepStrictEqual(msg.SettingRightWidgetList, [146, 0x40 | 31]);
   assert.deepStrictEqual(msg.SettingCenterWidgetList, []);
   const sels = parseSelections(p.ls.plugin_selections);
@@ -147,10 +153,16 @@ test('ready after a 1.x upgrade: the migrated lists are pushed to the watch at o
 });
 
 test('ready on a fresh install or an up-to-date config sends nothing', () => {
+  // a fresh install: the default lists (with the Bluetooth alarm row) go to the watch once, then nothing
   const fresh = loadIndex({});
   fresh.handlers.ready({ ready: true });
-  assert.strictEqual(fresh.sent.length, 0);
-  const current = loadIndex({ 'clay-settings': JSON.stringify({ WidgetList: [old(10, 'icon')] }) });
+  assert.strictEqual(fresh.sent.length, 1);
+  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 8, (2 << 5) | 4, 0, 0, 0, 0]);
+  assert.strictEqual(fresh.ls.alarms_migrated, '1');
+  const freshAgain = loadIndex(fresh.ls);
+  freshAgain.handlers.ready({ ready: true });
+  assert.strictEqual(freshAgain.sent.length, 0);
+  const current = loadIndex({ alarms_migrated: '1', 'clay-settings': JSON.stringify({ WidgetList: [old(10, 'icon')] }) });
   current.handlers.ready({ ready: true });
   assert.strictEqual(current.sent.length, 0);
 });

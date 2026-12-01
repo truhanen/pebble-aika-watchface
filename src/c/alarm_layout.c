@@ -9,7 +9,7 @@ int AlarmLayout_resolve(const AlSlotIn *in, int n, int8_t *out) {
     int target = -1;
     for (int j = r - 1; j >= 0; j--) {
       if (in[j].is_replacer || out[j] != j) { continue; }         // replacers are no targets; taken
-      if (in[r].target_empty && !in[j].is_empty) { continue; }
+      if (!in[j].is_empty) { continue; }
       target = j;
       break;
     }

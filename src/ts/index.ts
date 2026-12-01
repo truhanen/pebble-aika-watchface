@@ -19,7 +19,9 @@ import clayConfigCustom from './config_clay_custom';
 import widgetListComponent from './config_widget_list';
 import { isWatchPollRequest, isColdPollRequest } from './poll_request';
 import { toAppMessageValue } from './app_message_value';
-import { STRAIGHT_THROUGH_KEYS, COLOR_KEYS, restoreRetiredKeys } from './config_send_keys';
+import { STRAIGHT_THROUGH_KEYS, COLOR_KEYS, restoreRetiredKeys, colorInt, alarmColorDict } from './config_send_keys';
+import { migrateAlarmSettings } from './alarm_migrate';
+import { defaultWidgetLists } from './plugin_defaults';
 
 const clay = new Clay(clayConfig, clayConfigCustom, { autoHandleEvents: false });
 clay.registerComponent(widgetListComponent);
@@ -134,6 +136,20 @@ function migrateStoredConfig(): any {
       if (migrateBluetoothRune(stored)) { changed = true; }
       window.localStorage.setItem('bt_rune_migrated', '1');
     }
+    // The old auto-battery / Bluetooth / warning-border settings become alarm rows, once.
+    if (window.localStorage.getItem('alarms_migrated') !== '1') {
+      if (!['WidgetListCenter', 'WidgetList', 'WidgetListRight'].some((k) => Array.isArray(stored[k]))) {
+        // Never configured (a fresh install, or a 1.x user who never opened the page): the old defaults
+        // are what the watch did, which the default lists (with the Bluetooth alarm row) express.
+        const d = defaultWidgetLists();
+        stored.WidgetListCenter = d.center; stored.WidgetList = d.left; stored.WidgetListRight = d.right;
+        stored.SettingAlarmBgColor = 0xFF0000; stored.SettingAlarmFgColor = 0xFFFFFF;
+      } else {
+        migrateAlarmSettings(stored);
+      }
+      window.localStorage.setItem('alarms_migrated', '1');
+      changed = true;
+    }
     if (changed) {
       window.localStorage.setItem('clay-settings', JSON.stringify(stored));
       return stored;
@@ -148,7 +164,9 @@ function migrateStoredConfig(): any {
 function pushWidgetLists(settings: any) {
   const r = applyWidgetLists(settings, window.localStorage);
   if (r.dropped > 0) { console.log('plugins: ' + r.dropped + ' selections did not fit the 32 slots'); }
-  Pebble.sendAppMessage(r.dict, () => {
+  // the alarm colours ride along (the watch holds the old warning colours' bytes until it is told)
+  const dict: Record<string, any> = Object.assign({}, r.dict, alarmColorDict(settings));
+  Pebble.sendAppMessage(dict, () => {
     plugins.updatePlugins(true);
   }, () => { console.log('Failed to send the migrated widget lists!'); });
 }
@@ -205,7 +223,8 @@ Pebble.addEventListener('webviewclosed', (e) => {
   // The page no longer has the retired Bluetooth / auto-battery / warning-border items, so this
   // save dropped their stored values; the alarm migration still needs them.
   try {
-    const restored = restoreRetiredKeys(settingsBefore, window.localStorage.getItem('clay-settings'));
+    // (only until the alarm migration has read and deleted them)
+    const restored = window.localStorage.getItem('alarms_migrated') === '1' ? null : restoreRetiredKeys(settingsBefore, window.localStorage.getItem('clay-settings'));
     if (restored !== null) { window.localStorage.setItem('clay-settings', restored); }
   } catch (err) { console.log('restoring the retired settings failed ' + err); }
   const s: Record<string, any> = {};
@@ -217,9 +236,6 @@ Pebble.addEventListener('webviewclosed', (e) => {
   const dict: Record<string, any> = {};
 
   // colors: Clay returns a 24-bit RGB decimal int; C decodes via GColorFromHEX
-  function colorInt(v: string | number): number {
-    return (typeof v === 'string') ? (parseInt(v.replace(/^0x/, ''), 16) & 0xFFFFFF) : (v & 0xFFFFFF);
-  }
   COLOR_KEYS.forEach((k) => {
     if (s[k] !== undefined && s[k] !== null) { dict[k] = colorInt(s[k]); }
   });

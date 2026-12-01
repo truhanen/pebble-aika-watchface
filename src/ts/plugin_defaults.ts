@@ -25,3 +25,21 @@ export function defaultPluginSelections(): any[] {
     { plugin: WEATHER_PLUGIN_UUID, category: 'weather', item: 'location', property: 'temperature' },
   ];
 }
+
+// The default widget lists of a fresh install (Clay defaults, config_clay.ts), with the alarm rows
+// that replace the old always-on Bluetooth disconnect icon. The battery has no alarm row: the default
+// right edge already places a battery widget, which the old auto-battery fallback respected too.
+// The watch default is src/c/settings.c + the default alarms in src/c/alarms.c (tests/alarm_defaults.test.js).
+export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[] } {
+  const empty = () => ({ id: 0, ident: 'icon', font: 31 });
+  return {
+    center: [{ id: 30, ident: 'icon', font: 31 }, empty()],
+    left: [weatherRow('condition', 'i', 'iconly'), weatherRow('temperature', 'n', 'none'),
+      empty(), empty(), empty(), empty(), empty(),
+      { id: 10, ident: 'icon', font: 31 },
+      { id: 38, ident: 'iconly', font: 31, alarm: { op: 'eq', value: 0, replace: 'empty' } }],
+    right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },
+      empty(), empty(), empty(), empty(), empty(),
+      { id: 12, ident: 'icon', font: 31 }],
+  };
+}

@@ -385,14 +385,14 @@ test('Widgets section: three widgetLists in order (centre first), with the expec
   assert.strictEqual(lists[2].defaultFont, 5);
   const ids = (l) => l.defaultValue.map((e) => e.id);
   assert.deepStrictEqual(ids(lists[0]), [30, 0]);   // date at the top, Empty below it
-  assert.deepStrictEqual(ids(lists[1]), ['p', 'p', 0, 0, 0, 0, 0, 10]);   // the Weather plugin's condition icon + temperature
+  assert.deepStrictEqual(ids(lists[1]), ['p', 'p', 0, 0, 0, 0, 0, 10, 38]);   // ... and Bluetooth, whose alarm is the old disconnect icon   // the Weather plugin's condition icon + temperature
   assert.deepStrictEqual(ids(lists[2]), [2, 2, 0, 0, 0, 0, 0, 12]);
   lists.forEach((l) => l.defaultValue.forEach((e) => {
     assert.strictEqual(e.font, 31, 'defaults use the position default font');
   }));
   // the weather icon (the Weather plugin's condition, icon only) over the temperature, which shows its value only (no identifier); battery shows icon and the % unit
   assert.deepStrictEqual(lists[1].defaultValue.map((e) => e.ident),
-    ['iconly', 'none', 'icon', 'icon', 'icon', 'icon', 'icon', 'icon']);
+    ['iconly', 'none', 'icon', 'icon', 'icon', 'icon', 'icon', 'icon', 'iconly']);
   assert.deepStrictEqual(lists[2].defaultValue.map((e) => e.ident),
     ['iconly', 'unit', 'icon', 'icon', 'icon', 'icon', 'icon', 'icon']);
   const labels = items.filter((it) => it.type === 'text' && /^<b>(Center|Left|Right) /.test(it.defaultValue))

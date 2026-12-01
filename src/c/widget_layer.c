@@ -138,8 +138,7 @@ static int apply_replace(int pos, Active *col, int n) {
     sig[i] = 0;
     act[i] = false;
     has[i] = Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, &sig[i], &act[i]);
-    in[i].is_replacer = has[i] && (sig[i] & ALARM_SIG_REPLACE_ANY) != 0;
-    in[i].target_empty = has[i] && !(sig[i] & ALARM_SIG_REPLACE) && (sig[i] & ALARM_SIG_REPLACE_EMPTY);
+    in[i].is_replacer = has[i] && (sig[i] & ALARM_SIG_REPLACE_ANY) != 0;   // (sanitize leaves only REPLACE_EMPTY)
     in[i].active = act[i];
     in[i].is_empty = sl->count == 1 && sl->members[0] == EMPTY;
     if (has[i]) { any = true; }

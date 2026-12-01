@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 #include "alarms.h"
 #include "widgets.h"
+#include "settings.h"
 #include "test_hooks.h"
 #include <string.h>
 
@@ -16,6 +17,16 @@ static bool s_seeded[ALARM_MAX_RECORDS];       // evaluated once: a rising edge 
 static int s_count;
 static bool s_ready;                           // s_rec follows the current lists
 
+// The alarms of the default lists (settings.c set_defaults): the last left row (slot 8) is Bluetooth,
+// "= Off" with Replace (Empty above): the disconnect rune is shown in the Empty slot above while the phone
+// is away (or takes a slot of its own), like the old disconnect icon. KEEP IN SYNC with defaultWidgetLists() in src/ts/plugin_defaults.ts
+// (tests/alarm_defaults.test.js). The right edge has a battery placed, so the old auto-battery had
+// nothing to add there and there is no default battery alarm.
+#define DEFAULT_ALARM_LEFT_SLOT 8
+static const uint8_t DEFAULT_ALARMS[ALARM_RECORD_BYTES] = {
+  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_SIG_REPLACE_EMPTY, 0, 0, 0, 0
+};
+
 void Alarms_init(void) {
   s_raw_len = 0;
   s_count = 0;
@@ -25,6 +36,13 @@ void Alarms_init(void) {
     if (n > RAW_MAX) { n = RAW_MAX; }
     s_raw_len = persist_read_data(ALARMS_PERSIST_KEY, s_raw, n);
     if (s_raw_len < 0) { s_raw_len = 0; }
+  } else if (!persist_exists(SETTINGS_PERSIST_KEY)) {
+    // A fresh install: the default lists come with their default alarms, persisted now because the
+    // settings blob (which ends this test at the next start) is saved at exit. Anything else with no
+    // alarm key (a watch that was configured before alarms existed) has none until the phone sends them.
+    memcpy(s_raw, DEFAULT_ALARMS, sizeof DEFAULT_ALARMS);
+    s_raw_len = sizeof DEFAULT_ALARMS;
+    persist_write_data(ALARMS_PERSIST_KEY, s_raw, s_raw_len);
   }
 }
 

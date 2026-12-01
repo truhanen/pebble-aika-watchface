@@ -18,7 +18,7 @@
                                iconProperty?, label? }, ident, font }
    A plain row (not a rotating group or member) of an alarmable reading may also carry
      alarm { op: 'lt'|'le'|'eq'|'ge'|'gt', value: number, border?: true, vibe?: true, highlight?: true,
-             replace?: 'widget'|'empty' }   (value in the reading's displayed unit; booleans 1 = On / 0 = Off)
+             replace?: 'empty' }   (value in the reading's displayed unit; booleans 1 = On / 0 = Off)
    `sel.label` is a snapshot of the row summary ("WEATHER Temperature · Jyväskylä") so a row
    renders without the plugin catalogue. Catalogue = plugins_catalog.ts v2. */
 
@@ -750,7 +750,8 @@ export function cleanAlarm(raw: any, kind: string): any {
   if (raw.border === true) { out.border = true; }
   if (raw.vibe === true) { out.vibe = true; }
   if (raw.highlight === true) { out.highlight = true; }
-  if (raw.replace === 'widget' || raw.replace === 'empty') { out.replace = raw.replace; }
+  // 'widget' (the retired "Widget above" target, saved by test builds) reads as 'empty'
+  if (raw.replace === 'widget' || raw.replace === 'empty') { out.replace = 'empty'; }
   return (out.border || out.vibe || out.highlight || out.replace) ? out : null;
 }
 // The compact marker of a row summary: "⚠ ≤10", a boolean "⚠ =Off"; '' without a (complete) alarm.
@@ -783,8 +784,8 @@ export function alarmRows(row: any, text: string): any[] {
   }
   out.push({ key: 'asig', label: 'Signal', chips: [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
     chip('highlight', 'Highlight', !!a.highlight)] });
-  out.push({ key: 'arep', label: 'Replace', chips: [chip('', 'none', !a.replace), chip('widget', 'Widget above', a.replace === 'widget'),
-    chip('empty', 'Empty above', a.replace === 'empty')] });
+  out.push({ key: 'arep', label: 'Replace', chips: [chip('', 'none', !a.replace),
+    chip('empty', 'Show in Empty above', a.replace === 'empty')] });
   return out;
 }
 // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' (toggles
@@ -800,7 +801,7 @@ function applyAlarm(r: any, key: string, value: string): void {
   if (!r.alarm) { return; }
   if (key === 'abool') { r.alarm.value = parseInt(value, 10) === 1 ? 1 : 0; }
   else if (key === 'asig') { if (r.alarm[value]) { delete r.alarm[value]; } else { r.alarm[value] = true; } }
-  else if (key === 'arep') { if (value === '') { delete r.alarm.replace; } else { r.alarm.replace = value; } }
+  else if (key === 'arep') { if (value === 'empty') { r.alarm.replace = 'empty'; } else { delete r.alarm.replace; } }
 }
 // The row with the number field's text applied (the value is null while it is not a number).
 export function applyAlarmText(row: any, text: string): any {

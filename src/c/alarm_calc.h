@@ -14,9 +14,9 @@ typedef enum { ALARM_OP_LT = 0, ALARM_OP_LE = 1, ALARM_OP_EQ = 2, ALARM_OP_GE = 
 
 #define ALARM_SIG_BORDER    0x01   // the alarm border
 #define ALARM_SIG_VIBE      0x02   // vibrate on the rising edge
-#define ALARM_SIG_REPLACE_EMPTY 0x04   // Replace, target the nearest Empty slot above while active
+#define ALARM_SIG_REPLACE_EMPTY 0x04   // Replace: while active, shown in the nearest Empty slot above (the only Replace target)
 #define ALARM_SIG_HIGHLIGHT 0x08   // alarm colours behind the widget
-#define ALARM_SIG_REPLACE   0x10   // Replace, target the nearest non-replacer widget above (Empty included)
+#define ALARM_SIG_REPLACE   0x10   // retired "widget above" target: still accepted, AlarmList_sanitize turns it into REPLACE_EMPTY
 #define ALARM_SIG_REPLACE_ANY (ALARM_SIG_REPLACE | ALARM_SIG_REPLACE_EMPTY)
 #define ALARM_SIG_MASK      0x1F
 

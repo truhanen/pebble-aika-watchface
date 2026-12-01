@@ -51,10 +51,11 @@ export const FONT_PICKER_ORDER: number[] = [0, 1, 2, 3, 4, 5, 6, 9, 8, 7, 10, 12
 
 // Identifier modes of the native widgets. KEEP IN SYNC with identModes() in widget_options.ts
 // (tests/config_widget_list.test.js compares them for every offered id).
-export const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
-export const IDENT_UNIT_IDS: number[] = [2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 21, 22, 24, 25, 35, 40, 41, 42, 43, 44];
-export const ICONLY_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
-const UNIT_FIRST_IDS: number[] = [40, 41, 42, 43, 44];
+export const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+export const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 14, 18, 19, 20, 21, 22, 24, 25, 35];
+export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+// The built-in Weather plugin of the phone app (the 1.x weather widgets migrate to it).
+export const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
 // Button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
 export const IDENT_GLYPH: any = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
 export const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
@@ -72,7 +73,7 @@ export function nativeIdentModes(id: number): string[] {
   return out;
 }
 // The modes a plugin selection offers: an icon property is just the icon; a value with an
-// icon property V◉/VU/V/◉; a value without one VU/V.
+// icon property V◉/VU/V/◉; a value without one (and a series statistic) VU/V.
 export function selIdentModes(sel: any): string[] {
   if (sel && sel.shape === 'i') { return []; }
   if (sel && sel.iconProperty) { return ['icon', 'unit', 'none', 'iconly']; }
@@ -81,11 +82,9 @@ export function selIdentModes(sel: any): string[] {
 export function identModesOf(e: any): string[] {
   return e.id === 'p' ? selIdentModes(e.sel) : nativeIdentModes(e.id);
 }
-// The ident a freshly chosen widget starts with: its unit where the unit is the point of
-// the widget (the max-rain windows), else the first offered mode.
+// The ident a freshly chosen widget starts with: the first offered mode.
 export function defaultIdentOf(e: any): string {
   const modes = identModesOf(e);
-  if (e.id !== 'p' && UNIT_FIRST_IDS.indexOf(e.id) !== -1 && modes.indexOf('unit') !== -1) { return 'unit'; }
   return modes.length ? modes[0] : 'icon';
 }
 // A stored ident as shown for this row: itself when offered, else the first mode.
@@ -127,12 +126,21 @@ export function fontShort(f: number): string {
 
 // ---- plugin selections
 
-// 'n' numeric value (default), 'i' icon, 't' timestamp. Stored selections of the phone side
-// (plugin_selections) say 'icon' for 'i' and leave 'n' out.
+// 'n' numeric value (default), 'i' icon, 't' timestamp, 's' series statistic (sel.stat).
+// Stored selections of the phone side (plugin_selections) say 'icon' for 'i' and leave 'n' out.
 export function normShape(raw: any): string {
   if (raw === 'i' || raw === 'icon') { return 'i'; }
   if (raw === 't') { return 't'; }
+  if (raw === 's') { return 's'; }
   return 'n';
+}
+const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum'];
+// A clean statistic {fn, hours} (hi/lo/avg/sum over the next 1..48 h), or null.
+export function cleanStat(raw: any): any {
+  if (!raw || typeof raw !== 'object') { return null; }
+  const hours = parseInt(raw.hours, 10);
+  if (STAT_FNS.indexOf(raw.fn) === -1 || isNaN(hours) || hours < 1 || hours > 48) { return null; }
+  return { fn: raw.fn, hours: hours };
 }
 function nonEmpty(v: any): string {
   if (typeof v === 'number') { return String(v); }
@@ -145,12 +153,17 @@ export function cleanSel(raw: any): any {
   const category = nonEmpty(raw.category), item = nonEmpty(raw.item), property = nonEmpty(raw.property);
   if (category === '' || item === '' || property === '') { return null; }
   const sel: any = { category: category, item: item, property: property, shape: normShape(raw.shape) };
+  if (sel.shape === 's') {
+    const stat = cleanStat(raw.stat);
+    if (!stat) { return null; }
+    sel.stat = stat;
+  }
   const plugin = nonEmpty(raw.plugin);
   if (plugin !== '') { sel.plugin = plugin; }
   const inst = nonEmpty(raw.instanceId);
   if (inst !== '') { sel.instanceId = inst; }
   const ip = nonEmpty(raw.iconProperty);
-  if (ip !== '' && sel.shape !== 'i' && ip !== property) { sel.iconProperty = ip; }
+  if (ip !== '' && (sel.shape === 'n' || sel.shape === 't') && ip !== property) { sel.iconProperty = ip; }
   const label = nonEmpty(raw.label);
   if (label !== '') { sel.label = label; }
   return sel;
@@ -158,7 +171,8 @@ export function cleanSel(raw: any): any {
 // Identity of a selection (the label is not part of it).
 export function selKey(sel: any): string {
   return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property,
-    normShape(sel.shape), sel.iconProperty || ''].join('|');
+    normShape(sel.shape), sel.iconProperty || '',
+    sel.stat ? sel.stat.fn + ':' + sel.stat.hours : ''].join('|');
 }
 // The distinct plugin selections placed in the given lists (rows and rotating members),
 // first occurrence order.
@@ -188,11 +202,52 @@ export function collectSels(lists: any[]): any[] {
 export function selFromStored(p: any): any {
   return cleanSel(p);
 }
-// A 1.x entry with id 144+n (slot n of the old Plugins section) -> the plugin row of that
+// A 1.x built-in weather widget (ids 7, 8, 13, 37, 40..44) -> the row bound to the phone's
+// Weather plugin (weather / location, first instance), or null for an id that is not one.
+// The max-rain windows 40..43 have no successor and become EMPTY (font kept).
+//   7 -> temperature + the condition icon (ident kept)   7 iconly, 37 -> condition icon
+//   8 -> high   13 -> uv_index   44 -> the "hi rain 12 h" statistic preset (no plugin)
+function weatherSel(property: string, shape: string, extra: any): any {
+  const sel: any = { plugin: WEATHER_PLUGIN, category: 'weather', item: 'location', property: property, shape: shape };
+  if (extra) { for (const k in extra) { sel[k] = extra[k]; } }
+  return sel;
+}
+export function migrateWeatherEntry(raw: any): any {
+  const id = parseInt(raw.id, 10);
+  const font = normFont(raw.font);
+  const ident = normIdent(raw);
+  let sel: any = null, out: any;
+  if (id === 7 && ident !== 'iconly') {
+    sel = weatherSel('temperature', 'n', { iconProperty: 'condition' });
+  } else if (id === 7 || id === 37) {
+    sel = weatherSel('condition', 'i', null);
+  } else if (id === 8) {
+    sel = weatherSel('high', 'n', null);
+  } else if (id === 13) {
+    sel = weatherSel('uv_index', 'n', null);
+  } else if (id === 44) {
+    sel = { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+      stat: { fn: 'hi', hours: 12 } };
+  } else if (id >= 40 && id <= 43) {
+    return { id: 0, font: font };
+  } else {
+    return null;
+  }
+  sel.label = selLabel(sel, null);
+  out = { id: 'p', sel: sel, ident: ident, font: font };
+  out.ident = id === 37 || sel.shape === 'i' ? 'iconly' : resolveIdentOf(out, ident);
+  return out;
+}
+// A 1.x entry -> its 2.0 form. Weather ids (see migrateWeatherEntry) become Weather plugin
+// rows; id 144+n (slot n of the old Plugins section) -> the plugin row of that
 // selection, or EMPTY when no selection is known for n. Anything else is returned as is.
 export function migrateLegacyEntry(raw: any, legacy: any): any {
   if (!raw || typeof raw !== 'object') { return raw; }
   const id = parseInt(raw.id, 10);
+  if (raw.id !== 'p' && (id === 7 || id === 8 || id === 13 || id === 37 || (id >= 40 && id <= 44))) {
+    const w = migrateWeatherEntry(raw);
+    if (w) { return w; }
+  }
   if (raw.id === 'p' || isNaN(id) || id < PLUGIN_BASE || id >= PLUGIN_BASE + MAX_PLUGIN_SELECTIONS) { return raw; }
   const src = Array.isArray(legacy) ? legacy[id - PLUGIN_BASE] : null;
   const sel = src ? selFromStored(src) : null;
@@ -289,9 +344,15 @@ function instanceIndex(it: any, instanceId: any): number {
   for (let i = 0; i < list.length; i++) { if (list[i].i === String(instanceId)) { return i; } }
   return -1;
 }
+// The row summary of a series statistic that no plugin is named for: "STAT hi rain 12 h".
+export function statLabel(sel: any): string {
+  const what = sel.property === 'hourly_precipitation' ? 'rain' : humanize(sel.property).toLowerCase();
+  return 'STAT ' + (sel.stat ? sel.stat.fn : 'hi') + ' ' + what + ' ' + (sel.stat ? sel.stat.hours : 12) + ' h';
+}
 // The row summary of a selection: "WEATHER Temperature · Jyväskylä" (instance part only for
 // multi-instance items). Without the catalogue item the stored snapshot is used.
 export function selLabel(sel: any, cat: any): string {
+  if (sel.shape === 's' && !sel.plugin) { return statLabel(sel); }
   const base = catWord(sel.category) + ' ' + capital(humanize(sel.property));
   const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
   if (!it) { return sel.label ? sel.label : base; }
@@ -301,6 +362,7 @@ export function selLabel(sel: any, cat: any): string {
   return idx === -1 ? base : base + ' · ' + instanceLabel(it, idx);
 }
 export function pluginAvailable(sel: any, cat: any): boolean {
+  if (sel.shape === 's' && !sel.plugin) { return true; }   // the fixed statistic preset: whichever plugin serves it
   return !!(cat && findItem(cat, sel.plugin, sel.category, sel.item));
 }
 
@@ -358,7 +420,7 @@ export function filterEntries(entries: any[], query: string): any[] {
 // Is the dialog entry the row's current choice?
 export function entryMatches(entry: any, row: any): boolean {
   if (entry.kind === 'native') { return row.id === entry.id; }
-  return row.id === 'p' && row.sel.category === entry.category && row.sel.item === entry.item &&
+  return row.id === 'p' && row.sel.shape !== 's' && row.sel.category === entry.category && row.sel.item === entry.item &&
     (!row.sel.plugin || row.sel.plugin === entry.plugin);
 }
 function copyRow(row: any): any {
@@ -394,6 +456,7 @@ export function pluginDetailRows(row: any, cat: any): any[] {
   const out: any[] = [];
   if (!row || row.id !== 'p') { return out; }
   const sel = row.sel;
+  if (sel.shape === 's') { return out; }    // a statistic: no readings to pick (phase 6 adds Function / Window)
   const it = findItem(cat, sel.plugin, sel.category, sel.item);
   if (!it) { return out; }
   if (it.m && it.n && it.n.length) {

@@ -1,6 +1,5 @@
 #include <pebble.h>
 #include <string.h>
-#include "weather.h"
 #include "settings.h"
 #include "messaging.h"
 #include "electricity.h"
@@ -14,7 +13,7 @@
 
 void (*message_processed_callback)(void);
 
-void messaging_requestNewWeatherData(bool cold) {
+void messaging_requestData(bool cold) {
   // The request carries a single dummy key 0; its VALUE is the cold flag.
   DictionaryIterator *iter;
   app_message_outbox_begin(&iter);
@@ -58,71 +57,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   memcpy(&prevSettings, &settings, sizeof(Settings));
 
   TestHooks_handleMessage(iterator);
-
-  bool weatherDataUpdated = false;
-
-  // does this message contain current weather conditions?
-  Tuple *weatherTemp_tuple = dict_find(iterator, MESSAGE_KEY_WeatherTemperature);
-  if(weatherTemp_tuple != NULL) {
-    Weather_weatherInfo.currentTemp = (int)weatherTemp_tuple->value->int32;
-    weatherDataUpdated = true;
-  }
-
-  // station name accompanies an observation-station temperature (FMI). A
-  // temperature update WITHOUT a name (Open-Meteo, or the FMI forecast
-  // fallback) clears any stale name so it isn't shown for the wrong source.
-  Tuple *weatherStation_tuple = dict_find(iterator, MESSAGE_KEY_WeatherStationName);
-  if (weatherStation_tuple != NULL) {
-    strncpy(Weather_weatherInfo.stationName, weatherStation_tuple->value->cstring,
-            sizeof(Weather_weatherInfo.stationName) - 1);
-    Weather_weatherInfo.stationName[sizeof(Weather_weatherInfo.stationName) - 1] = '\0';
-    weatherDataUpdated = true;
-  } else if (weatherTemp_tuple != NULL) {
-    Weather_weatherInfo.stationName[0] = '\0';
-    weatherDataUpdated = true;
-  }
-
-  Tuple *weatherConditions_tuple = dict_find(iterator, MESSAGE_KEY_WeatherCondition);
-  if(weatherConditions_tuple != NULL) {
-    Weather_setCurrentCondition(weatherConditions_tuple->value->int32);
-    weatherDataUpdated = true;
-  }
-
-  Tuple *weatherUVIndex_tuple = dict_find(iterator, MESSAGE_KEY_WeatherUVIndex);
-  if(weatherUVIndex_tuple != NULL) {
-    Weather_weatherInfo.currentUVIndex = (int)weatherUVIndex_tuple->value->int32;
-    weatherDataUpdated = true;
-  }
-
-  Tuple *weatherForecastCondition_tuple = dict_find(iterator, MESSAGE_KEY_WeatherForecastCondition);
-  if(weatherForecastCondition_tuple != NULL) {
-    Weather_setForecastCondition(weatherForecastCondition_tuple->value->int32);
-    weatherDataUpdated = true;
-  }
-
-  Tuple *weatherForecastHigh_tuple = dict_find(iterator, MESSAGE_KEY_WeatherForecastHighTemp);
-  if(weatherForecastHigh_tuple != NULL) {
-    Weather_weatherInfo.todaysHighTemp = (int)weatherForecastHigh_tuple->value->int32;
-    weatherDataUpdated = true;
-  }
-
-  Tuple *weatherForecastLow_tuple = dict_find(iterator, MESSAGE_KEY_WeatherForecastLowTemp);
-  if(weatherForecastLow_tuple != NULL) {
-    Weather_weatherInfo.todaysLowTemp = (int)weatherForecastLow_tuple->value->int32;
-    weatherDataUpdated = true;
-  }
-
-  Tuple *weatherRainMax_tuple = dict_find(iterator, MESSAGE_KEY_WeatherRainMax);
-  if (weatherRainMax_tuple != NULL
-      && rain_parse(weatherRainMax_tuple->value->data, weatherRainMax_tuple->length,
-                    Weather_weatherInfo.rainMax)) {
-    weatherDataUpdated = true;
-  }
-
-  // only save new weather if weather info was recieved
-  if(weatherDataUpdated) {
-    Weather_saveData();
-  }
 
   // does this message contain electricity price data?
   bool electricityUpdated = false;
@@ -181,7 +115,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   // does this message contain new config information?
   Tuple *timeColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingColorTime);
   Tuple *bgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingColorBG);
-  Tuple *useMetric_tuple = dict_find(iterator, MESSAGE_KEY_SettingUseMetric);
   Tuple *btVibe_tuple = dict_find(iterator, MESSAGE_KEY_SettingBluetoothVibe);
   Tuple *pollInterval_tuple = dict_find(iterator, MESSAGE_KEY_SettingPollIntervalMin);
   Tuple *nightRotMode_tuple = dict_find(iterator, MESSAGE_KEY_SettingNightRotationMode);
@@ -261,10 +194,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     settings.btWarnColor = GColorFromHEX(btWarnColor_tuple->value->int32);
   }
 
-
-  if(useMetric_tuple != NULL) {
-    settings.useMetric = (bool)useMetric_tuple->value->int8;
-  }
 
   if(btVibe_tuple != NULL) {
     settings.btVibe = (bool)btVibe_tuple->value->int8;
@@ -391,11 +320,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   if(fallbackColumn_tuple != NULL) {
     int v = fallbackColumn_tuple->value->int32;
     if (v >= 0 && v <= 2) { settings.fallbackColumn = (uint8_t)v; }
-  }
-  Tuple *precipUnit_tuple = dict_find(iterator, MESSAGE_KEY_SettingPrecipUnit);
-  if (precipUnit_tuple != NULL) {
-    int v = precipUnit_tuple->value->int32;
-    if (v == RAIN_UNIT_MM || v == RAIN_UNIT_INCH) { settings.precipUnit = (uint8_t)v; }
   }
   if(fallbackPosition_tuple != NULL) {
     int v = fallbackPosition_tuple->value->int32;

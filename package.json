@@ -23,8 +23,6 @@
         "name": "Internet",
         "parameters": {
           "domains": [
-            "opendata.fmi.fi",
-            "api.open-meteo.com",
             "api.porssisahko.net",
             "api.coingecko.com",
             "open.er-api.com"
@@ -37,7 +35,6 @@
       "emery"
     ],
     "capabilities": [
-      "location",
       "health",
       "configurable"
     ],
@@ -47,12 +44,6 @@
       "watchface": true
     },
     "messageKeys": [
-      "WeatherCondition",
-      "WeatherTemperature",
-      "WeatherForecastCondition",
-      "WeatherForecastHighTemp",
-      "WeatherForecastLowTemp",
-      "WeatherUVIndex",
       "SettingAltClockName",
       "SettingAltClockOffset",
       "SettingDisableAutobattery",
@@ -64,11 +55,9 @@
       "SettingHourlyVibe",
       "SettingLanguageID",
       "SettingShowLeadingZero",
-      "SettingUseMetric",
       "ElecStartEpoch",
       "ElecPrices",
       "SettingPollIntervalMin",
-      "WeatherStationName",
       "SettingElecQuietStart",
       "SettingElecQuietEnd",
       "SettingElecCheapFactorPct",
@@ -106,8 +95,6 @@
       "TestFontLeft",
       "TestFontRight",
       "TestFontCenter",
-      "WeatherRainMax",
-      "SettingPrecipUnit",
       "TestDate",
       "TestSeconds",
       "SettingMovingCentre",
@@ -126,66 +113,6 @@
           "menuIcon": true,
           "name": "MENU_ICON",
           "type": "bitmap"
-        },
-        {
-          "file": "data/WEATHER_GENERIC.pdc",
-          "name": "WEATHER_GENERIC",
-          "type": "raw"
-        },
-        {
-          "file": "data/THUNDERSTORM.pdc",
-          "name": "WEATHER_THUNDERSTORM",
-          "type": "raw"
-        },
-        {
-          "file": "data/RAINING_AND_SNOWING.pdc",
-          "name": "WEATHER_RAINING_AND_SNOWING",
-          "type": "raw"
-        },
-        {
-          "file": "data/PARTLY_CLOUDY_NIGHT.pdc",
-          "name": "WEATHER_PARTLY_CLOUDY_NIGHT",
-          "type": "raw"
-        },
-        {
-          "file": "data/PARTLY_CLOUDY.pdc",
-          "name": "WEATHER_PARTLY_CLOUDY",
-          "type": "raw"
-        },
-        {
-          "file": "data/LIGHT_SNOW.pdc",
-          "name": "WEATHER_LIGHT_SNOW",
-          "type": "raw"
-        },
-        {
-          "file": "data/LIGHT_RAIN.pdc",
-          "name": "WEATHER_LIGHT_RAIN",
-          "type": "raw"
-        },
-        {
-          "file": "data/HEAVY_SNOW.pdc",
-          "name": "WEATHER_HEAVY_SNOW",
-          "type": "raw"
-        },
-        {
-          "file": "data/HEAVY_RAIN.pdc",
-          "name": "WEATHER_HEAVY_RAIN",
-          "type": "raw"
-        },
-        {
-          "file": "data/CLOUDY_DAY.pdc",
-          "name": "WEATHER_CLOUDY",
-          "type": "raw"
-        },
-        {
-          "file": "data/CLEAR_NIGHT.pdc",
-          "name": "WEATHER_CLEAR_NIGHT",
-          "type": "raw"
-        },
-        {
-          "file": "data/CLEAR_DAY.pdc",
-          "name": "WEATHER_CLEAR_DAY",
-          "type": "raw"
         },
         {
           "file": "data/HEALTH_SLEEP.pdc",

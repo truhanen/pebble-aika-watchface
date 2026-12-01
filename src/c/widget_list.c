@@ -30,9 +30,8 @@ uint8_t WidgetList_cleanFlags(uint8_t flags) {
 
 bool WidgetList_iconOnlyId(uint8_t id) {
   switch (id) {
-    case 2: case 7: case 8: case 9: case 10: case 12:
+    case 2: case 9: case 10: case 12:
     case 20: case 21: case 22: case 24: case 25:
-    case 40: case 41: case 42: case 43: case 44:
       return true;
     default:
       return false;
@@ -40,8 +39,8 @@ bool WidgetList_iconOnlyId(uint8_t id) {
 }
 
 void WidgetList_canonical(uint8_t *id, uint8_t *flags) {
-  if (*id == WL_LEGACY_WEATHER_ICON_ID || *id == WL_LEGACY_BATTERY_ICON_ID) {
-    *id = (*id == WL_LEGACY_WEATHER_ICON_ID) ? WL_WEATHER_CURRENT_ID : WL_BATTERY_METER_ID;
+  if (*id == WL_LEGACY_BATTERY_ICON_ID) {
+    *id = WL_BATTERY_METER_ID;
     *flags = (uint8_t)(WidgetList_flagFont(*flags) | WL_FLAG_ICONONLY);
     return;
   }
@@ -52,7 +51,8 @@ void WidgetList_canonical(uint8_t *id, uint8_t *flags) {
 bool WidgetList_isDrawableId(uint8_t id) {
   if (id == 0) { return true; }                        // EMPTY: draws nothing, but holds a slot
   if (id == WL_RETIRED_DATE_ID) { return false; }
-  if (id == WL_RETIRED_BATTERY_PCT_ID) { return false; }   // the merged Battery % widget
+  if (id == WL_RETIRED_WEATHER_CURRENT_ID || id == WL_RETIRED_WEATHER_FORECAST_ID
+      || id == WL_RETIRED_WEATHER_UV_ID || id == WL_RETIRED_WEATHER_ICON_ID) { return false; }   // built-in weather (now plugin rows)
   if (id == WL_RETIRED_TUYA_LEDS_ID) { return false; }       // Tuya LEDs (support removed; 128..143 too)
   if (id <= WL_MAX_WIDGET_TYPE) { return true; }
   if (id >= WL_CRYPTO_WID_BASE && id < WL_CRYPTO_WID_BASE + WL_MAX_CRYPTO) { return true; }

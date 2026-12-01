@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 
 /* Recognizes the watch's data-poll request: an otherwise-empty message carrying
-   only the dummy key "0" (messaging_requestNewWeatherData -> dict_write_uint32
+   only the dummy key "0" (messaging_requestData -> dict_write_uint32
    key 0). Any message carrying other keys is not a poll request. Pure + no
    globals, so unit-testable with `node --test`. */
 

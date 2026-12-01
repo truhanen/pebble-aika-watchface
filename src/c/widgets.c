@@ -4,15 +4,13 @@
 // icon, or a unit). The three Widget functions are generic and look the descriptor up by
 // id. EMPTY has neither and just reserves the ink height of its font; a widget with an
 // icon and no value (the icon-only ones) is as high as its icon. Value strings keep the
-// data access (health, weather, price tables, phone slots, the face's time) of the
+// data access (health, price tables, phone slots, the face's time) of the
 // sidebar widgets they replace.
 #include "widgets.h"
 #include "settings.h"
 #include "languages.h"
 #include "theme.h"
 #include "util.h"
-#include "weather.h"
-#include "rain_calc.h"
 #include "electricity.h"
 #include "electricity_calc.h"
 #include "crypto.h"
@@ -30,8 +28,8 @@
 #include <string.h>
 
 typedef enum {
-  ICON_NONE, ICON_BATTERY, ICON_BT_OFF, ICON_BT_STATE, ICON_STEPS, ICON_HEART, ICON_WEATHER,
-  ICON_FORECAST, ICON_RAIN, ICON_SLEEP, ICON_DEEP_SLEEP, ICON_SLEEP_BAR, ICON_PLUGIN
+  ICON_NONE, ICON_BATTERY, ICON_BT_OFF, ICON_BT_STATE, ICON_STEPS, ICON_HEART,
+  ICON_SLEEP, ICON_DEEP_SLEEP, ICON_SLEEP_BAR, ICON_PLUGIN
 } IconKind;
 
 typedef struct {
@@ -42,7 +40,7 @@ typedef struct {
                                                             // false = none to show now
 } WidgetDesc;
 
-static GDrawCommandImage *s_steps_image, *s_heart_image, *s_sleep_image, *s_deep_sleep_image, *s_rain_image;
+static GDrawCommandImage *s_steps_image, *s_heart_image, *s_sleep_image, *s_deep_sleep_image;
 
 // The time the date / time widgets show: the face's own, test-hook override included.
 static struct tm s_tm;
@@ -91,7 +89,6 @@ void Widgets_init(void) {
   s_heart_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_HEART);
   s_sleep_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_SLEEP);
   s_deep_sleep_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_DEEP_SLEEP);
-  s_rain_image = icon_image_create_with_resource(RESOURCE_ID_WEATHER_LIGHT_RAIN);
   health_service_events_subscribe(hr_health_handler, NULL);
   hr_seed_from_history();
 }
@@ -101,7 +98,6 @@ void Widgets_deinit(void) {
   gdraw_command_image_destroy(s_heart_image);
   gdraw_command_image_destroy(s_sleep_image);
   gdraw_command_image_destroy(s_deep_sleep_image);
-  gdraw_command_image_destroy(s_rain_image);
   health_service_events_unsubscribe();
 }
 
@@ -209,68 +205,6 @@ static bool value_heart(const WidgetCtx *c, char *buf, size_t n) {
   snprintf(buf, n, "%i", bpm);
   return true;
 }
-
-static int to_display_temp(int celsius) {
-  return settings.useMetric ? celsius : (int)roundf(celsius * 1.8f + 32);
-}
-
-// The temperature carries its own degree sign only beside its icon; with the unit
-// ("°C" / "°F") or with no identifier it is the bare number.
-static const char *degree(const WidgetCtx *c) {
-  return ident_of(c) != WL_IDENT_ICON ? "" : "\xc2\xb0";
-}
-
-static bool value_weather(const WidgetCtx *c, char *buf, size_t n) {
-  if (Weather_weatherInfo.currentTemp == INT32_MIN) {
-    snprintf(buf, n, "--%s", degree(c));
-    return true;
-  }
-  snprintf(buf, n, "%d%s", to_display_temp(Weather_weatherInfo.currentTemp), degree(c));
-  return true;
-}
-
-static bool unit_temperature(const WidgetCtx *c, char *buf, size_t n) {
-  snprintf(buf, n, settings.useMetric ? "\xc2\xb0""C" : "\xc2\xb0""F");
-  return true;
-}
-
-// Today's low / high on one line, "11/18"; the icon is the forecast's.
-static bool value_forecast(const WidgetCtx *c, char *buf, size_t n) {
-  if (Weather_weatherInfo.todaysHighTemp == INT32_MIN) {
-    snprintf(buf, n, "--/--");
-    return true;
-  }
-  snprintf(buf, n, "%d/%d", to_display_temp(Weather_weatherInfo.todaysLowTemp),
-           to_display_temp(Weather_weatherInfo.todaysHighTemp));
-  return true;
-}
-
-static bool value_uv(const WidgetCtx *c, char *buf, size_t n) {
-  // A real UV index is always >= 0. A negative value (INT32_MIN before any data, or -1
-  // sent by the provider when no reading could be obtained, e.g. FMI at night) means
-  // "no data": show a placeholder rather than a misleading 0.
-  if (Weather_weatherInfo.currentUVIndex >= 0) {
-    snprintf(buf, n, "%d", (int)Weather_weatherInfo.currentUVIndex);
-  } else {
-    snprintf(buf, n, "--");
-  }
-  return true;
-}
-
-// Max rain in the next N hours (ids 40..44 = window 0..4), mm/h or in/h.
-static bool value_rain(const WidgetCtx *c, char *buf, size_t n) {
-  int i = c->id - RAIN_MAX_1H;
-  uint16_t v = (i >= 0 && i < RAIN_WINDOWS) ? Weather_weatherInfo.rainMax[i] : RAIN_UNKNOWN;
-  rain_format_value(v, settings.precipUnit, settings.decimalSeparator, buf, n);
-  return true;
-}
-
-static bool unit_rain(const WidgetCtx *c, char *buf, size_t n) {
-  rain_format_unit(c->id - RAIN_MAX_1H, settings.precipUnit, buf, n);
-  return true;
-}
-
-static bool unit_uv(const WidgetCtx *c, char *buf, size_t n) { snprintf(buf, n, "UVI"); return true; }
 
 /***** time and date *****/
 
@@ -493,10 +427,6 @@ static const WidgetDesc DESC_BATTERY_DAYS = { value_battery_days, ICON_BATTERY, 
 static const WidgetDesc DESC_STEPS = { value_steps, ICON_STEPS, unit_steps };
 static const WidgetDesc DESC_DISTANCE = { value_distance, ICON_STEPS, unit_distance };
 static const WidgetDesc DESC_HEART = { value_heart, ICON_HEART, unit_heart };
-static const WidgetDesc DESC_WEATHER = { value_weather, ICON_WEATHER, unit_temperature };
-static const WidgetDesc DESC_FORECAST = { value_forecast, ICON_FORECAST, unit_temperature };
-static const WidgetDesc DESC_RAIN = { value_rain, ICON_RAIN, unit_rain };
-static const WidgetDesc DESC_UV = { value_uv, ICON_NONE, unit_uv };
 static const WidgetDesc DESC_ALT_TIME = { value_alt_time, ICON_NONE, unit_alt_time };
 static const WidgetDesc DESC_SECONDS = { value_seconds, ICON_NONE, NULL };
 static const WidgetDesc DESC_WEEK = { value_week, ICON_NONE, unit_week };
@@ -529,13 +459,10 @@ static const WidgetDesc *desc_for(uint8_t id) {
     case ALT_TIME_ZONE:        return &DESC_ALT_TIME;
     case SECONDS:              return &DESC_SECONDS;
     case WEEK_NUMBER:          return &DESC_WEEK;
-    case WEATHER_CURRENT:      return &DESC_WEATHER;
-    case WEATHER_FORECAST_TODAY: return &DESC_FORECAST;
     case SLEEP_TIMER:          return &DESC_SLEEP;
     case STEP_COUNTER:         return &DESC_STEPS;
     case BEATS:                return &DESC_BEATS;
     case HEARTRATE:            return &DESC_HEART;
-    case WEATHER_UV_INDEX:     return &DESC_UV;
     case ELECTRICITY:          return &DESC_ELECTRICITY;
     case NEXT_CHEAP_ELEC:
     case CHEAPEST_ELEC_HOUR:   return &DESC_CHEAP;
@@ -546,8 +473,6 @@ static const WidgetDesc *desc_for(uint8_t id) {
     case SLEEP_DEEP_BAR:       return &DESC_SLEEP_BAR;
     case DIGITAL_TIME:         return &DESC_DIGITAL_TIME;
     case BLUETOOTH_ICON:       return &DESC_BT_ICON;
-    case RAIN_MAX_1H: case RAIN_MAX_3H: case RAIN_MAX_6H: case RAIN_MAX_9H: case RAIN_MAX_12H:
-                               return &DESC_RAIN;
     default:                   return NULL;   // unknown id: draws nothing
   }
 }
@@ -582,9 +507,6 @@ static GDrawCommandImage *icon_image(IconKind kind) {
     case ICON_HEART:    return s_heart_image;
     case ICON_SLEEP:    return s_sleep_image;
     case ICON_DEEP_SLEEP: return s_deep_sleep_image;
-    case ICON_WEATHER:  return Weather_currentWeatherIcon;
-    case ICON_FORECAST: return Weather_forecastWeatherIcon;
-    case ICON_RAIN:     return s_rain_image;
     default:            return NULL;
   }
 }
@@ -746,8 +668,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
       out->icon_w = BT_RUNE_W;
       out->icon_h = BT_RUNE_H;
       break;
-    case ICON_STEPS: case ICON_HEART: case ICON_WEATHER: case ICON_FORECAST:
-    case ICON_RAIN: case ICON_SLEEP: case ICON_DEEP_SLEEP: {
+    case ICON_STEPS: case ICON_HEART: case ICON_SLEEP: case ICON_DEEP_SLEEP: {
       GDrawCommandImage *img = icon_image(d->icon);
       if (img) {
         GSize s = gdraw_command_image_get_bounds_size(img);

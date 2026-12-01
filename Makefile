@@ -4,14 +4,12 @@
 PLATFORM = emery
 
 # A fixed scene for demos and screenshots: 10:10, battery 63 %, 4321 steps,
-# heart rate 72, 19 C weather. Needs a TEST_HOOKS build (make build_test_hooks).
+# heart rate 72. (Weather is the phone's Weather plugin now: no message pins it.) Needs a TEST_HOOKS build (make build_test_hooks).
 EMULATOR_SCENE_INT = \
 	TestTime=1010 \
 	TestBattery=63 \
 	TestSteps=4321 \
-	TestHeartRate=72 \
-	WeatherTemperature=19 \
-	WeatherCondition=0
+	TestHeartRate=72
 
 .PHONY: build
 build:

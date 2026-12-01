@@ -8,7 +8,7 @@
    wakeups. Pure helpers (url/pack/normalize/format) live in crypto_parse.ts +
    crypto_format.ts (unit-tested). */
 
-import * as weather from './weather';          // reuse xhrRequest helper
+import { xhrRequest } from './http';
 import { CoinRow, normalizeRows, buildPriceUrl, packCryptoData, countValidPrices } from './crypto_parse';
 
 const LAST_SENT_KEY = 'crypto_last_sent';      // last CryptoData string we pushed
@@ -50,7 +50,7 @@ export function updateCrypto(forceUpdate?: boolean): void {
 
   const url = buildPriceUrl(rows);
 
-  weather.xhrRequest(url, 'GET', (responseText) => {
+  xhrRequest(url, 'GET', (responseText) => {
     let json;
     try {
       json = JSON.parse(responseText);

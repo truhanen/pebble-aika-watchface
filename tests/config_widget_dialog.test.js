@@ -43,11 +43,13 @@ test('list: one plugin entry per (plugin, category, item) with a n / i / t prope
 test('list: a plugin entry follows the last native entry of its category; other categories come after, A-Z', () => {
   const items = open().d.items();
   const at = (l) => items.indexOf(l);
-  assert.strictEqual(at('WEATHER Weather: location'), at('WEATHER max rain 12 h') + 1);
+  assert.ok(items.indexOf('WEATHER condition') === -1 && !items.some((l) => /max rain/.test(l)), 'no native weather entries any more');
   assert.strictEqual(at('ELECTR Aika: spot price'), at('ELECTR cheapest hour') + 1);
   const lastNative = Math.max.apply(null, STATIC_WIDGETS.map((o) => at(o.label)));
   assert.ok(at('CALENDAR Calendar: event') > lastNative && at('PHONE Phone: phone state') > lastNative);
   assert.ok(at('CALENDAR Calendar: event') < at('PHONE Phone: phone state'), 'A-Z');
+  assert.ok(at('PHONE Phone: phone state') < at('WEATHER Weather: location'), 'WEATHER has no native entries: it sorts A-Z with the plugin categories');
+  assert.ok(at('WEATHER Weather: location') > lastNative);
 });
 
 test('list: two plugins serving the same item are both listed, in catalogue order', () => {
@@ -84,9 +86,8 @@ test('list: flat rows, no category headers', () => {
 
 test('search filters on any word, case-insensitively', () => {
   const { d } = open();
-  d.search('rain');
-  assert.deepStrictEqual(d.items(), ['WEATHER max rain 1 h', 'WEATHER max rain 3 h', 'WEATHER max rain 6 h',
-    'WEATHER max rain 9 h', 'WEATHER max rain 12 h']);
+  d.search('steps');
+  assert.deepStrictEqual(d.items(), ['HEALTH steps']);
   d.search('weather LOCATION');
   assert.deepStrictEqual(d.items(), ['WEATHER Weather: location']);
   d.search('  phone  ');
@@ -95,7 +96,7 @@ test('search filters on any word, case-insensitively', () => {
   assert.deepStrictEqual(d.items(), []);
   assert.ok(/No match/.test(d.overlay.querySelector('.wd-list').textContent));
   d.search('');
-  assert.ok(d.items().length > 40);
+  assert.ok(d.items().length > 30);
 });
 
 test('a plugin entry can be picked from a search result', () => {
@@ -204,7 +205,7 @@ test('Font chips are width-sorted with a "default" chip first (31); Shown as is 
 test('Shown as: native widgets offer what identModes says', () => {
   const { d } = open([w(10)]);
   assert.deepStrictEqual(d.chips('ident'), ['V◉', 'VU', 'V', '◉']);
-  d.pick('WEATHER UV index');
+  d.pick('ELECTR price');
   assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
   assert.deepStrictEqual(d.on('ident'), ['VU']);
 });

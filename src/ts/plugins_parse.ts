@@ -27,7 +27,8 @@ export interface PluginSelection {
   item: string;
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   property: string;
-  shape?: 'icon' | 't';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp ("H:MM")
+  shape?: 'icon' | 't' | 's';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp ("H:MM"); 's' = series statistic (`stat`)
+  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum'; hours: number };   // shape 's': a statistic over the next `hours` of a series property (computed in phase 6; reads "--" until then)
   iconProperty?: string;  // numeric / timestamp selections: an icon property of the same item, shown beside the value
 }
 
@@ -55,8 +56,14 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   if (inst) { sel.instanceId = inst; }
   if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
   else if (raw.shape === 't') { sel.shape = 't'; }
+  else if (raw.shape === 's') {
+    const st = raw.stat, hours = st ? parseInt(st.hours, 10) : NaN;
+    if (!st || ['hi', 'lo', 'avg', 'sum'].indexOf(st.fn) === -1 || isNaN(hours) || hours < 1 || hours > 48) { return null; }
+    sel.shape = 's';
+    sel.stat = { fn: st.fn, hours: hours };
+  }
   const iconProp = str(raw.iconProperty);
-  if (iconProp && sel.shape !== 'icon' && iconProp !== property) { sel.iconProperty = iconProp; }
+  if (iconProp && (sel.shape === undefined || sel.shape === 't') && iconProp !== property) { sel.iconProperty = iconProp; }
   return sel;
 }
 
@@ -102,7 +109,7 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
   const byKey: Record<string, SelectionGroup> = {};
   for (let i = 0; i < sels.length; i++) {
     const s = sels[i];
-    if (!s) { continue; }
+    if (!s || s.shape === 's') { continue; }   // series statistics are not subscribed to yet (phase 6): their slot reads "--"
     const key = (s.plugin || '') + '|' + s.category + '|' + s.item;
     let g = byKey[key];
     if (!g) {
@@ -267,6 +274,7 @@ function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
 // for timestamp selections. A numeric selection with an iconProperty also carries that
 // property's icon when it decoded (else the slot is a plain value slot).
 export function resultFor(slot: number, sel: PluginSelection, envelope: any, is24h: boolean = true): PluginResult {
+  if (sel.shape === 's') { return noData(slot); }   // series statistics: phase 6 computes them
   const inst = pickInstance(envelope, sel.instanceId);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   if (sel.shape === 'icon') {

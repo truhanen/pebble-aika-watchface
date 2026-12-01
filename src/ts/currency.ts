@@ -6,12 +6,12 @@
    clay-settings localStorage). Pairs are grouped by base -> one request per
    distinct base. Each response merges into an accumulator and re-packs the WHOLE
    CurrencyData string, using the last-sent values as a fallback for pairs whose
-   base hasn't answered (weather.xhrRequest has no error callback, so a failed base
+   base hasn't answered (xhrRequest has no error callback, so a failed base
    simply never updates instead of blocking the others). Sent only when it changed.
    Rates are daily, so the fetch is throttled far longer than crypto. Pure helpers
    live in currency_parse.ts (unit-tested). */
 
-import * as weather from './weather';          // reuse xhrRequest helper
+import { xhrRequest } from './http';
 import { CurrencyRow, normalizeRows, distinctBases, buildRateUrl,
   packCurrencyData, countValidRates, parseLastSent } from './currency_parse';
 
@@ -54,7 +54,7 @@ export function updateCurrency(forceUpdate?: boolean): void {
   const prev = parseLastSent(window.localStorage.getItem(LAST_SENT_KEY) || '');
 
   bases.forEach((base) => {
-    weather.xhrRequest(buildRateUrl(base), 'GET', (responseText) => {
+    xhrRequest(buildRateUrl(base), 'GET', (responseText) => {
       let json;
       try {
         json = JSON.parse(responseText);

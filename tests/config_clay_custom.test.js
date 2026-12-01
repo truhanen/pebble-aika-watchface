@@ -87,7 +87,7 @@ function makeDocument() {
   };
 }
 
-// widgetVals: left-list widget IDs. opts: {locMode, autoBatteryDisabled, rightVals,
+// widgetVals: left-list widget IDs. opts: {autoBatteryDisabled, rightVals,
 // centerVals, rawLeft, fallbackColumn}
 function makeClay(widgetVals, opts) {
   opts = opts || {};
@@ -104,7 +104,6 @@ function makeClay(widgetVals, opts) {
   byKey['WidgetList'].value = opts.rawLeft !== undefined ? opts.rawLeft : slotsOf(widgetVals);
   byKey['WidgetListRight'].value = slotsOf(opts.rightVals);
   byKey['WidgetListCenter'].value = slotsOf(opts.centerVals);
-  byKey['weather_loc_mode'].value = opts.locMode || 'auto';
   byKey['SettingDisableAutobattery'].value = String(opts.autoBatteryDisabled ? 1 : 0);
   byKey['SettingFallbackColumn'].value = String(opts.fallbackColumn !== undefined ? opts.fallbackColumn : 0);
   byKey['SettingBatteryWarnPct'].value = String(opts.batteryWarnPct !== undefined ? opts.batteryWarnPct : 0);
@@ -158,12 +157,9 @@ function openSectionFor(c, keyOrId) {
   return head;
 }
 
-test('no widgets: weather/electricity/alt hidden; fallback settings shown', () => {
+test('no widgets: electricity/alt hidden; fallback settings shown', () => {
   const c = render([]);
   openSectionFor(c, 'SettingFallbackColumn');
-  assert.strictEqual(c.byId['heading-weather'].shown, false);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false);
-  assert.strictEqual(c.byKey['weather_loc_mode'].shown, false);
   assert.strictEqual(c.byId['heading-electricity'].shown, false);
   assert.strictEqual(c.byKey['SettingElecQuietStart'].shown, false);
   assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false);
@@ -171,67 +167,24 @@ test('no widgets: weather/electricity/alt hidden; fallback settings shown', () =
   assert.strictEqual(c.byKey['SettingFallbackColumn'].shown, true);
 });
 
-test('weather temp widget (7): weather shown incl units; manual fields hidden in auto mode', () => {
-  const c = render([7]);
-  openSectionFor(c, 'SettingUseMetric');
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc_mode'].shown, true);
-  assert.strictEqual(c.byKey['weather_datasource'].shown, true);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc'].shown, false);
-  assert.strictEqual(c.byKey['weather_loc_lat'].shown, false);
-  assert.strictEqual(c.byKey['weather_loc_lng'].shown, false);
-});
-
-test('UV index only (13): weather shown but units hidden (UV is unitless)', () => {
-  const c = render([13]);
-  openSectionFor(c, 'SettingUseMetric');
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc_mode'].shown, true);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false);
-});
-
-test('a hidden-identifier weather widget still gates the weather settings', () => {
-  const c = render([], { rawLeft: [{ id: 7, hide: true, font: 31 }] });
-  openSectionFor(c, 'SettingUseMetric');
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, true);
-});
-
 test('legacy flat list values (0x20 hide flag, rotating marker) still gate settings', () => {
-  const hidden = render([], { rawLeft: [7 | 0x20] });   // hidden weather is still weather
-  openSectionFor(hidden, 'SettingUseMetric');
-  assert.strictEqual(hidden.byKey['SettingUseMetric'].shown, true);
+  const hidden = render([], { rawLeft: [18 | 0x20] });   // a hidden next-cheap widget is still next-cheap
+  openSectionFor(hidden, 'SettingElecCheapFactorPct');
+  assert.strictEqual(hidden.byKey['SettingElecCheapFactorPct'].shown, true);
   // rotating group: 255, count, interval, members... (count/interval are NOT ids)
   const rot = render([], { rawLeft: [255, 2, 3, 3, 5] });
   openSectionFor(rot, 'SettingAltClockName');
   assert.strictEqual(rot.byKey['SettingAltClockName'].shown, true);
-  assert.strictEqual(rot.byId['heading-weather'].shown, false);
-});
-
-test('icon-only weather (legacy 37 or 7 in icon-only mode): weather source settings shown, units hidden', () => {
-  const c = render([37]);
-  openSectionFor(c, 'weather_loc_mode');
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc_mode'].shown, true);
-  assert.strictEqual(c.byKey['weather_datasource'].shown, true);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false);
-});
-
-test('WEATHER condition in icon-only mode gates like the old icon-only widget', () => {
-  const c = render([], { rawLeft: [{ id: 7, ident: 'iconly', font: 31 }] });
-  openSectionFor(c, 'weather_loc_mode');
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false);
+  assert.strictEqual(rot.byId['heading-electricity'].shown, false);
 });
 
 test('the centre column list gates settings too', () => {
-  const top = render([], { centerVals: [7] });
-  assert.strictEqual(top.byId['heading-weather'].shown, true);
+  const top = render([], { centerVals: [19] });
+  assert.strictEqual(top.byId['heading-electricity'].shown, true);
   const later = render([], { centerVals: [30, 0, 18] });   // any slot of the column counts
   assert.strictEqual(later.byId['heading-electricity'].shown, true);
   const none = render([]);
-  assert.strictEqual(none.byId['heading-weather'].shown, false);
+  assert.strictEqual(none.byId['heading-electricity'].shown, false);
 });
 
 test('rotating-group members gate settings', () => {
@@ -239,22 +192,6 @@ test('rotating-group members gate settings', () => {
     { id: 10, hide: false, font: 31 }, { id: 3, hide: false, font: 31 }] }] });
   openSectionFor(c, 'SettingAltClockName');
   assert.strictEqual(c.byKey['SettingAltClockName'].shown, true);
-});
-
-test('live change: a weather widget in the centre list reveals weather', () => {
-  const c = render([]);
-  assert.strictEqual(c.byId['heading-weather'].shown, false);
-  c.byKey['WidgetListCenter'].value = [{ id: 7, hide: false, font: 31 }];
-  c.byKey['WidgetListCenter'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-});
-
-test('weather + manual location: manual fields shown', () => {
-  const c = render([8], { locMode: 'manual' });
-  openSectionFor(c, 'weather_loc');
-  assert.strictEqual(c.byKey['weather_loc'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc_lat'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc_lng'].shown, true);
 });
 
 test('current-price electricity only (14): whole electricity section hidden', () => {
@@ -292,40 +229,14 @@ test('alt time zone widget (3): alt clock name + offset shown', () => {
   assert.strictEqual(c.byKey['SettingAltClockOffset'].shown, true);
 });
 
-test('live change: selecting a weather widget reveals weather after re-render', () => {
+test('live change: selecting a next-cheap widget reveals the electricity section after re-render', () => {
   const c = render([]);
-  assert.strictEqual(c.byId['heading-weather'].shown, false);
-  c.byKey['WidgetList'].value = [{ id: 7, hide: false, font: 31 }];
+  assert.strictEqual(c.byId['heading-electricity'].shown, false);
+  c.byKey['WidgetList'].value = [{ id: 18, hide: false, font: 31 }];
   c.byKey['WidgetList'].changeHandlers.forEach((fn) => fn());
-  openSectionFor(c, 'SettingUseMetric');
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, true);
-});
-
-test('live change: switching weather location to manual reveals lat/lng/label', () => {
-  const c = render([7]);  // weather present, auto mode -> manual fields hidden
-  assert.strictEqual(c.byKey['weather_loc'].shown, false);
-  c.byKey['weather_loc_mode'].value = 'manual';
-  c.byKey['weather_loc_mode'].changeHandlers.forEach((fn) => fn());
-  openSectionFor(c, 'weather_loc');
-  assert.strictEqual(c.byKey['weather_loc'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc_lat'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc_lng'].shown, true);
-});
-
-test('right-list weather widget reveals weather section', () => {
-  const c = render([], { rightVals: [7] });
-  openSectionFor(c, 'SettingUseMetric');
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, true);
-});
-
-test('live change: adding a weather widget to the right list reveals weather', () => {
-  const c = render([]);
-  assert.strictEqual(c.byId['heading-weather'].shown, false);
-  c.byKey['WidgetListRight'].value = [{ id: 7, hide: false, font: 31 }];
-  c.byKey['WidgetListRight'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
+  openSectionFor(c, 'SettingElecCheapFactorPct');
+  assert.strictEqual(c.byId['heading-electricity'].shown, true);
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
 });
 
 test('battery threshold: shown when auto-battery on, hidden when off', () => {
@@ -401,23 +312,23 @@ test('floating save: AFTER_BUILD injects a fixed-position style once (idempotent
 // row can only be added inside the (then-hidden) section.
 test('currency heading always shown (only place to add a pair)', () => {
   assert.strictEqual(render([]).byId['heading-currency'].shown, true);
-  assert.strictEqual(render([7]).byId['heading-currency'].shown, true);   // weather only
+  assert.strictEqual(render([18]).byId['heading-currency'].shown, true);   // electricity only
   assert.strictEqual(render([216]).byId['heading-currency'].shown, true); // pair placed
 });
 
 test('crypto heading always shown (only place to add a coin)', () => {
   assert.strictEqual(render([]).byId['heading-crypto'].shown, true);
-  assert.strictEqual(render([7]).byId['heading-crypto'].shown, true);
+  assert.strictEqual(render([18]).byId['heading-crypto'].shown, true);
 });
 
 // ---------------------------------------------------------------- Accordion
 test('accordion: all section items collapsed on open; non-gated headings shown', () => {
-  const c = render([7]);   // weather widget -> weather heading gated-visible
+  const c = render([18]);   // next-cheap widget -> electricity heading gated-visible
   // Non-gated headings visible (find the Clock heading = first heading).
   const items = c.getAllItems();
   const firstHeading = items.filter((it) => it.config.type === 'heading')[0];
   assert.strictEqual(firstHeading.shown, true, 'first heading (Clock) visible');
-  assert.strictEqual(c.byId['heading-weather'].shown, true, 'gated-on heading visible');
+  assert.strictEqual(c.byId['heading-electricity'].shown, true, 'gated-on heading visible');
   // Every non-heading, non-submit item starts hidden (nothing open).
   items.forEach((it) => {
     if (it.config.type !== 'heading' && it.config.type !== 'submit') {
@@ -434,57 +345,42 @@ test('accordion: submit (Save) stays visible while collapsed', () => {
 });
 
 test('accordion: clicking a heading opens only that section', () => {
-  const c = render([7]);
-  openSectionFor(c, 'SettingUseMetric');   // opens Weather
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, true, 'opened section item shown');
+  const c = render([18]);
+  openSectionFor(c, 'SettingElecCheapFactorPct');   // opens Electricity
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true, 'opened section item shown');
   assert.strictEqual(c.byKey['SettingHourlyVibe'].shown, false, 'other section stays collapsed');
 });
 
 test('accordion: opening a second section closes the first (one open at a time)', () => {
-  const c = render([7]);
-  openSectionFor(c, 'SettingUseMetric');    // Weather open
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, true);
-  openSectionFor(c, 'SettingHourlyVibe');   // Clock open -> Weather closes
+  const c = render([18]);
+  openSectionFor(c, 'SettingElecCheapFactorPct');    // Electricity open
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
+  openSectionFor(c, 'SettingHourlyVibe');   // Clock open -> Electricity closes
   assert.strictEqual(c.byKey['SettingHourlyVibe'].shown, true);
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false, 'previously-open section closed');
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false, 'previously-open section closed');
 });
 
 test('accordion: clicking an open heading again collapses it', () => {
-  const c = render([7]);
-  openSectionFor(c, 'SettingUseMetric');   // open
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, true);
-  openSectionFor(c, 'SettingUseMetric');   // toggle closed
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false);
-});
-
-test('accordion: combined gate+open — Weather open with UV-only keeps units hidden', () => {
-  const c = render([13]);                  // UV widget: weather on, units off
-  openSectionFor(c, 'SettingUseMetric');
-  assert.strictEqual(c.byId['heading-weather'].shown, true);
-  assert.strictEqual(c.byKey['weather_loc_mode'].shown, true, 'gate-on item shown when open');
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false, 'gate-off item hidden even when section open');
-});
-
-test('accordion: gated-off section cannot be opened (heading hidden, items stay hidden)', () => {
-  const c = render([]);                    // no widgets -> weather gated off
-  assert.strictEqual(c.byId['heading-weather'].shown, false, 'gated-off heading hidden');
-  openSectionFor(c, 'SettingUseMetric');   // tries to open weather
-  assert.strictEqual(c.byKey['weather_loc_mode'].shown, false, 'items stay hidden for a gated-off section');
+  const c = render([18]);
+  openSectionFor(c, 'SettingElecCheapFactorPct');   // open
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
+  openSectionFor(c, 'SettingElecCheapFactorPct');   // toggle closed
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false);
 });
 
 test('accordion: chevron flips ▸ -> ▾ when a section opens', () => {
-  const c = render([7]);
-  const w = c.byId['heading-weather'];
-  openSectionFor(c, 'SettingHourlyVibe');  // Weather collapsed
+  const c = render([18]);
+  const w = c.byId['heading-electricity'];
+  openSectionFor(c, 'SettingHourlyVibe');  // Electricity collapsed
   assert.match(w.$manipulatorTarget.innerHTML, /▸/, 'collapsed shows ▸');
-  openSectionFor(c, 'SettingUseMetric');   // Weather open
+  openSectionFor(c, 'SettingElecCheapFactorPct');   // Electricity open
   assert.match(w.$manipulatorTarget.innerHTML, /▾/, 'open shows ▾');
 });
 
-test('accordion: Widgets is a single group (12 rows, not split by sub-labels)', () => {
+test('accordion: Widgets is a single group (11 rows, not split by sub-labels)', () => {
   const c = render([]);
   const headings = c.getAllItems().filter((it) => it.config.type === 'heading');
-  assert.strictEqual(headings.length, 12, 'exactly 12 accordion heading rows (12 sections 1:1)');
+  assert.strictEqual(headings.length, 11, 'exactly 11 accordion heading rows (11 sections 1:1)');
   const head = openSectionFor(c, 'SettingFallbackColumn');
   assert.strictEqual(head.config.defaultValue, 'Widgets',
     'fallback setting opens under the "Widgets" heading, not a sub-label');
@@ -495,17 +391,17 @@ test('accordion: Widgets is a single group (12 rows, not split by sub-labels)', 
 });
 
 test('accordion: removing an open section\'s gating widget closes it; re-adding reopens collapsed', () => {
-  const c = render([7]);                    // weather widget present
-  openSectionFor(c, 'SettingUseMetric');    // open Weather
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, true);
-  c.byKey['WidgetList'].value = [];         // remove weather widget
+  const c = render([18]);                    // next-cheap widget present
+  openSectionFor(c, 'SettingElecCheapFactorPct');    // open Electricity
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
+  c.byKey['WidgetList'].value = [];         // remove the widget
   c.byKey['WidgetList'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byId['heading-weather'].shown, false, 'heading hidden when gated off');
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false, 'items hidden when force-closed');
-  c.byKey['WidgetList'].value = [{ id: 7, hide: false, font: 31 }];        // re-add weather widget
+  assert.strictEqual(c.byId['heading-electricity'].shown, false, 'heading hidden when gated off');
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false, 'items hidden when force-closed');
+  c.byKey['WidgetList'].value = [{ id: 18, hide: false, font: 31 }];        // re-add the widget
   c.byKey['WidgetList'].changeHandlers.forEach((fn) => fn());
-  assert.strictEqual(c.byId['heading-weather'].shown, true, 'heading shown again');
-  assert.strictEqual(c.byKey['SettingUseMetric'].shown, false, 'came back collapsed, not auto-opened');
+  assert.strictEqual(c.byId['heading-electricity'].shown, true, 'heading shown again');
+  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false, 'came back collapsed, not auto-opened');
 });
 
 test('accordion: custom-component sections collapse (widgetList/cryptoList/... have no hide/show manipulator)', () => {
@@ -520,8 +416,8 @@ test('accordion: custom-component sections collapse (widgetList/cryptoList/... h
   assert.strictEqual(c.byKey['CryptoList'].shown, false);
   assert.strictEqual(c.byKey['CurrencyList'].shown, false);
   // Sections AFTER the first custom component must also collapse (the abort left
-  // Weather..Data Refresh stuck visible).
-  assert.strictEqual(c.byKey['weather_datasource'].shown, false, 'Weather collapses (after widgetList)');
+  // Electricity..Data Refresh stuck visible).
+  assert.strictEqual(c.byKey['SettingElecQuietStart'].shown, false, 'Electricity collapses (after widgetList)');
   assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, false, 'Data Refresh collapses');
 });
 
@@ -624,12 +520,12 @@ test('Widgets section: three widgetLists in order (centre first), with the expec
   assert.strictEqual(lists[2].defaultFont, 5);
   const ids = (l) => l.defaultValue.map((e) => e.id);
   assert.deepStrictEqual(ids(lists[0]), [30, 0]);   // date at the top, Empty below it
-  assert.deepStrictEqual(ids(lists[1]), [7, 7, 0, 0, 0, 0, 0, 10]);
+  assert.deepStrictEqual(ids(lists[1]), ['p', 'p', 0, 0, 0, 0, 0, 10]);   // the Weather plugin's condition icon + temperature
   assert.deepStrictEqual(ids(lists[2]), [2, 2, 0, 0, 0, 0, 0, 12]);
   lists.forEach((l) => l.defaultValue.forEach((e) => {
     assert.strictEqual(e.font, 31, 'defaults use the position default font');
   }));
-  // the weather icon (WEATHER condition, icon only) over the temperature, which shows its value only (no identifier); battery shows icon and the % unit
+  // the weather icon (the Weather plugin's condition, icon only) over the temperature, which shows its value only (no identifier); battery shows icon and the % unit
   assert.deepStrictEqual(lists[1].defaultValue.map((e) => e.ident),
     ['iconly', 'none', 'icon', 'icon', 'icon', 'icon', 'icon', 'icon']);
   assert.deepStrictEqual(lists[2].defaultValue.map((e) => e.ident),
@@ -649,22 +545,3 @@ test('no removed settings or sidebar wording remain in the config', () => {
   assert.ok(!/sidebar/i.test(json), 'no "sidebar" wording in user-facing config text');
 });
 
-test('rain widgets 40..44 show the weather section and the precipitation unit', () => {
-  [40, 41, 42, 43, 44].forEach((id) => {
-    const c = render([id]);
-    openSectionFor(c, 'SettingPrecipUnit');
-    assert.strictEqual(c.byId['heading-weather'].shown, true, 'id ' + id);
-    assert.strictEqual(c.byKey['weather_loc_mode'].shown, true);
-    assert.strictEqual(c.byKey['weather_datasource'].shown, true);
-    assert.strictEqual(c.byKey['SettingPrecipUnit'].shown, true);
-    assert.strictEqual(c.byKey['SettingUseMetric'].shown, false, 'temperature unit is not needed');
-  });
-});
-
-test('precipitation unit stays hidden without a rain widget', () => {
-  const c = render([7, 13]);
-  openSectionFor(c, 'SettingUseMetric');
-  assert.strictEqual(c.byKey['SettingPrecipUnit'].shown, false);
-  const none = render([]);
-  assert.strictEqual(none.byKey['SettingPrecipUnit'].shown, false);
-});

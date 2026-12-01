@@ -38,7 +38,6 @@ run_one t_shadow_skip_calc  tests/test_shadow_skip_calc.c  src/c/shadow_skip_cal
 run_one t_sleep_calc         tests/test_sleep_calc.c         src/c/sleep_calc.c
 run_one t_data_slots         tests/test_data_slots.c         src/c/data_slots.c
 run_one t_plugin_slots       tests/test_plugin_slots.c       src/c/plugin_slots.c
-run_one t_rain_calc          tests/test_rain_calc.c          src/c/rain_calc.c
 run_one t_text_case          tests/test_text_case.c          src/c/text_case.c
 
 echo "--- all host C tests passed ---"

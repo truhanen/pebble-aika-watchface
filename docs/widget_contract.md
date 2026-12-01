@@ -14,7 +14,9 @@ The three widget lists, all byte arrays, all with the same caps (64 bytes, at mo
 
 The phone-only Clay keys are `WidgetListCenter`, `WidgetList` and `WidgetListRight` (the config page lists them in that order, the centre column first). The separate top and bottom centre lists no longer exist.
 
-Default centre column: `[date "Wkday dd" (30), Empty (0)]`, so the date sits at the top and the Empty slot below keeps the space. The edges are unchanged.
+Default centre column: `[date "Wkday dd" (30), Empty (0)]`, so the date sits at the top and the Empty slot below keeps the space.
+
+Default left edge: `[plugin 144 icon only, plugin 145 value only, 5 x Empty, steps (10)]`: plugin slot 0 is the Weather plugin's condition icon and slot 1 its temperature. Three places must agree and are checked by `tests/weather_migration.test.js`: the Clay default list (`config_clay.ts`, `weatherRow` in `plugin_defaults.ts`), the phone's default `plugin_selections` (seeded at the first `ready` when none are stored: `defaultPluginSelections()`, slot 0 = `weather/location/condition` icon, slot 1 = `weather/location/temperature`, plugin uuid `00000000-0000-0000-0001-000000000002`) and the watch default in `src/c/settings.c` (ids 144 / 145). The slots show `--` / stay blank until the phone's Weather plugin has answered. The right edge is unchanged.
 
 `SettingShowBatteryPct` is removed. Use the battery widget (2) in unit mode (`63 %`) icon mode or icon-only mode (`◉`, the old widget 36).
 
@@ -32,22 +34,18 @@ A list is a sequence of slots. Each slot is either:
 | 0–4 | Font index 0..16, see the table below. 31 means "position default": 5 for the edges, 7 (Bitham large) for the centre column. |
 | 5 | Identifier NONE (hidden). |
 | 6 | Identifier UNIT (the widget's unit label instead of its icon). |
-| 7 | Identifier ICONONLY: draw only the widget's icon, in the standard icon box (for id 7 this is the old widget 37, for id 2 the old widget 36). Valid on the widgets that have an icon beside a value only: ids 2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40..44 (`WidgetList_iconOnlyId`, `ICONLY_IDS`). It dominates bits 5/6. Cleared by the sanitizers (watch and phone) on every other id. |
+| 7 | Identifier ICONONLY: draw only the widget's icon, in the standard icon box (for id 2 this is the old widget 36). Valid on the widgets that have an icon beside a value only: ids 2, 9, 10, 12, 20, 21, 22, 24, 25 (`WidgetList_iconOnlyId`, `ICONLY_IDS`). It dominates bits 5/6. Cleared by the sanitizers (watch and phone) on every other id. |
 
 Identifier mode = bits 5/6: neither = ICON, bit 6 = UNIT, bit 5 = NONE. Both bits set is invalid and is read as NONE (the sanitizer rewrites it to NONE). Bit 7 on an id that supports it selects ICONONLY and overrides bits 5/6 (the sanitizer clears them).
 
 Each widget declares which identifiers it has (an icon, a unit, or both). When the requested mode is unavailable the watch falls back: UNIT -> ICON -> NONE, or ICON -> UNIT -> NONE. The config page offers only the available modes, in the order ICON, UNIT, NONE, ICONONLY, labelled by what is shown (`V` = the value, `◉` = the icon, `U` = the unit): `V◉` (value + icon), `VU` (value + unit), `V` (value only), `◉` (icon only). A plugin widget whose property is an icon shows an inactive `◉` (nothing to switch); a widget with no identifier at all has an empty placeholder instead of a button. Older stored config entries `{id, hide, font}` load as hide -> `none`, else `icon`; the stored field is now `ident: 'icon'|'unit'|'none'|'iconly'`.
 
-**ICONONLY.** Offered for every widget with an icon beside a value, derived from the icon kind of the WidgetDesc table in `src/c/widgets.c`: battery 2, WEATHER condition 7, forecast 8, sleep 9, steps 10, heart rate 12, deep sleep 20, distance 21, battery days 22, sleep + deep 24, sleep + deep bar 25 and max rain 40..44. Excluded: the widgets 1, 38 and plugin icon properties (already icon-only: no value to drop), and every widget without an icon (unit-only or text widgets). The cycle is ICON, UNIT, NONE, ICONONLY, skipping the modes a widget does not have (e.g. `V◉`, `VU`, `V`, `◉` for steps). In this mode the watch neither measures nor draws the value: the icon is drawn alone in the standard icon box, above the hands with the background shadow, exactly as the icon-only widgets (38, and the retired 36 / 37) were, and the slot is as high as the icon. The icon is the live one (battery level / charging, current or forecast condition, rain, sleep bar share), so it still updates; a widget whose icon is not available yet (weather before the first fetch) draws nothing, as in ICON mode, and the data-source checks still apply to the widget id (weather, rain). Mode 7 draws exactly what the old widget 37 drew, and widget 2 in this mode exactly what the old widget 36 drew (the legacy id 36 is migrated, see below). In the fallback-slot choice an ICONONLY slot is not preferred as a replaceable weather slot (as 37 was not). WEATHER condition therefore cycles `V◉` (icon + temperature), `VU` (temperature + unit), `V` (temperature only) and `◉` (the condition icon alone).
+**ICONONLY.** Offered for every widget with an icon beside a value, derived from the icon kind of the WidgetDesc table in `src/c/widgets.c`: battery 2, sleep 9, steps 10, heart rate 12, deep sleep 20, distance 21, battery days 22, sleep + deep 24 and sleep + deep bar 25. Excluded: the widgets 1, 38 and plugin icon properties (already icon-only: no value to drop), and every widget without an icon (unit-only or text widgets). The cycle is ICON, UNIT, NONE, ICONONLY, skipping the modes a widget does not have (e.g. `V◉`, `VU`, `V`, `◉` for steps). In this mode the watch neither measures nor draws the value: the icon is drawn alone in the standard icon box, above the hands with the background shadow, exactly as the icon-only widgets (38, and the retired 36) were, and the slot is as high as the icon. The icon is the live one (battery level / charging, sleep bar share), so it still updates, and widget 2 in this mode draws exactly what the old widget 36 drew (the legacy id 36 is migrated, see below). (The weather rows are plugin rows now: a temperature with the condition as its `iconProperty` offers the same four modes `V◉`, `VU`, `V`, `◉`.)
 
 | Widget | Icon mode | Unit mode |
 |---|---|---|
 | 2 battery | battery icon, value `63` | `63` + `%` |
 | 22 battery days | battery icon | `d` (none while charging) |
-| 7 temperature | weather icon, value `19°` | value `19` + `°C` / `°F` (`SettingUseMetric`); NONE shows the bare `19` |
-| 8 forecast | forecast icon, `11/18` (low/high) | `11/18` + `°C` / `°F` |
-| 13 UV | (no icon; shows the unit) | `UVI` |
-| 40..44 max rain | light-rain icon, value `1.4` (mm/h) or `0.06` (in/h), `--` unknown | stacked `mm` / `h` (1 h) or `hi mm` / `3 h` (N h); inch: `in` |
 | 9, 20, 24, 25 sleep | sleep icon / deep icon / bar | `h` |
 | 10 steps | steps icon | `steps` |
 | 21 distance | steps icon | `km` / `mi` |
@@ -116,14 +114,10 @@ These ids are kept, ported to the new API, and listed on the config page:
 | 3 | Alternate time zone | TIME alt time zone |
 | 5 | Seconds | TIME seconds |
 | 6 | Week number | DATE week number |
-| 7 | Current weather | WEATHER condition |
-| 8 | Today's forecast | WEATHER forecast low/high |
 | 9 | Sleep | SLEEP hours |
 | 10 | Steps | HEALTH steps |
 | 11 | Swatch beats | TIME swatch beats |
 | 12 | Heart rate | HEALTH heart rate |
-| 13 | UV index | WEATHER UV index |
-| 40..44 | Max rain in the next 1 / 3 / 6 / 9 / 12 h | WEATHER max rain 1 h / 3 h / 6 h / 9 h / 12 h |
 | 14 | Electricity price | ELECTR price |
 | 18 | Next cheap electricity | ELECTR next cheap |
 | 19 | Cheapest electricity hour | ELECTR cheapest hour |
@@ -146,6 +140,7 @@ Other existing ids:
 
 - **1** (BT disconnect): internal only, used by the fallback; never listed on the config page.
 - **23** (Tuya LEDs) and **128..143** (Tuya sensors): **retired** with Tuya support. The phone no longer accepts them and the watch drops them on sanitize (`WidgetList_isDrawableId`); the id numbers are not reused.
+- **7, 8, 13, 37, 40..44** (the built-in weather: current weather, forecast low/high, UV index, the old weather icon, max rain 1..12 h): **retired** with the built-in weather (2.0). Weather is read from the phone's Weather plugin through plugin rows (uuid `00000000-0000-0000-0001-000000000002`, `weather/location`); Aika no longer fetches any weather and needs no weather domain. The phone no longer accepts these ids (`widgetListToPayload`), the watch drops them on sanitize (`WidgetList_isDrawableId`), the numbers are not reused, and `WL_MAX_WIDGET_TYPE` / `MAX_WIDGET_TYPE` is 38. Saved lists migrate on the phone (see "Migration of the 1.x weather widgets"). The persisted weather blob (key 223) is deleted at start-up; the `useMetric` / `precipUnit` fields of the settings blob stay as reserved bytes (`reserved_useMetric`, `reserved_precipUnit`) so the persisted layout is unchanged (no `CURRENT_SETTINGS_VERSION` bump).
 - **4** (old date): **retired**. Drop it from the config page; it is replaced by 26..34.
 - **15/16/17**: legacy crypto ids. Treat them as crypto, but don't list them.
 
@@ -164,11 +159,27 @@ Other existing ids:
 | 34 | Date `yyyy-mm-dd` | DATE yyyy-mm-dd | 2026-07-04 |
 | 35 | Digital time | TIME digital | Follows `clock_is_24h_style()`. In 12 h mode AM/PM is drawn as a unit. The leading zero follows `SettingShowLeadingZero`. |
 | 36 | **Retired**: battery icon only | (not offered) | Merged into id 2 (BATTERY percentage) as its ICONONLY mode (flags bit 7); see "Migration" below. |
-| 37 | **Retired**: weather icon only | (not offered) | Merged into id 7 as its ICONONLY mode (flags bit 7); see "Migration" below. |
+| 37 | **Retired**: weather icon only | (not offered) | Was merged into id 7 (see 7 above); now migrated to the Weather plugin's condition icon. |
 | 38 | Bluetooth icon only | MISC bluetooth icon | Shows a connected or disconnected glyph. |
 
 - Weekday and month names are localised (`languages.c`).
 
-**Migration of id 37 (weather merge).** Id 37 is accepted as legacy input only and is rewritten to `7` with the ICONONLY bit, keeping the font bits and dropping bits 5/6 (the old widget had no identifier switch). This happens everywhere a list is read: on the watch in `WidgetList_sanitize` / `WidgetList_parse` (plain slots and rotating-group members; the sanitizer runs on every received list and again when the persisted settings load, so a stored `37` is rewritten on the first start of the new build, and parse reads it correctly even before that), and on the phone in `widgetListToPayload` plus the config component's `normEntry` (a Clay-stored `{id: 37, ident, font}` loads as `{id: 7, ident: 'iconly', font}`; legacy flat int lists keep the old meaning of 37 = hidden id 5). No settings-version bump is needed: the persisted layout does not change. A list that holds both 7 and 37 stays valid: duplicates of an id are allowed in the lists, so it becomes two id-7 slots (e.g. `[7 NONE, 7 ICONONLY]`), nothing is dropped or de-duplicated. ICONONLY on an id that does not support it is cleared (the id 37 rewrite is the only id change).
-**Migration of id 36 (battery merge).** Same rule as 37: id 36 is accepted as legacy input only and is rewritten to `2` with the ICONONLY bit (font bits kept, bits 5/6 dropped), alone or as a rotating-group member, on the watch (`WidgetList_canonical`, used by sanitize / parse / the settings-load rewrite and by the auto-battery scan, so an icon-only id 2 or a stored 36 both disable the auto-battery substitution) and on the phone (`widgetListToPayload`, `normEntry`; an object-encoded Clay value `{id: 36, ...}` loads as `{id: 2, ident: 'iconly', font}`). Id 36 is no longer offered in the picker. The legacy FLAT int encoding is unchanged: there the 0x20 hide flag window is `0x21..0x39`, so a bare `36` (= 0x20 | 4) has always meant the hidden retired date (4) and is dropped, exactly as before (and a flat `37` is the hidden id 5); flat lists predate ids 26+, so no real stored value ever meant 36 / 37. A list holding both 2 and 36 becomes two id-2 slots. No settings-version bump: the persisted layout does not change. The default right edge is `[2 ICONONLY, 2 UNIT, ...]`.
-- `MAX_WIDGET_TYPE` is 44 (`RAIN_MAX_12H`; the retired ids 36 / 37 stay inside the range as accepted legacy input). Id 39 (a separate Battery % widget) existed briefly and is gone: widget 2 in unit mode replaces it.
+**Migration of the 1.x weather widgets (phone).** Done on the phone only, in the same pass as the 1.x plugin rows (`migrateLegacyEntry` in `config_widget_dialog.ts`: at `ready` / `showConfiguration` on the lists saved in `clay-settings` via `migrateClaySettings`, and when the config page loads the lists in `normEntry`; idempotent). Rows become plugin rows bound to the built-in Weather plugin (uuid `00000000-0000-0000-0001-000000000002`, category `weather`, item `location`, no `instanceId` = the first location); font is kept, the identifier where it has a meaning, and `sel.label` is set to a snapshot such as `WEATHER Temperature`:
+
+| 1.x widget | New row |
+|---|---|
+| 7 (icon / unit / none) | `temperature` (shape `n`) with `iconProperty: 'condition'`, identifier kept |
+| 7 icon only, and 37 | `condition` (shape `i`, the icon), identifier icon only |
+| 8 | `high` (shape `n`); an icon / icon-only identifier becomes unit |
+| 13 | `uv_index` (shape `n`) |
+| 44 | the statistic preset `{category:'weather', item:'location', property:'hourly_precipitation', shape:'s', stat:{fn:'hi', hours:12}}` with no `plugin` (any plugin serving it), label `STAT hi rain 12 h`. It gets a slot like any selection; until phase 6 computes statistics the phone sends `--` for it |
+| 40..43 | Empty (font kept) |
+
+The flat int encoding of very old lists is migrated the same way (a hidden 7 is the temperature, value only). A watch that still holds a 1.x list of retired ids simply drops them until the next config save.
+
+**Migration of id 36 (battery merge).** Id 36 is accepted as legacy input only and is rewritten to `2` with the ICONONLY bit (font bits kept, bits 5/6 dropped), alone or as a rotating-group member, on the watch (`WidgetList_canonical`, used by sanitize / parse / the settings-load rewrite and by the auto-battery scan, so an icon-only id 2 or a stored 36 both disable the auto-battery substitution) and on the phone (`widgetListToPayload`, `normEntry`; an object-encoded Clay value `{id: 36, ...}` loads as `{id: 2, ident: 'iconly', font}`). Id 36 is no longer offered in the picker. The legacy FLAT int encoding is unchanged: there the 0x20 hide flag window is `0x21..0x39`, so a bare `36` (= 0x20 | 4) has always meant the hidden retired date (4) and is dropped, exactly as before; flat lists predate ids 26+, so no real stored value ever meant 36. A list holding both 2 and 36 becomes two id-2 slots. No settings-version bump: the persisted layout does not change. The default right edge is `[2 ICONONLY, 2 UNIT, ...]`.
+
+**Fallback slot (auto-battery / BT disconnect).** In Automatic column mode the substitution replaces the last visible slot of the host column (`widget_layer.c`); it no longer prefers a weather slot.
+
+**Permissions.** `package.json` keeps the `Location` permission (and drops the `location` capability and the FMI / Open-Meteo domains): the phone app's built-in Weather plugin declares `callerPermissions: Location`, so a caller reading weather through `Pebble.subscribeToSource` must hold it. Aika itself reads no location.
+- `MAX_WIDGET_TYPE` is 38 (`BLUETOOTH_ICON`; the retired id 36 stays inside the range as accepted legacy input; 4, 7, 8, 13, 23, 37 inside the range are retired and dropped). Id 39 (a separate Battery % widget) existed briefly and is gone: widget 2 in unit mode replaces it.

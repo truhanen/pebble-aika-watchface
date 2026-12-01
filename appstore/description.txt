@@ -13,8 +13,7 @@ The clock center (optionally) "breathes" up & down following the minute hand's d
 Widget fonts, sizes, positions, icons, & units are fully customizable. Available widget categories include:
 - Time
 - Date
-- Weather
-- Rain
+- Plugins from your phone (weather, calendar, ...)
 - Health
 - Sleep
 - Battery
@@ -27,7 +26,6 @@ Other configurable features:
 - Colors
 - Night mode
 - Battery & Bluetooth warning signals (border & widget)
-- Weather units & data sources (Open-Meteo or FMI)
 - Rotating widget groups
 - Language options
 - Periodic vibrations

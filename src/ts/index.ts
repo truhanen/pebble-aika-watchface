@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuomas Airaksinen
 
-import * as weather from './weather';
 import * as electricity from './electricity';
 import * as crypto from './crypto';
 import * as currency from './currency';
@@ -13,7 +12,8 @@ import { migrateLegacyList } from './config_widget_dialog';
 import pluginCatalogComponent from './config_plugin_catalog';
 import cryptoListComponent from './config_crypto_list';
 import currencyListComponent from './config_currency_list';
-import { scrubTuya } from './tuya_scrub';
+import { scrubLegacy } from './legacy_scrub';
+import { defaultPluginSelections } from './plugin_defaults';
 import { migrateCryptoList } from './crypto_migrate';
 
 import Clay from 'pebble-clay';
@@ -42,17 +42,24 @@ clay.registerComponent(pluginCatalogComponent);
 Pebble.addEventListener('ready', () => {
   console.log('JS component is now READY');
 
-  // Tuya support was removed: drop its leftover phone-side config and cache (idempotent).
-  scrubTuya();
+  // Tuya and the built-in weather were removed: drop their leftover phone-side config and
+  // caches (idempotent).
+  scrubLegacy();
 
-  // 1.x plugin rows (widget id 144+n) in the saved config become plugin rows of the merged picker.
+  // 1.x plugin rows (widget id 144+n) and weather widgets (ids 7, 8, 13, 37, 40..44) in the
+  // saved config become plugin rows of the merged picker.
   migrateStoredConfig();
+
+  // A fresh install (or a 1.x one that never stored plugin selections): the watch's default
+  // list shows the Weather plugin's condition icon and temperature in plugin slots 0 / 1, so
+  // the phone must serve exactly those before the first config save.
+  if (window.localStorage.getItem('plugin_selections') === null) {
+    window.localStorage.setItem('plugin_selections', JSON.stringify(defaultPluginSelections()));
+    if (defaultListInUse()) { window.localStorage.setItem('disable_plugins', 'no'); }
+  }
 
   // Seed the per-source enable flags on first ever run; webviewclosed re-derives them
   // from the placed widget ids after that.
-  if (window.localStorage.getItem('disable_weather') === null) {
-    window.localStorage.setItem('disable_weather', 'no');
-  }
   if (window.localStorage.getItem('disable_electricity') === null) {
     window.localStorage.setItem('disable_electricity', 'yes');
   }
@@ -69,7 +76,7 @@ Pebble.addEventListener('ready', () => {
 
 // Listen for incoming messages
 // when one is received, we treat it as the watch's request for fresh phone data
-// (weather + electricity + crypto) -- this is the single shared, watch-driven poll.
+// (plugins + electricity + crypto + currency) -- this is the single shared, watch-driven poll.
 Pebble.addEventListener('appmessage', (msg) => {
   console.log('Recieved message: ' + JSON.stringify(msg.payload));
 
@@ -83,20 +90,32 @@ Pebble.addEventListener('appmessage', (msg) => {
   // which is the only way to repopulate a wiped watch from the phone's cache.
   const cold = isColdPollRequest(msg.payload);
 
-  // NOTE: do NOT force disable_weather = 'no' here. It used to be set on every poll, which
-  // permanently overwrote the value webviewclosed derives from the placed widget ids -- so
-  // a watchface with no weather widget still fetched weather and sent a 6-7 key message
-  // every single poll. The weather module already self-heals an empty/garbage flag.
-  weather.updateWeather(cold);
+  // NOTE: never force a disable_* flag to 'no' here: webviewclosed derives them from the
+  // placed widget ids, and forcing one would fetch a source nobody placed on every poll.
   electricity.updateElectricity(cold);
   crypto.updateCrypto(cold);
   currency.updateCurrency(cold);
   plugins.updatePlugins(cold);
 });
 
+// True when the watch still runs its default list (no config was ever saved: no clay-settings)
+// or the saved lists hold a plugin row: the plugin poll is needed.
+function defaultListInUse(): boolean {
+  try {
+    const raw = window.localStorage.getItem('clay-settings');
+    if (!raw) { return true; }
+    const stored = JSON.parse(raw) || {};
+    return ['WidgetListCenter', 'WidgetList', 'WidgetListRight'].some((k) => {
+      const l = stored[k];
+      return Array.isArray(l) && l.some((e: any) => e && (e.id === 'p' ||
+        (e.rotating && Array.isArray(e.members) && e.members.some((m: any) => m && m.id === 'p'))));
+    });
+  } catch (e) { return false; }
+}
+
 // Rewrites the widget lists saved in clay-settings from 1.x plugin rows (id 144+n, the
-// selection in the old Plugins section / plugin_selections) to plugin rows { id: 'p', sel },
-// so the config page and the lists sent to the watch agree. The slots stay valid: the first
+// selection in the old Plugins section / plugin_selections) and 1.x weather widgets to plugin
+// rows { id: 'p', sel }, so the config page and the lists sent to the watch agree. The slots stay valid: the first
 // save allocates every selection its old slot again (plugin_slots_alloc.ts).
 function migrateStoredConfig() {
   try {
@@ -191,21 +210,6 @@ Pebble.addEventListener('webviewclosed', (e) => {
     dict.SettingElecCheapCeilingCenti = Math.round(parseFloat(s.elec_cheap_ceiling) * 100);
   }
 
-  // phone-only: weather location + data source -> localStorage (weather.js reads these)
-  if (s.weather_loc_mode === 'manual') {
-    window.localStorage.setItem('weather_loc', s.weather_loc || '');
-    window.localStorage.setItem('weather_loc_lat', s.weather_loc_lat || '');
-    window.localStorage.setItem('weather_loc_lng', s.weather_loc_lng || '');
-  } else {
-    window.localStorage.removeItem('weather_loc');
-    window.localStorage.removeItem('weather_loc_lat');
-    window.localStorage.removeItem('weather_loc_lng');
-  }
-  if (s.weather_datasource) {
-    window.localStorage.setItem('weather_datasource', s.weather_datasource);
-    window.localStorage.setItem('weather_api_key', '');
-  }
-
   // widget lists -> three v2 byte-array keys the watch draws (centre column, left / right
   // edge; see docs/widget_contract.md). Plugin rows ({id:'p', sel}) get their slots first:
   // every distinct selection keeps its previous slot or takes a free one, the rows become
@@ -223,9 +227,6 @@ Pebble.addEventListener('webviewclosed', (e) => {
   const widgetIDs = widgetListIds(alloc.lists[0])
     .concat(widgetListIds(alloc.lists[1]))
     .concat(widgetListIds(alloc.lists[2]));
-  window.localStorage.setItem('disable_weather',
-    (widgetIDs.indexOf(7) !== -1 || widgetIDs.indexOf(8) !== -1 || widgetIDs.indexOf(13) !== -1 ||
-     widgetIDs.some((id) => id >= 40 && id <= 44)) ? 'no' : 'yes');
   window.localStorage.setItem('disable_electricity',
     (widgetIDs.indexOf(14) !== -1 || widgetIDs.indexOf(18) !== -1 || widgetIDs.indexOf(19) !== -1) ? 'no' : 'yes');
   // crypto: enabled iff any placed widget id is in the crypto range (15/16/17 or 200+)
@@ -245,7 +246,6 @@ Pebble.addEventListener('webviewclosed', (e) => {
 
   console.log('Preparing message: ' + JSON.stringify(dict));
   Pebble.sendAppMessage(dict, () => {
-    weather.updateWeather(true);
     electricity.updateElectricity(true);
     crypto.updateCrypto(true);
     currency.updateCurrency(true);

@@ -63,8 +63,8 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     function addEntry(raw: any): void {
       if (raw && typeof raw === 'object') {
         const id = parseInt(raw.id, 10) || 0;
-        // A widget in icon-only mode is listed as id + 1000: it still needs its data source
-        // (weather, ...) but shows no value (so no temperature / precipitation unit setting).
+        // A widget in icon-only mode is listed as id + 1000: it shows no value, so the settings
+        // that only shape a value (cheap-hour inputs, ...) do not apply to it.
         ids.push(raw.ident === 'iconly' ? id + 1000 : id);
         return;
       }
@@ -105,11 +105,6 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   // ---- Gating: per-item visibility decisions (a key absent from gk/gi = visible)
   function computeGate(): GateResult {
     const ids = widgetIds();
-    // 40..44 = rain-max widgets (1/3/6/9/12 h); they need the weather location/source too.
-    const rain = has(ids, [40, 41, 42, 43, 44]);
-    const weather = has(ids, [7, 8, 13, 37, 40, 41, 42, 43, 44, 1007, 1008, 1040, 1041, 1042, 1043, 1044]);
-    const temp = has(ids, [7, 8]);
-    const manual = weather && key('weather_loc_mode').get() === 'manual';
     const cheapHour = has(ids, [18, 19]);
     const nextCheap = has(ids, [18]);
     const autoBattery = parseInt(key('SettingDisableAutobattery').get(), 10) === 0;
@@ -126,13 +121,6 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     const btWarn = key('SettingBtWarnBorder').get() === true;
     const gk: { [k: string]: boolean } = {};
     const gi: { [k: string]: boolean } = {};
-    gk.SettingUseMetric = temp;
-    gk.SettingPrecipUnit = rain;
-    gk.weather_loc_mode = weather;
-    gk.weather_datasource = weather;
-    gk.weather_loc = manual;
-    gk.weather_loc_lat = manual;
-    gk.weather_loc_lng = manual;
     gk.SettingElecQuietStart = cheapHour;
     gk.SettingElecQuietEnd = cheapHour;
     gk.SettingElecCheapFactorPct = nextCheap;
@@ -150,7 +138,6 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     gk.SettingNightFgColor = nightOn && nightColors;
     gk.SettingBatteryWarnColor = batWarn;
     gk.SettingBtWarnColor = btWarn;
-    gi['heading-weather'] = weather;
     gi['heading-electricity'] = cheapHour;
     gi['night-rotation-help'] = nightOn;
     gi['night-help'] = nightOn;
@@ -267,7 +254,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     openIndex = -1;
     wireHeadings();
     applyVisibility();
-    ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'weather_loc_mode', 'SettingDisableAutobattery',
+    ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingDisableAutobattery',
      'SettingFallbackColumn', 'SettingNightRotationMode', 'SettingNightColors',
      'SettingBatteryWarnPct', 'SettingBatteryWarnDays', 'SettingBtWarnBorder']
       .forEach((k) => { clayConfig.getItemByMessageKey(k).on('change', applyVisibility); });

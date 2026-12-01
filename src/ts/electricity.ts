@@ -6,7 +6,7 @@
    watch, which indexes "now" and computes today's average locally — so no
    Bluetooth traffic is needed between the 1-2 daily fetches. */
 
-import * as weather from './weather';            // reuse xhrRequest helper
+import { xhrRequest } from './http';
 import { parseLatestPrices, elecFetchDue, elecExpectedTableEndEpoch } from './electricity_parse';
 
 const LATEST_PRICES_ENDPOINT = 'https://api.porssisahko.net/v2/latest-prices.json';
@@ -31,7 +31,7 @@ export function updateElectricity(forceUpdate?: boolean): void {
     return;
   }
 
-  weather.xhrRequest(LATEST_PRICES_ENDPOINT, 'GET', (responseText) => {
+  xhrRequest(LATEST_PRICES_ENDPOINT, 'GET', (responseText) => {
     let parsed;
     try {
       parsed = parseLatestPrices(JSON.parse(responseText));

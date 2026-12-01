@@ -25,7 +25,7 @@ function readySource() {
 
 test("the 'ready' handler performs no data fetches", () => {
   const src = readySource();
-  const calls = ['updateWeather', 'updateElectricity', 'updateCrypto', 'updateCurrency', 'updatePlugins'];
+  const calls = ['updateElectricity', 'updateCrypto', 'updateCurrency', 'updatePlugins'];
   const found = calls.filter((c) => src.indexOf(c) !== -1);
   assert.deepStrictEqual(found, [],
     "'ready' must not call any updateX (it runs on every watchface relaunch): " + found.join(', '));
@@ -33,7 +33,7 @@ test("the 'ready' handler performs no data fetches", () => {
 
 test("the 'ready' handler still seeds the disable_* defaults", () => {
   const src = readySource();
-  ['disable_weather', 'disable_electricity', 'disable_crypto', 'disable_currency', 'disable_plugins']
+  ['disable_electricity', 'disable_crypto', 'disable_currency', 'disable_plugins']
     .forEach((k) => assert.ok(src.indexOf(k) !== -1, k + ' default must still be seeded on ready'));
 });
 
@@ -43,7 +43,7 @@ test('the appmessage poll handler routes the cold flag into every source', () =>
   assert.ok(start !== -1);
   const src = js.slice(start, start + 1800);
   assert.ok(src.indexOf('isColdPollRequest') !== -1, 'the poll handler must detect a cold request');
-  ['updateWeather(', 'updateElectricity(', 'updateCrypto(', 'updateCurrency(', 'updatePlugins(']
+  ['updateElectricity(', 'updateCrypto(', 'updateCurrency(', 'updatePlugins(']
     .forEach((c) => {
       const at = src.indexOf(c);
       assert.ok(at !== -1, c + ' must be called from the poll handler');
@@ -52,6 +52,12 @@ test('the appmessage poll handler routes the cold flag into every source', () =>
     });
 });
 
-test("the 'ready' handler scrubs the removed Tuya storage", () => {
-  assert.ok(readySource().indexOf('scrubTuya') !== -1);
+test("the 'ready' handler scrubs the removed Tuya and weather storage", () => {
+  assert.ok(readySource().indexOf('scrubLegacy') !== -1);
+});
+
+test('the built-in weather is gone from the phone code', () => {
+  assert.ok(indexSource().indexOf('updateWeather') === -1);
+  assert.ok(indexSource().indexOf("require(\"./weather\")") === -1);
+  assert.ok(!fs.existsSync(path.join(__dirname, '..', 'src', 'ts', 'weather.ts')));
 });

@@ -28,7 +28,9 @@ int main(void) {
   assert(WidgetList_isDrawableId(35));      // digital time
   assert(WidgetList_isDrawableId(38));      // BLUETOOTH_ICON
   assert(!WidgetList_isDrawableId(39));     // the separate Battery % widget is gone
-  assert(WidgetList_isDrawableId(40) && WidgetList_isDrawableId(44));   // rain max 1 h .. 12 h
+  assert(!WidgetList_isDrawableId(40) && !WidgetList_isDrawableId(44));   // rain max 1 h .. 12 h: retired with the built-in weather
+  assert(!WidgetList_isDrawableId(7) && !WidgetList_isDrawableId(8) && !WidgetList_isDrawableId(13) && !WidgetList_isDrawableId(37));   // weather ids: retired too (now plugin rows)
+  assert(WidgetList_isDrawableId(5) && WidgetList_isDrawableId(6) && WidgetList_isDrawableId(9) && WidgetList_isDrawableId(12) && WidgetList_isDrawableId(36));   // their neighbours stay
   assert(!WidgetList_isDrawableId(45));
   assert(!WidgetList_isDrawableId(23));     // Tuya LEDs: retired with Tuya support
   for (int id = 128; id <= 143; id++) { assert(!WidgetList_isDrawableId((uint8_t)id)); }   // Tuya sensors: retired
@@ -53,7 +55,7 @@ int main(void) {
     assert(WidgetList_flagIdent(D | 0x80) == WL_IDENT_ICONONLY);
     assert(WidgetList_cleanFlags(20 | U) == (D | U));               // bad font, unit kept
     // a list round-trips UNIT and rewrites both-bits to NONE
-    uint8_t l[] = { 2, D | U, 7, D | U | H, 12, D | H };
+    uint8_t l[] = { 2, D | U, 9, D | U | H, 12, D | H };
     int n = WidgetList_sanitize(l, sizeof l, 64, 16);
     assert(n == 6 && l[1] == (D | U) && l[3] == (D | H) && l[5] == (D | H));
     // fallback: the requested mode, else UNIT -> ICON -> NONE / ICON -> UNIT -> NONE
@@ -89,11 +91,11 @@ int main(void) {
     assert(n == 6 && b[0] == 12 && b[2] == 0 && b[4] == 17 && b[5] == D); }
 
   // --- sanitize: the retired DATE id and a stray marker-valued id are dropped ---
-  { uint8_t b[] = {4, D, 7, D}; int n = SAN(b, 64, 16);
-    assert(n == 2 && b[0] == 7); }
+  { uint8_t b[] = {4, D, 9, D}; int n = SAN(b, 64, 16);
+    assert(n == 2 && b[0] == 9); }
 
   // --- sanitize: font out of range falls back to the default, reserved bits cleared ---
-  { uint8_t b[] = {7, 20, 3, 0xC0 | 4 | H}; int n = SAN(b, 64, 16);
+  { uint8_t b[] = {9, 20, 3, 0xC0 | 4 | H}; int n = SAN(b, 64, 16);
     assert(n == 4 && b[1] == D && b[3] == (4 | H)); }
 
   // --- sanitize: a valid group is preserved with each member's flags ---
@@ -113,8 +115,8 @@ int main(void) {
     assert(n == 2 && b[0] == 15 && b[1] == 9); }
 
   // --- sanitize: an empty group is dropped ---
-  { uint8_t b[] = {12, D, 0xFF, 0, 3, 7, D}; int n = SAN(b, 64, 16);
-    assert(n == 4 && b[0] == 12 && b[2] == 7); }
+  { uint8_t b[] = {12, D, 0xFF, 0, 3, 9, D}; int n = SAN(b, 64, 16);
+    assert(n == 4 && b[0] == 12 && b[2] == 9); }
 
   // --- sanitize: bad interval code clamped to 3 ---
   { uint8_t b[] = {0xFF, 2, 9, 15, D, 16, D}; int n = SAN(b, 64, 16);
@@ -134,7 +136,7 @@ int main(void) {
   assert(WidgetList_sanitize((uint8_t[]){1}, -5, 64, 16) == 0);         // negative length
 
   // --- sanitize: a group claiming more than 6 members keeps 6 and does not run on ---
-  { uint8_t b[] = {0xFF, 8, 1, 2,D, 3,D, 5,D, 6,D, 7,D, 8,D, 9,D, 10,D, 12, D};
+  { uint8_t b[] = {0xFF, 8, 1, 2,D, 3,D, 5,D, 6,D, 11,D, 14,D, 9,D, 10,D, 12, D};
     int n = SAN(b, 64, 16);
     assert(n == 3 + 12 + 2 && b[1] == 6 && b[14] == D);                   // 6 members kept, 9 and 10 cut
     assert(b[15] == 12); }                                               // the pair after the group is its own slot
@@ -142,29 +144,29 @@ int main(void) {
   // --- storage caps: bytes ---
   { uint8_t b[] = {2, D, 3, D, 5, D, 6, D}; int n = WidgetList_sanitize(b, 8, 4, 16);
     assert(n == 4 && b[2] == 3); }                                       // 4-byte budget -> 2 slots
-  { uint8_t b[] = {2, D, 0xFF, 3, 1, 5, D, 6, D, 7, D}; int n = WidgetList_sanitize(b, 11, 6, 16);
+  { uint8_t b[] = {2, D, 0xFF, 3, 1, 5, D, 6, D, 9, D}; int n = WidgetList_sanitize(b, 11, 6, 16);
     assert(n == 2); }                                                    // the group (9 bytes) does not fit: not cut
   // 64 bytes: a longer input is read only up to the cap
-  { uint8_t b[80]; for (int i = 0; i < 80; i += 2) { b[i] = 7; b[i + 1] = D; }
+  { uint8_t b[80]; for (int i = 0; i < 80; i += 2) { b[i] = 9; b[i + 1] = D; }
     assert(WidgetList_sanitize(b, 80, 64, 100) == 64); }
   // ...and 16 slots at most for the edge lists (32 would fit the bytes)
-  { uint8_t b[64]; for (int i = 0; i < 64; i += 2) { b[i] = 7; b[i + 1] = D; }
+  { uint8_t b[64]; for (int i = 0; i < 64; i += 2) { b[i] = 9; b[i + 1] = D; }
     assert(WidgetList_sanitize(b, 64, 64, MAX_WIDGET_SLOTS) == 2 * MAX_WIDGET_SLOTS); }
 
   // --- top / bottom hold a single slot; a group counts as one ---
-  { uint8_t b[] = {30, D, 7, D}; int n = SAN(b, 16, 1);
+  { uint8_t b[] = {30, D, 9, D}; int n = SAN(b, 16, 1);
     assert(n == 2 && b[0] == 30); }
-  { uint8_t b[] = {0xFF, 3, 3, 30, D, 32, D, 33, D, 7, D}; int n = SAN(b, 16, 1);
+  { uint8_t b[] = {0xFF, 3, 3, 30, D, 32, D, 33, D, 9, D}; int n = SAN(b, 16, 1);
     assert(n == 9 && b[0] == 0xFF && b[1] == 3 && b[9 - 1] == D); }      // whole group, nothing after it
-  { uint8_t b[] = {99, D, 35, D, 7, D}; int n = SAN(b, 16, 1);
+  { uint8_t b[] = {99, D, 35, D, 9, D}; int n = SAN(b, 16, 1);
     assert(n == 2 && b[0] == 35); }                                      // the first VALID slot counts
 
   // --- parse: plain slots, fonts and hide ---
-  { WidgetSlot s[MAX_WIDGET_SLOTS]; uint8_t b[] = {12, D, 0, 3, 7, 5 | H};
+  { WidgetSlot s[MAX_WIDGET_SLOTS]; uint8_t b[] = {12, D, 0, 3, 9, 5 | H};
     int n = WidgetList_parse(b, 6, s, MAX_WIDGET_SLOTS);
     assert(n == 3 && s[0].count == 1 && s[0].members[0] == 12 && s[0].flags[0] == D);
     assert(s[1].members[0] == 0 && WidgetList_flagFont(s[1].flags[0]) == 3);
-    assert(s[2].members[0] == 7 && WidgetList_flagFont(s[2].flags[0]) == 5 && WidgetList_flagIdent(s[2].flags[0]) == WL_IDENT_NONE); }
+    assert(s[2].members[0] == 9 && WidgetList_flagFont(s[2].flags[0]) == 5 && WidgetList_flagIdent(s[2].flags[0]) == WL_IDENT_NONE); }
 
   // --- parse: group -> members, per-member flags, interval ---
   { WidgetSlot s[MAX_WIDGET_SLOTS]; uint8_t b[] = {2, D, 0xFF, 3, 1, 15, 4, 16, D | H, 17, 16};
@@ -216,33 +218,29 @@ int main(void) {
   { WidgetSlot s; s.count = 1;
     assert(WidgetSlot_activeIndex(&s, 12345) == 0); }
 
-  // --- weather merge: legacy id 37 reads as id 7 + ICONONLY, font kept ---
-  { uint8_t b[] = {37, 5}; int n = SAN(b, 64, 16);
-    assert(n == 2 && b[0] == 7 && b[1] == (5 | 0x80)); }
-  { uint8_t b[] = {37, D | H}; int n = SAN(b, 64, 16);              // NONE/UNIT dropped
-    assert(n == 2 && b[0] == 7 && b[1] == (D | 0x80)); }
-  { uint8_t b[] = {0xFF, 3, 1, 10, D, 37, 9, 2, D}; int n = SAN(b, 64, 16);   // inside a group
-    assert(n == 9 && b[5] == 7 && b[6] == (9 | 0x80) && b[7] == 2); }
-  { uint8_t b[] = {7, D | H, 37, D}; int n = SAN(b, 64, 16);        // both present: two id-7 slots
-    assert(n == 4 && b[0] == 7 && b[1] == (D | H) && b[2] == 7 && b[3] == (D | 0x80)); }
-  { uint8_t b[] = {7, D | 0x80, 3, D | 0x80}; int n = SAN(b, 64, 16);  // ICONONLY only where there is an icon beside a value
+  // --- the built-in weather ids are retired: the watch drops them (the phone migrates saved lists to plugin rows) ---
+  { uint8_t b[] = {7, D, 8, D, 13, D, 37, D, 40, D, 44, D, 10, D}; int n = SAN(b, 64, 16);
+    assert(n == 2 && b[0] == 10); }
+  { uint8_t b[] = {0xFF, 3, 1, 10, D, 37, 9, 7, D, 12, D}; int n = SAN(b, 64, 16);   // inside a group: 2 of 3 members dropped -> a plain slot
+    assert(n == 4 && b[0] == 10 && b[2] == 12); }
+  { uint8_t b[] = {0xFF, 2, 1, 7, D, 13, D, 10, D}; int n = SAN(b, 64, 16);          // a group left with no member vanishes
+    assert(n == 2 && b[0] == 10); }
+  { uint8_t b[] = {7, D | 0x80, 3, D}; int n = SAN(b, 64, 16);
+    assert(n == 2 && b[0] == 3); }
+  { uint8_t b[] = {9, D | 0x80, 3, D | 0x80}; int n = SAN(b, 64, 16);  // ICONONLY only where there is an icon beside a value
     assert(n == 4 && b[1] == (D | 0x80) && b[3] == D); }
-  { uint8_t b[] = {10, D | 0x80 | H, 3, D | 0x80, 38, D | 0x80, 1, 0x80 | 4, 40, D | 0x80 | 0x40};
+  { uint8_t b[] = {10, D | 0x80 | H, 3, D | 0x80, 38, D | 0x80, 1, 0x80 | 4, 25, D | 0x80 | 0x40};
     int n = SAN(b, 64, 16);                                         // steps keeps it (and it dominates NONE/UNIT)
     assert(n == 10 && b[1] == (D | 0x80) && b[3] == D && b[5] == D && b[7] == 4 && b[9] == (D | 0x80)); }
   { uint8_t b[] = {0xFF, 2, 1, 2, D | 0x80, 3, D | 0x80}; int n = SAN(b, 64, 16);   // in a group, per member
     assert(n == 7 && b[4] == (D | 0x80) && b[6] == D); }
-  { const uint8_t yes[] = {2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44};
+  { const uint8_t yes[] = {2, 9, 10, 12, 20, 21, 22, 24, 25};
     int count = 0;
     for (int id = 0; id < 256; id++) { if (WidgetList_iconOnlyId((uint8_t)id)) { count++; } }
     assert(count == (int)sizeof yes);
     for (unsigned k = 0; k < sizeof yes; k++) { assert(WidgetList_iconOnlyId(yes[k])); } }
-  { uint8_t b[] = {37, D, 7, D | H}; WidgetSlot s[4];
-    int n = WidgetList_parse(b, sizeof b, s, 4);
-    assert(n == 2 && s[0].members[0] == 7 && WidgetList_flagIdent(s[0].flags[0]) == WL_IDENT_ICONONLY);
-    assert(s[1].members[0] == 7 && WidgetList_flagIdent(s[1].flags[0]) == WL_IDENT_NONE); }
-  { uint8_t b[] = {23, D, 7, D, 128, D, 143, D, 10, D}; int n = SAN(b, 64, 16);   // retired Tuya ids are dropped
-    assert(n == 4 && b[0] == 7 && b[2] == 10); }
+  { uint8_t b[] = {23, D, 9, D, 128, D, 143, D, 10, D}; int n = SAN(b, 64, 16);   // retired Tuya ids are dropped
+    assert(n == 4 && b[0] == 9 && b[2] == 10); }
   // --- battery merge: legacy id 36 reads as id 2 + ICONONLY, font kept ---
   { uint8_t b[] = {36, 5}; int n = SAN(b, 64, 16);
     assert(n == 2 && b[0] == 2 && b[1] == (5 | 0x80)); }
@@ -250,12 +248,12 @@ int main(void) {
     assert(n == 2 && b[0] == 2 && b[1] == (D | 0x80)); }
   { uint8_t b[] = {36, D | 0x40}; int n = SAN(b, 64, 16);
     assert(n == 2 && b[0] == 2 && b[1] == (D | 0x80)); }
-  { uint8_t b[] = {0xFF, 3, 1, 10, D, 36, 9, 7, D}; int n = SAN(b, 64, 16);   // inside a group
-    assert(n == 9 && b[5] == 2 && b[6] == (9 | 0x80) && b[7] == 7 && b[8] == D); }
+  { uint8_t b[] = {0xFF, 3, 1, 10, D, 36, 9, 12, D}; int n = SAN(b, 64, 16);   // inside a group
+    assert(n == 9 && b[5] == 2 && b[6] == (9 | 0x80) && b[7] == 12 && b[8] == D); }
   { uint8_t b[] = {2, D | H, 36, D}; int n = SAN(b, 64, 16);        // both present: two id-2 slots
     assert(n == 4 && b[0] == 2 && b[1] == (D | H) && b[2] == 2 && b[3] == (D | 0x80)); }
-  { uint8_t b[] = {36, 4, 37, 6}; int n = SAN(b, 64, 16);           // both merges at once
-    assert(n == 4 && b[0] == 2 && b[1] == (4 | 0x80) && b[2] == 7 && b[3] == (6 | 0x80)); }
+  { uint8_t b[] = {36, 4, 37, 6, 12, D}; int n = SAN(b, 64, 16);           // the battery merge stays, the retired weather icon is dropped
+    assert(n == 4 && b[0] == 2 && b[1] == (4 | 0x80) && b[2] == 12 && b[3] == D); }
   { uint8_t b[] = {36, D, 2, D | 0x80}; WidgetSlot s[4];
     int n = WidgetList_parse(b, sizeof b, s, 4);
     assert(n == 2 && s[0].members[0] == 2 && s[1].members[0] == 2);
@@ -266,8 +264,8 @@ int main(void) {
     assert(collectedN == 1 && collected[0] == 2); }
   { uint8_t b[] = {2, D | 0x80}; int n = SAN(b, 64, 16);            // idempotent (battery)
     assert(n == 2 && b[0] == 2 && b[1] == (D | 0x80)); }
-  { uint8_t b[] = {7, D | 0x80}; int n = SAN(b, 64, 16);            // idempotent
-    assert(n == 2 && b[0] == 7 && b[1] == (D | 0x80)); }
+  { uint8_t b[] = {9, D | 0x80}; int n = SAN(b, 64, 16);            // idempotent
+    assert(n == 2 && b[0] == 9 && b[1] == (D | 0x80)); }
 
   printf("All widget_list tests passed\n");
   return 0;

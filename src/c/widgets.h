@@ -5,7 +5,9 @@
 /*
  * The different types of widgets:
  * we'll give them numbers so that we can index them in settings.
- * 4 was the old DATE widget; it is retired (see widget_list.h) and the id is unused.
+ * Retired and unused ids: 4 (the old DATE widget), 7 / 8 / 13 / 37 / 40..44 (the built-in weather
+ * and rain widgets, replaced by plugin rows of the phone's Weather plugin), 23 (Tuya LEDs),
+ * 39 (Battery %). See widget_list.h.
  */
 typedef enum {
   EMPTY                     = 0,
@@ -14,13 +16,10 @@ typedef enum {
   ALT_TIME_ZONE             = 3,
   SECONDS                   = 5,
   WEEK_NUMBER               = 6,
-  WEATHER_CURRENT           = 7,
-  WEATHER_FORECAST_TODAY    = 8,
   SLEEP_TIMER               = 9,
   STEP_COUNTER              = 10,
   BEATS                     = 11,
   HEARTRATE                 = 12,
-  WEATHER_UV_INDEX          = 13,
   ELECTRICITY               = 14,
   BTC_PRICE                 = 15,
   XMR_PRICE                 = 16,
@@ -43,18 +42,12 @@ typedef enum {
   DATE_ISO                  = 34,   // 2026-07-04
   DIGITAL_TIME              = 35,
   BATTERY_ICON              = 36,   // retired id: saved lists read it as BATTERY_METER + WL_FLAG_ICONONLY
-  WEATHER_ICON              = 37,   // retired id: saved lists read it as WEATHER_CURRENT + WL_FLAG_ICONONLY
-  BLUETOOTH_ICON            = 38,   // icon only, connected or disconnected glyph
-  RAIN_MAX_1H               = 40,   // max hourly rain in the next N hours (40..44: 1/3/6/9/12 h)
-  RAIN_MAX_3H               = 41,
-  RAIN_MAX_6H               = 42,
-  RAIN_MAX_9H               = 43,
-  RAIN_MAX_12H              = 44
+  BLUETOOTH_ICON            = 38    // icon only, connected or disconnected glyph
 } WidgetType;
 
 // Highest valid widget id; bump when appending a widget type. Used for the
 // settings clamp and the config-message bounds checks.
-#define MAX_WIDGET_TYPE RAIN_MAX_12H
+#define MAX_WIDGET_TYPE BLUETOOTH_ICON
 
 // Byte budget of a left / right widget list (storage + protocol buffer). The layer
 // shows as many slots as fit by height; this only bounds the buffer.

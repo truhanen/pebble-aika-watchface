@@ -29,7 +29,6 @@ static void set_defaults(void) {
   settings.autoBatteryThreshold = 10;
   strncpy(settings.altclockName, "ALT", sizeof(settings.altclockName));
   settings.decimalSeparator = '.';
-  settings.precipUnit = 0;
   settings.fallbackColumn = 0;
   settings.fallbackPosition = 1;
 
@@ -55,14 +54,15 @@ static void set_defaults(void) {
   settings.minuteFinite = 0;   // minute hand runs off the screen; 1 = finite with its head
 
   // A fresh install, every widget in its position's default font. Each edge groups an
-  // icon over its value in the top corner (weather icon + temperature, battery icon +
+  // icon over its value in the top corner (the Weather plugin's condition icon + temperature,
+  // plugin slots 0 / 1 = ids 144 / 145: they read "--" / blank until the phone sends data; battery icon +
   // percent with its % unit) and one widget in the bottom corner (steps, heart rate); the five Empty
   // slots in between push the pairs apart.
 #define D WL_FONT_POS_DEFAULT
 #define VALUE_ONLY (WL_FONT_POS_DEFAULT | WL_FLAG_NONE)
 #define WITH_UNIT (WL_FONT_POS_DEFAULT | WL_FLAG_UNIT)
 #define FIVE_EMPTY EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D
-  static const uint8_t LEFT[] = { WEATHER_CURRENT, D | WL_FLAG_ICONONLY, WEATHER_CURRENT, VALUE_ONLY, FIVE_EMPTY,
+  static const uint8_t LEFT[] = { WL_PLUGIN_WID_BASE, D | WL_FLAG_ICONONLY, WL_PLUGIN_WID_BASE + 1, VALUE_ONLY, FIVE_EMPTY,
                                   STEP_COUNTER, D };
   static const uint8_t RIGHT[] = { BATTERY_METER, D | WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT, FIVE_EMPTY,
                                    HEARTRATE, D };
@@ -98,7 +98,6 @@ void Settings_loadFromStorage() {
   if (settings.decimalSeparator != '.' && settings.decimalSeparator != ',') {
     settings.decimalSeparator = '.';
   }
-  if (settings.precipUnit > 1) { settings.precipUnit = 0; }
   settings.altclockName[sizeof(settings.altclockName) - 1] = '\0';
   if (settings.pollIntervalMin < 5 || settings.pollIntervalMin > 240) { settings.pollIntervalMin = 30; }
   if (settings.elecQuietStart > 23) { settings.elecQuietStart = 23; }
@@ -121,10 +120,9 @@ void Settings_loadFromStorage() {
 
 #ifdef SCREENSHOT_FIXTURES
   // Appstore screenshot scene config (no phone); not persisted.
-  settings.useMetric = true;
   {
     static const uint8_t L[] = { 15, 31, 201, 31, 17, 31, ELECTRICITY, 31 };
-    static const uint8_t R[] = { WEATHER_FORECAST_TODAY, 31, WEATHER_UV_INDEX, 31, SLEEP_TIMER, 31, STEP_COUNTER, 31 };
+    static const uint8_t R[] = { SLEEP_TIMER, 31, STEP_COUNTER, 31 };
     Settings_setWidgetList(WIDGET_POS_LEFT, L, sizeof L);
     Settings_setWidgetList(WIDGET_POS_RIGHT, R, sizeof R);
   }
@@ -148,10 +146,6 @@ void Settings_saveToStorage() {
 
 static void dyn_scan_cb(uint8_t w, void *ctx) {
   (void)ctx;
-  if (w == WEATHER_CURRENT || w == WEATHER_FORECAST_TODAY || w == WEATHER_UV_INDEX
-      || (w >= RAIN_MAX_1H && w <= RAIN_MAX_12H)) {
-    dynamicSettings.disableWeather = false;
-  }
   if (w == SECONDS) { dynamicSettings.updateScreenEverySecond = true; }
   if (w == BATTERY_METER) { dynamicSettings.enableAutoBatteryWidget = false; }
   if (w == BEATS) { dynamicSettings.enableBeats = true; }
@@ -159,12 +153,6 @@ static void dyn_scan_cb(uint8_t w, void *ctx) {
 }
 
 void Settings_updateDynamicSettings() {
-  // Seed to "disabled" and let dyn_scan_cb clear it when a weather widget is actually
-  // placed -- the same clear-on-match pattern as enableAutoBatteryWidget below. This was
-  // `false`, i.e. the SAME value the scan sets, so the flag could never be true and
-  // needs_phone_data() (main.c) always returned true: a watchface with a purely local
-  // sidebar still woke the phone every poll interval, forever.
-  dynamicSettings.disableWeather = true;
   dynamicSettings.updateScreenEverySecond = false;
   dynamicSettings.enableAutoBatteryWidget = true;
   dynamicSettings.enableBeats = false;

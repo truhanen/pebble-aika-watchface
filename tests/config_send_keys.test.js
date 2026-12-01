@@ -112,25 +112,43 @@ test('the removed SettingShowBatteryPct is no longer sent', () => {
   assert.strictEqual(STRAIGHT_THROUGH_KEYS.indexOf('SettingShowBatteryPct'), -1);
 });
 
-test('SettingPrecipUnit is a mm/inch radiogroup (default mm) sent straight through', () => {
-  const it = flattenConfig(configArr).find((i) => i && i.messageKey === 'SettingPrecipUnit');
-  assert.ok(it, 'SettingPrecipUnit must be in the config');
-  assert.strictEqual(it.type, 'radiogroup');
-  assert.strictEqual(it.label, 'Precipitation unit');
-  assert.strictEqual(it.defaultValue, '0');
-  assert.deepStrictEqual(it.options.map((o) => [o.label, o.value]), [['mm', '0'], ['inch', '1']]);
-  assert.ok(STRAIGHT_THROUGH_KEYS.indexOf('SettingPrecipUnit') !== -1);
+test('the weather settings and message keys are gone (weather is the Weather plugin now)', () => {
+  const removed = ['SettingUseMetric', 'SettingPrecipUnit', 'weather_loc_mode', 'weather_loc', 'weather_loc_lat',
+    'weather_loc_lng', 'weather_datasource'];
+  const items = flattenConfig(configArr);
+  removed.forEach((k) => {
+    assert.strictEqual(STRAIGHT_THROUGH_KEYS.indexOf(k), -1, k + ' must not be sent');
+    assert.ok(!items.some((i) => i && i.messageKey === k), k + ' must not be in the config');
+  });
+  const keys = require('../package.json').pebble.messageKeys;
+  ['WeatherCondition', 'WeatherTemperature', 'WeatherForecastCondition', 'WeatherForecastHighTemp',
+    'WeatherForecastLowTemp', 'WeatherUVIndex', 'WeatherStationName', 'WeatherRainMax', 'SettingUseMetric',
+    'SettingPrecipUnit'].forEach((k) => assert.strictEqual(keys.indexOf(k), -1, k + ' must not be a message key'));
 });
 
-test('rain message keys are declared at the end of package.json messageKeys', () => {
+test('message keys: the test hooks and the plugin keys end the list', () => {
   const keys = require('../package.json').pebble.messageKeys;
-  // TestDate and TestSeconds (emulator test hooks) and SettingMovingCentre were appended after them.
-  // PluginData and the PluginIcon* keys (one bitmap per message) were appended after them.
-  assert.deepStrictEqual(keys.slice(-11),
-    ['SettingPrecipUnit', 'TestDate', 'TestSeconds', 'SettingMovingCentre',
+  // TestDate and TestSeconds (emulator test hooks) and SettingMovingCentre were appended after the rain keys
+  // (removed with the built-in weather); PluginData and the PluginIcon* keys (one bitmap per message) after them.
+  assert.deepStrictEqual(keys.slice(-10),
+    ['TestDate', 'TestSeconds', 'SettingMovingCentre',
       'SettingMinuteOffscreen', 'PluginData', 'PluginIconSlot', 'PluginIconWidth',
       'PluginIconHeight', 'PluginIconPalette', 'PluginIconPixels']);
-  assert.ok(keys.indexOf('WeatherRainMax') !== -1);
+});
+
+test('the package no longer asks for weather data: no FMI / Open-Meteo domains, no location capability; Location stays', () => {
+  const pebble = require('../package.json').pebble;
+  const internet = pebble.usesPermissions.find((p) => p && p.name === 'Internet');
+  assert.ok(internet);
+  const domains = internet.parameters.domains;
+  assert.ok(!domains.some((d) => /fmi|open-meteo/.test(d)), 'weather domains removed');
+  assert.ok(pebble.capabilities.indexOf('location') === -1, 'location capability removed');
+  assert.ok(pebble.usesPermissions.indexOf('Location') !== -1,
+    'the Location permission stays: the phone app\'s Weather plugin (callerPermissions Location) needs it');
+  // the weather icons are gone too, except CLEAR_NIGHT.pdc which HEALTH_DEEP_SLEEP uses
+  const names = pebble.resources.media.map((m) => m.name);
+  assert.ok(!names.some((n) => /^WEATHER_/.test(n)));
+  assert.ok(pebble.resources.media.some((m) => m.name === 'HEALTH_DEEP_SLEEP' && m.file === 'data/CLEAR_NIGHT.pdc'));
 });
 
 test('SettingMovingCentre is a toggle, ON by default, sent straight through', () => {

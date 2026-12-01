@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+const test = require('node:test');
+const assert = require('node:assert');
+const { scrubLegacy } = require('../src/pkjs/legacy_scrub');
+
+function withStorage(initial, fn) {
+  const data = Object.assign({}, initial);
+  global.window = { localStorage: {
+    getItem: (k) => (k in data ? data[k] : null),
+    setItem: (k, v) => { data[k] = String(v); },
+    removeItem: (k) => { delete data[k]; },
+  } };
+  try { fn(data); } finally { delete global.window; }
+}
+
+test('removes the Tuya keys from clay-settings and keeps the rest', () => {
+  const clay = { TuyaAccessId: 'a', TuyaAccessSecret: 's', TuyaRegion: 'eu', TuyaCatalog: '{}',
+    TuyaList: [1], TuyaLedList: [2], WidgetList: [{ id: 7 }], SettingPollIntervalMin: 30 };
+  withStorage({ 'clay-settings': JSON.stringify(clay) }, (data) => {
+    scrubLegacy();
+    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { WidgetList: [{ id: 7 }], SettingPollIntervalMin: 30 });
+  });
+});
+
+test('removes the tuya localStorage keys and leaves others alone', () => {
+  const init = { disable_tuya: 'no', tuya_last_sent: 'x', tuya_leds_last_sent: 'x', tuya_last_fetch: '1',
+    'tuya-catalog': '{}', 'tuya-token': 't', disable_crypto: 'no' };
+  withStorage(init, (data) => {
+    scrubLegacy();
+    assert.deepStrictEqual(Object.keys(data), ['disable_crypto']);
+  });
+});
+
+test('removes the weather clay keys and localStorage keys', () => {
+  const clay = { SettingUseMetric: 1, SettingPrecipUnit: 0, weather_loc_mode: 'manual', weather_loc: 'x',
+    weather_loc_lat: '1', weather_loc_lng: '2', weather_datasource: 'fmi', SettingPollIntervalMin: 30 };
+  const init = { 'clay-settings': JSON.stringify(clay), disable_weather: 'no', weather_loc: 'x', weather_loc_lat: '1',
+    weather_loc_lng: '2', weather_datasource: 'fmi', weather_api_key: '', weather_last_sent: 'x',
+    weather_loc_cache_time: '1', disable_crypto: 'yes' };
+  withStorage(init, (data) => {
+    scrubLegacy();
+    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { SettingPollIntervalMin: 30 });
+    assert.deepStrictEqual(Object.keys(data).sort(), ['clay-settings', 'disable_crypto']);
+  });
+});
+
+test('is idempotent and tolerates missing or unparsable clay-settings', () => {
+  withStorage({}, (data) => { scrubLegacy(); scrubLegacy(); assert.deepStrictEqual(data, {}); });
+  withStorage({ 'clay-settings': '{bad' }, (data) => { scrubLegacy(); assert.strictEqual(data['clay-settings'], '{bad'); });
+  withStorage({ 'clay-settings': '{"A":1}' }, (data) => { scrubLegacy(); scrubLegacy(); assert.strictEqual(data['clay-settings'], '{"A":1}'); });
+});

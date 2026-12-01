@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const { isWatchPollRequest } = require('../src/pkjs/poll_request');
 
 test('the watch poll-request (dummy key 0) is a poll request', () => {
-  // messaging_requestNewWeatherData() sends dict_write_uint32(iter, 0, 0)
+  // messaging_requestData() sends dict_write_uint32(iter, 0, 0)
   assert.strictEqual(isWatchPollRequest({ '0': 0 }), true);
 });
 
@@ -30,7 +30,7 @@ test('null / undefined payloads are not poll requests', () => {
 const { isColdPollRequest } = require('../src/pkjs/poll_request');
 
 test('a cold poll request is recognised', () => {
-  // messaging_requestNewWeatherData(true) sends dict_write_uint32(iter, 0, 1)
+  // messaging_requestData(true) sends dict_write_uint32(iter, 0, 1)
   assert.strictEqual(isColdPollRequest({ '0': 1 }), true);
 });
 

@@ -18,14 +18,14 @@ A readable analog watchface for the Pebble Time 2.
 - **Extremely bold analog hands**, the minute hand extending past the edges of the screen, for the highest visibility.
 - **Widget values are drawn on top of the clock hands.** Values are what counts.
 - **Units instead of ambiguous icons:** a widget can show its measurement unit (°C, %, mm/h, c/kWh, …), its icon, or nothing.
-- **One weather condition widget:** *WEATHER condition* shows the condition icon with the temperature, the temperature with its unit, the temperature alone, or just the icon. (Older lists with the separate weather icon widget are migrated automatically.)
+- **Weather comes from the phone's Weather plugin:** Aika fetches no weather itself. Pick a *WEATHER Weather: location* entry in the widget picker (temperature, high, low, UV index, the condition icon, ...). A temperature can carry the condition icon beside it. Weather widgets saved by version 1.x (current weather, forecast, UV index, the weather icon, max rain 12 h) are migrated to the plugin automatically; the other max-rain windows (1 to 9 h) are dropped.
 - **Units and icons are drawn under the hands.** You see them most of the time; the hands come first.
 - **A "breathing" clock centre** (on by default): the centre moves up and down with the minute hand's direction. This reduces the distortion from the minute hand's changing length and makes the face feel closer to a square than the rectangular screen really is.
 - **Fully customizable widgets:** fonts, sizes, positions, icons and units, in three columns (left edge, right edge, centre).
 
-Widget categories: time, date, weather, rain, health, sleep, battery, crypto, currency, electricity spot price, and Bluetooth.
+Widget categories: time, date, health, sleep, battery, crypto, currency, electricity spot price, Bluetooth, and whatever the phone's plugins offer (weather, calendar, ...).
 
-Other settings: colors, night mode, battery & Bluetooth warnings (border and widget), weather units and data source (Open-Meteo or FMI), rotating widget groups, languages and periodic vibrations.
+Other settings: colors, night mode, battery & Bluetooth warnings (border and widget), rotating widget groups, languages and periodic vibrations.
 
 ## Install
 
@@ -38,7 +38,7 @@ Open the watchface's settings in the Pebble app.
 
 - **Widgets:** three lists, the left edge, the right edge and the centre column. Each column is laid out top to bottom, spread between the top and bottom of the screen. Add *Empty* widgets to push the others into the corners.
 - In each widget row, **Aa** picks the font and **V◉ / VU / V / ◉** picks what stands with the value (V = the value, ◉ = the icon, U = the unit): value and icon, value and unit, value only, or the icon alone.
-- **Icon only:** every widget that has an icon (battery, weather condition and forecast, steps, distance, heart rate, sleep, the max-rain windows) can show just that icon: the last step of the identifier switch (`◉`). For example the *WEATHER condition* widget cycles icon and temperature, temperature and unit, temperature alone, and the condition icon alone.
+- **Icon only:** every widget that has an icon (battery, steps, distance, heart rate, sleep) can show just that icon: the last step of the identifier switch (`◉`). A plugin value with an icon (such as the weather temperature with the condition icon) cycles the same way.
 - **Rotating groups** let several widgets take turns in one slot.
 - **Plugins:** *Settings > Plugins* lists the values that the phone's Pebble plugins offer (e.g. weather). Add a row and pick Category > Plugin > Item > Instance (only for items with several instances) > Property (numeric properties by name, icon properties as `name (icon)`), up to 16 rows, then place the row from the widget lists. It is named like `WEATHER FMI Loc Jyv Tem` (category, plugin, item, instance, property, each cut to a few letters). Numeric properties follow the identifier switch like other widgets (the value alone `N`, with its unit `N U`, or `N ø` with no identifier; the unit comes from the plugin); icon properties are drawn as the icon alone. Needs a recent Pebble app with plugin support; without it, or when no plugin offers anything, the section says that none is available and no plugin widget shows data. A selection that the phone no longer offers is kept and marked *(unavailable)* in its row, and its widget shows `--` on the watch. Removing a row in the middle leaves its slot empty so the other plugin widgets keep working (an emptied slot shows `--`).
 - **Clock:** the *Moving clock centre* and *Minute hand runs off the screen* toggles, leading zero and periodic vibration.
@@ -48,7 +48,7 @@ Open the watchface's settings in the Pebble app.
 
 This watchface is a rework of [Sykerö TimeStyle](https://github.com/Sykero-Software/TimeStylePebble), which is itself a fork of [freakified/TimeStylePebble](https://github.com/freakified/TimeStylePebble) ("TimeStyle").
 
-The widget system, the phone-side data sources (weather, electricity price, crypto, currency) and the configuration page come from those projects. The analog clock face comes from the [Nyquist watchface](https://github.com/truhanen/pebble-nyquist-watchface).
+The widget system, the phone-side data sources (electricity price, crypto, currency) and the configuration page come from those projects. The analog clock face comes from the [Nyquist watchface](https://github.com/truhanen/pebble-nyquist-watchface).
 
 ## Development
 
@@ -74,7 +74,7 @@ npm test                # JS unit tests + host-compiled C tests
 - Catalogue injection: `index.ts` bakes the catalogue (`PluginCatalog`, plus the saved slot selections as `l` for the migration of 1.x rows) into `clay-settings` before the config URL is generated, because the config page is a separate webview with no access to the phone's plugin API. `config_plugin_catalog.ts` (hidden) carries it; the `widgetList` component reads it for the picker dialog (`config_widget_dialog.ts`: one flat searchable list of native widgets and one `CATEGORY Plugin: item` entry per plugin item, then Which / Reading / Icon / Font / Shown as chips). Plugin rows are stored as `{id:'p', sel, ident, font}`; at save `plugin_slots_alloc.ts` gives every distinct selection a slot (stable, max 32), rewrites the rows to ids 144+slot for the watch and stores `plugin_selections` for `plugins.ts`. The components are serialised with `toSource()`, so they must be self-contained: the dialog block is copied into `config_widget_list.ts` by `scripts/inline_widget_dialog.py` (a test checks the copies match).
 - Wire format: `PluginData` is a string of `slot<US>value<US>unit` records (US = 0x1f). An icon slot's value is `@` and its bitmap follows in its own AppMessage (`PluginIconSlot`, `PluginIconWidth`, `PluginIconHeight`, `PluginIconPalette`, `PluginIconPixels`; 23 px max, 4 bpp, 3-colour palette). Slot values and units are persisted (keys 320/321); icon bitmaps are not (the phone resends them after a restart). See `docs/widget_contract.md`.
 - Testing in the emulator without the config page: set `plugin_selections` and `disable_plugins` from the pkjs context, e.g. `localStorage.setItem('plugin_selections', JSON.stringify([{plugin:'00000000-0000-0000-0001-000000000002', category:'weather', item:'location', instanceId:'1', property:'temperature'}]))` and `localStorage.setItem('disable_plugins', 'no')`, then place widget id 144 (see `src/ts/plugins.ts`). The emulator cannot load the Clay page's `http` resources, so the config page cannot be used there.
-- `usesPermissions` in `package.json` (Location, Internet with a domain list) must list every host used in `src/ts`; add new hosts there.
+- `usesPermissions` in `package.json` (Location, Internet with a domain list) must list every host used in `src/ts`; add new hosts there. Aika itself reads no location: `Location` is there because the phone app's built-in Weather plugin declares it as a caller permission, so Aika needs it to read weather through `Pebble.subscribeToSource` (the `location` capability and the weather domains were removed with the built-in weather).
 
 ## License
 

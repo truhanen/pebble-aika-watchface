@@ -10,8 +10,9 @@ export interface WidgetOption { id: number; label: string; }
 
 // KEEP IN SYNC with docs/widget_contract.md, src/c/widgets.h (WidgetType) and the
 // inlined STATIC_OPTIONS copy in config_widget_list.ts (tests/widget_options_sync).
-// Id 1 (BT disconnect, internal), 4 (retired date) 37 and 36 (the old weather / battery icons, merged into 7 and 2
-// as their icon-only mode, see ICONLY below) are deliberately not listed.
+// Id 1 (BT disconnect, internal), 4 (retired date), 36 (the old battery icon, merged into 2 as
+// its icon-only mode, see ICONLY below) and the retired weather ids 7, 8, 13, 37, 40..44 (their
+// successors are rows bound to the phone's Weather plugin) are deliberately not listed.
 export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 0, label: 'EMPTY' },
   { id: 255, label: '🔁 Rotating' },
@@ -29,14 +30,6 @@ export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 33, label: 'DATE dd mon' },
   { id: 34, label: 'DATE yyyy-mm-dd' },
   { id: 6, label: 'DATE week number' },
-  { id: 7, label: 'WEATHER condition' },
-  { id: 8, label: 'WEATHER forecast low/high' },
-  { id: 13, label: 'WEATHER UV index' },
-  { id: 40, label: 'WEATHER max rain 1 h' },
-  { id: 41, label: 'WEATHER max rain 3 h' },
-  { id: 42, label: 'WEATHER max rain 6 h' },
-  { id: 43, label: 'WEATHER max rain 9 h' },
-  { id: 44, label: 'WEATHER max rain 12 h' },
   { id: 10, label: 'HEALTH steps' },
   { id: 21, label: 'HEALTH distance' },
   { id: 12, label: 'HEALTH heart rate' },
@@ -135,16 +128,16 @@ export function memberOptions(rows: any, currencyRows?: any): WidgetOption[] {
 // 'iconly' = the icon alone (flags bit 7), offered by every widget that draws an icon next to a
 // value (IDENT_ICON_IDS). KEEP IN SYNC with
 // the WidgetDesc table in src/c/widgets.c (widgets with an icon and a value) and
-// WidgetList_iconOnlyId() in src/c/widget_list.c. WEATHER condition's mode is the old widget 37, battery's the old widget 36.
+// WidgetList_iconOnlyId() in src/c/widget_list.c. Battery's mode is the old widget 36.
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-export const ICONLY_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
+export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
 // Config button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
 export const IDENT_GLYPH: { [m: string]: string } = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
 export const IDENT_TITLE: { [m: string]: string } = {
   icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only'
 };
-const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
-const IDENT_UNIT_IDS: number[] = [2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 21, 22, 24, 25, 35, 40, 41, 42, 43, 44];
+const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 14, 18, 19, 20, 21, 22, 24, 25, 35];
 
 // The modes the picker offers for a native widget id, in order; [] = the widget has no
 // identifier. Plugin rows ({id:'p'}) get their modes from the selection (selIdentModes in

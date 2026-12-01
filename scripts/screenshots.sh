@@ -27,7 +27,7 @@
 #   battery N             battery percent (1000+N = charging)
 #   steps N | hr N        step count / heart rate
 #   sleep TOTAL DEEP      minutes slept / minutes of it restful
-#   int Key=V ...         any integer AppMessage key (emu.sh int), e.g. WeatherTemperature
+#   int Key=V ...         any integer AppMessage key (emu.sh int), e.g. SettingShowLeadingZero
 #   left|right|center LIST   widget list of a column, space separated slots:
 #                           ID[/FONT][:i|u|n|o]   i = icon, u = unit, n = no identifier,
 #                           o = icon only (any widget with an icon beside a value:
@@ -38,7 +38,7 @@
 #                           5/10/30/60/120/300 s (the first member is shown)
 #                           `A B | C D` = group A B at the top, C D at the bottom, `empty`
 #                           spacers added automatically (autopad in the python helper)
-#   rain A B C D E        max rain next 1/3/6/9/12 h in 1/100 mm/h (65535 = unknown)
+#   rain A B C D E        (no-op: the built-in rain widgets were removed; see the TODO in the python helper)
 #   elec N                flat electricity price, 1/100 c/kWh
 #   crypto WID,LABEL,VALUE ...      CryptoData slots (wid 200..215), e.g. 200,BTC/USD,62
 #   currency WID,LABEL,VALUE ...    CurrencyData slots (wid 216..222), e.g. 216,EUR/USD,1.08
@@ -54,14 +54,13 @@ date 20260115
 battery 63
 steps 4321
 hr 72
-# no data poll during a run (it fires on real time and overwrites the pinned weather)
+# no data poll during a run (it fires on real time and overwrites the pinned data)
 int SettingPollIntervalMin=240
-int SettingUseMetric=1 SettingPrecipUnit=0 SettingShowLeadingZero=0 SettingDisableAutobattery=1
+int SettingShowLeadingZero=0 SettingDisableAutobattery=1
 int SettingDisconnectIcon=0 SettingLanguageID=0 SettingDecimalSep=46
 int SettingColorTime=0 SettingColorBG=16777215
 int SettingNightRotationMode=0 SettingNightColors=0 SettingNightSlowRotation=0
 int SettingBatteryWarnPct=0 SettingBatteryWarnDays=0 SettingBtWarnBorder=0
-int WeatherTemperature=19 WeatherCondition=0 WeatherForecastCondition=2 WeatherForecastHighTemp=18 WeatherForecastLowTemp=11 WeatherUVIndex=3
 left
 right
 center
@@ -84,7 +83,6 @@ caption Mixed fonts: small edge fonts with a large centre value
 left weather/1 steps/1
 right bat/1 hr/1
 center steps/16:n
-int WeatherTemperature=21
 
 scene unit-vs-icon
 caption Identifier modes: icon (top), unit (middle) and none (bottom) for the same widgets
@@ -97,7 +95,6 @@ left rain3:i rain3:u forecast
 right elec:u uv
 rain 40 140 140 140 140
 elec 630
-int WeatherCondition=5 WeatherTemperature=14 WeatherForecastCondition=5 WeatherForecastHighTemp=18 WeatherForecastLowTemp=11
 
 scene dark-theme
 caption Dark theme with custom colours
@@ -167,7 +164,6 @@ crypto 200,BTC/USD,62
 currency 216,EUR/USD,1.08
 gifeach
 rain 0 0 0 0 40
-int WeatherTemperature=19 WeatherCondition=0 WeatherForecastCondition=2 WeatherForecastHighTemp=18 WeatherForecastLowTemp=11
 frame still
 delay 100
 clock 0800
@@ -451,8 +447,10 @@ apply_line() {
         send_bytes "$key=$(list_hex $rest)"
       fi ;;
     rain)
-      # shellcheck disable=SC2086
-      send_bytes "WeatherRainMax=$(le16_hex $rest)" ;;
+      # The built-in weather and rain widgets are gone (2.0): weather comes from the phone's Weather
+      # plugin, so there is no message to pin it with. TODO (phase 7): a PluginData / plugin icon
+      # path for the weather scenes; until then the weather / forecast / uv / rain tokens draw nothing.
+      : ;;
     elec)
       # 96 flat quarters starting 8 h before now (the price is read for the current time)
       local now start vals=()

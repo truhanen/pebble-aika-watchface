@@ -39,13 +39,13 @@ typedef struct {
 
   // widget options
   bool activateDisconnectIcon;
-  bool useMetric;
+  bool reserved_useMetric;       // unused since the built-in weather was dropped; kept so the persisted layout is unchanged
   bool disableAutobattery;
   uint8_t autoBatteryThreshold;  // auto-battery shows at or below this percent (or while charging)
   char altclockName[8];
   int altclockOffset;
   char decimalSeparator;
-  uint8_t precipUnit;            // RAIN_UNIT_MM (0, default) or RAIN_UNIT_INCH (1)
+  uint8_t reserved_precipUnit;   // unused since the built-in rain widgets were dropped; kept for the same reason
 
   // Fallback (auto-battery / BT-disconnect) placement:
   //   fallbackColumn: 0 = Automatic, 1 = Left list, 2 = Right list.
@@ -99,7 +99,6 @@ typedef struct {
 
 // Dynamic settings (calculated at runtime based on currently-selected widgets)
 typedef struct {
-  bool disableWeather;
   bool updateScreenEverySecond;
   bool enableAutoBatteryWidget;
   bool enableBeats;

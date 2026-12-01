@@ -107,19 +107,6 @@ static bool auto_battery_shown(void) {
   return st.charge_percent <= settings.autoBatteryThreshold || st.is_charging;
 }
 
-// Best slot for the auto-battery / disconnect-icon substitution. A rotating group is
-// opaque (only a PLAIN weather slot is a preferred target).
-static int replaceable_slot(const WidgetSlot *slots, int count) {
-  for (int i = 0; i < count; i++) {
-    if (slots[i].count == 1 &&
-        (slots[i].members[0] == WEATHER_CURRENT || slots[i].members[0] == WEATHER_FORECAST_TODAY) &&
-        !(slots[i].flags[0] & WL_FLAG_ICONONLY)) {
-      return i;
-    }
-  }
-  return (count > 0) ? (count - 1) : 0;
-}
-
 static void column_heights(const Active *col, int n, int16_t *h) {
   for (int i = 0; i < n; i++) { h[i] = col[i].slot_h; }
 }
@@ -153,7 +140,7 @@ static void apply_fallback(Active col[2][MAX_WIDGET_SLOTS + 1], int n[2], int in
     // AUTOMATIC: the left column hosts it if anything is visible there, else the right
     int c = vis[0] > 0 ? 0 : (vis[1] > 0 ? 1 : -1);
     if (c >= 0) {
-      int idx = replaceable_slot(s_slots[c], vis[c]);
+      int idx = vis[c] - 1;   // the last visible slot (vis[c] > 0 here)
       set_fallback(c, &col[c][idx], fb, col[c][idx].ctx.font);
     }
     return;

@@ -2,7 +2,6 @@
 #include "clock_face.h"
 #include "messaging.h"
 #include "settings.h"
-#include "weather.h"
 #include "widget_layer.h"
 #include "util.h"
 #include "electricity.h"
@@ -223,12 +222,11 @@ static void phone_data_scan_cb(uint8_t w, void *ctx) {
   if (isPhoneDataWidget((WidgetType)w)) { *needs = true; }
 }
 
-// True when ANY phone-fetched source is in use: weather is gated by the setting,
-// every other source by a placed widget id in either rendered column (not the
-// legacy 3-slot widgets[] mirror). Shared by the tick poll and the BT-reconnect
+// True when ANY phone-fetched source is in use: a placed phone-data widget id in any rendered
+// column (not the legacy 3-slot widgets[] mirror). Shared by the tick poll and the BT-reconnect
 // refresh so both agree on "is a phone round-trip worth anything at all".
 static bool needs_phone_data(void) {
-  bool needs = !dynamicSettings.disableWeather;
+  bool needs = false;
   Settings_forEachWidgetId(phone_data_scan_cb, &needs);
   return needs;
 }
@@ -247,12 +245,6 @@ static bool widget_source_missing(uint8_t w) {
     case NEXT_CHEAP_ELEC:
     case CHEAPEST_ELEC_HOUR:
       return !Electricity_hasData();
-    case WEATHER_CURRENT:
-    case WEATHER_FORECAST_TODAY:
-    case WEATHER_UV_INDEX:
-      return !Weather_hasData();
-    case RAIN_MAX_1H: case RAIN_MAX_3H: case RAIN_MAX_6H: case RAIN_MAX_9H: case RAIN_MAX_12H:
-      return !Weather_hasData() || Weather_weatherInfo.rainMax[w - RAIN_MAX_1H] == RAIN_UNKNOWN;
     default:
       if (Crypto_isWid(w))   { return Crypto_find(w) == NULL; }
       if (Currency_isWid(w)) { return Currency_find(w) == NULL; }
@@ -286,7 +278,7 @@ void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   }
 
   // One watch-driven request per configured interval serves ALL phone-fetched
-  // data (weather, electricity, crypto). This is the documented Pebble pattern:
+  // data (plugins, electricity, crypto, currency). This is the documented Pebble pattern:
   // the tick service is always running and the AppMessage wakes the phone JS out
   // of power-save. The JS side throttles per source (electricity ~2/day; crypto
   // sends only on change), so a short interval does not over-fetch slow sources.
@@ -327,7 +319,7 @@ void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
       // per poll interval (>= 5 min), so it is not log spam.
       APP_LOG(APP_LOG_LEVEL_INFO, "poll: requesting data (cold=%d backoff=%d)",
               cold ? 1 : 0, (int)coldBackoffLevel);
-      messaging_requestNewWeatherData(cold);
+      messaging_requestData(cold);
       lastDataRequest = now;
       if (cold) {
         lastColdRequest = now;
@@ -388,7 +380,7 @@ void bluetoothStateChanged(bool newConnectionState) {
     time_t now = time(NULL);
     if (poll_due((int32_t)lastDataRequest, (int32_t)now, (int32_t)poll_interval_sec())) {
       APP_LOG(APP_LOG_LEVEL_INFO, "poll: requesting data (bt reconnect)");
-      messaging_requestNewWeatherData(false);
+      messaging_requestData(false);
       lastDataRequest = now;
       poll_state_save();
     }
@@ -437,8 +429,9 @@ static void init() {
 
   BatteryDays_init();
 
-  // init weather system
-  Weather_init();
+  // The built-in weather's persisted blob (key 223, never reused) is dead since weather became
+  // a phone plugin: free its space. Deleting an absent key is a no-op.
+  persist_delete(223);
   Electricity_init();
   Crypto_init();
   Currency_init();
@@ -492,8 +485,6 @@ static void deinit() {
   // Destroy Window
   window_destroy(mainWindow);
 
-  // unload weather stuff
-  Weather_deinit();
   Electricity_deinit();
   Plugin_deinit();
   Settings_deinit();

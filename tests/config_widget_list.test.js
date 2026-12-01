@@ -16,7 +16,7 @@ const TEMP = { plugin: WEATHER, category: 'weather', item: 'location', instanceI
 const plug = (sel, ident, font) => ({ id: 'p', sel, ident: ident || 'unit', font: font === undefined ? 31 : font });
 
 test('rows are one-line summaries: no native selects, the label opens the dialog', () => {
-  const m = mount([w(10), w(7)]);
+  const m = mount([w(10), w(9)]);
   assert.strictEqual(m.root.querySelectorAll('select').length, 0);
   m.rows().forEach((r) => {
     const main = r.querySelector(':scope > .wl-main');
@@ -24,11 +24,11 @@ test('rows are one-line summaries: no native selects, the label opens the dialog
     assert.deepStrictEqual(kids, ['wl-sum', 'wl-up', 'wl-down', 'wl-del']);
   });
   assert.strictEqual(m.label(0), 'HEALTH steps');
-  assert.strictEqual(m.label(1), 'WEATHER condition');
+  assert.strictEqual(m.label(1), 'SLEEP hours');
 });
 
 test('the summary shows a compact font label and the identifier label', () => {
-  const m = mount([{ id: 10, ident: 'icon', font: 5 }, { id: 10, ident: 'unit', font: 13 }, { id: 13, ident: 'none', font: 31 }],
+  const m = mount([{ id: 10, ident: 'icon', font: 5 }, { id: 10, ident: 'unit', font: 13 }, { id: 14, ident: 'none', font: 31 }],
     { config: { defaultFont: 7 } });
   const fnt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-fnt')[i];
   const idt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-idt')[i];
@@ -123,11 +123,11 @@ test('Done applies the choice (native), keeps the font, and fires a change', () 
   assert.strictEqual(m.changes.n, 1);
 });
 
-test('a freshly chosen max-rain widget starts in unit mode; other widgets in icon mode', () => {
+test('a freshly chosen widget starts in its first mode: unit where it has no icon, else icon', () => {
   const m = mount([w(10)]);
   let d = m.open(0);
-  d.pick('WEATHER max rain 3 h'); d.done().click();
-  assert.deepStrictEqual(m.value()[0], { id: 41, ident: 'unit', font: 31 });
+  d.pick('ELECTR price'); d.done().click();
+  assert.deepStrictEqual(m.value()[0], { id: 14, ident: 'unit', font: 31 });
   d = m.open(0);
   d.pick('HEALTH heart rate'); d.done().click();
   assert.deepStrictEqual(m.value()[0], { id: 12, ident: 'icon', font: 31 });
@@ -184,7 +184,7 @@ test('up / down / remove reorder the model; first up and last down are disabled'
 // ---------------------------------------------------------------- rotating groups
 
 test('rotating group: header summary, interval select, members open the dialog without Empty/Rotating', () => {
-  const m = mount([{ rotating: true, interval: 4, members: [wid(7, 'icon'), wid(13, 'unit')] }]);
+  const m = mount([{ rotating: true, interval: 4, members: [wid(9, 'icon'), wid(14, 'unit')] }]);
   assert.strictEqual(m.label(0), '🔁 Rotating');
   assert.strictEqual(m.root.querySelector('.wl-int').value, '4');
   const mems = m.root.querySelectorAll('.wl-mem');
@@ -196,13 +196,13 @@ test('rotating group: header summary, interval select, members open the dialog w
   const d = m.openMember(0, 1);
   const items = d.items();
   assert.ok(items.indexOf('EMPTY') === -1 && items.indexOf('🔁 Rotating') === -1);
-  assert.deepStrictEqual(d.current(), ['WEATHER UV index']);
+  assert.deepStrictEqual(d.current(), ['ELECTR price']);
   d.pick('HEALTH steps'); d.done().click();
   assert.deepStrictEqual(m.value()[0].members[1], { id: 10, ident: 'icon', font: 31 });
 });
 
 test('the group header dialog offers Empty and Rotating; a plain choice replaces the group, Rotating keeps it', () => {
-  const g = { rotating: true, interval: 3, members: [wid(7, 'icon'), wid(13, 'unit')] };
+  const g = { rotating: true, interval: 3, members: [wid(9, 'icon'), wid(14, 'unit')] };
   const m = mount([g]);
   let d = m.open(0);
   assert.deepStrictEqual(d.current(), ['🔁 Rotating']);
@@ -258,7 +258,7 @@ test('rotating members with Empty are still dropped by the encoder', () => {
 // ------------------------------------------------------- stored values and legacy forms
 
 test('legacy stored values load: hide -> none, otherwise icon', () => {
-  const m = mount([{ id: 7, hide: true, font: 31 }, { id: 12, hide: false, font: 31 }, 34]);
+  const m = mount([{ id: 12, hide: true, font: 31 }, { id: 10, hide: false, font: 31 }, 34]);
   assert.deepStrictEqual(m.value().map((e) => e.ident), ['none', 'icon', 'none']);
 });
 
@@ -268,31 +268,75 @@ test('a saved retired Battery % (39) loads as battery (2) in unit mode, never as
   assert.ok(!/Unknown #/.test(m.root.innerHTML));
 });
 
-test('the dialog no longer offers the retired icons (36, 37); the merged widgets do', () => {
+test('the dialog no longer offers the retired icons (36, 37) nor any native weather widget; the merged battery does', () => {
   assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 37), undefined);
   assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 36), undefined);
-  const items = mount([w(7)]).open(0).items();
-  assert.ok(items.indexOf('WEATHER condition') !== -1 && items.indexOf('BATTERY percentage') !== -1);
-  assert.ok(!items.some((l) => /icon$/.test(l) && /WEATHER|BATTERY/.test(l)));
+  const items = mount([w(9)]).open(0).items();
+  assert.ok(items.indexOf('BATTERY percentage') !== -1);
+  assert.ok(!items.some((l) => /icon$/.test(l) && /BATTERY/.test(l)));
+  assert.ok(!items.some((l) => /^WEATHER (condition|forecast|UV|max rain)/.test(l)));
 });
 
-test('saved legacy weather / battery icons (37 / 36) load as 7 / 2 in icon-only mode, font kept', () => {
-  const m = mount([{ id: 37, ident: 'icon', font: 31 }, { id: 37, ident: 'none', font: 5 }, { id: 36, ident: 'icon', font: 31 },
-    { rotating: true, interval: 3, members: [{ id: 37, ident: 'icon', font: 4 }, { id: 36, ident: 'unit', font: 4 }, w(10)] }]);
+test('saved legacy battery icon (36) loads as 2 in icon-only mode, font kept', () => {
+  const m = mount([{ id: 36, ident: 'icon', font: 31 }, { id: 36, ident: 'unit', font: 5 },
+    { rotating: true, interval: 3, members: [{ id: 36, ident: 'unit', font: 4 }, w(10)] }]);
   const v = m.value();
-  assert.deepStrictEqual(v[0], { id: 7, ident: 'iconly', font: 31 });
-  assert.deepStrictEqual(v[1], { id: 7, ident: 'iconly', font: 5 });
-  assert.deepStrictEqual(v[2], { id: 2, ident: 'iconly', font: 31 });
-  assert.deepStrictEqual(v[3].members[0], { id: 7, ident: 'iconly', font: 4 });
-  assert.deepStrictEqual(v[3].members[1], { id: 2, ident: 'iconly', font: 4 });
+  assert.deepStrictEqual(v[0], { id: 2, ident: 'iconly', font: 31 });
+  assert.deepStrictEqual(v[1], { id: 2, ident: 'iconly', font: 5 });
+  assert.deepStrictEqual(v[2].members[0], { id: 2, ident: 'iconly', font: 4 });
   assert.ok(!/Unknown #/.test(m.root.innerHTML));
-  assert.deepStrictEqual(widgetListToPayload([v[0], v[2]]), [7, 31 | 0x80, 2, 31 | 0x80]);
   assert.deepStrictEqual(mount(v).value(), v, 'idempotent');
 });
 
-test('a list holding both 7 and 37 keeps two id-7 slots', () => {
-  const m = mount([{ id: 7, ident: 'none', font: 31 }, { id: 37, ident: 'icon', font: 31 }]);
-  assert.deepStrictEqual(m.value(), [{ id: 7, ident: 'none', font: 31 }, { id: 7, ident: 'iconly', font: 31 }]);
+const WSEL = (property, shape, extra) => Object.assign({ plugin: WEATHER, category: 'weather', item: 'location', property, shape }, extra || {});
+
+test('saved 1.x weather widgets load as rows bound to the Weather plugin (the config page side of the migration)', () => {
+  const m = mount([
+    { id: 7, ident: 'icon', font: 31 }, { id: 7, ident: 'none', font: 5 }, { id: 7, ident: 'iconly', font: 6 },
+    { id: 37, ident: 'icon', font: 4 }, { id: 8, ident: 'unit', font: 31 }, { id: 13, ident: 'none', font: 31 },
+    { id: 44, ident: 'unit', font: 31 }, { id: 40, ident: 'unit', font: 3 }, { id: 43, ident: 'unit', font: 31 },
+    { rotating: true, interval: 3, members: [{ id: 7, ident: 'unit', font: 4 }, { id: 37, ident: 'icon', font: 4 }, w(10)] }]);
+  const v = m.value();
+  const row = (sel, ident, font) => ({ id: 'p', sel, ident, font });
+  assert.deepStrictEqual(v[0], row(WSEL('temperature', 'n', { iconProperty: 'condition', label: 'WEATHER Temperature' }), 'icon', 31));
+  assert.deepStrictEqual(v[1], row(WSEL('temperature', 'n', { iconProperty: 'condition', label: 'WEATHER Temperature' }), 'none', 5));
+  // an icon reading has no identifier choice: the config page stores 'icon' (shown as ◉), the same bytes as iconly
+  assert.deepStrictEqual(v[2], row(WSEL('condition', 'i', { label: 'WEATHER Condition' }), 'icon', 6));
+  assert.deepStrictEqual(v[3], row(WSEL('condition', 'i', { label: 'WEATHER Condition' }), 'icon', 4));
+  assert.deepStrictEqual(v[4], row(WSEL('high', 'n', { label: 'WEATHER High' }), 'unit', 31));
+  assert.deepStrictEqual(v[5], row(WSEL('uv_index', 'n', { label: 'WEATHER UV index' }), 'none', 31));
+  assert.deepStrictEqual(v[6], row({ category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+    stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, 'unit', 31));
+  assert.deepStrictEqual(v[7], { id: 0, ident: 'icon', font: 3 }, 'max rain 1 h: no successor -> EMPTY');
+  assert.deepStrictEqual(v[8], { id: 0, ident: 'icon', font: 31 }, 'max rain 9 h: no successor -> EMPTY');
+  assert.deepStrictEqual(v[9].members[0], row(WSEL('temperature', 'n', { iconProperty: 'condition', label: 'WEATHER Temperature' }), 'unit', 4));
+  assert.deepStrictEqual(v[9].members[1], row(WSEL('condition', 'i', { label: 'WEATHER Condition' }), 'icon', 4));
+  assert.strictEqual(m.label(0), 'WEATHER Temperature');   // no catalogue: the snapshot
+  assert.strictEqual(m.label(6), 'STAT hi rain 12 h');
+  assert.strictEqual(mount([{ id: 7, ident: 'icon', font: 31 }], { catalogue: SAMPLE_CATALOGUE }).label(0),
+    'WEATHER Temperature · Jyväskylä');   // with one: the first instance
+  assert.ok(!/Unknown #/.test(m.root.innerHTML));
+  assert.deepStrictEqual(mount(v).value(), v, 'idempotent');
+});
+
+test('a hidden legacy flat weather id (7 | 0x20) migrates to the temperature in value-only mode', () => {
+  const m = mount([7 | 0x20, 13]);
+  const v = m.value();
+  assert.strictEqual(v[0].sel.property, 'temperature');
+  assert.strictEqual(v[0].ident, 'none');
+  assert.strictEqual(v[1].sel.property, 'uv_index');
+});
+
+test('the preset row (a statistic without a plugin) opens its dialog without chips for readings and is "available"', () => {
+  const m = mount([{ id: 'p', sel: { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+    stat: { fn: 'hi', hours: 12 } }, ident: 'unit', font: 31 }]);
+  assert.strictEqual(m.label(0), 'STAT hi rain 12 h');
+  const d = m.open(0);
+  assert.deepStrictEqual(d.current(), [], 'no list entry is marked: the preset is not a plugin pair');
+  assert.ok(!/not available/.test(d.note()));
+  assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.stat.hours, 12);
 });
 
 test('an unknown id is labelled "Unknown #N", an unbuilt coin row "RATE #N"', () => {

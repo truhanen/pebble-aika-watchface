@@ -16,13 +16,14 @@
 import { cleanSel, selKey, collectSels, migrateLegacyList, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
 import { PluginSelection } from './plugins_parse';
 
-// A row selection -> the phone-side stored form (shape 'icon' / 't' / absent = numeric, no label).
+// A row selection -> the phone-side stored form (shape 'icon' / 't' / 's' + stat / absent = numeric, no label).
 export function toStoredSelection(sel: any): PluginSelection {
   const out: PluginSelection = { category: sel.category, item: sel.item, property: sel.property };
   if (sel.plugin) { out.plugin = sel.plugin; }
   if (sel.instanceId) { out.instanceId = sel.instanceId; }
   if (sel.shape === 'i') { out.shape = 'icon'; }
   else if (sel.shape === 't') { out.shape = 't'; }
+  else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; }
   if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
   return out;
 }

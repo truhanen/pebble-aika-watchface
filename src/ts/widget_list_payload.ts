@@ -8,8 +8,8 @@
 //   flags          : bits 0-4 font index (0..16, 31 = position default),
 //                    bit 5 no identifier ('none'), bit 6 the unit ('unit'; neither bit =
 //                    the icon), bit 7 the icon alone ('iconly', widgets with an
-//                    icon beside a value only; the old widget 37 is accepted as legacy input
-//                    and sent as id 7 + bit 7).
+//                    icon beside a value only; the old widget 36 is accepted as legacy input
+//                    and sent as id 2 + bit 7).
 // The Clay value is an array of slot objects:
 //   { id, ident: 'icon'|'unit'|'none', font }           plain slot
 //   { rotating: true, interval, members: [{id, ident, font}, ...] }
@@ -24,8 +24,9 @@
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
 export const MAX_LIST_BYTES = 64;
-const MAX_WIDGET_TYPE = 44;         // RAIN_MAX_12H
-const RETIRED_BATTERY_PCT = 39;     // retired id inside the range (40..44 are the rain widgets)
+const MAX_WIDGET_TYPE = 38;         // MISC_BT_ICON. Retired inside the range: 4 (date), 7, 8, 13, 37 (the 1.x weather
+                                    // widgets: they migrate to Weather plugin rows, config_widget_dialog.ts), 23 (Tuya)
+const RETIRED_WEATHER_IDS: number[] = [7, 8, 13, 37];
 const CRYPTO_WID_BASE = 200;
 const MAX_CRYPTO = 16;
 const CURRENCY_WID_BASE = 216;
@@ -41,13 +42,11 @@ const MAX_FONT = 16;
 const FLAG_NONE = 0x20;
 const FLAG_UNIT = 0x40;
 const FLAG_ICONLY = 0x80;
-const LEGACY_WEATHER_ICON = 37;     // retired: read as WEATHER_CURRENT (7) in 'iconly' mode
 const LEGACY_BATTERY_ICON = 36;     // retired: read as BATTERY_METER (2) in 'iconly' mode
-const WEATHER_CURRENT = 7;
 const BATTERY_METER = 2;
 // Ids that offer the icon alone (bit 7): every widget with an icon beside a value. KEEP IN SYNC with
 // ICONLY_IDS in widget_options.ts (a test compares them) and WidgetList_iconOnlyId() in src/c/widget_list.c.
-const ICONLY_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
+const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
 const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 
@@ -60,7 +59,7 @@ interface Slot { members: Entry[]; interval: number; group: boolean; }
 function isValidId(id: number): boolean {
   if (id === 0) { return true; }
   if (id === 2 || id === 3) { return true; }
-  if (id >= 5 && id <= MAX_WIDGET_TYPE && id !== RETIRED_BATTERY_PCT && id !== RETIRED_TUYA_LEDS) { return true; }
+  if (id >= 5 && id <= MAX_WIDGET_TYPE && id !== RETIRED_TUYA_LEDS && RETIRED_WEATHER_IDS.indexOf(id) === -1) { return true; }
   if (id >= CRYPTO_WID_BASE && id < CRYPTO_WID_BASE + MAX_CRYPTO) { return true; }
   if (id >= CURRENCY_WID_BASE && id < CURRENCY_WID_BASE + MAX_CURRENCY) { return true; }
   if (id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + MAX_PLUGINS) { return true; }
@@ -83,12 +82,11 @@ function identOf(o: any): WidgetIdent {
   return (o && o.hide) ? 'none' : 'icon';
 }
 
-// The legacy ids 37 / 36 become 7 / 2 + 'iconly' (font kept); 'iconly' on an id without an icon beside
+// The legacy id 36 becomes 2 + 'iconly' (font kept); 'iconly' on an id without an icon beside
 // its value is 'icon'.
 // Mirrors WidgetList_canonical in src/c/widget_list.c.
 function canonical(e: Entry): Entry {
   if (e.id === LEGACY_BATTERY_ICON) { return { id: BATTERY_METER, ident: 'iconly', font: e.font }; }
-  if (e.id === LEGACY_WEATHER_ICON) { return { id: WEATHER_CURRENT, ident: 'iconly', font: e.font }; }
   if (e.ident === 'iconly' && ICONLY_IDS.indexOf(e.id) === -1) { return { id: e.id, ident: 'icon', font: e.font }; }
   return e;
 }

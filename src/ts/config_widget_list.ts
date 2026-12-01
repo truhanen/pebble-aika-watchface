@@ -69,10 +69,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // Identifier modes of the native widgets. KEEP IN SYNC with identModes() in widget_options.ts
   // (tests/config_widget_list.test.js compares them for every offered id).
-  const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
-  const IDENT_UNIT_IDS: number[] = [2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 21, 22, 24, 25, 35, 40, 41, 42, 43, 44];
-  const ICONLY_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
-  const UNIT_FIRST_IDS: number[] = [40, 41, 42, 43, 44];
+  const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+  const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 14, 18, 19, 20, 21, 22, 24, 25, 35];
+  const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
+  // The built-in Weather plugin of the phone app (the 1.x weather widgets migrate to it).
+  const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
   // Button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
   const IDENT_GLYPH: any = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
   const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
@@ -90,7 +91,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return out;
   }
   // The modes a plugin selection offers: an icon property is just the icon; a value with an
-  // icon property V◉/VU/V/◉; a value without one VU/V.
+  // icon property V◉/VU/V/◉; a value without one (and a series statistic) VU/V.
   function selIdentModes(sel: any): string[] {
     if (sel && sel.shape === 'i') { return []; }
     if (sel && sel.iconProperty) { return ['icon', 'unit', 'none', 'iconly']; }
@@ -99,11 +100,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function identModesOf(e: any): string[] {
     return e.id === 'p' ? selIdentModes(e.sel) : nativeIdentModes(e.id);
   }
-  // The ident a freshly chosen widget starts with: its unit where the unit is the point of
-  // the widget (the max-rain windows), else the first offered mode.
+  // The ident a freshly chosen widget starts with: the first offered mode.
   function defaultIdentOf(e: any): string {
     const modes = identModesOf(e);
-    if (e.id !== 'p' && UNIT_FIRST_IDS.indexOf(e.id) !== -1 && modes.indexOf('unit') !== -1) { return 'unit'; }
     return modes.length ? modes[0] : 'icon';
   }
   // A stored ident as shown for this row: itself when offered, else the first mode.
@@ -145,12 +144,21 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // ---- plugin selections
 
-  // 'n' numeric value (default), 'i' icon, 't' timestamp. Stored selections of the phone side
-  // (plugin_selections) say 'icon' for 'i' and leave 'n' out.
+  // 'n' numeric value (default), 'i' icon, 't' timestamp, 's' series statistic (sel.stat).
+  // Stored selections of the phone side (plugin_selections) say 'icon' for 'i' and leave 'n' out.
   function normShape(raw: any): string {
     if (raw === 'i' || raw === 'icon') { return 'i'; }
     if (raw === 't') { return 't'; }
+    if (raw === 's') { return 's'; }
     return 'n';
+  }
+  const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum'];
+  // A clean statistic {fn, hours} (hi/lo/avg/sum over the next 1..48 h), or null.
+  function cleanStat(raw: any): any {
+    if (!raw || typeof raw !== 'object') { return null; }
+    const hours = parseInt(raw.hours, 10);
+    if (STAT_FNS.indexOf(raw.fn) === -1 || isNaN(hours) || hours < 1 || hours > 48) { return null; }
+    return { fn: raw.fn, hours: hours };
   }
   function nonEmpty(v: any): string {
     if (typeof v === 'number') { return String(v); }
@@ -163,12 +171,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const category = nonEmpty(raw.category), item = nonEmpty(raw.item), property = nonEmpty(raw.property);
     if (category === '' || item === '' || property === '') { return null; }
     const sel: any = { category: category, item: item, property: property, shape: normShape(raw.shape) };
+    if (sel.shape === 's') {
+      const stat = cleanStat(raw.stat);
+      if (!stat) { return null; }
+      sel.stat = stat;
+    }
     const plugin = nonEmpty(raw.plugin);
     if (plugin !== '') { sel.plugin = plugin; }
     const inst = nonEmpty(raw.instanceId);
     if (inst !== '') { sel.instanceId = inst; }
     const ip = nonEmpty(raw.iconProperty);
-    if (ip !== '' && sel.shape !== 'i' && ip !== property) { sel.iconProperty = ip; }
+    if (ip !== '' && (sel.shape === 'n' || sel.shape === 't') && ip !== property) { sel.iconProperty = ip; }
     const label = nonEmpty(raw.label);
     if (label !== '') { sel.label = label; }
     return sel;
@@ -176,7 +189,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // Identity of a selection (the label is not part of it).
   function selKey(sel: any): string {
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property,
-      normShape(sel.shape), sel.iconProperty || ''].join('|');
+      normShape(sel.shape), sel.iconProperty || '',
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours : ''].join('|');
   }
   // The distinct plugin selections placed in the given lists (rows and rotating members),
   // first occurrence order.
@@ -206,11 +220,52 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function selFromStored(p: any): any {
     return cleanSel(p);
   }
-  // A 1.x entry with id 144+n (slot n of the old Plugins section) -> the plugin row of that
+  // A 1.x built-in weather widget (ids 7, 8, 13, 37, 40..44) -> the row bound to the phone's
+  // Weather plugin (weather / location, first instance), or null for an id that is not one.
+  // The max-rain windows 40..43 have no successor and become EMPTY (font kept).
+  //   7 -> temperature + the condition icon (ident kept)   7 iconly, 37 -> condition icon
+  //   8 -> high   13 -> uv_index   44 -> the "hi rain 12 h" statistic preset (no plugin)
+  function weatherSel(property: string, shape: string, extra: any): any {
+    const sel: any = { plugin: WEATHER_PLUGIN, category: 'weather', item: 'location', property: property, shape: shape };
+    if (extra) { for (const k in extra) { sel[k] = extra[k]; } }
+    return sel;
+  }
+  function migrateWeatherEntry(raw: any): any {
+    const id = parseInt(raw.id, 10);
+    const font = normFont(raw.font);
+    const ident = normIdent(raw);
+    let sel: any = null, out: any;
+    if (id === 7 && ident !== 'iconly') {
+      sel = weatherSel('temperature', 'n', { iconProperty: 'condition' });
+    } else if (id === 7 || id === 37) {
+      sel = weatherSel('condition', 'i', null);
+    } else if (id === 8) {
+      sel = weatherSel('high', 'n', null);
+    } else if (id === 13) {
+      sel = weatherSel('uv_index', 'n', null);
+    } else if (id === 44) {
+      sel = { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+        stat: { fn: 'hi', hours: 12 } };
+    } else if (id >= 40 && id <= 43) {
+      return { id: 0, font: font };
+    } else {
+      return null;
+    }
+    sel.label = selLabel(sel, null);
+    out = { id: 'p', sel: sel, ident: ident, font: font };
+    out.ident = id === 37 || sel.shape === 'i' ? 'iconly' : resolveIdentOf(out, ident);
+    return out;
+  }
+  // A 1.x entry -> its 2.0 form. Weather ids (see migrateWeatherEntry) become Weather plugin
+  // rows; id 144+n (slot n of the old Plugins section) -> the plugin row of that
   // selection, or EMPTY when no selection is known for n. Anything else is returned as is.
   function migrateLegacyEntry(raw: any, legacy: any): any {
     if (!raw || typeof raw !== 'object') { return raw; }
     const id = parseInt(raw.id, 10);
+    if (raw.id !== 'p' && (id === 7 || id === 8 || id === 13 || id === 37 || (id >= 40 && id <= 44))) {
+      const w = migrateWeatherEntry(raw);
+      if (w) { return w; }
+    }
     if (raw.id === 'p' || isNaN(id) || id < PLUGIN_BASE || id >= PLUGIN_BASE + MAX_PLUGIN_SELECTIONS) { return raw; }
     const src = Array.isArray(legacy) ? legacy[id - PLUGIN_BASE] : null;
     const sel = src ? selFromStored(src) : null;
@@ -307,9 +362,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     for (let i = 0; i < list.length; i++) { if (list[i].i === String(instanceId)) { return i; } }
     return -1;
   }
+  // The row summary of a series statistic that no plugin is named for: "STAT hi rain 12 h".
+  function statLabel(sel: any): string {
+    const what = sel.property === 'hourly_precipitation' ? 'rain' : humanize(sel.property).toLowerCase();
+    return 'STAT ' + (sel.stat ? sel.stat.fn : 'hi') + ' ' + what + ' ' + (sel.stat ? sel.stat.hours : 12) + ' h';
+  }
   // The row summary of a selection: "WEATHER Temperature · Jyväskylä" (instance part only for
   // multi-instance items). Without the catalogue item the stored snapshot is used.
   function selLabel(sel: any, cat: any): string {
+    if (sel.shape === 's' && !sel.plugin) { return statLabel(sel); }
     const base = catWord(sel.category) + ' ' + capital(humanize(sel.property));
     const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
     if (!it) { return sel.label ? sel.label : base; }
@@ -319,6 +380,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return idx === -1 ? base : base + ' · ' + instanceLabel(it, idx);
   }
   function pluginAvailable(sel: any, cat: any): boolean {
+    if (sel.shape === 's' && !sel.plugin) { return true; }   // the fixed statistic preset: whichever plugin serves it
     return !!(cat && findItem(cat, sel.plugin, sel.category, sel.item));
   }
 
@@ -376,7 +438,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // Is the dialog entry the row's current choice?
   function entryMatches(entry: any, row: any): boolean {
     if (entry.kind === 'native') { return row.id === entry.id; }
-    return row.id === 'p' && row.sel.category === entry.category && row.sel.item === entry.item &&
+    return row.id === 'p' && row.sel.shape !== 's' && row.sel.category === entry.category && row.sel.item === entry.item &&
       (!row.sel.plugin || row.sel.plugin === entry.plugin);
   }
   function copyRow(row: any): any {
@@ -412,6 +474,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const out: any[] = [];
     if (!row || row.id !== 'p') { return out; }
     const sel = row.sel;
+    if (sel.shape === 's') { return out; }    // a statistic: no readings to pick (phase 6 adds Function / Window)
     const it = findItem(cat, sel.plugin, sel.category, sel.item);
     if (!it) { return out; }
     if (it.m && it.n && it.n.length) {
@@ -641,14 +704,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 33, label: 'DATE dd mon' },
     { id: 34, label: 'DATE yyyy-mm-dd' },
     { id: 6, label: 'DATE week number' },
-    { id: 7, label: 'WEATHER condition' },
-    { id: 8, label: 'WEATHER forecast low/high' },
-    { id: 13, label: 'WEATHER UV index' },
-    { id: 40, label: 'WEATHER max rain 1 h' },
-    { id: 41, label: 'WEATHER max rain 3 h' },
-    { id: 42, label: 'WEATHER max rain 6 h' },
-    { id: 43, label: 'WEATHER max rain 9 h' },
-    { id: 44, label: 'WEATHER max rain 12 h' },
     { id: 10, label: 'HEALTH steps' },
     { id: 21, label: 'HEALTH distance' },
     { id: 12, label: 'HEALTH heart rate' },
@@ -809,9 +864,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       }
       const id = parseInt(raw.id, 10) || 0;
       const ident = normIdent(raw);
-      // The retired "WEATHER condition icon" (37) and "BATTERY icon" (36) are now WEATHER condition (7)
-      // and BATTERY percentage (2) in icon-only mode.
-      if (id === 37) { return { id: 7, ident: 'iconly', font: normFont(raw.font) }; }
+      // The retired "BATTERY icon" (36) is now BATTERY percentage (2) in icon-only mode (the retired
+      // weather ids were migrated to Weather plugin rows above).
       if (id === 36) { return { id: 2, ident: 'iconly', font: normFont(raw.font) }; }
       // The retired "Battery %" widget (39) is now battery (2) in unit mode.
       if (id === 39) { return { id: 2, ident: ident === 'none' ? 'none' : 'unit', font: normFont(raw.font) }; }
@@ -819,12 +873,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     const v = parseInt(raw, 10) || 0;
     if (v > LEGACY_HIDE_FLAG && v <= (LEGACY_HIDE_FLAG | 25)) {
-      return { id: v - LEGACY_HIDE_FLAG, ident: 'none', font: FONT_DEFAULT };
+      return normEntry({ id: v - LEGACY_HIDE_FLAG, ident: 'none', font: FONT_DEFAULT });
     }
     if (v >= PLUGIN_BASE && v < PLUGIN_BASE + MAX_PLUGIN_SELECTIONS) {
       return normEntry({ id: v, ident: 'icon', font: FONT_DEFAULT });
     }
-    return { id: v, ident: 'icon', font: FONT_DEFAULT };
+    return normEntry({ id: v, ident: 'icon', font: FONT_DEFAULT });
   }
 
   // One entry as stored: the identifier resolved, a plugin selection with a fresh label.

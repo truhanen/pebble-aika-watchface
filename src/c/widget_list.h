@@ -14,13 +14,11 @@
    then count x (id, flags). flags: bits 0-4 font index (31 = the position's default),
    bit 5 no identifier (NONE), bit 6 the unit as identifier (UNIT; neither bit = ICON,
    both bits = invalid, read as NONE), bit 7 ICONONLY (valid on the widgets with an icon beside a
-   value, WidgetList_iconOnlyId: draws just that icon; for WEATHER_CURRENT it is the old widget 37;
-   it dominates bits 5/6; cleared on every other id). */
+   value, WidgetList_iconOnlyId: draws just that icon; it dominates bits 5/6; cleared on every other id). */
 
 // Numeric mirrors -- keep in sync with src/c/widgets.h (MAX_WIDGET_TYPE),
 // src/c/crypto.h (CRYPTO_WID_BASE / MAX_CRYPTO), src/ts/widget_list_payload.ts.
-#define WL_MAX_WIDGET_TYPE   44    // RAIN_MAX_12H
-#define WL_RETIRED_BATTERY_PCT_ID 39   // retired id inside the range; 40..44 are the rain widgets
+#define WL_MAX_WIDGET_TYPE   38    // BLUETOOTH_ICON; ids above it (39..44 and up to 143) are retired / unused
 #define WL_RETIRED_TUYA_LEDS_ID 23 // the old Tuya LEDs widget (Tuya support removed; 128..143 retired too)
 #define WL_RETIRED_DATE_ID   4     // the old DATE widget, replaced by 26..34
 #define WL_CRYPTO_WID_BASE   200
@@ -37,10 +35,14 @@
 #define WL_FLAG_FONT_MASK   0x1F
 #define WL_FLAG_NONE        0x20   // identifier hidden
 #define WL_FLAG_UNIT        0x40   // identifier is the unit
-#define WL_FLAG_ICONONLY    0x80   // the icon alone (WEATHER condition: the legacy id 37)
-#define WL_LEGACY_WEATHER_ICON_ID 37   // retired: read as WEATHER_CURRENT (7) + WL_FLAG_ICONONLY
+#define WL_FLAG_ICONONLY    0x80   // the icon alone
+// Retired with the built-in weather (their successors are plugin rows of the phone's Weather plugin;
+// the phone migrates saved lists, the watch just drops these ids): 7, 8, 13, 37 inside the range, 40..44 above it.
+#define WL_RETIRED_WEATHER_CURRENT_ID  7
+#define WL_RETIRED_WEATHER_FORECAST_ID 8
+#define WL_RETIRED_WEATHER_UV_ID       13
+#define WL_RETIRED_WEATHER_ICON_ID     37
 #define WL_LEGACY_BATTERY_ICON_ID 36   // retired: read as BATTERY_METER (2) + WL_FLAG_ICONONLY
-#define WL_WEATHER_CURRENT_ID 7
 #define WL_BATTERY_METER_ID   2
 #define WL_FONT_MAX         16     // highest font index (widget_fonts.h)
 #define WL_FONT_POS_DEFAULT 31     // "use the position's default font"
@@ -59,12 +61,12 @@ WlIdent WidgetList_resolveIdent(WlIdent requested, bool has_icon, bool has_unit)
 // A flags byte in canonical form: out-of-range font -> 31, both identifier bits ->
 // NONE; ICONONLY (bit 7) is kept and then the only identifier bit.
 uint8_t WidgetList_cleanFlags(uint8_t flags);
-// Canonical (id, flags) of a list entry: the legacy ids 37 / 36 become id 7 / 2 + ICONONLY (font
+// Canonical (id, flags) of a list entry: the legacy id 36 becomes id 2 + ICONONLY (font
 // kept, NONE/UNIT dropped); ICONONLY on an id that does not support it is cleared.
 void WidgetList_canonical(uint8_t *id, uint8_t *flags);
 // True for the widgets that offer ICONONLY: every one with an icon beside a value
-// (2, 7..10, 12, 20..22, 24, 25, 40..44). The LED row (23) and the icon-only widgets
-// (1, 38, plugin icons) are icon-only already and do not. Mirrored in ICONLY_IDS of
+// (2, 9, 10, 12, 20..22, 24, 25). The icon-only widgets (1, 38, plugin icons) are icon-only
+// already and do not. Mirrored in ICONLY_IDS of
 // src/ts/widget_options.ts and widget_list_payload.ts.
 bool WidgetList_iconOnlyId(uint8_t id);
 

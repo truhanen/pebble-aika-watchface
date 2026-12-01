@@ -6,10 +6,11 @@
    messageKeys list; every option `value` matches the integer/string the C side
    expects (cross-checked against the historical index.js webviewclosed mapping).
 
-   Phone-only settings (weather location / data source, decimal electricity
-   thresholds) use NON-watch messageKey labels and are handled entirely in the
+   Phone-only settings (decimal electricity thresholds) use NON-watch messageKey labels and are handled entirely in the
    index.js webviewclosed handler (written to localStorage; never sent to the
    watch). */
+
+import { weatherRow } from './plugin_defaults';
 
 interface ClayOption {
   label: string;
@@ -159,7 +160,7 @@ const config = [
         'The <b>Shown as</b> choice (<b>V◉</b> / <b>VU</b> / <b>V</b> / <b>◉</b>, also ' +
         'shown at the end of each row) picks what is shown for that widget; <b>V</b> stands ' +
         'for its <b>value</b> and <b>◉</b> for its <b>icon</b>: <b>V◉</b> = the value with ' +
-        'its icon (battery, weather, steps, heart rate, …), <b>VU</b> = the value with its ' +
+        'its icon (battery, steps, heart rate, …), <b>VU</b> = the value with its ' +
         'unit (%, °C, h, bpm, UVI, a coin code, …), <b>V</b> = the value alone, making the ' +
         'widget shorter so you can fit more along the edge, and <b>◉</b> = the icon alone. ' +
         'A widget without an icon has no <b>V◉</b> or <b>◉</b> and starts with its unit.<br>' +
@@ -181,15 +182,16 @@ const config = [
       // Defaults: font 31 = "Default" (the watch maps it per list: Gothic medium on
       // the edges, Bitham large in the center column). Each edge groups an icon-only
       // widget over its value (temperature: no identifier; battery: the % unit) in the top corner and one widget in the
-      // bottom corner; the centre column holds the date at the top and an Empty slot below it; five Empty slots push them apart. Ids: 7 weather condition (icon only / no
-      // identifier), 0 Empty, 10 steps, 2 battery (icon only / % unit), 12 heart rate,
+      // bottom corner; the centre column holds the date at the top and an Empty slot below it; five Empty slots push them apart. Ids: the Weather plugin's condition
+      // icon and temperature (plugin slots 0 / 1 = widget ids 144 / 145, see weatherRow and the phone's
+      // default plugin_selections in plugin_defaults.ts), 0 Empty, 10 steps, 2 battery (icon only / % unit), 12 heart rate,
       // 30 date "Wkday dd". Must match the watch defaults in src/c/settings.c.
       { type: 'text', defaultValue: '<b>Center column</b>' },
       { type: 'widgetList', messageKey: 'WidgetListCenter', defaultFont: 7,
         defaultValue: [{ id: 30, ident: 'icon', font: 31 }, emptySlot()] },
       { type: 'text', defaultValue: '<b>Left edge</b>' },
       { type: 'widgetList', messageKey: 'WidgetList', defaultFont: 5,
-        defaultValue: [{ id: 7, ident: 'iconly', font: 31 }, { id: 7, ident: 'none', font: 31 },
+        defaultValue: [weatherRow('condition', 'i', 'iconly'), weatherRow('temperature', 'n', 'none'),
           emptySlot(), emptySlot(), emptySlot(), emptySlot(), emptySlot(),
           { id: 10, ident: 'icon', font: 31 }] },
       { type: 'text', defaultValue: '<b>Right edge</b>' },
@@ -217,31 +219,6 @@ const config = [
         'adds the battery / disconnect icon as an extra at the end instead of ' +
         'replacing one.' },
       { type: 'pluginCatalog', messageKey: 'PluginCatalog', defaultValue: '' },
-    ],
-  },
-
-  // --------------------------------------------------------------- Weather
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', id: 'heading-weather', defaultValue: 'Weather' },
-      { type: 'radiogroup', messageKey: 'SettingUseMetric', label: 'Temperature units',
-        defaultValue: '1', options: [{ label: 'Celsius', value: '1' }, { label: 'Fahrenheit', value: '0' }] },
-      { type: 'radiogroup', messageKey: 'weather_loc_mode', label: 'Location',
-        defaultValue: 'auto', options: [{ label: 'Automatic (GPS)', value: 'auto' }, { label: 'Manual', value: 'manual' }] },
-      { type: 'input', messageKey: 'weather_loc', label: 'Manual location label',
-        attributes: { placeholder: 'e.g. Helsinki' }, defaultValue: '' },
-      { type: 'input', messageKey: 'weather_loc_lat', label: 'Latitude',
-        attributes: { type: 'number', step: 0.0001, placeholder: '60.1699' }, defaultValue: '' },
-      { type: 'input', messageKey: 'weather_loc_lng', label: 'Longitude',
-        attributes: { type: 'number', step: 0.0001, placeholder: '24.9384' }, defaultValue: '' },
-      { type: 'radiogroup', messageKey: 'weather_datasource', label: 'Data source',
-        defaultValue: 'openmeteo', options: [
-          { label: 'Open-Meteo', value: 'openmeteo' },
-          { label: 'FMI (Ilmatieteen laitos)', value: 'fmi' },
-        ] },
-      { type: 'radiogroup', messageKey: 'SettingPrecipUnit', label: 'Precipitation unit',
-        defaultValue: '0', options: [{ label: 'mm', value: '0' }, { label: 'inch', value: '1' }] },
     ],
   },
 
@@ -347,8 +324,8 @@ const config = [
     items: [
       { type: 'heading', defaultValue: 'Data Refresh' },
       { type: 'text', defaultValue:
-        'How often the watch asks the phone for fresh online data: weather, ' +
-        'electricity (spot prices) and crypto / currency prices. Lower = more ' +
+        'How often the watch asks the phone for fresh online data: plugin ' +
+        'readings (weather, ...), electricity (spot prices) and crypto / currency prices. Lower = more ' +
         'up-to-date but more battery/Bluetooth use. (Electricity self-limits to ' +
         '~2 fetches/day; crypto is sent only when a displayed price changes.)' },
       { type: 'input', messageKey: 'SettingPollIntervalMin', label: 'Data refresh interval (min)',

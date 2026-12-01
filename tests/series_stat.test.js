@@ -17,10 +17,10 @@ const stat = (fn, hours) => ({ fn, hours });
 
 test('seriesStat: all four functions over a window of whole hourly steps', () => {
   const p = series(NOW, H, [1, 5, 2, 4, 9, 9], 'mm');
-  assert.deepStrictEqual(seriesStat(p, stat('hi', 4), NOW), { value: 5, unit: 'mm/4h' });
-  assert.deepStrictEqual(seriesStat(p, stat('lo', 4), NOW), { value: 1, unit: 'mm/4h' });
-  assert.deepStrictEqual(seriesStat(p, stat('avg', 4), NOW), { value: 3, unit: 'mm/4h' });
-  assert.deepStrictEqual(seriesStat(p, stat('sum', 4), NOW), { value: 12, unit: 'mm/4h' });
+  assert.deepStrictEqual(seriesStat(p, stat('hi', 4), NOW), { value: 5, unit: 'hi mm/4 h' });
+  assert.deepStrictEqual(seriesStat(p, stat('lo', 4), NOW), { value: 1, unit: 'lo mm/4 h' });
+  assert.deepStrictEqual(seriesStat(p, stat('avg', 4), NOW), { value: 3, unit: 'avg mm/4 h' });
+  assert.deepStrictEqual(seriesStat(p, stat('sum', 4), NOW), { value: 12, unit: 'sum mm/4 h' });
 });
 
 test('seriesStat: window edges: [now, now+N h); a point starting exactly at the end is out', () => {
@@ -49,7 +49,7 @@ test('seriesStat: step alignment is by start + i*stepSec for any stepSec (15 min
 
 test('seriesStat: null / non-finite points are skipped; nothing left -> null', () => {
   const p = series(NOW, H, [null, 4, NaN, 2], 'u');
-  assert.deepStrictEqual(seriesStat(p, stat('avg', 4), NOW), { value: 3, unit: 'u/4h' });
+  assert.deepStrictEqual(seriesStat(p, stat('avg', 4), NOW), { value: 3, unit: 'avg u/4 h' });
   assert.strictEqual(seriesStat(series(NOW, H, [null, null], 'u'), stat('hi', 12), NOW), null);
 });
 
@@ -63,19 +63,20 @@ test('seriesStat: empty, expired, not-yet-started and malformed series -> null',
   assert.strictEqual(seriesStat(series(NOW, 0, [1], 'u'), stat('hi', 12), NOW), null);
 });
 
-test('seriesStat unit: series unit + "/" + hours + "h", within 11 bytes; an existing fraction stays', () => {
-  assert.strictEqual(seriesStat(series(NOW, H, [1], 'mm'), stat('hi', 12), NOW).unit, 'mm/12h');
-  assert.strictEqual(seriesStat(series(NOW, H, [1], ''), stat('hi', 3), NOW).unit, '/3h');
+test('seriesStat unit: "fn unit/H h" as the 1.x rain widget, within 11 bytes; an existing fraction stays', () => {
+  assert.strictEqual(seriesStat(series(NOW, H, [1], 'mm'), stat('hi', 12), NOW).unit, 'hi mm/12 h');
+  assert.strictEqual(seriesStat(series(NOW, H, [1], ''), stat('hi', 3), NOW).unit, 'hi/3 h');
+  assert.strictEqual(seriesStat(series(NOW, H, [1], '°C'), stat('avg', 24), NOW).unit, 'avg °C/24h', 'over 11 bytes: the space before h goes first');
   const long = seriesStat(series(NOW, H, [1], 'millimetres'), stat('hi', 48), NOW).unit;   // 11 + "/48h" would be 15
   assert.ok(Buffer.byteLength(long) <= 11, long);
-  assert.ok(/\/48h$/.test(long), 'the window suffix survives the cap: ' + long);
+  assert.ok(/^hi .*\/48h$/.test(long), 'the function and the window survive the cap: ' + long);
   assert.strictEqual(seriesStat(series(NOW, H, [1], 'c/kWh'), stat('hi', 12), NOW).unit, 'c/kWh');
 });
 
-test('resultFor: a statistic selection reads the instance\'s series; unit mm/12h, value formatted like a number', () => {
+test('resultFor: a statistic selection reads the instance\'s series; unit hi mm/12 h, value formatted like a number', () => {
   const sel = normalizeSelection({ plugin: 'u', category: 'weather', item: 'location', property: 'rain', shape: 's', stat: stat('sum', 3) });
   const env = envOf(series(NOW, H, [0.25, 0.5, 1.2345, 9], 'mm'), 'rain');
-  assert.deepStrictEqual(resultFor(4, sel, env, NOW), { slot: 4, value: '1.98', unit: 'mm/3h' });
+  assert.deepStrictEqual(resultFor(4, sel, env, NOW), { slot: 4, value: '1.98', unit: 'sum mm/3 h' });
   assert.deepStrictEqual(resultFor(4, sel, envOf(series(NOW, H, [], 'mm'), 'rain'), NOW), { slot: 4, value: '--', unit: '' });
   assert.deepStrictEqual(resultFor(4, sel, { instances: [] }, NOW), { slot: 4, value: '--', unit: '' });
   assert.deepStrictEqual(resultFor(4, sel, envOf(series(NOW, H, [1], 'mm'), 'other'), NOW), { slot: 4, value: '--', unit: '' });

@@ -202,7 +202,7 @@ export function formatValue(n: any, fmt?: { dp?: number; trim?: number } | null)
 // overlaps [nowS, nowS + hours*3600) counts, so the step containing `nowS` counts whole even when
 // partly past, and a point starting exactly at the window end does not. null / non-finite points
 // are skipped. fn: hi = max, lo = min, avg = mean, sum = sum. Returns null when the property is
-// no time series, or no point is left. The unit is the series unit over the window ("mm/12h");
+// no time series, or no point is left. The unit is the function and the series unit over the window ("hi mm/12 h");
 // a unit that is already a fraction ("c/kWh") stays as it is (it cannot be split twice).
 export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS: number): { value: number; unit: string } | null {
   const ser = prop ? prop.series : undefined;
@@ -228,11 +228,18 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS:
   let unit: string;
   if (base.indexOf('/') !== -1) { unit = truncateUtf8(base, MAX_UNIT_BYTES); }
   else {
-    const suffix = '/' + stat.hours + 'h';
-    unit = truncateUtf8(base, MAX_UNIT_BYTES - suffix.length) + suffix;
+    // As the 1.x rain widget: "hi mm/12 h", drawn by the watch as the fraction "hi mm" over
+    // "12 h". Within 11 bytes: drop the space before "h" first, then shorten the series unit.
+    const head = base ? stat.fn + ' ' : stat.fn;
+    let suffix = '/' + stat.hours + ' h';
+    if (utf8Len(head + base + suffix) > MAX_UNIT_BYTES) { suffix = '/' + stat.hours + 'h'; }
+    unit = head + truncateUtf8(base, Math.max(0, MAX_UNIT_BYTES - utf8Len(head) - suffix.length)) + suffix;
   }
   return { value: value, unit: unit };
 }
+
+// The UTF-8 byte length of `s`.
+export function utf8Len(s: string): number { return unescape(encodeURIComponent(s)).length; }
 
 // Cut `s` to at most `max` UTF-8 bytes without splitting a character.
 export function truncateUtf8(s: string, max: number): string {

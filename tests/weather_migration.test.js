@@ -134,7 +134,7 @@ test('1.x widget 44 migrates to the preset, which now produces a real value from
   const NOW = 1000000;
   const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation_amount: { series: { start: NOW - 1800, stepSec: 3600,
     numericValue: { values: [0.2, 1.5, 0.4, 3.1], unit: 'mm' } } } } }] };
-  assert.deepStrictEqual(resultFor(0, sel, env, NOW), { slot: 0, value: '3.1', unit: 'mm/12h' });
+  assert.deepStrictEqual(resultFor(0, sel, env, NOW), { slot: 0, value: '3.1', unit: 'hi mm/12 h' });
 });
 
 // ------------------------------------------------------------ defaults consistency

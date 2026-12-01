@@ -14,7 +14,7 @@ int main(void) {
   memset(slots, 0, sizeof(slots));
 
   // two records; the second has an empty unit
-  assert(PluginSlots_parse("0" US "18.3" US "\xc2\xb0" "C" US "0" US "2" US "--" US "" US "0", slots) == 2);
+  assert(PluginSlots_parse("0" US "18.3" US "\xc2\xb0" "C" US "0" US "" US "2" US "--" US "" US "0" US "", slots) == 2);
   assert(PluginSlots_get(slots, 0) == &slots[0]);
   assert(strcmp(slots[0].value, "18.3") == 0);
   assert(strcmp(slots[0].unit, "\xc2\xb0" "C") == 0);
@@ -43,7 +43,7 @@ int main(void) {
     char msg[1024] = "";
     for (int i = 0; i < 32; i++) {
       char rec[48];
-      snprintf(rec, sizeof(rec), "%s%d" US "%d" US "u%d" US "0", i ? US : "", i, i * 10, i);
+      snprintf(rec, sizeof(rec), "%s%d" US "%d" US "u%d" US "0" US "%d", i ? US : "", i, i * 10, i, i * 10);
       strcat(msg, rec);
     }
     assert(PluginSlots_parse(msg, slots) == 32);
@@ -55,12 +55,58 @@ int main(void) {
 
   // out-of-range slot index skipped; truncated trailing record dropped
   assert(PluginSlots_parse("32" US "1" US "x" US "0", slots) == 0);
-  assert(PluginSlots_parse("3" US "9" US "m" US "0" US "4" US "5" US "u", slots) == 1);   // slot 4 lacks its icon field
+  assert(PluginSlots_parse("3" US "9" US "m" US "0" US "" US "4" US "5" US "u", slots) == 1);   // slot 4 lacks its icon field
   assert(strcmp(slots[3].value, "9") == 0);
   assert(strcmp(slots[4].value, "40") == 0);          // untouched by the truncated record
   assert(PluginSlots_parse("5", slots) == 0);
   assert(PluginSlots_parse("", slots) == 0);
   assert(PluginSlots_parse(NULL, slots) == 0);
+
+  // the raw field: plain decimal -> milli, a 4-field record (or an empty 5th) has none
+  {
+    PluginSlot r[PLUGIN_SLOT_COUNT];
+    memset(r, 0, sizeof(r));
+    assert(PluginSlots_parse("0" US "18.3" US "C" US "0" US "18.3" US "1" US "-4" US "C" US "1" US "-4" US "2" US "--" US "" US "0" US "", r) == 3);
+    assert(r[0].has_raw && r[0].raw_milli == 18300);
+    assert(r[1].has_raw && r[1].raw_milli == -4000 && r[1].hasIcon);
+    assert(!r[2].has_raw && r[2].raw_milli == 0);
+    assert(PluginSlots_parse("0" US "18.3" US "C" US "0", r) == 1);       // 4 fields: no raw (and cleared)
+    assert(!r[0].has_raw && r[0].raw_milli == 0);
+    assert(PluginSlots_parse("0" US "1" US "" US "0" US "1", r) == 1 && r[0].has_raw && r[0].raw_milli == 1000);   // boolean raw 1
+    assert(PluginSlots_parse("0" US "1" US "" US "0" US "0", r) == 1 && r[0].has_raw && r[0].raw_milli == 0);
+    assert(PluginSlots_parse("0" US "x" US "" US "0" US "abc", r) == 1 && !r[0].has_raw);   // not a number
+    assert(PluginSlots_parse("0" US "x" US "" US "0" US "5" US "3" US "9" US "u" US "0" US "7.0005", r) == 2);
+    assert(r[0].raw_milli == 5000 && r[3].raw_milli == 7001);
+  }
+  {
+    int32_t m = 99;
+    assert(PluginRaw_parse("0", &m) && m == 0);
+    assert(PluginRaw_parse("-0", &m) && m == 0);
+    assert(PluginRaw_parse("18.3", &m) && m == 18300);
+    assert(PluginRaw_parse("-18.3", &m) && m == -18300);
+    assert(PluginRaw_parse("+3", &m) && m == 3000);
+    assert(PluginRaw_parse(".5", &m) && m == 500);
+    assert(PluginRaw_parse("5.", &m) && m == 5000);
+    assert(PluginRaw_parse("0.0004", &m) && m == 0);          // below half a milli: rounds to 0
+    assert(PluginRaw_parse("0.0005", &m) && m == 1);          // half away from zero
+    assert(PluginRaw_parse("-0.0005", &m) && m == -1);
+    assert(PluginRaw_parse("1.2344", &m) && m == 1234);
+    assert(PluginRaw_parse("1.2346", &m) && m == 1235);
+    assert(PluginRaw_parse("0.9996", &m) && m == 1000);
+    assert(PluginRaw_parse("2147483.647", &m) && m == INT32_MAX);
+    assert(PluginRaw_parse("2147483.6474", &m) && m == INT32_MAX);
+    assert(PluginRaw_parse("2147483.648", &m) && m == INT32_MAX);   // clamped
+    assert(PluginRaw_parse("99999999999", &m) && m == INT32_MAX);
+    assert(PluginRaw_parse("99999999999999999999", &m) && m == INT32_MAX);   // 20 digits: no overflow
+    assert(PluginRaw_parse("-2147483.648", &m) && m == INT32_MIN);
+    assert(PluginRaw_parse("-99999999999", &m) && m == INT32_MIN);
+    m = 77;
+    assert(!PluginRaw_parse("", &m) && m == 77);
+    assert(!PluginRaw_parse("-", &m) && !PluginRaw_parse(".", &m) && !PluginRaw_parse("1e5", &m));
+    assert(!PluginRaw_parse("1,5", &m) && !PluginRaw_parse("--", &m) && !PluginRaw_parse("12abc", &m));
+    assert(!PluginRaw_parse("123456789012345678901", &m) && !PluginRaw_parse(NULL, &m) && m == 77);
+  }
+  assert(sizeof(PluginSlot) == 32);   // persisted: 8 per blob = 256 bytes; an older 27-byte-slot blob is size-dropped
 
   // over-long fields are cut to the buffers, never in the middle of a UTF-8 character
   PluginSlots_parse("6" US "123456789012345" US "\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0\xc2\xb0" US "0", slots);

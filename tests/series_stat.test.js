@@ -76,7 +76,7 @@ test('seriesStat unit: "fn unit/H h" as the 1.x rain widget, within 11 bytes; an
 test('resultFor: a statistic selection reads the instance\'s series; unit hi mm/12 h, value formatted like a number', () => {
   const sel = normalizeSelection({ plugin: 'u', category: 'weather', item: 'location', property: 'rain', shape: 's', stat: stat('sum', 3) });
   const env = envOf(series(NOW, H, [0.25, 0.5, 1.2345, 9], 'mm'), 'rain');
-  assert.deepStrictEqual(resultFor(4, sel, env, NOW), { slot: 4, value: '1.98', unit: 'sum mm/3 h' });
+  assert.deepStrictEqual(resultFor(4, sel, env, NOW), { slot: 4, value: '1.98', unit: 'sum mm/3 h', raw: '1.985' });
   assert.deepStrictEqual(resultFor(4, sel, envOf(series(NOW, H, [], 'mm'), 'rain'), NOW), { slot: 4, value: '--', unit: '' });
   assert.deepStrictEqual(resultFor(4, sel, { instances: [] }, NOW), { slot: 4, value: '--', unit: '' });
   assert.deepStrictEqual(resultFor(4, sel, envOf(series(NOW, H, [1], 'mm'), 'other'), NOW), { slot: 4, value: '--', unit: '' });

@@ -13,7 +13,7 @@
 
    Row model (what the widget lists store):
      native  { id, ident, font }
-     plugin  { id: 'p', sel: { plugin?, category, item, instanceId?, property, shape: 'n'|'i'|'t'|'s',
+     plugin  { id: 'p', sel: { plugin?, category, item, instanceId?, property, shape: 'n'|'i'|'t'|'s'|'b',
                                stat?: {fn, hours} (shape 's'), fmt?: {dp?, trim?} (shape 'n' / 's'),
                                iconProperty?, label? }, ident, font }
    `sel.label` is a snapshot of the row summary ("WEATHER Temperature · Jyväskylä") so a row
@@ -97,9 +97,11 @@ export function nativeIdentModes(id: number): string[] {
   return out;
 }
 // The modes a plugin selection offers: an icon property is just the icon; a value with an
-// icon property VI/VU/V/I; a value without one (and a series statistic) VU/V.
+// icon property VI/VU/V/I; a value without one (and a series statistic) VU/V. A boolean has no
+// unit: V / VI / I with an icon property, just V without.
 export function selIdentModes(sel: any): string[] {
   if (sel && sel.shape === 'i') { return []; }
+  if (sel && sel.shape === 'b') { return sel.iconProperty ? ['icon', 'none', 'iconly'] : ['none']; }
   if (sel && sel.iconProperty) { return ['icon', 'unit', 'none', 'iconly']; }
   return ['unit', 'none'];
 }
@@ -150,11 +152,12 @@ export function fontShort(f: number): string {
 
 // ---- plugin selections
 
-// 'n' numeric value (default), 'i' icon, 't' timestamp, 's' series statistic (sel.stat).
+// 'n' numeric value (default), 'i' icon, 't' timestamp, 's' series statistic (sel.stat), 'b' boolean (On / Off).
 // Stored selections of the phone side (plugin_selections) say 'icon' for 'i' and leave 'n' out.
 export function normShape(raw: any): string {
   if (raw === 'i' || raw === 'icon') { return 'i'; }
   if (raw === 't') { return 't'; }
+  if (raw === 'b') { return 'b'; }
   if (raw === 's') { return 's'; }
   return 'n';
 }
@@ -198,7 +201,7 @@ export function cleanSel(raw: any): any {
   const inst = nonEmpty(raw.instanceId);
   if (inst !== '') { sel.instanceId = inst; }
   const ip = nonEmpty(raw.iconProperty);
-  if (ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's') && ip !== property) { sel.iconProperty = ip; }
+  if (ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b') && ip !== property) { sel.iconProperty = ip; }
   const p2 = nonEmpty(raw.property2);
   if (p2 !== '' && sel.shape === 'n' && p2 !== property) { sel.property2 = p2; }   // second reading: "first/second"
   if (sel.shape === 'n' || sel.shape === 's') {
@@ -457,13 +460,14 @@ export function findItem(cat: any, plugin: any, category: string, item: string):
   }
   return null;
 }
-// The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'}] (i = an icon, labelled "icon"; s = a series, labelled "series").
+// The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'|'b'}] (i = an icon, labelled "icon"; s = a series, labelled "series"; b = a boolean).
 export function itemProps(it: any): any[] {
   const out: any[] = [];
   const s = (it && Array.isArray(it.s)) ? it.s : [];
   for (let a = 0; a < s.length; a++) {
     const letters = String(s[a][1]);
     if (letters.indexOf('n') !== -1) { out.push({ property: s[a][0], shape: 'n' }); }
+    if (letters.indexOf('b') !== -1) { out.push({ property: s[a][0], shape: 'b' }); }
     if (letters.indexOf('i') !== -1) { out.push({ property: s[a][0], shape: 'i' }); }
     if (letters.indexOf('t') !== -1) { out.push({ property: s[a][0], shape: 't' }); }
     if (letters.indexOf('s') !== -1) { out.push({ property: s[a][0], shape: 's' }); }
@@ -720,7 +724,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (sel.shape === 's') { if (!sel.stat) { sel.stat = { fn: 'hi', hours: 12 }; } } else { delete sel.stat; }
     if (sel.shape === 'i' || sel.iconProperty === sel.property) { delete sel.iconProperty; }
     if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
-    if (sel.shape === 'i' || sel.shape === 't') { delete sel.fmt; }
+    if (sel.shape === 'i' || sel.shape === 't' || sel.shape === 'b') { delete sel.fmt; }
     r.ident = resolveIdentOf(r, r.ident);
   } else if (key === 'second') {
     if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
@@ -736,7 +740,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
   } else if (key === 'icon') {
     if (value === '') {
       delete sel.iconProperty;
-      if (r.ident === 'icon' || r.ident === 'iconly') { r.ident = 'unit'; }
+      if (r.ident === 'icon' || r.ident === 'iconly') { r.ident = sel.shape === 'b' ? 'none' : 'unit'; }
     } else {
       sel.iconProperty = value;
       r.ident = 'icon';

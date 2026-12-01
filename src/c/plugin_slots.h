@@ -12,7 +12,10 @@
 // slot is "T" + the epoch seconds (e.g. "T1781787680", at most 11 bytes) and the watch formats it
 // at draw time in the local time zone with the watch's own 12 / 24 h style (PluginTime_format).
 // Wire format (src/ts/plugins_parse.ts): "slot<US>value<US>unit<US>icon<US>slot..." (US =
-// 0x1f), four fields per record; icon is "1" when a bitmap accompanies the slot, else "0".
+// 0x1f), five fields per record; icon is "1" when a bitmap accompanies the slot, else "0"; the
+// 5th field is the raw reading as a plain decimal ("18.3", "-4", "1" / "0" for a boolean), empty when
+// the slot has none (a text / icon / timestamp / no-data slot), used by the alarms (alarm_calc.h).
+// A record that ends after its 4th field (no 5th delimiter) simply has no raw.
 // A value of exactly "@" (PLUGIN_ICON_MARK) makes the slot an icon slot (kind
 // PLUGIN_KIND_ICON, always hasIcon); a NUMBER slot with icon "1" is a value+icon slot (the
 // plugin value of an item plus the item's icon property). Bitmaps arrive in separate messages.
@@ -34,7 +37,14 @@ typedef struct {
   uint8_t hasIcon;             // 1: a bitmap belongs to this slot (always for kind ICON; also a
                                // value slot with an icon property). The bitmap is persisted separately
                                // (RLE, keys PLUGIN_ICON_PERSIST_KEY_BASE + slot; see plugin.c).
-} PluginSlot;
+  uint8_t has_raw;             // 1: raw_milli holds the slot's reading
+  int32_t raw_milli;           // the raw reading in milli-units (rounded, clamped to int32): the alarm value
+} PluginSlot;                  // 32 bytes (no padding): 8 per persist blob = exactly 256 bytes
+
+// A plain decimal ("-12.3456", "7", ".5", "+3") -> milli-units, rounded half away from zero and
+// clamped to int32. False (and *milli untouched) for anything else: empty, no digit, a stray char
+// (exponent included), more than 20 characters.
+bool PluginRaw_parse(const char *s, int32_t *milli);
 
 // Apply the records in `data` to slots[PLUGIN_SLOT_COUNT] IN PLACE (slots the message
 // does not mention keep their data; a slot index >= PLUGIN_SLOT_COUNT is skipped; a

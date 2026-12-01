@@ -27,7 +27,7 @@ test('groupSelections subscribes to both properties of the group', () => {
 
 test('resultFor joins "first/second" with the same format; unit = the first reading\'s', () => {
   const sel = P.normalizeSelection(base);
-  assert.deepStrictEqual(P.resultFor(2, sel, envOf({ low: nv(3.04), high: nv(8) })), { slot: 2, value: '3.04/8', unit: '°C' });
+  assert.deepStrictEqual(P.resultFor(2, sel, envOf({ low: nv(3.04), high: nv(8) })), { slot: 2, value: '3.04/8', unit: '°C', raw: '3.04' });   // raw = the first reading's
   const fmt = P.normalizeSelection(Object.assign({}, base, { fmt: { dp: 1 } }));
   assert.strictEqual(P.resultFor(2, fmt, envOf({ low: nv(-3), high: nv(8) })).value, '-3.0/8.0');
 });

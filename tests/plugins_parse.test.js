@@ -80,21 +80,22 @@ test('truncateUtf8 never splits a character', () => {
 
 test('resultFor reads the chosen instance; missing data -> "--"', () => {
   const sel = { category: 'weather', item: 'location', property: 'temperature', instanceId: 'bbb' };
-  assert.deepStrictEqual(P.resultFor(3, sel, env), { slot: 3, value: '-4', unit: '°C' });
+  assert.deepStrictEqual(P.resultFor(3, sel, env), { slot: 3, value: '-4', unit: '°C', raw: '-4' });
   assert.deepStrictEqual(P.resultFor(0, { category: 'weather', item: 'location', property: 'temperature' }, env),
-    { slot: 0, value: '18.3', unit: '°C' });
+    { slot: 0, value: '18.3', unit: '°C', raw: '18.3' });
   assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'nope' }, env), P.noData(1));
   assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'temperature', instanceId: 'zzz' }, env), P.noData(1));
   assert.deepStrictEqual(P.resultFor(1, sel, { instances: [{ instanceId: 'bbb', properties: { temperature: { shortText: { text: '1' } } } }] }), P.noData(1));
 });
 
-test('packPluginData: 32 records, four US-separated fields, defaults to "--"', () => {
+test('packPluginData: 32 records, five US-separated fields, defaults to "--"', () => {
   const s = P.packPluginData([{ slot: 2, value: '12', unit: '°C' }]);
   const f = s.split('\x1f');
-  assert.strictEqual(f.length, 128);
-  assert.deepStrictEqual(f.slice(0, 4), ['0', '--', '', '0']);
-  assert.deepStrictEqual(f.slice(8, 12), ['2', '12', '°C', '0']);
-  assert.deepStrictEqual(f.slice(124, 128), ['31', '--', '', '0']);
+  assert.strictEqual(f.length, 160);
+  assert.deepStrictEqual(f.slice(0, 5), ['0', '--', '', '0', '']);
+  assert.deepStrictEqual(f.slice(10, 15), ['2', '12', '°C', '0', '']);
+  assert.deepStrictEqual(f.slice(155, 160), ['31', '--', '', '0', '']);
+  assert.deepStrictEqual(P.packPluginData([{ slot: 1, value: '1.5', unit: 'C', raw: '1.5' }]).split('\x1f').slice(5, 10), ['1', '1.5', 'C', '0', '1.5']);
   assert.deepStrictEqual(Object.keys(P.buildPluginMessage([])), ['PluginData']);
 });
 
@@ -252,7 +253,7 @@ test('resultFor an icon selection: ICON_MARK value + decoded bitmap; missing ico
   assert.deepStrictEqual(P.resultFor(3, ICON_SEL, iconEnv(px23.slice(5), pal, 23, 23)), P.noData(3));
   // an icon slot's PluginData record is just the marker
   const packed = P.packPluginData([r]).split('\x1f');
-  assert.deepStrictEqual(packed.slice(12, 16), ['3', '@', '', '1']);
+  assert.deepStrictEqual(packed.slice(15, 20), ['3', '@', '', '1', '']);
 });
 
 test('icon messages: own message per slot, byte arrays; unchanged bitmaps are not resent unless forced', () => {
@@ -327,11 +328,11 @@ test('resultFor a value + icon selection: value, unit and the icon bitmap', () =
   assert.strictEqual(r.unit, '°C');
   assert.strictEqual(r.icon.width, 23);
   assert.deepStrictEqual(r.icon.pixels, px23);
-  assert.deepStrictEqual(P.packPluginData([r]).split('\x1f').slice(16, 20), ['4', '19.4', '°C', '1']);
+  assert.deepStrictEqual(P.packPluginData([r]).split('\x1f').slice(20, 25), ['4', '19.4', '°C', '1', '19.4']);
   const plain = P.resultFor(4, VI_SEL, viEnv(false));      // no icon in the data: a plain value slot
   assert.strictEqual(plain.icon, undefined);
   assert.strictEqual(plain.value, '19.4');
-  assert.strictEqual(P.packPluginData([plain]).split('\x1f')[19], '0');
+  assert.strictEqual(P.packPluginData([plain]).split('\x1f')[23], '0');
   assert.strictEqual(P.iconMessages([r], {}, false).length, 1);
   assert.strictEqual(P.iconMessages([r], {}, false)[0].msg.PluginIconSlot, 4);
 });
@@ -361,7 +362,7 @@ test('timestamp selections: shape t survives parse, resultFor sends T<epoch> wit
   assert.deepStrictEqual(P.resultFor(2, sel, mk('soon')), P.noData(2));
   assert.deepStrictEqual(P.resultFor(2, sel, { instances: [{ instanceId: '1', properties: {} }] }), P.noData(2));
   // on the wire, in the slot's record
-  assert.deepStrictEqual(P.packPluginData([P.resultFor(2, sel, mk(1781787680))]).split('\x1f').slice(8, 12), ['2', 'T1781787680', '', '0']);
+  assert.deepStrictEqual(P.packPluginData([P.resultFor(2, sel, mk(1781787680))]).split('\x1f').slice(10, 15), ['2', 'T1781787680', '', '0', '']);
   // a timestamp with an icon property carries the icon flag
   const withIcon = { plugin: 'p', category: 'c', item: 'i', property: 'sunrise', shape: 't', iconProperty: 'icon' };
   const env = { instances: [{ instanceId: '1', properties: { sunrise: { timestamp: { value: 1781787680 } } } }] };

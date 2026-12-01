@@ -36,6 +36,31 @@ static bool next_field(const char **p, const char **start, const char **end, boo
   return true;
 }
 
+bool PluginRaw_parse(const char *s, int32_t *milli) {
+  if (!s || strlen(s) > 20) { return false; }
+  bool neg = false, any = false;
+  int64_t whole = 0;
+  int frac = 0, fracDigits = 0, roundDigit = 0;
+  const char *p = s;
+  if (*p == '-' || *p == '+') { neg = (*p == '-'); p++; }
+  for (; *p >= '0' && *p <= '9'; p++) { any = true; if (whole <= 3000000) { whole = whole * 10 + (*p - '0'); } }   // saturates: far beyond int32
+  if (*p == '.') {
+    for (p++; *p >= '0' && *p <= '9'; p++) {
+      any = true;
+      if (fracDigits < 3) { frac = frac * 10 + (*p - '0'); fracDigits++; }
+      else if (fracDigits == 3) { roundDigit = *p - '0'; fracDigits++; }
+    }
+  }
+  if (!any || *p != '\0') { return false; }
+  while (fracDigits < 3) { frac *= 10; fracDigits++; }
+  int64_t m = whole * 1000 + frac + (roundDigit >= 5 ? 1 : 0);
+  if (neg) { m = -m; }
+  if (m > INT32_MAX) { m = INT32_MAX; }
+  if (m < INT32_MIN) { m = INT32_MIN; }
+  *milli = (int32_t)m;
+  return true;
+}
+
 bool PluginTime_parse(const char *value, int64_t *epoch) {
   if (!value || value[0] != PLUGIN_TIME_MARK || value[1] == '\0') { return false; }
   int64_t v = 0;
@@ -71,8 +96,16 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
     if (!next_field(&p, &s, &e, false)) { break; }
     copy_field(unit, PLUGIN_UNIT_LEN, s, e);
     char iconBuf[3];
-    if (!next_field(&p, &s, &e, true)) { break; }   // icon flag: last field, may end the string
+    if (!next_field(&p, &s, &e, true)) { break; }   // icon flag: may end the string (a 4-field record)
     copy_field(iconBuf, sizeof(iconBuf), s, e);
+    char rawBuf[24];
+    bool rawField = false;
+    rawBuf[0] = '\0';
+    if (*e == PLUGIN_DELIM) {                        // the 5th field: the raw reading (last, may end the string)
+      if (!next_field(&p, &s, &e, true)) { break; }
+      rawField = true;
+      copy_field(rawBuf, sizeof(rawBuf), s, e);
+    }
     if (idx >= 0 && idx < PLUGIN_SLOT_COUNT) {
       PluginSlot *slot = &slots[idx];
       memcpy(slot->value, value, PLUGIN_VALUE_LEN);
@@ -80,6 +113,9 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
       slot->kind = (strcmp(value, PLUGIN_ICON_MARK) == 0) ? PLUGIN_KIND_ICON
                  : (PluginTime_parse(value, NULL) ? PLUGIN_KIND_TIME : PLUGIN_KIND_NUMBER);
       slot->hasIcon = (slot->kind == PLUGIN_KIND_ICON || iconBuf[0] == '1') ? 1 : 0;
+      int32_t raw = 0;
+      slot->has_raw = (rawField && PluginRaw_parse(rawBuf, &raw)) ? 1 : 0;
+      slot->raw_milli = slot->has_raw ? raw : 0;
       slot->has = 1;
       applied++;
     }

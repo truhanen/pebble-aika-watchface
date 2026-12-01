@@ -5,9 +5,11 @@
    instance picking, value formatting and the PluginData wire string. No Pebble
    globals, so unit-testable with `node --test` (tests/plugins_parse.test.js).
    Wire format (KEEP IN SYNC with src/c/plugin_slots.c): PluginData is a string of
-   `slot<US>value<US>unit<US>icon` records, US = 0x1f, four fields per record, slot 0..31
+   `slot<US>value<US>unit<US>icon<US>raw` records, US = 0x1f, five fields per record, slot 0..31
    (widget id = 144 + slot); icon is "1" when a bitmap accompanies the slot (an icon slot,
-   or a value slot with an `iconProperty`), else "0". An icon slot's value is ICON_MARK
+   or a value slot with an `iconProperty`), else "0"; raw is the reading's raw number as a plain
+   decimal (rawText: the number, the statistic, "1" / "0" for a boolean; the FIRST reading of a
+   two-reading slot), empty for icon / timestamp / no-data slots: the watch's alarms compare it. An icon slot's value is ICON_MARK
    ("@"); a timestamp slot's value is "T" + epoch seconds (TIME_MARK, formatted by the watch); a bitmap follows in one AppMessage per slot (buildIconMessage: PluginIconSlot / Width / Height / Palette /
    Pixels, byte arrays), so it never competes with PluginData. */
 
@@ -32,11 +34,11 @@ export interface PluginSelection {
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   property: string;
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
-  shape?: 'icon' | 't' | 's';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`)
+  shape?: 'icon' | 't' | 's' | 'b';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum'; hours: number };   // shape 's': a statistic over the next `hours` of a series property (seriesStat)
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
-  iconProperty?: string;  // numeric / timestamp / statistic selections: an icon property of the same item, shown beside the value
+  iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
 }
 
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
@@ -45,7 +47,8 @@ export interface PluginIcon { width: number; height: number; palette: number[]; 
 
 // `icon` is the bitmap that accompanies the slot: the whole slot for an icon selection (value
 // ICON_MARK), or the extra icon of a value slot (the selection's iconProperty).
-export interface PluginResult { slot: number; value: string; unit: string; icon?: PluginIcon; }
+// `raw` is the plain-decimal raw reading for the watch's alarms ('' / absent = none).
+export interface PluginResult { slot: number; value: string; unit: string; icon?: PluginIcon; raw?: string; }
 
 function str(v: any): string | undefined {
   return (typeof v === 'string' && v !== '') ? v : undefined;
@@ -74,6 +77,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   if (inst) { sel.instanceId = inst; }
   if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
   else if (raw.shape === 't') { sel.shape = 't'; }
+  else if (raw.shape === 'b') { sel.shape = 'b'; }
   else if (raw.shape === 's') {
     const st = raw.stat, hours = st ? parseInt(st.hours, 10) : NaN;
     if (!st || ['hi', 'lo', 'avg', 'sum'].indexOf(st.fn) === -1 || isNaN(hours) || hours < 1 || hours > 48) { return null; }
@@ -81,7 +85,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     sel.stat = { fn: st.fn, hours: hours };
   }
   const iconProp = str(raw.iconProperty);
-  if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's') && iconProp !== property) { sel.iconProperty = iconProp; }
+  if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b') && iconProp !== property) { sel.iconProperty = iconProp; }
   const p2 = str(raw.property2);
   if (p2 && sel.shape === undefined && p2 !== property) { sel.property2 = p2; }
   if (sel.shape === undefined || sel.shape === 's') {
@@ -383,6 +387,20 @@ export function pruneIconKeys(sent: Record<string, string>, results: PluginResul
   return out;
 }
 
+export const ON_TEXT = 'On';
+export const OFF_TEXT = 'Off';
+
+// A raw reading as the plain decimal of the PluginData raw field: rounded to milli-units, clamped
+// to the watch's int32 milli range (+-2147483.647), no exponent, no trailing zeros ("18.3", "-4",
+// "0"). Non-finite / non-number -> '' (none).
+export function rawText(n: any): string {
+  if (typeof n !== 'number' || !isFinite(n)) { return ''; }
+  const c = Math.max(-2147483.648, Math.min(2147483.647, n));
+  const r = Math.round(c * 1000) / 1000;
+  if (r === 0) { return '0'; }
+  return r.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+}
+
 // The PluginData value of a timestamp: "T" + the whole epoch seconds ("T1781787680"). The watch
 // formats it at draw time (local time zone, its own 12 / 24 h style; src/c/plugin_slots.c
 // PluginTime_format), so the phone neither guesses the clock style nor needs to resend it as time
@@ -410,7 +428,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     const st = sel.stat ? seriesStat(prop, sel.stat, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) : null;
     const text = st ? formatValue(st.value, sel.fmt) : NO_DATA;
     if (!st || text === NO_DATA) { return noData(slot); }
-    const sres: PluginResult = { slot: slot, value: text, unit: st.unit };
+    const sres: PluginResult = { slot: slot, value: text, unit: st.unit, raw: rawText(st.value) };
     const sicon = iconOf(inst, sel);
     if (sicon) { sres.icon = sicon; }
     return sres;
@@ -418,6 +436,14 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
   if (sel.shape === 'icon') {
     const icon = decodeIcon(prop ? (prop as any).icon : undefined);
     return icon ? { slot: slot, value: ICON_MARK, unit: '', icon: icon } : noData(slot);
+  }
+  if (sel.shape === 'b') {
+    const bv = prop ? (prop as any).boolean : undefined;
+    if (!bv || typeof bv.value !== 'boolean') { return noData(slot); }
+    const bres: PluginResult = { slot: slot, value: bv.value ? ON_TEXT : OFF_TEXT, unit: '', raw: bv.value ? '1' : '0' };
+    const bicon = iconOf(inst, sel);
+    if (bicon) { bres.icon = bicon; }
+    return bres;
   }
   if (sel.shape === 't') {
     const ts = prop ? (prop as any).timestamp : undefined;
@@ -442,7 +468,8 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     if (value.length > MAX_VALUE_BYTES) { value = NO_DATA; }
   }
   if (value === NO_DATA) { return noData(slot); }
-  const res: PluginResult = { slot: slot, value: value, unit: first === NO_DATA ? '' : unit };
+  const res: PluginResult = { slot: slot, value: value, unit: first === NO_DATA ? '' : unit,
+    raw: (nv && typeof nv.value === 'number') ? rawText(nv.value) : '' };   // the first reading's, also for "first/second"
   const icon = iconOf(inst, sel);
   if (icon) { res.icon = icon; }
   return res;
@@ -464,7 +491,7 @@ export function packPluginData(results: PluginResult[]): string {
   const parts: string[] = [];
   for (let i = 0; i < MAX_PLUGINS; i++) {
     const r = bySlot[i] || noData(i);
-    parts.push(String(i), r.value, r.unit, r.icon ? '1' : '0');
+    parts.push(String(i), r.value, r.unit, r.icon ? '1' : '0', r.raw || '');
   }
   return parts.join(DELIM);
 }

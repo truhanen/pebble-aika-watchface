@@ -119,7 +119,7 @@ test('a statistic slot is subscribed like any selection (no plugin uuid = the pr
   const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation_amount: { numericValue: { value: 3, unit: 'mm' } } } }] };
   assert.deepStrictEqual(resultFor(0, sel, env), { slot: 0, value: '--', unit: '' });
   const packed = packPluginData([]).split('\x1f');
-  assert.deepStrictEqual(packed.slice(0, 4), ['0', '--', '', '0']);
+  assert.deepStrictEqual(packed.slice(0, 5), ['0', '--', '', '0', '']);
   // mixed with a real selection of the same source (the plugin-less preset and a plugin-bound one are separate groups)
   const real = normalizeSelection(wsel('temperature', 'n'));
   const groups = groupSelections([real, sel]);
@@ -134,7 +134,7 @@ test('1.x widget 44 migrates to the preset, which now produces a real value from
   const NOW = 1000000;
   const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation_amount: { series: { start: NOW - 1800, stepSec: 3600,
     numericValue: { values: [0.2, 1.5, 0.4, 3.1], unit: 'mm' } } } } }] };
-  assert.deepStrictEqual(resultFor(0, sel, env, NOW), { slot: 0, value: '3.1', unit: 'hi mm/12 h' });
+  assert.deepStrictEqual(resultFor(0, sel, env, NOW), { slot: 0, value: '3.1', unit: 'hi mm/12 h', raw: '3.1' });
 });
 
 // ------------------------------------------------------------ defaults consistency

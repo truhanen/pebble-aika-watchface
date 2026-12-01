@@ -9,6 +9,7 @@
 #define BLOB_BYTES (sizeof(PluginSlot) * PLUGIN_SLOTS_PER_BLOB)
 
 _Static_assert(BLOB_BYTES <= PERSIST_DATA_MAX_LENGTH, "plugin slot blob does not fit one persist value");
+_Static_assert(sizeof(PluginSlot) == 32, "PluginSlot layout is persisted: a change must be deliberate (old blobs are dropped by size)");
 _Static_assert(PLUGIN_SLOTS_PER_BLOB * PLUGIN_PERSIST_BLOBS == PLUGIN_SLOT_COUNT, "slots must fill whole blobs");
 
 PluginSlot Plugin_slots[PLUGIN_SLOT_COUNT];
@@ -159,6 +160,7 @@ void Plugin_init() {
   for (int i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a corrupt blob must not leave unterminated text
     if (Plugin_slots[i].kind > PLUGIN_KIND_ICON) { Plugin_slots[i].kind = PLUGIN_KIND_NUMBER; }
     if (Plugin_slots[i].hasIcon > 1) { Plugin_slots[i].hasIcon = 1; }
+    if (Plugin_slots[i].has_raw > 1) { Plugin_slots[i].has_raw = 1; }
     Plugin_slots[i].value[PLUGIN_VALUE_LEN - 1] = '\0';
     Plugin_slots[i].unit[PLUGIN_UNIT_LEN - 1] = '\0';
   }

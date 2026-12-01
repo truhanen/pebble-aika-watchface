@@ -129,12 +129,12 @@ test('catalogue v2: t (timestamp) and s (series.numericValue) flags, m for suppo
     { category: 'electricity', items: ['spot_price'], properties: {
       price: ['numericValue'], next_cheap: ['timestamp'], prices: ['series.numericValue'],
       both: ['numericValue', 'timestamp', 'icon', 'series.numericValue'],
-      other: ['series.shortText', 'boolean'] } },
+      other: ['series.shortText', 'shortText'], flag: ['boolean'], both2: ['numericValue', 'boolean', 'icon'] } },
     { category: 'finance', items: ['crypto'], supportsMultiple: true, properties: { price: ['numericValue'] } },
   ] }]);
   assert.strictEqual(cat.v, 2);
   const spot = cat.c[0].p[0].i[0];
-  assert.deepStrictEqual(spot.s, [['price', 'n'], ['next_cheap', 't'], ['prices', 's'], ['both', 'nits']]);   // `other` has nothing drawable
+  assert.deepStrictEqual(spot.s, [['price', 'n'], ['next_cheap', 't'], ['prices', 's'], ['both', 'nits'], ['flag', 'b'], ['both2', 'nbi']]);   // `other` has nothing drawable; boolean -> b
   assert.strictEqual(spot.m, undefined);
   assert.strictEqual(cat.c[1].p[0].i[0].m, 1);
   assert.ok(JSON.stringify(cat).length < 400);

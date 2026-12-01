@@ -132,10 +132,10 @@ const config = [
       { type: 'color', messageKey: 'SettingColorBG', label: 'Background',
         defaultValue: '0xFFFFFF', sunlight: false, allowGray: true },
       // Used by the widget alarms' border and highlight (src/c/alarms.c); not night-mapped.
-      { type: 'color', messageKey: 'SettingAlarmBgColor', label: 'Alarm background',
-        defaultValue: '0xFF0000', sunlight: false, allowGray: true },
       { type: 'color', messageKey: 'SettingAlarmFgColor', label: 'Alarm foreground',
         defaultValue: '0xFFFFFF', sunlight: false, allowGray: true },
+      { type: 'color', messageKey: 'SettingAlarmBgColor', label: 'Alarm background',
+        defaultValue: '0xFF0000', sunlight: false, allowGray: true },
     ],
   },
 

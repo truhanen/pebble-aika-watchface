@@ -43,6 +43,24 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const PLUGIN_BASE = 144;          // legacy (1.x) plugin widget ids 144..175 = slot n
   const MAX_PLUGIN_SELECTIONS = 32; // = PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 
+  // Plugin icon size follows the widget's font. A font is "large" (46 px icon instead of 23) when its
+  // label is XL or bigger, i.e. its digit ink is >= 21 px high in src/c/widget_font_metrics.h
+  // (XL Bitham 21, XL Leco 22, 2XL 25..30, 3XL 29, 5XL 42; L Droid serif 20 and below stay small).
+  // tests/plugin_icon_size.test.js checks this list against the metrics header.
+  const LARGE_ICON_FONTS: number[] = [7, 10, 11, 12, 13, 14, 15, 16];
+  const ICON_PX_SMALL = 23;         // = WL_ICON_H
+  const ICON_PX_LARGE = 46;
+  // The icon size (23 / 46) for a row font; FONT_DEFAULT (31) resolves to the list's default font
+  // (centre column 7 = XL Bitham, edges 5 = M Gothic); an unknown default counts as small.
+  function iconPxFor(font: number, listDefault: number): number {
+    const f = font === FONT_DEFAULT ? listDefault : font;
+    return LARGE_ICON_FONTS.indexOf(f) !== -1 ? ICON_PX_LARGE : ICON_PX_SMALL;
+  }
+  // Does the selection carry an icon (an icon reading, or a value with an iconProperty)?
+  function selHasIcon(sel: any): boolean {
+    return !!sel && (normShape(sel.shape) === 'i' || !!sel.iconProperty);
+  }
+
   // Font choices; index == font index in the payload. KEEP IN SYNC with
   // src/ts/widget_options.ts FONT_OPTIONS and docs/widget_contract.md.
   const FONT_OPTIONS: string[] = [
@@ -202,6 +220,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const fmt = cleanFmt(raw.fmt);
       if (fmt) { sel.fmt = fmt; }
     }
+    if (raw.px === ICON_PX_LARGE && selHasIcon(sel)) { sel.px = ICON_PX_LARGE; }   // the icon size; absent = 23
     const label = nonEmpty(raw.label);
     if (label !== '') { sel.label = label; }
     return sel;
@@ -211,22 +230,29 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property,
       normShape(sel.shape), sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
-      sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : ''].join('|');
+      sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
+      sel.px === ICON_PX_LARGE ? String(ICON_PX_LARGE) : ''].join('|');
   }
   // The distinct plugin selections placed in the given lists (rows and rotating members),
   // first occurrence order.
-  function collectSels(lists: any[]): any[] {
+  // `defaults[i]` is the default font of lists[i] (it resolves font 31): an icon selection placed
+  // in a large font gets px 46, so the same reading at two sizes takes two slots.
+  function collectSels(lists: any[], defaults?: number[]): any[] {
     const out: any[] = [];
     const seen: any = {};
+    let def = -1;
     function add(e: any): void {
       if (!e || typeof e !== 'object' || e.id !== 'p') { return; }
       const s = cleanSel(e.sel);
       if (!s) { return; }
+      delete s.px;
+      if (selHasIcon(s) && iconPxFor(normFont(e.font), def) === ICON_PX_LARGE) { s.px = ICON_PX_LARGE; }
       const k = selKey(s);
       if (!seen[k]) { seen[k] = true; out.push(s); }
     }
     for (let a = 0; a < lists.length; a++) {
       const list = Array.isArray(lists[a]) ? lists[a] : [];
+      def = (defaults && typeof defaults[a] === 'number') ? defaults[a] : -1;
       for (let i = 0; i < list.length; i++) {
         const slot = list[i];
         if (slot && slot.rotating) {

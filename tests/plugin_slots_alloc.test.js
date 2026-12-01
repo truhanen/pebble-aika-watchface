@@ -57,13 +57,13 @@ test('equality covers plugin / category / item / instanceId / property / shape /
 test('a previous slot written in the phone form (shape "icon", no label) matches the row selection', () => {
   const rowSel = sel('condition', { shape: 'i', label: 'WEATHER Condition' });
   const prev = [null, { plugin: 'W', category: 'weather', item: 'location', property: 'condition', shape: 'icon' }];
-  const r = allocatePluginSlots([[prow(rowSel, 'icon')], [], []], prev);
-  assert.strictEqual(r.lists[0][0].id, 145);
+  const r = allocatePluginSlots([[], [prow(rowSel, 'icon')], []], prev);   // left edge: default M Gothic = 23 px
+  assert.strictEqual(r.lists[1][0].id, 145);
 });
 
 test('selections are written in the phone form (plugins_parse round trip)', () => {
-  const r = allocatePluginSlots([[prow(sel('temperature', { instanceId: 'u1', iconProperty: 'condition', label: 'L' })),
-    prow(sel('condition', { shape: 'i' })), prow(sel('starts_at', { shape: 't' }))], [], []], []);
+  const r = allocatePluginSlots([[], [prow(sel('temperature', { instanceId: 'u1', iconProperty: 'condition', label: 'L' })),
+    prow(sel('condition', { shape: 'i' })), prow(sel('starts_at', { shape: 't' }))], []], []);
   const parsed = parseSelections(serializeSelections(r.selections));
   assert.deepStrictEqual(parsed, [
     { plugin: 'W', category: 'weather', item: 'location', instanceId: 'u1', property: 'temperature', iconProperty: 'condition' },

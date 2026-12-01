@@ -89,15 +89,20 @@ int main(void) {
   _Static_assert(sizeof(PluginSlot) * 8 <= 256, "8 slots fit one persist value");
   _Static_assert(sizeof(PluginSlot) * 8 * 4 == sizeof(PluginSlot) * PLUGIN_SLOT_COUNT, "4 blobs cover all slots");
 
-  // icon validation: 1..23 square-ish, palette 3 bytes, pixels h * ceil(w/2)
-  assert(PLUGIN_ICON_MAX_PIXELS == 276);
+  // icon validation: 1..46 square-ish, palette 3 bytes, pixels h * ceil(w/2)
+  assert(PLUGIN_ICON_MAX_PIXELS == 1058);
+  assert(PluginIcon_valid(46, 46, 3, 1058));
+  assert(!PluginIcon_valid(46, 46, 3, 1057));
+  assert(!PluginIcon_valid(47, 46, 3, 1081));
+  assert(!PluginIcon_valid(46, 47, 3, 1081));
   assert(PluginIcon_valid(23, 23, 3, 276));
+  assert(PluginIcon_valid(24, 23, 3, 276));
   assert(PluginIcon_valid(5, 4, 3, 12));
   assert(!PluginIcon_valid(23, 23, 3, 275));
   assert(!PluginIcon_valid(23, 23, 2, 276));
-  assert(!PluginIcon_valid(24, 23, 3, 276));
+  assert(!PluginIcon_valid(24, 23, 3, 275));
   assert(!PluginIcon_valid(0, 5, 3, 0));
-  assert(!PluginIcon_valid(5, 24, 3, 288));
+  assert(!PluginIcon_valid(5, 24, 3, 289));
 
   // rows are copied into a (possibly wider) destination stride, padding zeroed
   {

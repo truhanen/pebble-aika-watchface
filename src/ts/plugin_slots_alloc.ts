@@ -13,7 +13,7 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, migrateLegacyList, fmtFromLegacy, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { cleanSel, selKey, collectSels, selHasIcon, iconPxFor, normFont, ICON_PX_LARGE, migrateLegacyList, fmtFromLegacy, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 import { normalizeRows as normalizeCoinRows, labelFor as coinLabel } from './crypto_parse';
 import { normalizeRows as normalizeCurrencyRows, labelFor as pairLabel } from './currency_parse';
@@ -27,6 +27,7 @@ export function toStoredSelection(sel: any): PluginSelection {
   else if (sel.shape === 't') { out.shape = 't'; }
   else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; }
   if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
+  if (sel.px === ICON_PX_LARGE) { out.px = ICON_PX_LARGE; }   // 46 px icon (absent = 23)
   const fmt = (sel.shape === 'n' || sel.shape === 's') ? normalizeFmt(sel.fmt) : null;
   if (fmt) { out.fmt = fmt; }
   return out;
@@ -38,16 +39,23 @@ export interface Allocation {
   dropped: number;                         // distinct selections that did not fit
 }
 
-function rewriteEntry(e: any, slotOf: Record<string, number>): any {
+// Default font of the three lists (config_clay.ts defaultFont), in LIST_KEYS order: it resolves font 31.
+export const LIST_DEFAULT_FONTS = [7, 5, 5];
+
+function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any {
   if (!e || typeof e !== 'object' || e.id !== 'p') { return e; }
   const sel = cleanSel(e.sel);
+  if (sel) {
+    delete sel.px;
+    if (selHasIcon(sel) && iconPxFor(normFont(e.font), def) === ICON_PX_LARGE) { sel.px = ICON_PX_LARGE; }
+  }
   const slot = sel ? slotOf[selKey(sel)] : undefined;
   if (slot === undefined) { return { id: 0, ident: 'icon', font: e.font }; }
   return { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };
 }
 
 export function allocatePluginSlots(lists: any[], prev: (PluginSelection | null)[]): Allocation {
-  const distinct = collectSels(lists);
+  const distinct = collectSels(lists, LIST_DEFAULT_FONTS);
   const used: boolean[] = [];
   const slotOf: Record<string, number> = {};
   // keep the previous slot of every selection that is still placed
@@ -87,10 +95,10 @@ export function allocatePluginSlots(lists: any[], prev: (PluginSelection | null)
       if (slot && typeof slot === 'object' && slot.rotating) {
         const g: any = {};
         Object.keys(slot).forEach((key) => { g[key] = slot[key]; });
-        g.members = (Array.isArray(slot.members) ? slot.members : []).map((m: any) => rewriteEntry(m, slotOf));
+        g.members = (Array.isArray(slot.members) ? slot.members : []).map((m: any) => rewriteEntry(m, slotOf, LIST_DEFAULT_FONTS[a]));
         return g;
       }
-      return rewriteEntry(slot, slotOf);
+      return rewriteEntry(slot, slotOf, LIST_DEFAULT_FONTS[a]);
     }));
   }
   return { lists: out, selections: selections, dropped: dropped };

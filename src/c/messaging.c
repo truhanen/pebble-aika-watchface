@@ -30,7 +30,7 @@ void messaging_init(void (*processed_callback)(void)) {
 
   // Open AppMessage
   // inbox must hold the largest message: PluginData (32 slot records, up to ~1 KB) or a widget list + settings
-  app_message_open(1024, 64);
+  app_message_open(1400, 64);   // inbox: a 46x46 plugin icon message is ~1.1 kB
 
   // APP_LOG(APP_LOG_LEVEL_DEBUG, "Watch messaging is started!");
   app_message_register_inbox_received(inbox_received_callback);

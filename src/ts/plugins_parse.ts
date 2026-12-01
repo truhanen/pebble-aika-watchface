@@ -18,8 +18,9 @@ export const PLUGIN_WID_BASE = 144;  // matches WL_PLUGIN_WID_BASE in src/c/widg
 export const NO_DATA = '--';
 export const ICON_MARK = '@';        // PluginData value of a slot that shows a bitmap
 export const TIME_MARK = 'T';        // PluginData value prefix of a timestamp slot: "T<epoch seconds>"
-export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the size requested via iconPixelSize
-const MAX_ICON_DIM = 23;             // matches PLUGIN_ICON_MAX_DIM in src/c/plugin_slots.h
+export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the iconPixelSize requested for small / medium fonts
+export const ICON_PIXEL_SIZE_LARGE = 46;   // for XL and bigger fonts (config_widget_dialog.ts LARGE_ICON_FONTS)
+export const MAX_ICON_DIM = 46;      // matches PLUGIN_ICON_MAX_DIM in src/c/plugin_slots.h
 const MAX_VALUE_BYTES = 11;          // watch buffers are 12 incl. NUL
 const MAX_UNIT_BYTES = 11;
 const DELIM = '\x1f';
@@ -33,6 +34,7 @@ export interface PluginSelection {
   shape?: 'icon' | 't' | 's';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum'; hours: number };   // shape 's': a statistic over the next `hours` of a series property (seriesStat)
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
+  px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
   iconProperty?: string;  // numeric / timestamp / statistic selections: an icon property of the same item, shown beside the value
 }
 
@@ -83,6 +85,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     const fmt = normalizeFmt(raw.fmt);
     if (fmt) { sel.fmt = fmt; }
   }
+  if (raw.px === ICON_PIXEL_SIZE_LARGE && (sel.shape === 'icon' || sel.iconProperty)) { sel.px = ICON_PIXEL_SIZE_LARGE; }
   return sel;
 }
 
@@ -113,13 +116,14 @@ export function serializeSelections(value: any): string {
   return JSON.stringify(out);
 }
 
-// Selection groups sharing one subscription: same plugin + category + item.
+// Selection groups sharing one subscription: same plugin + category + item + icon size.
 export interface SelectionGroup {
   plugin?: string;
   category: string;
   item: string;
   properties: string[];
   slots: number[];
+  iconPx: number;         // the iconPixelSize (23 / 46) the group's icon slots need
   icons: boolean;         // some slot of the group shows an icon (icon selection or iconProperty): subscribe with iconPixelSize
 }
 
@@ -129,10 +133,12 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
   for (let i = 0; i < sels.length; i++) {
     const s = sels[i];
     if (!s) { continue; }
-    const key = (s.plugin || '') + '|' + s.category + '|' + s.item;
+    const hasIcon = s.shape === 'icon' || !!s.iconProperty;
+    const px = (hasIcon && s.px === ICON_PIXEL_SIZE_LARGE) ? ICON_PIXEL_SIZE_LARGE : ICON_PIXEL_SIZE;
+    const key = (s.plugin || '') + '|' + s.category + '|' + s.item + '|' + px;
     let g = byKey[key];
     if (!g) {
-      g = { plugin: s.plugin, category: s.category, item: s.item, properties: [], slots: [], icons: false };
+      g = { plugin: s.plugin, category: s.category, item: s.item, properties: [], slots: [], icons: false, iconPx: px };
       byKey[key] = g;
       groups.push(g);
     }

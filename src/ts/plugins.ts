@@ -16,7 +16,7 @@
 
 import { AIKA_PLUGIN } from './config_widget_dialog';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
-  buildPluginMessage, allNoData, iconMessages, pruneIconKeys, ICON_PIXEL_SIZE, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+  buildPluginMessage, allNoData, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
@@ -51,7 +51,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], fresh: 
     sub = Pebble.subscribeToSource!({
       plugin: g.plugin, category: g.category, item: g.item, properties: g.properties,
       maxStalenessMs: (fresh && g.plugin === AIKA_PLUGIN) ? 0 : undefined,
-      iconPixelSize: g.icons ? { w: ICON_PIXEL_SIZE, h: ICON_PIXEL_SIZE } : undefined,
+      iconPixelSize: g.icons ? { w: g.iconPx, h: g.iconPx } : undefined,
       onData: (env) => {
         finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)));
       },

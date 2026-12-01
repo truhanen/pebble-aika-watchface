@@ -151,7 +151,7 @@ test('decodeIcon: 23x23 icon decodes; bad size / palette / short pixels -> null'
   assert.strictEqual(P.decodeIcon({ pixels: b64(px23.slice(1)), palette: b64(pal), width: 23, height: 23 }), null);
   assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64([]), width: 23, height: 23 }), null);
   assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64(Array(17).fill(0xc0)), width: 23, height: 23 }), null);
-  assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64(pal), width: 24, height: 23 }), null);
+  assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64(pal), width: 47, height: 23 }), null);
   assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64(pal), width: 0, height: 23 }), null);
   assert.strictEqual(P.decodeIcon(null), null);
   // extra trailing bytes are cut to h * ceil(w/2); a smaller square (non-square request) works
@@ -272,11 +272,13 @@ test('docs/widget_contract.md documents the icon wire format as implemented', ()
   // the same constants on both sides: marker, 23 px icon box, 276-byte bitmap
   const h = fs.readFileSync(path.join(__dirname, '..', 'src', 'c', 'plugin_slots.h'), 'utf8');
   assert.ok(h.indexOf('#define PLUGIN_ICON_MARK   "' + P.ICON_MARK + '"') !== -1);
-  assert.ok(h.indexOf('#define PLUGIN_ICON_MAX_DIM    ' + P.ICON_PIXEL_SIZE) !== -1);
+  assert.ok(h.indexOf('#define PLUGIN_ICON_MAX_DIM    ' + P.MAX_ICON_DIM) !== -1);
+  assert.strictEqual(P.ICON_PIXEL_SIZE_LARGE, P.MAX_ICON_DIM);
   const wl = fs.readFileSync(path.join(__dirname, '..', 'src', 'c', 'widget_layout_calc.h'), 'utf8');
   assert.ok(wl.indexOf('#define WL_ICON_H ' + P.ICON_PIXEL_SIZE) !== -1);
   assert.ok(doc.indexOf('`' + P.ICON_MARK + '`') !== -1);
   assert.ok(doc.indexOf('276 bytes at 23 x 23') !== -1);
+  assert.ok(doc.indexOf('1058 bytes at 46 x 46') !== -1);
 });
 
 // ---- value + icon slots ----

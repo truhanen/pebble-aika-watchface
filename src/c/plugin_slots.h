@@ -51,12 +51,13 @@ void PluginTime_format(int hour, int minute, bool is24h, bool laterDay, char *bu
 PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index);
 
 /***** icons: 4bpp palette-indexed bitmaps (the plugin `icon` shape) *****/
-// Largest icon the phone sends: iconPixelSize is WL_ICON_H (23) square, rows of ceil(w/2) bytes.
-#define PLUGIN_ICON_MAX_DIM    23
-#define PLUGIN_ICON_MAX_PIXELS (PLUGIN_ICON_MAX_DIM * ((PLUGIN_ICON_MAX_DIM + 1) / 2))   // 276
+// Largest icon the phone sends: iconPixelSize is 23 (WL_ICON_H) square for the small / medium
+// fonts and 46 for XL and bigger (the widget's font picks it), rows of ceil(w/2) bytes.
+#define PLUGIN_ICON_MAX_DIM    46
+#define PLUGIN_ICON_MAX_PIXELS (PLUGIN_ICON_MAX_DIM * ((PLUGIN_ICON_MAX_DIM + 1) / 2))   // 1058
 #define PLUGIN_ICON_PALETTE_LEN 3     // GColor8: black, white, clear (palette index 0, 1, 2)
 
-// True iff a w x h icon with this palette / pixel byte count is acceptable: 1..23 each way,
+// True iff a w x h icon with this palette / pixel byte count is acceptable: 1..46 each way,
 // palette exactly 3 bytes, pixels exactly h * ceil(w/2) bytes.
 bool PluginIcon_valid(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen);
 

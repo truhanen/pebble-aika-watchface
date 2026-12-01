@@ -157,13 +157,12 @@ const config = [
         '(Default = M Gothic at the edges, XL Bitham in the center column), reorder with ' +
         '▲ / ▼, remove with ✕, and add more with “+ Add widget”. At most 32 different ' +
         'plugin readings can be used across the three lists.<br><br>' +
-        'The <b>Shown as</b> choice (<b>V◉</b> / <b>VU</b> / <b>V</b> / <b>◉</b>, also ' +
-        'shown at the end of each row) picks what is shown for that widget; <b>V</b> stands ' +
-        'for its <b>value</b> and <b>◉</b> for its <b>icon</b>: <b>V◉</b> = the value with ' +
-        'its icon (battery, steps, heart rate, …), <b>VU</b> = the value with its ' +
-        'unit (%, °C, h, bpm, UVI, a coin code, …), <b>V</b> = the value alone, making the ' +
-        'widget shorter so you can fit more along the edge, and <b>◉</b> = the icon alone. ' +
-        'A widget without an icon has no <b>V◉</b> or <b>◉</b> and starts with its unit.<br>' +
+        'The <b>Shown as</b> choice in the widget dialog picks what is shown with the value: ' +
+        '<b>Value &amp; icon</b> (battery, steps, heart rate, …), <b>Value &amp; unit</b> ' +
+        '(%, °C, h, bpm, a coin code, …), <b>Value</b> alone (shorter, so more fits along ' +
+        'the edge) or the <b>Icon</b> alone. Each row shows it in short at its end: ' +
+        '<b>VI</b>, <b>VU</b>, <b>V</b> or <b>I</b>. ' +
+        'A widget without an icon has no icon choices and starts with its unit.<br>' +
         '(Widgets with nothing to switch — Empty, the dates, Seconds and the widgets that ' +
         'only show an icon, such as Bluetooth or an icon from a plugin — have no choice.)<br><br>' +
         'Plugin entries come from the plugins installed on the phone and need a Pebble app ' +

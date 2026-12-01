@@ -78,8 +78,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // (tests/aika_plugin.test.js keeps the two equal). The 1.x electricity / crypto / currency
   // widgets migrate to it.
   const AIKA_PLUGIN = '55a7038e-c87b-432a-8816-50108f72670c';
-  // Button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
-  const IDENT_GLYPH: any = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
+  // Button labels: V = the value is shown, I = the icon symbol, U = the unit.
+  const IDENT_GLYPH: any = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
   // The dialog's "Shown as" chips use words; the row summaries keep the compact glyphs above.
   const IDENT_WORD: any = { icon: 'Value & icon', unit: 'Value & unit', none: 'Value', iconly: 'Icon' };
   const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
@@ -96,7 +96,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return out;
   }
   // The modes a plugin selection offers: an icon property is just the icon; a value with an
-  // icon property V◉/VU/V/◉; a value without one (and a series statistic) VU/V.
+  // icon property VI/VU/V/I; a value without one (and a series statistic) VU/V.
   function selIdentModes(sel: any): string[] {
     if (sel && sel.shape === 'i') { return []; }
     if (sel && sel.iconProperty) { return ['icon', 'unit', 'none', 'iconly']; }
@@ -117,7 +117,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (ident === 'none' || modes.indexOf(ident) !== -1) { return ident; }
     return modes[0];
   }
-  // What the row's identifier label shows: a plugin icon property always reads ◉.
+  // What the row's identifier label shows: a plugin icon property always reads I.
   function identShown(e: any): string {
     if (e.id === 'p' && e.sel && e.sel.shape === 'i') { return 'iconly'; }
     return resolveIdentOf(e, e.ident);

@@ -188,7 +188,7 @@ test('the chips write the selection: instanceId, property + shape, iconProperty'
   assert.strictEqual(s.iconProperty, 'condition');
   assert.strictEqual(s.property, 'temperature');
   assert.strictEqual(s.shape, 'n');
-  assert.strictEqual(m.value()[0].ident, 'icon', 'adding an icon switches to V◉');
+  assert.strictEqual(m.value()[0].ident, 'icon', 'adding an icon switches to VI');
   assert.strictEqual(m.label(0), 'WEATHER Temperature · Helsinki');
 });
 
@@ -221,7 +221,7 @@ test('Shown as: a plugin value without an icon offers VU / V', () => {
   assert.deepStrictEqual(d.on('ident'), ['Value & unit']);
 });
 
-test('Shown as: a plugin value with an icon property offers V◉ / VU / V / ◉', () => {
+test('Shown as: a plugin value with an icon property offers VI / VU / V / I', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
   assert.deepStrictEqual(d.chips('ident'), ['Value & unit', 'Value']);
@@ -233,14 +233,14 @@ test('Shown as: a plugin value with an icon property offers V◉ / VU / V / ◉'
   assert.deepStrictEqual(d.on('ident'), ['Value & unit']);
 });
 
-test('Shown as: a plugin icon property is ◉ only, fixed', () => {
+test('Shown as: a plugin icon property is I only, fixed', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
   d.tap('reading', 'Condition icon');
   assert.deepStrictEqual(d.chips('ident'), ['Icon']);
   assert.ok(d.chip('ident', 'Icon').hasAttribute('disabled'));
   d.done().click();
-  assert.strictEqual(m.root.querySelector('.wl-row .wl-idt').textContent, '◉');
+  assert.strictEqual(m.root.querySelector('.wl-row .wl-idt').textContent, 'I');
   assert.strictEqual(m.value()[0].sel.shape, 'i');
   assert.strictEqual(m.value()[0].ident, 'icon');
 });
@@ -439,7 +439,7 @@ test('leaving a series reading drops Function / Window and the statistic; an ico
   assert.strictEqual(s.iconProperty, 'condition');
 });
 
-test('a series reading with an icon property keeps both and offers V◉ / VU / V / ◉', () => {
+test('a series reading with an icon property keeps both and offers VI / VU / V / I', () => {
   const { m, d } = open([plug(Object.assign({}, HOURLY, { iconProperty: 'condition' }), 'icon')]);
   assert.deepStrictEqual(d.chips('ident'), ['Value & icon', 'Value & unit', 'Value', 'Icon']);
   d.done().click();

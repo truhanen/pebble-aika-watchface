@@ -37,7 +37,7 @@ test('the summary shows a compact font label and the identifier label', () => {
   assert.strictEqual(fnt(2).textContent, 'XL B');      // Default shows the list default font (XL Bitham)
   assert.ok(fnt(2).classList.contains('wl-def'));
   assert.ok(!fnt(0).classList.contains('wl-def'));
-  assert.deepStrictEqual([0, 1, 2].map((i) => idt(i).textContent), ['V◉', 'VU', 'V']);
+  assert.deepStrictEqual([0, 1, 2].map((i) => idt(i).textContent), ['VI', 'VU', 'V']);
 });
 
 test('icon-only widget (38) has no font label, Empty has one but no identifier', () => {
@@ -300,7 +300,7 @@ test('saved 1.x weather widgets load as rows bound to the Weather plugin (the co
   const row = (sel, ident, font) => ({ id: 'p', sel, ident, font });
   assert.deepStrictEqual(v[0], row(WSEL('temperature', 'n', { iconProperty: 'condition', label: 'WEATHER Temperature' }), 'icon', 31));
   assert.deepStrictEqual(v[1], row(WSEL('temperature', 'n', { iconProperty: 'condition', label: 'WEATHER Temperature' }), 'none', 5));
-  // an icon reading has no identifier choice: the config page stores 'icon' (shown as ◉), the same bytes as iconly
+  // an icon reading has no identifier choice: the config page stores 'icon' (shown as I), the same bytes as iconly
   assert.deepStrictEqual(v[2], row(WSEL('condition', 'i', { label: 'WEATHER Condition' }), 'icon', 6));
   assert.deepStrictEqual(v[3], row(WSEL('condition', 'i', { label: 'WEATHER Condition' }), 'icon', 4));
   assert.deepStrictEqual(v[4], row(WSEL('high', 'n', { label: 'WEATHER High' }), 'unit', 31));

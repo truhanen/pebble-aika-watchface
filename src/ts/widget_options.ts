@@ -105,8 +105,8 @@ export function memberOptions(): WidgetOption[] {
 // WidgetList_iconOnlyId() in src/c/widget_list.c. Battery's mode is the old widget 36.
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
 export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25];
-// Config button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
-export const IDENT_GLYPH: { [m: string]: string } = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
+// Config button labels: V = the value is shown, I = the icon symbol, U = the unit.
+export const IDENT_GLYPH: { [m: string]: string } = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
 export const IDENT_TITLE: { [m: string]: string } = {
   icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only'
 };

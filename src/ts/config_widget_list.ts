@@ -255,8 +255,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function catWord(category: string): string {
     return category === 'electricity' ? 'ELECTR' : String(category).toUpperCase();
   }
+  const ACRONYMS: string[] = ['uv', 'aqi', 'co', 'co2', 'no2', 'o3', 'so2', 'pm2.5', 'pm10', 'gps', 'id', 'ev', 'wifi'];
   function humanize(s: any): string {
-    return String(s === undefined || s === null ? '' : s).replace(/[_\-]+/g, ' ');
+    const words = String(s === undefined || s === null ? '' : s).replace(/[_\-]+/g, ' ').split(' ');
+    for (let i = 0; i < words.length; i++) {
+      if (ACRONYMS.indexOf(words[i].toLowerCase()) !== -1) { words[i] = words[i].toUpperCase(); }
+    }
+    return words.join(' ');
   }
   function capital(s: string): string {
     return s.charAt(0).toUpperCase() + s.substring(1);
@@ -458,10 +463,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   function detailRows(row: any, cat: any, defaultFont: number): any[] {
     const out = pluginDetailRows(row, cat);
-    const f = fontRow(row, defaultFont);
-    if (f) { out.push(f); }
     const id = identRow(row);
     if (id) { out.push(id); }
+    const f = fontRow(row, defaultFont);
+    if (f) { out.push(f); }
     return out;
   }
   // The row after tapping a chip of a detail row.
@@ -1199,21 +1204,22 @@ const widgetListComponent = {
   // MUST override min-width (else forced to 12rem, squeezing the summary).
   style:
     '.wl-row{display:flex;flex-direction:column;margin:0 0 6px 0}' +
-    '.wl-main,.wl-mmain{display:flex;align-items:center;flex-wrap:nowrap;min-width:0}' +
-    '.wl-sum{flex:1 1 0;min-width:0;display:flex;align-items:center;min-height:2.4rem;padding:0.15rem 0.5rem;' +
-      'box-sizing:border-box;background-color:#767676;color:#fff;border-radius:0.3rem;font-size:.85rem;' +
+    '.wl-main,.wl-mmain{display:flex;align-items:stretch;flex-wrap:nowrap;min-width:0}' +
+    '.wl-sum{flex:1 1 0;min-width:0;display:flex;align-items:center;min-height:2.4rem;padding:0.15rem 0.4rem;' +
+      'box-sizing:border-box;background-color:#767676;color:#fff;border-radius:0.3rem;font-size:.8rem;' +
       'line-height:1.15;cursor:pointer}' +
-    '.wl-lbl{flex:1 1 0;min-width:0;overflow:hidden;word-break:break-word}' +
-    '.wl-fnt{flex:0 0 auto;margin-left:.4rem;min-width:2rem;text-align:right;font-size:.72rem;color:#fff;white-space:nowrap}' +
+    '.wl-lbl{flex:1 1 0;min-width:0;overflow:hidden;word-break:break-word;display:-webkit-box;' +
+      '-webkit-box-orient:vertical;-webkit-line-clamp:2}' +
+    '.wl-fnt{flex:0 0 auto;margin-left:.3rem;min-width:1.6rem;text-align:right;font-size:.68rem;color:#fff;white-space:nowrap}' +
     '.wl-def{color:#c8c8c8}' +
-    '.wl-idt{flex:0 0 auto;margin-left:.3rem;width:1.9rem;text-align:center;font-size:.78rem;white-space:nowrap}' +
+    '.wl-idt{flex:0 0 auto;margin-left:.2rem;width:1.7rem;text-align:center;font-size:.74rem;white-space:nowrap}' +
     '.wl-hidden{opacity:.6}' +
     '.wl-ph{visibility:hidden}' +
-    '.wl-row .wl-main button,.wl-mem .wl-mmain button{flex:0 0 auto;min-width:0;width:2rem;height:2.4rem;' +
-      'margin:0 0 0 3px;padding:0;font-size:.85rem}' +
+    '.wl-row .wl-main button,.wl-mem .wl-mmain button{flex:0 0 auto;min-width:0;width:1.65rem;height:auto;min-height:2.4rem;' +
+      'margin:0 0 0 2px;padding:0;font-size:.7rem;line-height:1;border-radius:.3rem}' +
     '.wl-row button[disabled]{opacity:.35}' +
     '.wl-placeholder{flex:0 0 auto;visibility:hidden;pointer-events:none}' +
-    '.wl-btn-ph{width:2rem;height:2.4rem;margin:0 0 0 3px}' +
+    '.wl-btn-ph{width:1.65rem;min-height:2.4rem;margin:0 0 0 2px}' +
     '.wl-group{margin:6px 0 0 12px;padding:0;border-left:3px solid #767676}' +
     '.wl-introw{display:flex;align-items:center;margin:0 0 6px -12px;padding:6px 0 0 20px}' +
     '.wl-intlbl{margin:0 8px 0 0;color:#fff}' +
@@ -1224,15 +1230,15 @@ const widgetListComponent = {
     '.wl-madd{min-width:0;margin:2px 0 4px 0}' +
     '.wl-add{margin:8px 0 10px 0}' +
     // the picker dialog (plain DOM overlay on document.body, outside Clay's component styles)
-    '.wd-overlay{position:fixed;left:0;top:0;right:0;bottom:0;z-index:10000;background:rgba(0,0,0,.6);' +
+    '.wd-overlay{position:fixed;left:0;top:0;right:0;bottom:0;width:100%;max-width:100%;overflow:hidden;z-index:10000;background:rgba(0,0,0,.6);' +
       'display:flex;flex-direction:column;justify-content:flex-end}' +
-    '.wd-sheet{display:flex;flex-direction:column;height:calc(100% - 24px);background:#333;color:#fff;' +
+    '.wd-sheet{width:100%;min-width:0;max-width:100%;display:flex;flex-direction:column;height:calc(100% - 24px);background:#333;color:#fff;' +
       'border-radius:.6rem .6rem 0 0;overflow:hidden;font-size:.9rem}' +
     '.wd-head{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;padding:.35rem .5rem;background:#484848}' +
-    '.wd-head button{min-width:0;width:auto;height:2.2rem;margin:0;padding:0 .9rem;font-size:.9rem}' +
+    '.wd-head button{flex:0 0 auto;min-width:0;width:auto;height:2.2rem;margin:0;padding:0 .7rem;font-size:.85rem;line-height:1}' +
     '.wd-head .wd-cancel{background:#767676}' +
     '.wd-head .wd-done{background:#ff4700}' +
-    '.wd-title{font-weight:bold}' +
+    '.wd-title{font-weight:bold;flex:1 1 0;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.wd-done[disabled]{opacity:.4}' +
     '.wd-search{box-sizing:border-box;flex:0 0 auto;display:block;width:calc(100% - 1rem);height:2.2rem;margin:.4rem .5rem;' +
       'padding:0 .6rem;background:#1f1f1f;color:#fff;border:none;border-radius:.3rem;font-size:16px}' +
@@ -1243,13 +1249,14 @@ const widgetListComponent = {
     '.wd-lbl{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.wd-more{flex:0 0 auto;padding-left:.5rem;color:#bbb;font-size:1.1rem}' +
     '.wd-none{padding:1rem .5rem;color:#bbb}' +
-    '.wd-detail{flex:0 1 auto;max-height:50%;overflow-y:auto;padding:.3rem .5rem .5rem;background:#3d3d3d;border-top:1px solid #666}' +
+    '.wd-detail{min-width:0;overflow-x:hidden;flex:0 1 auto;max-height:50%;overflow-y:auto;padding:.3rem .5rem .5rem;background:#3d3d3d;border-top:1px solid #666}' +
     '.wd-note{display:none;margin:.2rem 0;font-size:.8rem;color:#f0c674}' +
     '.wd-note-on{display:block}' +
     '.wd-note-bad{color:#ff8a80}' +
     '.wd-drow{display:flex;align-items:flex-start;margin:.15rem 0}' +
-    '.wd-dlbl{flex:0 0 4.4rem;padding-top:.4rem;color:#bbb;font-size:.78rem}' +
-    '.wd-chips{display:flex;flex-wrap:wrap;flex:1 1 0;min-width:0}' +
+    '.wd-dlbl{flex:0 0 3.9rem;padding-top:.4rem;color:#bbb;font-size:.78rem}' +
+    '.wd-chips{display:flex;flex-wrap:wrap;flex:1 1 0;min-width:0;max-width:100%}' +
+    '.wd-drow[data-row="font"] .wd-chip{height:1.5rem;line-height:1.5rem;padding:0 .35rem;font-size:.68rem;margin:0 .2rem .2rem 0}' +
     '.wd-chip{min-width:0;width:auto;margin:0 .25rem .25rem 0;padding:0 .55rem;height:1.9rem;background:#767676;color:#fff;' +
       'border:none;border-radius:.3rem;font-size:.78rem;white-space:nowrap;text-transform:none;line-height:1.9rem}' +
     '.wd-chip.wd-on{background:#ff4700}' +

@@ -112,7 +112,7 @@ test('a plugin entry can be picked from a search result', () => {
 
 test('native entries show only Font and Shown as; Empty only Font; icon-only 38 and Rotating none', () => {
   const { d } = open([w(10)]);
-  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident']);
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font']);
   d.pick('EMPTY');
   assert.deepStrictEqual(d.rowKeys(), ['font']);
   d.pick('MISC bluetooth icon');
@@ -126,11 +126,11 @@ test('native entries show only Font and Shown as; Empty only Font; icon-only 38 
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'font', 'ident']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'ident', 'font']);
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.rowKeys(), ['reading', 'font', 'ident']);
+  assert.deepStrictEqual(d.rowKeys(), ['reading', 'ident', 'font']);
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }, { i: 'c', n: '' }];
   const o = open([w(0)], { catalogue: cat });
@@ -141,7 +141,7 @@ test('Which: only for multi-instance items, labelled by name else 1st / 2nd', ()
 test('Reading: numeric, timestamp and icon properties (icon shown as "Name ◉"); series skipped', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'Uv index', 'Condition ◉']);
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition ◉']);
   assert.deepStrictEqual(d.on('reading'), ['Temperature'], 'first property');
   d.pick('ELECTR Aika: spot price');
   assert.deepStrictEqual(d.chips('reading'), ['Price', 'Next cheap']);
@@ -327,7 +327,7 @@ test('a saved plugin row without the catalogue: stored label, "plugin not availa
   const d = m.open(0);
   assert.deepStrictEqual(d.current(), []);
   assert.ok(/WEATHER Temperature · Jyväskylä: plugin not available/.test(d.note()));
-  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident'], 'no plugin chips without the catalogue');
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font'], 'no plugin chips without the catalogue');
   assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
   assert.ok(!d.doneDisabled());
   d.tap('font', 'L Leco'); d.tap('ident', 'V');

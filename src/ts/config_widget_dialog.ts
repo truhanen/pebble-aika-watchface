@@ -237,8 +237,13 @@ export function migrateLegacyList(list: any, legacy: any): { list: any[]; change
 export function catWord(category: string): string {
   return category === 'electricity' ? 'ELECTR' : String(category).toUpperCase();
 }
+const ACRONYMS: string[] = ['uv', 'aqi', 'co', 'co2', 'no2', 'o3', 'so2', 'pm2.5', 'pm10', 'gps', 'id', 'ev', 'wifi'];
 export function humanize(s: any): string {
-  return String(s === undefined || s === null ? '' : s).replace(/[_\-]+/g, ' ');
+  const words = String(s === undefined || s === null ? '' : s).replace(/[_\-]+/g, ' ').split(' ');
+  for (let i = 0; i < words.length; i++) {
+    if (ACRONYMS.indexOf(words[i].toLowerCase()) !== -1) { words[i] = words[i].toUpperCase(); }
+  }
+  return words.join(' ');
 }
 export function capital(s: string): string {
   return s.charAt(0).toUpperCase() + s.substring(1);
@@ -440,10 +445,10 @@ export function identRow(row: any): any {
 }
 export function detailRows(row: any, cat: any, defaultFont: number): any[] {
   const out = pluginDetailRows(row, cat);
-  const f = fontRow(row, defaultFont);
-  if (f) { out.push(f); }
   const id = identRow(row);
   if (id) { out.push(id); }
+  const f = fontRow(row, defaultFont);
+  if (f) { out.push(f); }
   return out;
 }
 // The row after tapping a chip of a detail row.

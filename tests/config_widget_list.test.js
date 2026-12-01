@@ -402,3 +402,72 @@ test('every native option still encodes in the payload', () => {
     assert.ok(modes.length === 0 || modes.indexOf(v[0].ident) !== -1 || v[0].ident === 'none');
   });
 });
+
+// ---- dialog chrome: footer buttons and no scrolling of the page behind
+
+test('Cancel and Done are in a footer at the bottom of the sheet; the header holds only the title', () => {
+  const m = mount([w(10)]);
+  const d = m.open(0);
+  const sheet = d.overlay.querySelector('.wd-sheet');
+  const kids = Array.from(sheet.children).map((e) => e.className);
+  assert.strictEqual(kids[kids.length - 1], 'wd-foot', 'the footer is the last child');
+  assert.deepStrictEqual(Array.from(sheet.querySelector('.wd-foot').children).map((e) => e.textContent), ['Cancel', 'Done']);
+  assert.strictEqual(sheet.querySelector('.wd-head button'), null);
+  assert.strictEqual(sheet.querySelector('.wd-head .wd-title').textContent, 'Widget');
+  d.cancel();
+});
+
+function touch(target, type, y) {
+  const ev = new (target.ownerDocument.defaultView.Event)(type, { bubbles: true, cancelable: true });
+  ev.touches = [{ clientY: y }];
+  target.dispatchEvent(ev);
+  return ev;
+}
+
+test('while the dialog is open the page is pinned and its scroll position is restored on Cancel, Done and the backdrop', () => {
+  ['cancel', 'done', 'backdrop'].forEach((how) => {
+    const m = mount([w(10)]);
+    const win = m.dom.window;
+    Object.defineProperty(win, 'pageYOffset', { value: 420, configurable: true });
+    const scrolled = [];
+    win.scrollTo = (x, y) => { scrolled.push([x, y]); };
+    m.doc.body.style.overflow = 'auto';             // a pre-existing inline value comes back, not just ''
+    const d = m.open(0);
+    const b = m.doc.body.style;
+    assert.strictEqual(b.position, 'fixed');
+    assert.strictEqual(b.top, '-420px');
+    assert.strictEqual(b.overflow, 'hidden');
+    assert.strictEqual(m.doc.documentElement.style.overflow, 'hidden');
+    if (how === 'done') { d.done().click(); } else if (how === 'cancel') { d.cancel(); } else { d.backdrop(); }
+    assert.strictEqual(b.position, '');
+    assert.strictEqual(b.top, '');
+    assert.strictEqual(b.width, '');
+    assert.strictEqual(b.overflow, 'auto');
+    assert.strictEqual(m.doc.documentElement.style.overflow, '');
+    assert.deepStrictEqual(scrolled, [[0, 420]], how);
+  });
+});
+
+test('touch drags outside a scroller, or past its ends, are cancelled; drags a scroller can follow are not', () => {
+  const m = mount([w(10)]);
+  const d = m.open(0);
+  const list = d.overlay.querySelector('.wd-list');
+  const foot = d.overlay.querySelector('.wd-foot');
+  const set = (el, props) => Object.keys(props).forEach((k) => Object.defineProperty(el, k, { value: props[k], configurable: true }));
+  assert.ok(touch(foot, 'touchstart', 100) && touch(foot, 'touchmove', 140).defaultPrevented, 'the footer is not a scroller');
+  set(list, { scrollHeight: 1000, clientHeight: 300, scrollTop: 0 });
+  touch(list, 'touchstart', 100);
+  assert.ok(touch(list, 'touchmove', 140).defaultPrevented, 'dragging down at the top would chain to the page');
+  touch(list, 'touchstart', 100);
+  assert.ok(!touch(list, 'touchmove', 60).defaultPrevented, 'dragging up at the top scrolls the list');
+  set(list, { scrollTop: 700 });
+  touch(list, 'touchstart', 100);
+  assert.ok(touch(list, 'touchmove', 60).defaultPrevented, 'dragging up at the bottom would chain to the page');
+  touch(list, 'touchstart', 100);
+  assert.ok(!touch(list, 'touchmove', 140).defaultPrevented, 'dragging down at the bottom scrolls the list');
+  set(list, { scrollHeight: 300, clientHeight: 300, scrollTop: 0 });
+  touch(list, 'touchstart', 100);
+  assert.ok(touch(list, 'touchmove', 60).defaultPrevented, 'a list that fits does not scroll');
+  d.cancel();
+  assert.ok(!touch(list, 'touchmove', 60).defaultPrevented, 'no handler after close');
+});

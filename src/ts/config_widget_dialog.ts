@@ -419,7 +419,7 @@ export function findItem(cat: any, plugin: any, category: string, item: string):
   }
   return null;
 }
-// The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'}] (s = a series, marked ∿).
+// The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'}] (i = an icon, labelled "icon"; s = a series, labelled "series").
 export function itemProps(it: any): any[] {
   const out: any[] = [];
   const s = (it && Array.isArray(it.s)) ? it.s : [];
@@ -604,7 +604,7 @@ export function pluginDetailRows(row: any, cat: any): any[] {
   const rc: any[] = [];
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
-    rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' ◉' : (p.shape === 's' ? ' ∿' : '')),
+    rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' icon' : (p.shape === 's' ? ' series' : '')),
       p.property === sel.property && p.shape === normShape(sel.shape)));
   }
   out.push({ key: 'reading', label: 'Reading', chips: rc });
@@ -709,6 +709,61 @@ export function overLimit(row: any, others: any[]): boolean {
 function esc(s: any): string {
   return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
+// Keeps the page behind the dialog still while it is open: the body is pinned (position: fixed
+// at the current offset, the technique that also holds in iOS / Android webviews) and the
+// scroll position is restored exactly on unlock (idempotent). A touch drag is only allowed
+// inside a scroller (.wd-list / .wd-detail) that can still move in the drag's direction, so
+// the end of the dialog's own scrolling never chains to the page.
+function lockPageScroll(doc: any, overlay: any): () => void {
+  const win = doc.defaultView;
+  const body = doc.body, html = doc.documentElement;
+  const x = (win && (win.pageXOffset || 0)) || 0, y = (win && (win.pageYOffset || 0)) || 0;
+  const saved = { position: body.style.position, top: body.style.top, left: body.style.left,
+    right: body.style.right, width: body.style.width, overflow: body.style.overflow, htmlOverflow: html.style.overflow };
+  body.style.position = 'fixed';
+  body.style.top = (-y) + 'px';
+  body.style.left = (-x) + 'px';
+  body.style.right = '0';
+  body.style.width = '100%';
+  body.style.overflow = 'hidden';
+  html.style.overflow = 'hidden';
+  let startY = 0;
+  function scroller(t: any): any {
+    while (t && t !== overlay) {
+      if (t.classList && (t.classList.contains('wd-list') || t.classList.contains('wd-detail'))) { return t; }
+      t = t.parentNode;
+    }
+    return null;
+  }
+  function onStart(ev: any): void { startY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : 0; }
+  function onMove(ev: any): void {
+    const sc = scroller(ev.target);
+    const y1 = ev.touches && ev.touches[0] ? ev.touches[0].clientY : startY;
+    const dy = y1 - startY;   // > 0: the finger moves down = the content wants to scroll up
+    if (sc && sc.scrollHeight > sc.clientHeight) {
+      if (dy > 0 && sc.scrollTop > 0) { return; }
+      if (dy < 0 && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1) { return; }
+    }
+    if (ev.cancelable) { ev.preventDefault(); }
+  }
+  overlay.addEventListener('touchstart', onStart, { passive: true });
+  overlay.addEventListener('touchmove', onMove, { passive: false });
+  let done = false;
+  return function (): void {
+    if (done) { return; }
+    done = true;
+    overlay.removeEventListener('touchstart', onStart);
+    overlay.removeEventListener('touchmove', onMove);
+    body.style.position = saved.position;
+    body.style.top = saved.top;
+    body.style.left = saved.left;
+    body.style.right = saved.right;
+    body.style.width = saved.width;
+    body.style.overflow = saved.overflow;
+    html.style.overflow = saved.htmlOverflow;
+    try { if (win && win.scrollTo) { win.scrollTo(x, y); } } catch (e) { /* no scrolling here */ }
+  };
+}
 // Opens the sheet on `doc`. p = { title, natives, catalogue, top (EMPTY / Rotating offered),
 // current (a row), defaultFont, othersSels, onDone(row) }. Cancel / backdrop close without
 // calling onDone. Returns { close, overlay }.
@@ -723,20 +778,24 @@ export function openWidgetDialog(doc: any, p: any): any {
   overlay.className = 'wd-overlay';
   overlay.innerHTML =
     '<div class="wd-sheet" role="dialog" aria-label="' + esc(p.title || 'Widget') + '">' +
-    '<div class="wd-head"><button type="button" class="wd-cancel">Cancel</button>' +
-    '<span class="wd-title">' + esc(p.title || 'Widget') + '</span>' +
-    '<button type="button" class="wd-done">Done</button></div>' +
+    '<div class="wd-head"><span class="wd-title">' + esc(p.title || 'Widget') + '</span></div>' +
     '<input type="text" class="wd-search" placeholder="search…" aria-label="Search widgets" autocomplete="off">' +
     '<div class="wd-list" role="listbox"></div>' +
     '<div class="wd-detail"><div class="wd-note"></div><div class="wd-rows"></div></div>' +
+    '<div class="wd-foot"><button type="button" class="wd-cancel">Cancel</button>' +
+    '<button type="button" class="wd-done">Done</button></div>' +
     '</div>';
   doc.body.appendChild(overlay);
+  const unlock = lockPageScroll(doc, overlay);
   const listEl = overlay.querySelector('.wd-list');
   const noteEl = overlay.querySelector('.wd-note');
   const rowsEl = overlay.querySelector('.wd-rows');
   const doneEl = overlay.querySelector('.wd-done');
 
-  function close(): void { if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); } }
+  function close(): void {
+    if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); }
+    unlock();
+  }
 
   function renderList(): void {
     const shown = filterEntries(entries, query);

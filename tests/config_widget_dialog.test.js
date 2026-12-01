@@ -143,10 +143,10 @@ test('Which: only for multi-instance items, labelled by name else 1st / 2nd', ()
   assert.deepStrictEqual(o.d.chips('which'), ['1st', '2nd', '3rd']);
 });
 
-test('Reading: numeric, timestamp and icon and series properties (icon "Name ◉", series "Name ∿")', () => {
+test('Reading: numeric, timestamp and icon and series properties (icon "Name icon", series "Name series")', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition ◉', 'Hourly temperature ∿']);
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition icon', 'Hourly temperature series']);
   assert.deepStrictEqual(d.on('reading'), ['Temperature'], 'first property');
   d.pick('ELECTR Aika: spot price');
   assert.deepStrictEqual(d.chips('reading'), ['Price', 'Next cheap']);
@@ -157,7 +157,7 @@ test('Icon: only for a numeric / timestamp reading of an item with an icon prope
   d.pick('WEATHER Weather: location');
   assert.deepStrictEqual(d.chips('icon'), ['none', 'Condition']);
   assert.deepStrictEqual(d.on('icon'), ['none']);
-  d.tap('reading', 'Condition ◉');
+  d.tap('reading', 'Condition icon');
   assert.ok(d.rowKeys().indexOf('icon') === -1, 'no Icon row for an icon reading');
   d.tap('reading', 'High');
   assert.ok(d.rowKeys().indexOf('icon') !== -1);
@@ -236,7 +236,7 @@ test('Shown as: a plugin value with an icon property offers V◉ / VU / V / ◉'
 test('Shown as: a plugin icon property is ◉ only, fixed', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
-  d.tap('reading', 'Condition ◉');
+  d.tap('reading', 'Condition icon');
   assert.deepStrictEqual(d.chips('ident'), ['◉']);
   assert.ok(d.chip('ident', '◉').hasAttribute('disabled'));
   d.done().click();
@@ -249,7 +249,7 @@ test('switching the reading to an icon and back keeps a valid identifier', () =>
   const { d } = open();
   d.pick('WEATHER Weather: location');
   d.tap('ident', 'V');
-  d.tap('reading', 'Condition ◉');
+  d.tap('reading', 'Condition icon');
   d.tap('reading', 'High');
   assert.deepStrictEqual(d.on('ident'), ['VU'], 'back on a value the invalid \u25C9 falls back to the first mode');
 });
@@ -407,11 +407,11 @@ test('migrateLegacyEntry / migrateLegacyList', () => {
 
 const HOURLY = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'hi', hours: 12 } };
 
-test('Reading lists the series property marked ∿; picking it adds Function (hi) and Window (12 h) chips', () => {
+test('Reading lists the series property labelled "series"; picking it adds Function (hi) and Window (12 h) chips', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
-  d.tap('reading', 'Hourly temperature ∿');
+  d.tap('reading', 'Hourly temperature series');
   assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'fn', 'window', 'icon', 'dp', 'trim', 'ident', 'font']);
   assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum']);
   assert.deepStrictEqual(d.on('fn'), ['hi']);
@@ -428,7 +428,7 @@ test('Reading lists the series property marked ∿; picking it adds Function (hi
 
 test('leaving a series reading drops Function / Window and the statistic; an icon chip is allowed on a series reading', () => {
   const { m, d } = open([plug(HOURLY)]);
-  assert.deepStrictEqual(d.on('reading'), ['Hourly temperature ∿']);
+  assert.deepStrictEqual(d.on('reading'), ['Hourly temperature series']);
   d.tap('icon', 'Condition');
   d.tap('reading', 'High');
   assert.ok(d.rowKeys().indexOf('fn') === -1);
@@ -491,7 +491,7 @@ test('Decimals (auto, 0..4) and Drop digits (0..3) chips exist for numeric and s
   assert.deepStrictEqual(d.on('dp'), ['auto']);
   assert.deepStrictEqual(d.chips('trim'), ['0', '1', '2', '3']);
   assert.deepStrictEqual(d.on('trim'), ['0']);
-  d.tap('reading', 'Condition ◉');
+  d.tap('reading', 'Condition icon');
   assert.ok(d.rowKeys().indexOf('dp') === -1 && d.rowKeys().indexOf('trim') === -1, 'no format for an icon');
   d.pick('CALENDAR Calendar: event');
   assert.ok(d.rowKeys().indexOf('dp') === -1, 'no format for a timestamp');
@@ -520,7 +520,7 @@ test('the format chips write sel.fmt (omitted when default); different formats a
 
 test('switching to an icon or timestamp reading clears the format', () => {
   const { m, d } = open([plug(Object.assign({}, TEMP, { fmt: { dp: 1 } }))]);
-  d.tap('reading', 'Condition ◉');
+  d.tap('reading', 'Condition icon');
   d.done().click();
   assert.strictEqual(m.value()[0].sel.fmt, undefined);
 });

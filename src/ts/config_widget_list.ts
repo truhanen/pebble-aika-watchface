@@ -436,7 +436,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return null;
   }
-  // The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'}] (s = a series, marked ∿).
+  // The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'}] (i = an icon, labelled "icon"; s = a series, labelled "series").
   function itemProps(it: any): any[] {
     const out: any[] = [];
     const s = (it && Array.isArray(it.s)) ? it.s : [];
@@ -621,7 +621,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const rc: any[] = [];
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
-      rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' ◉' : (p.shape === 's' ? ' ∿' : '')),
+      rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' icon' : (p.shape === 's' ? ' series' : '')),
         p.property === sel.property && p.shape === normShape(sel.shape)));
     }
     out.push({ key: 'reading', label: 'Reading', chips: rc });
@@ -726,6 +726,61 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function esc(s: any): string {
     return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
+  // Keeps the page behind the dialog still while it is open: the body is pinned (position: fixed
+  // at the current offset, the technique that also holds in iOS / Android webviews) and the
+  // scroll position is restored exactly on unlock (idempotent). A touch drag is only allowed
+  // inside a scroller (.wd-list / .wd-detail) that can still move in the drag's direction, so
+  // the end of the dialog's own scrolling never chains to the page.
+  function lockPageScroll(doc: any, overlay: any): () => void {
+    const win = doc.defaultView;
+    const body = doc.body, html = doc.documentElement;
+    const x = (win && (win.pageXOffset || 0)) || 0, y = (win && (win.pageYOffset || 0)) || 0;
+    const saved = { position: body.style.position, top: body.style.top, left: body.style.left,
+      right: body.style.right, width: body.style.width, overflow: body.style.overflow, htmlOverflow: html.style.overflow };
+    body.style.position = 'fixed';
+    body.style.top = (-y) + 'px';
+    body.style.left = (-x) + 'px';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+    html.style.overflow = 'hidden';
+    let startY = 0;
+    function scroller(t: any): any {
+      while (t && t !== overlay) {
+        if (t.classList && (t.classList.contains('wd-list') || t.classList.contains('wd-detail'))) { return t; }
+        t = t.parentNode;
+      }
+      return null;
+    }
+    function onStart(ev: any): void { startY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : 0; }
+    function onMove(ev: any): void {
+      const sc = scroller(ev.target);
+      const y1 = ev.touches && ev.touches[0] ? ev.touches[0].clientY : startY;
+      const dy = y1 - startY;   // > 0: the finger moves down = the content wants to scroll up
+      if (sc && sc.scrollHeight > sc.clientHeight) {
+        if (dy > 0 && sc.scrollTop > 0) { return; }
+        if (dy < 0 && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1) { return; }
+      }
+      if (ev.cancelable) { ev.preventDefault(); }
+    }
+    overlay.addEventListener('touchstart', onStart, { passive: true });
+    overlay.addEventListener('touchmove', onMove, { passive: false });
+    let done = false;
+    return function (): void {
+      if (done) { return; }
+      done = true;
+      overlay.removeEventListener('touchstart', onStart);
+      overlay.removeEventListener('touchmove', onMove);
+      body.style.position = saved.position;
+      body.style.top = saved.top;
+      body.style.left = saved.left;
+      body.style.right = saved.right;
+      body.style.width = saved.width;
+      body.style.overflow = saved.overflow;
+      html.style.overflow = saved.htmlOverflow;
+      try { if (win && win.scrollTo) { win.scrollTo(x, y); } } catch (e) { /* no scrolling here */ }
+    };
+  }
   // Opens the sheet on `doc`. p = { title, natives, catalogue, top (EMPTY / Rotating offered),
   // current (a row), defaultFont, othersSels, onDone(row) }. Cancel / backdrop close without
   // calling onDone. Returns { close, overlay }.
@@ -740,20 +795,24 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     overlay.className = 'wd-overlay';
     overlay.innerHTML =
       '<div class="wd-sheet" role="dialog" aria-label="' + esc(p.title || 'Widget') + '">' +
-      '<div class="wd-head"><button type="button" class="wd-cancel">Cancel</button>' +
-      '<span class="wd-title">' + esc(p.title || 'Widget') + '</span>' +
-      '<button type="button" class="wd-done">Done</button></div>' +
+      '<div class="wd-head"><span class="wd-title">' + esc(p.title || 'Widget') + '</span></div>' +
       '<input type="text" class="wd-search" placeholder="search…" aria-label="Search widgets" autocomplete="off">' +
       '<div class="wd-list" role="listbox"></div>' +
       '<div class="wd-detail"><div class="wd-note"></div><div class="wd-rows"></div></div>' +
+      '<div class="wd-foot"><button type="button" class="wd-cancel">Cancel</button>' +
+      '<button type="button" class="wd-done">Done</button></div>' +
       '</div>';
     doc.body.appendChild(overlay);
+    const unlock = lockPageScroll(doc, overlay);
     const listEl = overlay.querySelector('.wd-list');
     const noteEl = overlay.querySelector('.wd-note');
     const rowsEl = overlay.querySelector('.wd-rows');
     const doneEl = overlay.querySelector('.wd-done');
 
-    function close(): void { if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); } }
+    function close(): void {
+      if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); }
+      unlock();
+    }
 
     function renderList(): void {
       const shown = filterEntries(entries, query);
@@ -1370,26 +1429,27 @@ const widgetListComponent = {
     '.wl-madd{min-width:0;margin:2px 0 4px 0}' +
     '.wl-add{margin:8px 0 10px 0}' +
     // the picker dialog (plain DOM overlay on document.body, outside Clay's component styles)
-    '.wd-overlay{position:fixed;left:0;top:0;right:0;bottom:0;width:100%;max-width:100%;overflow:hidden;z-index:10000;background:rgba(0,0,0,.6);' +
+    '.wd-overlay{position:fixed;left:0;top:0;right:0;bottom:0;width:100%;max-width:100%;overflow:hidden;overscroll-behavior:contain;z-index:10000;background:rgba(0,0,0,.6);' +
       'display:flex;flex-direction:column;justify-content:flex-end}' +
     '.wd-sheet{width:100%;min-width:0;max-width:100%;display:flex;flex-direction:column;height:calc(100% - 24px);background:#333;color:#fff;' +
       'border-radius:.6rem .6rem 0 0;overflow:hidden;font-size:.9rem}' +
-    '.wd-head{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;padding:.35rem .5rem;background:#484848}' +
-    '.wd-head button{flex:0 0 auto;min-width:0;width:auto;height:2.2rem;margin:0;padding:0 .7rem;font-size:.85rem;line-height:1}' +
-    '.wd-head .wd-cancel{background:#767676}' +
-    '.wd-head .wd-done{background:#ff4700}' +
-    '.wd-title{font-weight:bold;flex:1 1 0;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.wd-head{display:flex;align-items:center;justify-content:center;flex:0 0 auto;padding:.4rem .5rem;background:#484848}' +
+    '.wd-foot{display:flex;flex:0 0 auto;gap:.5rem;padding:.45rem .5rem calc(.45rem + env(safe-area-inset-bottom,0px));background:#484848;border-top:1px solid #666}' +
+    '.wd-foot button{flex:1 1 0;min-width:0;width:auto;height:2.4rem;margin:0;padding:0 .7rem;font-size:.9rem;line-height:1}' +
+    '.wd-foot .wd-cancel{background:#767676}' +
+    '.wd-foot .wd-done{background:#ff4700}' +
+    '.wd-title{font-weight:bold;font-size:.8rem;flex:1 1 0;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.wd-done[disabled]{opacity:.4}' +
     '.wd-search{box-sizing:border-box;flex:0 0 auto;display:block;width:calc(100% - 1rem);height:2.2rem;margin:.4rem .5rem;' +
       'padding:0 .6rem;background:#1f1f1f;color:#fff;border:none;border-radius:.3rem;font-size:16px}' +
-    '.wd-list{flex:1 1 0;min-height:6rem;overflow-y:auto;-webkit-overflow-scrolling:touch}' +
+    '.wd-list{flex:1 1 0;min-height:6rem;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}' +
     '.wd-item{display:flex;align-items:center;height:2rem;padding:0 .5rem;cursor:pointer;font-size:.85rem}' +
     '.wd-cur{background:#555}' +
     '.wd-mark{flex:0 0 1.1rem;color:#ff4700}' +
     '.wd-lbl{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.wd-more{flex:0 0 auto;padding-left:.5rem;color:#bbb;font-size:1.1rem}' +
     '.wd-none{padding:1rem .5rem;color:#bbb}' +
-    '.wd-detail{min-width:0;overflow-x:hidden;flex:0 1 auto;max-height:50%;overflow-y:auto;padding:.3rem .5rem .5rem;background:#3d3d3d;border-top:1px solid #666}' +
+    '.wd-detail{min-width:0;overflow-x:hidden;flex:0 1 auto;max-height:50%;overflow-y:auto;overscroll-behavior:contain;padding:.3rem .5rem .5rem;background:#3d3d3d;border-top:1px solid #666}' +
     '.wd-note{display:none;margin:.2rem 0;font-size:.8rem;color:#f0c674}' +
     '.wd-note-on{display:block}' +
     '.wd-note-bad{color:#ff8a80}' +

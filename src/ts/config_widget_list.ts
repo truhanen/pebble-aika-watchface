@@ -80,6 +80,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const AIKA_PLUGIN = '55a7038e-c87b-432a-8816-50108f72670c';
   // Button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
   const IDENT_GLYPH: any = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
+  // The dialog's "Shown as" chips use words; the row summaries keep the compact glyphs above.
+  const IDENT_WORD: any = { icon: 'Value & icon', unit: 'Value & unit', none: 'Value', iconly: 'Icon' };
   const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
 
   // ---- identifier modes
@@ -657,13 +659,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   function identRow(row: any): any {
     if (row.id === 'p' && row.sel.shape === 'i') {
-      return { key: 'ident', label: 'Shown as', chips: [chip('iconly', IDENT_GLYPH.iconly, true, true)] };
+      return { key: 'ident', label: 'Shown as', chips: [chip('iconly', IDENT_WORD.iconly, true, true)] };
     }
     const modes = identModesOf(row);
     if (modes.length === 0) { return null; }
     const cur = resolveIdentOf(row, row.ident);
     const chips: any[] = [];
-    for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_GLYPH[modes[i]], modes[i] === cur)); }
+    for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur)); }
     return { key: 'ident', label: 'Shown as', chips: chips };
   }
   function detailRows(row: any, cat: any, defaultFont: number): any[] {

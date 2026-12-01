@@ -335,7 +335,7 @@ test('the preset row (a statistic without a plugin) opens its dialog without chi
   assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h'], 'the fixed preset entry is the marked one');
   assert.deepStrictEqual(d.rowKeys(), ['dp', 'trim', 'ident', 'font'], 'only the number format, Shown as and Font');
   assert.ok(!/not available/.test(d.note()));
-  assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value & unit', 'Value']);
   d.done().click();
   assert.strictEqual(m.value()[0].sel.stat.hours, 12);
 });

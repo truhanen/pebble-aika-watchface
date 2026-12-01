@@ -327,12 +327,13 @@ test('a hidden legacy flat weather id (7 | 0x20) migrates to the temperature in 
   assert.strictEqual(v[1].sel.property, 'uv_index');
 });
 
-test('the preset row (a statistic without a plugin) opens its dialog without chips for readings and is "available"', () => {
+test('the preset row (a statistic without a plugin) opens its dialog without chips for readings, is "available" and marks the preset entry', () => {
   const m = mount([{ id: 'p', sel: { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
     stat: { fn: 'hi', hours: 12 } }, ident: 'unit', font: 31 }]);
   assert.strictEqual(m.label(0), 'STAT hi rain 12 h');
   const d = m.open(0);
-  assert.deepStrictEqual(d.current(), [], 'no list entry is marked: the preset is not a plugin pair');
+  assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h'], 'the fixed preset entry is the marked one');
+  assert.deepStrictEqual(d.rowKeys(), ['dp', 'trim', 'ident', 'font'], 'only the number format, Shown as and Font');
   assert.ok(!/not available/.test(d.note()));
   assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
   d.done().click();

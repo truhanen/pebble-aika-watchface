@@ -11,6 +11,8 @@
    ("@"); a timestamp slot's value is "T" + epoch seconds (TIME_MARK, formatted by the watch); a bitmap follows in one AppMessage per slot (buildIconMessage: PluginIconSlot / Width / Height / Palette /
    Pixels, byte arrays), so it never competes with PluginData. */
 
+import { trimDigits } from './crypto_format';
+
 export const MAX_PLUGINS = 32;       // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 export const PLUGIN_WID_BASE = 144;  // matches WL_PLUGIN_WID_BASE in src/c/widget_list.h
 export const NO_DATA = '--';
@@ -29,8 +31,9 @@ export interface PluginSelection {
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   property: string;
   shape?: 'icon' | 't' | 's';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`)
-  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum'; hours: number };   // shape 's': a statistic over the next `hours` of a series property (computed in phase 6; reads "--" until then)
-  iconProperty?: string;  // numeric / timestamp selections: an icon property of the same item, shown beside the value
+  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum'; hours: number };   // shape 's': a statistic over the next `hours` of a series property (seriesStat)
+  fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
+  iconProperty?: string;  // numeric / timestamp / statistic selections: an icon property of the same item, shown beside the value
 }
 
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
@@ -43,6 +46,17 @@ export interface PluginResult { slot: number; value: string; unit: string; icon?
 
 function str(v: any): string | undefined {
   return (typeof v === 'string' && v !== '') ? v : undefined;
+}
+
+// A stored number format -> {dp?: 0..4, trim?: 1..3}, or null when it is all defaults.
+export function normalizeFmt(raw: any): { dp?: number; trim?: number } | null {
+  if (!raw || typeof raw !== 'object') { return null; }
+  const out: { dp?: number; trim?: number } = {};
+  const dp = (raw.dp === undefined || raw.dp === null || raw.dp === '') ? NaN : parseInt(raw.dp, 10);
+  if (!isNaN(dp) && dp >= 0 && dp <= 4) { out.dp = dp; }
+  const trim = parseInt(raw.trim, 10);
+  if (!isNaN(trim) && trim >= 1) { out.trim = trim > 3 ? 3 : trim; }
+  return (out.dp === undefined && out.trim === undefined) ? null : out;
 }
 
 // One stored selection -> a clean PluginSelection, or null when unusable.
@@ -64,7 +78,11 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     sel.stat = { fn: st.fn, hours: hours };
   }
   const iconProp = str(raw.iconProperty);
-  if (iconProp && (sel.shape === undefined || sel.shape === 't') && iconProp !== property) { sel.iconProperty = iconProp; }
+  if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's') && iconProp !== property) { sel.iconProperty = iconProp; }
+  if (sel.shape === undefined || sel.shape === 's') {
+    const fmt = normalizeFmt(raw.fmt);
+    if (fmt) { sel.fmt = fmt; }
+  }
   return sel;
 }
 
@@ -110,7 +128,7 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
   const byKey: Record<string, SelectionGroup> = {};
   for (let i = 0; i < sels.length; i++) {
     const s = sels[i];
-    if (!s || s.shape === 's') { continue; }   // series statistics are not subscribed to yet (phase 6): their slot reads "--"
+    if (!s) { continue; }
     const key = (s.plugin || '') + '|' + s.category + '|' + s.item;
     let g = byKey[key];
     if (!g) {
@@ -153,6 +171,57 @@ export function formatNumber(n: any): string {
   if (s.indexOf('.') !== -1) { s = s.replace(/0+$/, '').replace(/\.$/, ''); }
   if (s === '-0') { s = '0'; }
   return s.length > MAX_VALUE_BYTES ? NO_DATA : s;
+}
+
+// A reading as text per the selection's number format: auto (no fmt) = formatNumber; `dp` =
+// that many decimals, trailing zeros kept; `trim` drops that many leading digit characters
+// (crypto_format.ts trimDigits: "1.160" -> "160"; nothing left -> "--"). More than 11 bytes -> "--".
+export function formatValue(n: any, fmt?: { dp?: number; trim?: number } | null): string {
+  if (typeof n !== 'number' || !isFinite(n)) { return NO_DATA; }
+  if (!fmt || (fmt.dp === undefined && !fmt.trim)) { return formatNumber(n); }
+  let s = fmt.dp !== undefined ? n.toFixed(fmt.dp) : formatNumber(n);
+  if (s === NO_DATA) { return NO_DATA; }
+  if (/^-0(\.0*)?$/.test(s)) { s = s.substring(1); }
+  if (fmt.trim) { s = trimDigits(s, fmt.trim); }
+  return (s === NO_DATA || s.length > MAX_VALUE_BYTES) ? NO_DATA : s;
+}
+
+// The statistic of a series property over the next `hours`: `prop` = the envelope property
+// { series: { start, stepSec, numericValue: { values: (number|null)[], unit? } } } (Pebble plugin
+// SeriesShape). Point i covers [start + i*stepSec, start + (i+1)*stepSec); every point that
+// overlaps [nowS, nowS + hours*3600) counts, so the step containing `nowS` counts whole even when
+// partly past, and a point starting exactly at the window end does not. null / non-finite points
+// are skipped. fn: hi = max, lo = min, avg = mean, sum = sum. Returns null when the property is
+// no time series, or no point is left. The unit is the series unit over the window ("mm/12h");
+// a unit that is already a fraction ("c/kWh") stays as it is (it cannot be split twice).
+export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS: number): { value: number; unit: string } | null {
+  const ser = prop ? prop.series : undefined;
+  const nv = ser ? ser.numericValue : undefined;
+  if (!ser || !nv || !Array.isArray(nv.values)) { return null; }
+  const start = ser.start, step = ser.stepSec;
+  if (typeof start !== 'number' || typeof step !== 'number' || !isFinite(start) || !(step > 0)) { return null; }
+  const end = nowS + stat.hours * 3600;
+  let count = 0, sum = 0, hi = -Infinity, lo = Infinity;
+  for (let i = 0; i < nv.values.length; i++) {
+    const t0 = start + i * step;
+    if (t0 >= end) { break; }
+    if (t0 + step <= nowS) { continue; }
+    const v = nv.values[i];
+    if (typeof v !== 'number' || !isFinite(v)) { continue; }
+    count++; sum += v;
+    if (v > hi) { hi = v; }
+    if (v < lo) { lo = v; }
+  }
+  if (count === 0) { return null; }
+  const value = stat.fn === 'hi' ? hi : stat.fn === 'lo' ? lo : stat.fn === 'avg' ? sum / count : sum;
+  const base = typeof nv.unit === 'string' ? nv.unit.replace(/[\x00-\x1f]/g, '') : '';
+  let unit: string;
+  if (base.indexOf('/') !== -1) { unit = truncateUtf8(base, MAX_UNIT_BYTES); }
+  else {
+    const suffix = '/' + stat.hours + 'h';
+    unit = truncateUtf8(base, MAX_UNIT_BYTES - suffix.length) + suffix;
+  }
+  return { value: value, unit: unit };
 }
 
 // Cut `s` to at most `max` UTF-8 bytes without splitting a character.
@@ -260,10 +329,18 @@ function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
 // + unit, or "--" / "" when the instance, property or shape is missing. A timestamp selection
 // carries "T<epoch>" (timestampValue), formatted on the watch. A numeric selection with an iconProperty also carries that
 // property's icon when it decoded (else the slot is a plain value slot).
-export function resultFor(slot: number, sel: PluginSelection, envelope: any): PluginResult {
-  if (sel.shape === 's') { return noData(slot); }   // series statistics: phase 6 computes them
+export function resultFor(slot: number, sel: PluginSelection, envelope: any, nowS?: number): PluginResult {
   const inst = pickInstance(envelope, sel.instanceId);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
+  if (sel.shape === 's') {
+    const st = sel.stat ? seriesStat(prop, sel.stat, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) : null;
+    const text = st ? formatValue(st.value, sel.fmt) : NO_DATA;
+    if (!st || text === NO_DATA) { return noData(slot); }
+    const sres: PluginResult = { slot: slot, value: text, unit: st.unit };
+    const sicon = iconOf(inst, sel);
+    if (sicon) { sres.icon = sicon; }
+    return sres;
+  }
   if (sel.shape === 'icon') {
     const icon = decodeIcon(prop ? (prop as any).icon : undefined);
     return icon ? { slot: slot, value: ICON_MARK, unit: '', icon: icon } : noData(slot);
@@ -279,7 +356,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any): Pl
   }
   const nv = prop ? prop.numericValue : undefined;
   if (!nv || typeof nv.value !== 'number') { return noData(slot); }
-  const value = formatNumber(nv.value);
+  const value = formatValue(nv.value, sel.fmt);
   if (value === NO_DATA) { return noData(slot); }
   const unit = typeof nv.unit === 'string'
     ? truncateUtf8(nv.unit.replace(/[\x00-\x1f]/g, ''), MAX_UNIT_BYTES) : '';

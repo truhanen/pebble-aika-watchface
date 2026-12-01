@@ -13,8 +13,8 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, migrateLegacyList, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
-import { PluginSelection } from './plugins_parse';
+import { cleanSel, selKey, collectSels, migrateLegacyList, fmtFromLegacy, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { PluginSelection, normalizeFmt } from './plugins_parse';
 import { normalizeRows as normalizeCoinRows, labelFor as coinLabel } from './crypto_parse';
 import { normalizeRows as normalizeCurrencyRows, labelFor as pairLabel } from './currency_parse';
 
@@ -27,6 +27,8 @@ export function toStoredSelection(sel: any): PluginSelection {
   else if (sel.shape === 't') { out.shape = 't'; }
   else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; }
   if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
+  const fmt = (sel.shape === 'n' || sel.shape === 's') ? normalizeFmt(sel.fmt) : null;
+  if (fmt) { out.fmt = fmt; }
   return out;
 }
 
@@ -98,13 +100,38 @@ export const LIST_KEYS = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'];
 
 // The display names of the configured coins / pairs ({ c: { wid: 'BTC/USD' }, u: { wid: 'EUR/USD' } }
 // from the Clay CryptoList / CurrencyList), the label snapshots of the migrated 1.x
-// crypto / currency rows (migrateAikaEntry in config_widget_dialog.ts).
-export function legacyNames(stored: any): { c: Record<string, string>; u: Record<string, string> } {
-  const out = { c: {} as Record<string, string>, u: {} as Record<string, string> };
+// crypto / currency rows (migrateAikaEntry in config_widget_dialog.ts), plus the number format
+// the rows' 1.x precision / trim become ({ cf: { wid: {dp?, trim?} }, uf: ... }, only for rows that
+// still carry p / t: legacyFormats).
+export function legacyNames(stored: any): { c: Record<string, string>; u: Record<string, string>; cf: Record<string, any>; uf: Record<string, any> } {
+  const out = { c: {} as Record<string, string>, u: {} as Record<string, string>, cf: {} as Record<string, any>, uf: {} as Record<string, any> };
   if (!stored || typeof stored !== 'object') { return out; }
   normalizeCoinRows(stored.CryptoList).forEach((r) => { out.c[String(r.wid)] = coinLabel(r); });
   normalizeCurrencyRows(stored.CurrencyList).forEach((r) => { out.u[String(r.wid)] = pairLabel(r); });
+  out.cf = legacyFormats(stored.CryptoList);
+  out.uf = legacyFormats(stored.CurrencyList);
   return out;
+}
+
+// { wid: {dp?, trim?} } from the raw coin / pair rows that still hold the 1.x `p` / `t` fields.
+function legacyFormats(rows: any): Record<string, any> {
+  const out: Record<string, any> = {};
+  (Array.isArray(rows) ? rows : []).forEach((r: any) => {
+    if (!r || typeof r !== 'object' || (r.p === undefined && r.t === undefined)) { return; }
+    const f = fmtFromLegacy(r.p, r.t);
+    if (f) { out[String(parseInt(r.wid, 10))] = f; }
+  });
+  return out;
+}
+
+// Drops the 1.x precision / trim fields of the raw coin / pair rows once the widgets carry the
+// format; true when any row had one.
+function dropLegacyFormats(rows: any): boolean {
+  let changed = false;
+  (Array.isArray(rows) ? rows : []).forEach((r: any) => {
+    if (r && typeof r === 'object' && (r.p !== undefined || r.t !== undefined)) { delete r.p; delete r.t; changed = true; }
+  });
+  return changed;
 }
 
 // Migrates 1.x plugin rows (id 144+n), weather widgets and electricity / crypto / currency
@@ -123,5 +150,8 @@ export function migrateClaySettings(stored: any, selections: (PluginSelection | 
     if (r.changed) { stored[k] = r.list; changed = true; }
   });
   if (stored.PluginList !== undefined) { delete stored.PluginList; changed = true; }
+  // the rows' precision / trim live on the widgets now (sel.fmt); dropping them keeps this idempotent
+  if (dropLegacyFormats(stored.CryptoList)) { changed = true; }
+  if (dropLegacyFormats(stored.CurrencyList)) { changed = true; }
   return changed;
 }

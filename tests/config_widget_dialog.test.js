@@ -38,7 +38,7 @@ test('list: one plugin entry per (plugin, category, item) with a n / i / t prope
   assert.ok(items.indexOf('ELECTR Aika: spot price') !== -1, 'electricity category word is ELECTR');
   assert.ok(items.indexOf('FINANCE Aika: crypto') !== -1 && items.indexOf('FINANCE Aika: currency') !== -1, 'Aika\'s own plugin is listed like any other');
   assert.ok(!items.some((l) => /Prefs|units/.test(l)), 'preferences skipped');
-  assert.ok(!items.some((l) => /series only/.test(l)), 'a series-only item has no usable reading');
+  assert.ok(items.indexOf('MISC Misc: series only') !== -1, 'a series-only item is listed: its reading is a statistic');
 });
 
 test('list: a plugin entry follows the last native entry of its category; other categories come after, A-Z', () => {
@@ -131,11 +131,11 @@ test('native entries show only Font and Shown as; Empty only Font; icon-only 38 
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'ident', 'font']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'dp', 'trim', 'ident', 'font']);
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.rowKeys(), ['reading', 'ident', 'font']);
+  assert.deepStrictEqual(d.rowKeys(), ['reading', 'dp', 'trim', 'ident', 'font']);
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }, { i: 'c', n: '' }];
   const o = open([w(0)], { catalogue: cat });
@@ -143,10 +143,10 @@ test('Which: only for multi-instance items, labelled by name else 1st / 2nd', ()
   assert.deepStrictEqual(o.d.chips('which'), ['1st', '2nd', '3rd']);
 });
 
-test('Reading: numeric, timestamp and icon properties (icon shown as "Name ◉"); series skipped', () => {
+test('Reading: numeric, timestamp and icon and series properties (icon "Name ◉", series "Name ∿")', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition ◉']);
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition ◉', 'Hourly temperature ∿']);
   assert.deepStrictEqual(d.on('reading'), ['Temperature'], 'first property');
   d.pick('ELECTR Aika: spot price');
   assert.deepStrictEqual(d.chips('reading'), ['Price', 'Next cheap']);
@@ -322,7 +322,8 @@ test('without a catalogue there are no plugin entries', () => {
     const m = mount([w(0)], { catalogue: cat });
     const items = m.open(0).items();
     assert.ok(!items.some((l) => /›|Weather:|Phone:/.test(l)));
-    assert.strictEqual(items.length, STATIC_WIDGETS.length);
+    assert.strictEqual(items.length, STATIC_WIDGETS.length + 1, 'the natives and the statistic preset');
+    assert.strictEqual(items[items.length - 1], 'STAT hi rain 12 h');
   });
 });
 
@@ -400,4 +401,147 @@ test('migrateLegacyEntry / migrateLegacyList', () => {
   assert.strictEqual(r.list[1].members[0].sel.shape, 'i');
   assert.strictEqual(r.list[1].interval, 2);
   assert.ok(!dlg.migrateLegacyList([nat], legacy).changed);
+});
+
+// ----------------------------------------------------------------------- series statistics (phase 6)
+
+const HOURLY = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'hi', hours: 12 } };
+
+test('Reading lists the series property marked ∿; picking it adds Function (hi) and Window (12 h) chips', () => {
+  const { m, d } = open();
+  d.pick('WEATHER Weather: location');
+  assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
+  d.tap('reading', 'Hourly temperature ∿');
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'fn', 'window', 'icon', 'dp', 'trim', 'ident', 'font']);
+  assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum']);
+  assert.deepStrictEqual(d.on('fn'), ['hi']);
+  assert.deepStrictEqual(d.chips('window'), ['1 h', '3 h', '6 h', '12 h', '24 h', '48 h']);
+  assert.deepStrictEqual(d.on('window'), ['12 h']);
+  d.tap('fn', 'avg');
+  d.tap('window', '24 h');
+  d.done().click();
+  const s = m.value()[0].sel;
+  assert.strictEqual(s.shape, 's');
+  assert.deepStrictEqual(s.stat, { fn: 'avg', hours: 24 });
+  assert.strictEqual(m.label(0), 'WEATHER avg Hourly temperature 24 h · Jyväskylä');
+});
+
+test('leaving a series reading drops Function / Window and the statistic; an icon chip is allowed on a series reading', () => {
+  const { m, d } = open([plug(HOURLY)]);
+  assert.deepStrictEqual(d.on('reading'), ['Hourly temperature ∿']);
+  d.tap('icon', 'Condition');
+  d.tap('reading', 'High');
+  assert.ok(d.rowKeys().indexOf('fn') === -1);
+  d.done().click();
+  const s = m.value()[0].sel;
+  assert.strictEqual(s.shape, 'n');
+  assert.strictEqual(s.stat, undefined);
+  assert.strictEqual(s.iconProperty, 'condition');
+});
+
+test('a series reading with an icon property keeps both and offers V◉ / VU / V / ◉', () => {
+  const { m, d } = open([plug(Object.assign({}, HOURLY, { iconProperty: 'condition' }), 'icon')]);
+  assert.deepStrictEqual(d.chips('ident'), ['V◉', 'VU', 'V', '◉']);
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.iconProperty, 'condition');
+});
+
+test('the preset entry "STAT hi rain 12 h" is the last list entry, always present; picking it sets the preset (no plugin)', () => {
+  const { m, d } = open();
+  const items = d.items();
+  assert.strictEqual(items[items.length - 1], 'STAT hi rain 12 h');
+  assert.ok(!/›/.test(d.item('STAT hi rain 12 h').textContent), 'no plugin detail marker');
+  d.pick('STAT hi rain 12 h');
+  assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h']);
+  assert.deepStrictEqual(d.rowKeys(), ['dp', 'trim', 'ident', 'font']);
+  d.done().click();
+  const r = m.value()[0];
+  assert.deepStrictEqual(r.sel, { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+    stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' });
+  assert.strictEqual(r.sel.plugin, undefined);
+  assert.strictEqual(m.label(0), 'STAT hi rain 12 h');
+});
+
+test('the preset entry works without any catalogue and marks a preset row (not the plugin entries)', () => {
+  const m = mount([w(0)], { catalogue: null });
+  const d = m.open(0);
+  assert.strictEqual(d.items()[d.items().length - 1], 'STAT hi rain 12 h');
+  const o = open([plug({ category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's', stat: { fn: 'hi', hours: 12 } })]);
+  assert.deepStrictEqual(o.d.current(), ['STAT hi rain 12 h'], 'plugin entry WEATHER Weather: location is not marked');
+  const p = open([plug(HOURLY)]);
+  assert.deepStrictEqual(p.d.current(), ['WEATHER Weather: location'], 'a statistic of a plugin marks its plugin entry');
+});
+
+test('summaries: a statistic reads "CAT fn Reading N h"; selKey separates function, window and format', () => {
+  assert.strictEqual(dlg.selLabel(HOURLY, SAMPLE_CATALOGUE), 'WEATHER hi Hourly temperature 12 h · Jyväskylä');
+  assert.strictEqual(dlg.selLabel(Object.assign({}, HOURLY, { stat: { fn: 'sum', hours: 3 } }), SAMPLE_CATALOGUE), 'WEATHER sum Hourly temperature 3 h · Jyväskylä');
+  const k = (x) => dlg.selKey(dlg.cleanSel(x));
+  assert.notStrictEqual(k(HOURLY), k(Object.assign({}, HOURLY, { stat: { fn: 'lo', hours: 12 } })));
+  assert.notStrictEqual(k(HOURLY), k(Object.assign({}, HOURLY, { stat: { fn: 'hi', hours: 6 } })));
+  assert.notStrictEqual(k(HOURLY), k(Object.assign({}, HOURLY, { fmt: { dp: 1 } })));
+  assert.strictEqual(k(HOURLY), k(Object.assign({}, HOURLY, { fmt: {} })), 'an all-default format is no format');
+});
+
+// ----------------------------------------------------------------------- number format (part B)
+
+test('Decimals (auto, 0..4) and Drop digits (0..3) chips exist for numeric and series readings only', () => {
+  const { d } = open();
+  d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(d.chips('dp'), ['auto', '0', '1', '2', '3', '4']);
+  assert.deepStrictEqual(d.on('dp'), ['auto']);
+  assert.deepStrictEqual(d.chips('trim'), ['0', '1', '2', '3']);
+  assert.deepStrictEqual(d.on('trim'), ['0']);
+  d.tap('reading', 'Condition ◉');
+  assert.ok(d.rowKeys().indexOf('dp') === -1 && d.rowKeys().indexOf('trim') === -1, 'no format for an icon');
+  d.pick('CALENDAR Calendar: event');
+  assert.ok(d.rowKeys().indexOf('dp') === -1, 'no format for a timestamp');
+  d.pick('FINANCE Aika: crypto');
+  assert.ok(d.rowKeys().indexOf('dp') !== -1);
+});
+
+test('the format chips write sel.fmt (omitted when default); different formats are different selections', () => {
+  const { m, d } = open();
+  d.pick('FINANCE Aika: crypto');
+  d.tap('dp', '2');
+  d.tap('trim', '1');
+  assert.deepStrictEqual(d.on('dp'), ['2']);
+  d.done().click();
+  const s = m.value()[0].sel;
+  assert.deepStrictEqual(s.fmt, { dp: 2, trim: 1 });
+  const m2 = open([plug(s)]);
+  m2.d.tap('dp', 'auto');
+  m2.d.tap('trim', '0');
+  m2.d.done().click();
+  assert.strictEqual(m2.m.value()[0].sel.fmt, undefined);
+  const other = Object.assign({}, s, { fmt: { dp: 3 } });
+  assert.notStrictEqual(dlg.selKey(s), dlg.selKey(other));
+  assert.strictEqual(dlg.collectSels([[plug(s), plug(other), plug(s)]]).length, 2);
+});
+
+test('switching to an icon or timestamp reading clears the format', () => {
+  const { m, d } = open([plug(Object.assign({}, TEMP, { fmt: { dp: 1 } }))]);
+  d.tap('reading', 'Condition ◉');
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.fmt, undefined);
+});
+
+test('cleanFmt: dp 0..4 (0 counts), trim 1..3 (clamped); anything else is dropped', () => {
+  assert.deepStrictEqual(dlg.cleanFmt({ dp: 0 }), { dp: 0 });
+  assert.deepStrictEqual(dlg.cleanFmt({ dp: '2', trim: 9 }), { dp: 2, trim: 3 });
+  assert.strictEqual(dlg.cleanFmt({ dp: 7, trim: 0 }), null);
+  assert.strictEqual(dlg.cleanFmt({ dp: null }), null);
+  assert.strictEqual(dlg.cleanFmt('x'), null);
+});
+
+test('migration: precision / trim of the 1.x coin and pair rows become sel.fmt (p < 0 stays auto, p capped at 4, trim at 3)', () => {
+  const names = { c: { 200: 'BTC/USD', 201: 'XRP/USD' }, u: { 216: 'EUR/USD' },
+    cf: { 200: { dp: 2, trim: 1 } }, uf: { 216: { dp: 4 } } };
+  const r = [200, 201, 216].map((id) => dlg.migrateLegacyEntry({ id, ident: 'unit', font: 31 }, null, names));
+  assert.deepStrictEqual(r[0].sel.fmt, { dp: 2, trim: 1 });
+  assert.strictEqual(r[1].sel.fmt, undefined);
+  assert.deepStrictEqual(r[2].sel.fmt, { dp: 4 });
+  assert.deepStrictEqual(dlg.fmtFromLegacy(-3, 0), null);
+  assert.deepStrictEqual(dlg.fmtFromLegacy(8, 5), { dp: 4, trim: 3 });
+  assert.deepStrictEqual(dlg.fmtFromLegacy(0, 0), { dp: 0 });
+  assert.deepStrictEqual(dlg.fmtFromLegacy(-1, 2), { trim: 2 });
 });

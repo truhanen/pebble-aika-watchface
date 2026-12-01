@@ -172,3 +172,74 @@ test('plugins.updatePlugins(…, fresh): Aika\'s own selections subscribe with m
   plugins.updatePlugins(true);
   assert.deepStrictEqual(reqs.map((r) => r.maxStalenessMs), [undefined, undefined]);
 });
+
+/***** per-widget number format: the coin / pair precision and trim of 1.x move to the widgets *****/
+
+const p5 = (item, instanceId, extra) => ({ id: 'p', sel: Object.assign({ plugin: AIKA_PLUGIN, category: 'finance', item, instanceId,
+  property: item === 'crypto' ? 'price' : 'rate', shape: 'n' }, extra || {}), ident: 'unit', font: 31 });
+const fmtClay = () => ({
+  CryptoList: [{ wid: 200, coin: 'bitcoin', vs: 'usd', p: -3, t: 0, label: 'BTC' }, { wid: 201, coin: 'ripple', vs: 'usd', p: 8, t: 5, label: 'XRP' },
+    { wid: 202, coin: 'monero', vs: 'eur', p: 0, t: 0, label: 'XMR' }, { wid: 203, coin: 'euro-coin', vs: 'eur', p: 3, t: 2, label: 'EUR' }],
+  CurrencyList: [{ wid: 216, base: 'EUR', quote: 'USD', p: 4, t: 0, label: '' }],
+});
+
+test('migrateClaySettings: 1.x coin / pair rows get sel.fmt from their precision / trim; p < 0 stays auto; p and t then leave the lists', () => {
+  const stored = Object.assign(fmtClay(), { WidgetList: [old(200), old(201), old(202), old(203), old(216)], WidgetListCenter: [], WidgetListRight: [] });
+  assert.strictEqual(migrateClaySettings(stored, []), true);
+  assert.deepStrictEqual(stored.WidgetList.map((e) => e.sel.fmt), [undefined, { dp: 4, trim: 3 }, { dp: 0 }, { dp: 3, trim: 2 }, { dp: 4 }]);
+  stored.CryptoList.concat(stored.CurrencyList).forEach((r) => { assert.ok(!('p' in r) && !('t' in r), JSON.stringify(r)); });
+  assert.strictEqual(stored.CryptoList.length, 4, 'the rows themselves stay');
+});
+
+test('migrateClaySettings: phase-5 plugin rows of an Aika coin / pair instance get the format too (also in rotating groups)', () => {
+  const stored = Object.assign(fmtClay(), { WidgetList: [p5('crypto', '203'), { rotating: true, interval: 3, members: [p5('currency', '216'), p5('crypto', '200')] }],
+    WidgetListCenter: [], WidgetListRight: [] });
+  assert.strictEqual(migrateClaySettings(stored, []), true);
+  assert.deepStrictEqual(stored.WidgetList[0].sel.fmt, { dp: 3, trim: 2 });
+  assert.deepStrictEqual(stored.WidgetList[1].members[0].sel.fmt, { dp: 4 });
+  assert.strictEqual(stored.WidgetList[1].members[1].sel.fmt, undefined, 'p < 0: auto');
+});
+
+test('migrateClaySettings: idempotent; a format the user cleared afterwards is not resurrected; set formats are kept', () => {
+  const stored = Object.assign(fmtClay(), { WidgetList: [p5('crypto', '203'), p5('crypto', '202', { fmt: { dp: 1 } })], WidgetListCenter: [], WidgetListRight: [] });
+  assert.strictEqual(migrateClaySettings(stored, []), true);
+  assert.deepStrictEqual(stored.WidgetList[1].sel.fmt, { dp: 1 }, 'an existing format wins over the old precision');
+  const snap = JSON.stringify(stored);
+  assert.strictEqual(migrateClaySettings(stored, []), false);
+  assert.strictEqual(JSON.stringify(stored), snap);
+  delete stored.WidgetList[0].sel.fmt;                       // the user picked "auto" in the dialog
+  assert.strictEqual(migrateClaySettings(stored, []), false);
+  assert.strictEqual(stored.WidgetList[0].sel.fmt, undefined);
+});
+
+test('migrateClaySettings: other plugins\' rows and non-finance Aika rows are untouched', () => {
+  const other = { id: 'p', sel: { plugin: 'x', category: 'finance', item: 'crypto', instanceId: '203', property: 'price', shape: 'n' }, ident: 'unit', font: 31 };
+  const spot = { id: 'p', sel: { plugin: AIKA_PLUGIN, category: 'electricity', item: 'spot_price', property: 'price', shape: 'n' }, ident: 'unit', font: 31 };
+  const stored = Object.assign(fmtClay(), { WidgetList: [other, spot], WidgetListCenter: [], WidgetListRight: [] });
+  migrateClaySettings(stored, []);
+  assert.strictEqual(stored.WidgetList[0].sel.fmt, undefined);
+  assert.strictEqual(stored.WidgetList[1].sel.fmt, undefined);
+});
+
+test('applyWidgetLists: a save that still carries 1.x rows and p / t migrates with the format, and the format reaches plugin_selections', () => {
+  const store = memStore();
+  const clay = Object.assign(fmtClay(), { WidgetList: [old(203, 'unit')], WidgetListCenter: [], WidgetListRight: [] });
+  const r = applyWidgetLists(clay, store);
+  assert.deepStrictEqual(r.dict.SettingWidgetList, [144, 0x40 | 31]);
+  assert.deepStrictEqual(JSON.parse(store.getItem('plugin_selections'))[0].fmt, { dp: 3, trim: 2 });
+});
+
+test('two widgets of the same coin with different formats get two slots; the same format shares one', () => {
+  const store = memStore();
+  const r = applyWidgetLists({ WidgetList: [p5('crypto', '200', { fmt: { dp: 0 } }), p5('crypto', '200', { fmt: { dp: 2 } }), p5('crypto', '200', { fmt: { dp: 0 } })], WidgetListCenter: [], WidgetListRight: [] }, store);
+  assert.deepStrictEqual(r.dict.SettingWidgetList.filter((_, i) => i % 2 === 0), [144, 145, 144]);
+  const sels = JSON.parse(store.getItem('plugin_selections'));
+  assert.deepStrictEqual(sels.map((s) => s.fmt), [{ dp: 0 }, { dp: 2 }]);
+});
+
+test('a statistic and its format are stored for the phone poll (shape s, stat, fmt)', () => {
+  const store = memStore();
+  const sel = { plugin: '00000000-0000-0000-0001-000000000002', category: 'weather', item: 'location', property: 'hourly_temperature', shape: 's', stat: { fn: 'avg', hours: 6 }, fmt: { dp: 1 } };
+  applyWidgetLists({ WidgetList: [{ id: 'p', sel, ident: 'unit', font: 31 }], WidgetListCenter: [], WidgetListRight: [] }, store);
+  assert.deepStrictEqual(JSON.parse(store.getItem('plugin_selections')), [{ plugin: sel.plugin, category: 'weather', item: 'location', property: 'hourly_temperature', shape: 's', stat: { fn: 'avg', hours: 6 }, fmt: { dp: 1 } }]);
+});

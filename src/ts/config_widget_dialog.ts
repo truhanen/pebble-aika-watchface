@@ -13,7 +13,8 @@
 
    Row model (what the widget lists store):
      native  { id, ident, font }
-     plugin  { id: 'p', sel: { plugin, category, item, instanceId?, property, shape: 'n'|'i'|'t',
+     plugin  { id: 'p', sel: { plugin?, category, item, instanceId?, property, shape: 'n'|'i'|'t'|'s',
+                               stat?: {fn, hours} (shape 's'), fmt?: {dp?, trim?} (shape 'n' / 's'),
                                iconProperty?, label? }, ident, font }
    `sel.label` is a snapshot of the row summary ("WEATHER Temperature · Jyväskylä") so a row
    renders without the plugin catalogue. Catalogue = plugins_catalog.ts v2. */
@@ -145,6 +146,17 @@ export function cleanStat(raw: any): any {
   if (STAT_FNS.indexOf(raw.fn) === -1 || isNaN(hours) || hours < 1 || hours > 48) { return null; }
   return { fn: raw.fn, hours: hours };
 }
+// A clean number format {dp?: 0..4, trim?: 1..3} (decimals; leading digits dropped), or null when
+// it is all defaults (auto decimals, nothing dropped).
+export function cleanFmt(raw: any): any {
+  if (!raw || typeof raw !== 'object') { return null; }
+  const out: any = {};
+  const dp = (raw.dp === undefined || raw.dp === null || raw.dp === '') ? NaN : parseInt(raw.dp, 10);
+  if (!isNaN(dp) && dp >= 0 && dp <= 4) { out.dp = dp; }
+  const trim = parseInt(raw.trim, 10);
+  if (!isNaN(trim) && trim >= 1) { out.trim = trim > 3 ? 3 : trim; }
+  return (out.dp === undefined && out.trim === undefined) ? null : out;
+}
 function nonEmpty(v: any): string {
   if (typeof v === 'number') { return String(v); }
   return (typeof v === 'string') ? v : '';
@@ -166,7 +178,11 @@ export function cleanSel(raw: any): any {
   const inst = nonEmpty(raw.instanceId);
   if (inst !== '') { sel.instanceId = inst; }
   const ip = nonEmpty(raw.iconProperty);
-  if (ip !== '' && (sel.shape === 'n' || sel.shape === 't') && ip !== property) { sel.iconProperty = ip; }
+  if (ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's') && ip !== property) { sel.iconProperty = ip; }
+  if (sel.shape === 'n' || sel.shape === 's') {
+    const fmt = cleanFmt(raw.fmt);
+    if (fmt) { sel.fmt = fmt; }
+  }
   const label = nonEmpty(raw.label);
   if (label !== '') { sel.label = label; }
   return sel;
@@ -175,7 +191,8 @@ export function cleanSel(raw: any): any {
 export function selKey(sel: any): string {
   return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property,
     normShape(sel.shape), sel.iconProperty || '',
-    sel.stat ? sel.stat.fn + ':' + sel.stat.hours : ''].join('|');
+    sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
+    sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : ''].join('|');
 }
 // The distinct plugin selections placed in the given lists (rows and rotating members),
 // first occurrence order.
@@ -247,6 +264,8 @@ export function migrateWeatherEntry(raw: any): any {
 //   14 -> electricity/spot_price price   18 -> next_cheap   19 -> cheapest_hour (timestamps)
 //   15, 16, 17 (legacy) and 200..215 -> finance/crypto, instanceId String(id), price
 //   216..222 -> finance/currency, instanceId String(id), rate
+// names.cf / names.uf = { wid: {dp?, trim?} }: the number format of the 1.x coin / pair rows
+// (their old precision / trim, see fmtFromLegacy).
 export function migrateAikaEntry(raw: any, names: any): any {
   const id = parseInt(raw.id, 10);
   let sel: any = null;
@@ -264,8 +283,36 @@ export function migrateAikaEntry(raw: any, names: any): any {
   sel.label = selLabel(sel, null);
   const nm = names ? (sel.item === 'crypto' ? names.c : (sel.item === 'currency' ? names.u : null)) : null;
   if (nm && typeof nm[String(id)] === 'string' && nm[String(id)] !== '') { sel.label += ' · ' + nm[String(id)]; }
+  const fm = names ? (sel.item === 'crypto' ? names.cf : (sel.item === 'currency' ? names.uf : null)) : null;
+  const fmt = fm ? cleanFmt(fm[String(id)]) : null;
+  if (fmt) { sel.fmt = fmt; }
   const out: any = { id: 'p', sel: sel, ident: normIdent(raw), font: normFont(raw.font) };
   out.ident = resolveIdentOf(out, out.ident);
+  return out;
+}
+// The 2.0 number format of a 1.x coin / pair row's precision `p` and trim `t`: p >= 0 -> that many
+// decimals (at most 4), p < 0 (round to tens, thousands) stays auto; t -> drop that many leading
+// digits (at most 3). null when both are default / unusable.
+export function fmtFromLegacy(p: any, t: any): any {
+  const pn = parseInt(p, 10), tn = parseInt(t, 10);
+  const raw: any = {};
+  if (!isNaN(pn) && pn >= 0) { raw.dp = pn > 4 ? 4 : pn; }
+  if (!isNaN(tn) && tn > 0) { raw.trim = tn > 3 ? 3 : tn; }
+  return cleanFmt(raw);
+}
+// A phase-5 row of Aika's crypto / currency plugin items (instanceId = the coin / pair wid) gets
+// the number format of that coin / pair row (names.cf / names.uf) when it has none yet.
+function migrateAikaFormat(raw: any, names: any): any {
+  const sel = raw.sel;
+  if (!sel || sel.plugin !== AIKA_PLUGIN || sel.category !== 'finance' || sel.fmt || !names) { return raw; }
+  const fm = sel.item === 'crypto' ? names.cf : (sel.item === 'currency' ? names.uf : null);
+  const fmt = (fm && sel.instanceId !== undefined) ? cleanFmt(fm[String(sel.instanceId)]) : null;
+  if (!fmt || sel.shape === 'icon' || sel.shape === 'i' || sel.shape === 't') { return raw; }
+  const out: any = {};
+  for (const k in raw) { if (Object.prototype.hasOwnProperty.call(raw, k)) { out[k] = raw[k]; } }
+  out.sel = {};
+  for (const k in sel) { if (Object.prototype.hasOwnProperty.call(sel, k)) { out.sel[k] = sel[k]; } }
+  out.sel.fmt = fmt;
   return out;
 }
 // A 1.x entry -> its 2.0 form. Weather ids (see migrateWeatherEntry) become Weather plugin
@@ -274,6 +321,7 @@ export function migrateAikaEntry(raw: any, names: any): any {
 // no selection is known for n. Anything else is returned as is.
 export function migrateLegacyEntry(raw: any, legacy: any, names?: any): any {
   if (!raw || typeof raw !== 'object') { return raw; }
+  if (raw.id === 'p') { return migrateAikaFormat(raw, names); }
   const id = parseInt(raw.id, 10);
   if (raw.id !== 'p' && (id === 14 || id === 18 || id === 19 || (id >= 15 && id <= 17) || (id >= 200 && id <= 222))) {
     const a = migrateAikaEntry(raw, names);
@@ -356,7 +404,7 @@ export function findItem(cat: any, plugin: any, category: string, item: string):
   }
   return null;
 }
-// The readings of an item: [{property, shape: 'n'|'i'|'t'}] (series properties are skipped).
+// The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'}] (s = a series, marked ∿).
 export function itemProps(it: any): any[] {
   const out: any[] = [];
   const s = (it && Array.isArray(it.s)) ? it.s : [];
@@ -365,6 +413,7 @@ export function itemProps(it: any): any[] {
     if (letters.indexOf('n') !== -1) { out.push({ property: s[a][0], shape: 'n' }); }
     if (letters.indexOf('i') !== -1) { out.push({ property: s[a][0], shape: 'i' }); }
     if (letters.indexOf('t') !== -1) { out.push({ property: s[a][0], shape: 't' }); }
+    if (letters.indexOf('s') !== -1) { out.push({ property: s[a][0], shape: 's' }); }
   }
   return out;
 }
@@ -379,6 +428,10 @@ function instanceIndex(it: any, instanceId: any): number {
   for (let i = 0; i < list.length; i++) { if (list[i].i === String(instanceId)) { return i; } }
   return -1;
 }
+// The fixed statistic preset "STAT hi rain 12 h": no plugin uuid, so the preferred source answers
+// (and 1.x widget 44 migrates to it).
+export const PRESET_SEL: any = { category: 'weather', item: 'location', property: 'hourly_precipitation',
+  shape: 's', stat: { fn: 'hi', hours: 12 } };
 // The row summary of a series statistic that no plugin is named for: "STAT hi rain 12 h".
 export function statLabel(sel: any): string {
   const what = sel.property === 'hourly_precipitation' ? 'rain' : humanize(sel.property).toLowerCase();
@@ -388,7 +441,9 @@ export function statLabel(sel: any): string {
 // multi-instance items). Without the catalogue item the stored snapshot is used.
 export function selLabel(sel: any, cat: any): string {
   if (sel.shape === 's' && !sel.plugin) { return statLabel(sel); }
-  const base = catWord(sel.category) + ' ' + capital(humanize(sel.property));
+  const base = catWord(sel.category) + ' ' +
+    (sel.shape === 's' && sel.stat ? sel.stat.fn + ' ' + capital(humanize(sel.property)) + ' ' + sel.stat.hours + ' h'
+      : capital(humanize(sel.property)));
   const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
   if (!it) { return sel.label ? sel.label : base; }
   if (!it.m) { return base; }
@@ -440,6 +495,8 @@ export function buildEntries(natives: any[], cat: any, top: boolean): any[] {
   for (let w = 0; w < words.length; w++) {
     for (let i = 0; i < extra.length; i++) { if (catWord(extra[i].category) === words[w]) { out.push(extra[i]); } }
   }
+  // the fixed statistic preset, always last (needs no plugin)
+  out.push({ kind: 'preset', key: 'preset|stat', label: statLabel(PRESET_SEL) });
   return out;
 }
 // Entries whose label contains every word of the query, case-insensitive.
@@ -455,7 +512,8 @@ export function filterEntries(entries: any[], query: string): any[] {
 // Is the dialog entry the row's current choice?
 export function entryMatches(entry: any, row: any): boolean {
   if (entry.kind === 'native') { return row.id === entry.id; }
-  return row.id === 'p' && row.sel.shape !== 's' && row.sel.category === entry.category && row.sel.item === entry.item &&
+  if (entry.kind === 'preset') { return row.id === 'p' && row.sel.shape === 's' && !row.sel.plugin; }
+  return row.id === 'p' && !(row.sel.shape === 's' && !row.sel.plugin) && row.sel.category === entry.category && row.sel.item === entry.item &&
     (!row.sel.plugin || row.sel.plugin === entry.plugin);
 }
 function copyRow(row: any): any {
@@ -471,9 +529,19 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
     r.ident = defaultIdentOf(r);
     return r;
   }
+  if (entry.kind === 'preset') {
+    const ps: any = JSON.parse(JSON.stringify(PRESET_SEL));
+    const pr: any = { id: 'p', sel: ps, ident: 'icon', font: normFont(prev.font) };
+    pr.ident = defaultIdentOf(pr);
+    ps.label = selLabel(ps, cat);
+    return pr;
+  }
   const props = itemProps(entry.it);
+  let first: any = props.length ? props[0] : null;   // a plain reading first; a series only when it is all there is
+  for (let i = 0; i < props.length; i++) { if (props[i].shape !== 's') { first = props[i]; break; } }
   const sel: any = { plugin: entry.plugin, category: entry.category, item: entry.item,
-    property: props.length ? props[0].property : '', shape: props.length ? props[0].shape : 'n' };
+    property: first ? first.property : '', shape: first ? first.shape : 'n' };
+  if (sel.shape === 's') { sel.stat = { fn: 'hi', hours: 12 }; }
   if (entry.it.m && entry.it.n && entry.it.n.length) { sel.instanceId = entry.it.n[0].i; }
   const r: any = { id: 'p', sel: sel, ident: 'icon', font: normFont(prev.font) };
   r.ident = defaultIdentOf(r);
@@ -487,11 +555,26 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 function chip(value: string, label: string, on: boolean, off?: boolean): any {
   return { value: value, label: label, on: on, off: !!off };
 }
+const STAT_WINDOWS: number[] = [1, 3, 6, 12, 24, 48];
+// Decimals / Drop digits chips of a numeric or series reading (the per-widget number format).
+function fmtRows(sel: any): any[] {
+  const out: any[] = [];
+  const shape = normShape(sel.shape);
+  if (shape !== 'n' && shape !== 's') { return out; }
+  const f = sel.fmt || {};
+  const dc: any[] = [chip('auto', 'auto', f.dp === undefined)];
+  for (let d = 0; d <= 4; d++) { dc.push(chip(String(d), String(d), f.dp === d)); }
+  out.push({ key: 'dp', label: 'Decimals', chips: dc });
+  const tc: any[] = [];
+  for (let d = 0; d <= 3; d++) { tc.push(chip(String(d), String(d), (f.trim || 0) === d)); }
+  out.push({ key: 'trim', label: 'Drop digits', chips: tc });
+  return out;
+}
 export function pluginDetailRows(row: any, cat: any): any[] {
   const out: any[] = [];
   if (!row || row.id !== 'p') { return out; }
   const sel = row.sel;
-  if (sel.shape === 's') { return out; }    // a statistic: no readings to pick (phase 6 adds Function / Window)
+  if (sel.shape === 's' && !sel.plugin) { return fmtRows(sel); }   // the preset: only the number format
   const it = findItem(cat, sel.plugin, sel.category, sel.item);
   if (!it) { return out; }
   if (it.m && it.n && it.n.length) {
@@ -504,10 +587,18 @@ export function pluginDetailRows(row: any, cat: any): any[] {
   const rc: any[] = [];
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
-    rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' ◉' : ''),
+    rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' ◉' : (p.shape === 's' ? ' ∿' : '')),
       p.property === sel.property && p.shape === normShape(sel.shape)));
   }
   out.push({ key: 'reading', label: 'Reading', chips: rc });
+  if (normShape(sel.shape) === 's' && sel.stat) {
+    const fc: any[] = [];
+    for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FNS[i], sel.stat.fn === STAT_FNS[i])); }
+    out.push({ key: 'fn', label: 'Function', chips: fc });
+    const wc: any[] = [];
+    for (let i = 0; i < STAT_WINDOWS.length; i++) { wc.push(chip(String(STAT_WINDOWS[i]), STAT_WINDOWS[i] + ' h', sel.stat.hours === STAT_WINDOWS[i])); }
+    out.push({ key: 'window', label: 'Window', chips: wc });
+  }
   const icons: any[] = [];
   for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i') { icons.push(props[i]); } }
   if (normShape(sel.shape) !== 'i' && icons.length) {
@@ -517,7 +608,7 @@ export function pluginDetailRows(row: any, cat: any): any[] {
     }
     out.push({ key: 'icon', label: 'Icon', chips: ic });
   }
-  return out;
+  return out.concat(fmtRows(sel));
 }
 export function fontRow(row: any, defaultFont: number): any {
   if (!hasFontRow(row)) { return null; }
@@ -562,8 +653,19 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     const k = value.lastIndexOf('|');
     sel.property = value.substring(0, k);
     sel.shape = value.substring(k + 1);
+    if (sel.shape === 's') { if (!sel.stat) { sel.stat = { fn: 'hi', hours: 12 }; } } else { delete sel.stat; }
     if (sel.shape === 'i' || sel.iconProperty === sel.property) { delete sel.iconProperty; }
+    if (sel.shape === 'i' || sel.shape === 't') { delete sel.fmt; }
     r.ident = resolveIdentOf(r, r.ident);
+  } else if (key === 'fn' && sel.stat) {
+    sel.stat.fn = value;
+  } else if (key === 'window' && sel.stat) {
+    sel.stat.hours = parseInt(value, 10);
+  } else if (key === 'dp' || key === 'trim') {
+    const f: any = sel.fmt || {};
+    if (key === 'dp') { if (value === 'auto') { delete f.dp; } else { f.dp = parseInt(value, 10); } }
+    else if (value === '0') { delete f.trim; } else { f.trim = parseInt(value, 10); }
+    if (f.dp === undefined && f.trim === undefined) { delete sel.fmt; } else { sel.fmt = f; }
   } else if (key === 'icon') {
     if (value === '') {
       delete sel.iconProperty;

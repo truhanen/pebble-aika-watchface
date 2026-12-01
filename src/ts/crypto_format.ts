@@ -9,6 +9,29 @@
    Leading zeros are kept; if trimming consumes every digit the result is "--".
    Pure, no Pebble/browser globals, unit-tested in crypto_format.test.js. */
 
+/* Cuts the first `t` DIGIT characters off the left of a rendered number (a separator or sign
+   passed while still owing digits is dropped but does not count toward t) and strips an orphaned
+   leading separator: "1.160", 1 -> "160"; 2 -> "60". Leading zeros are kept; nothing left -> "--".
+   t <= 0 returns `s` unchanged. Shared with the per-widget "Drop digits" format
+   (plugins_parse.ts formatValue). */
+export function trimDigits(s: string, t: number): string {
+  if (!t || t <= 0) {
+    return s;
+  }
+  let i = 0;
+  let dropped = 0;
+  while (i < s.length && dropped < t) {
+    const c = s.charAt(i);
+    if (c >= '0' && c <= '9') { dropped++; }
+    i++;
+  }
+  while (i < s.length && !(s.charAt(i) >= '0' && s.charAt(i) <= '9')) {
+    i++;
+  }
+  const rest = s.substring(i);
+  return rest === '' ? '--' : rest;
+}
+
 export function formatPrice(price: number, p: number, t: number): string {
   if (typeof price !== 'number' || !isFinite(price)) {
     return '--';
@@ -20,23 +43,7 @@ export function formatPrice(price: number, p: number, t: number): string {
     const scale = Math.pow(10, -p);
     s = String(Math.round(price / scale));
   }
-  if (!t || t <= 0) {
-    return s;
-  }
-  // Drop `t` leading digits; non-digit chars passed meanwhile don't count.
-  let i = 0;
-  let dropped = 0;
-  while (i < s.length && dropped < t) {
-    const c = s.charAt(i);
-    if (c >= '0' && c <= '9') { dropped++; }
-    i++;
-  }
-  // Strip an orphaned leading separator/sign from the remainder.
-  while (i < s.length && !(s.charAt(i) >= '0' && s.charAt(i) <= '9')) {
-    i++;
-  }
-  const rest = s.substring(i);
-  return rest === '' ? '--' : rest;
+  return trimDigits(s, t);
 }
 
 /* The value as a NUMBER for the plugin's numericValue: formatPrice's rendering (so the

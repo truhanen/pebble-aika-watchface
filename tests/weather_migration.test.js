@@ -4,7 +4,7 @@
 // The built-in weather was dropped in 2.0: 1.x weather widgets (ids 7, 8, 13, 37, 40..44) in the
 // saved config become plugin rows bound to the phone's Weather plugin, the Clay default, the
 // seeded plugin_selections and the watch default all name the same two plugin slots, and a
-// series statistic ('s' shape) survives load / save and reads "--" until phase 6 computes it.
+// series statistic ('s' shape) survives load / save and is computed from the series (series_stat.test.js).
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -109,19 +109,32 @@ test('a statistic selection survives cleanSel and keeps its identity; a bad stat
   assert.strictEqual(normalizeSelection(Object.assign({}, sel, { stat: { fn: 'hi', hours: 0 } })), null);
 });
 
-test("a statistic slot sends '--' (no subscription is made for it; resultFor answers no data)", () => {
+test('a statistic slot is subscribed like any selection (no plugin uuid = the preferred source) and reads "--" without a series', () => {
   const sel = normalizeSelection({ category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's', stat: { fn: 'hi', hours: 12 } });
   assert.ok(sel);
-  assert.deepStrictEqual(groupSelections([sel]), [], 'not subscribed');
+  const g = groupSelections([sel]);
+  assert.strictEqual(g.length, 1);
+  assert.strictEqual(g[0].plugin, undefined);
+  assert.deepStrictEqual(g[0].properties, ['hourly_precipitation']);
   const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation: { numericValue: { value: 3, unit: 'mm' } } } }] };
   assert.deepStrictEqual(resultFor(0, sel, env), { slot: 0, value: '--', unit: '' });
   const packed = packPluginData([]).split('\x1f');
   assert.deepStrictEqual(packed.slice(0, 4), ['0', '--', '', '0']);
-  // mixed with a real selection: the real one is subscribed, the statistic reads "--"
+  // mixed with a real selection of the same source (the plugin-less preset and a plugin-bound one are separate groups)
   const real = normalizeSelection(wsel('temperature', 'n'));
   const groups = groupSelections([real, sel]);
-  assert.strictEqual(groups.length, 1);
-  assert.deepStrictEqual(groups[0].slots, [0]);
+  assert.strictEqual(groups.length, 2);
+});
+
+test('1.x widget 44 migrates to the preset, which now produces a real value from a fake series', () => {
+  const row = migrateLegacyEntry(old(44, 'unit', 3), []);
+  assert.strictEqual(row.sel.plugin, undefined);
+  const stored = toStoredSelection(row.sel);
+  const sel = normalizeSelection(stored);
+  const NOW = 1000000;
+  const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation: { series: { start: NOW - 1800, stepSec: 3600,
+    numericValue: { values: [0.2, 1.5, 0.4, 3.1], unit: 'mm' } } } } }] };
+  assert.deepStrictEqual(resultFor(0, sel, env, NOW), { slot: 0, value: '3.1', unit: 'mm/12h' });
 });
 
 // ------------------------------------------------------------ defaults consistency

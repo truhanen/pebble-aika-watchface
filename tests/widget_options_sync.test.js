@@ -149,5 +149,5 @@ test('the component native option list equals buildOptions', () => {
   host.querySelector('.wl-sum').click();
   const items = Array.from(dom.window.document.querySelectorAll('.wd-item'));
   const got = items.map((e) => e.querySelector('.wd-lbl').textContent);
-  assert.deepStrictEqual(got, buildOptions().map((o) => o.label));
+  assert.deepStrictEqual(got, buildOptions().map((o) => o.label).concat(['STAT hi rain 12 h']));   // + the statistic preset
 });

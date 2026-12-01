@@ -798,12 +798,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     out.push({ key: 'asig', label: 'Signal', chips: [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
       chip('highlight', 'Highlight', !!a.highlight)] });
-    out.push({ key: 'arep', label: 'Replace', chips: [chip('', 'None', !a.replace),
-      chip('empty', 'Show in Empty above', a.replace === 'empty')] });
+    out.push({ key: 'arep', label: 'Show', chips: [chip('', 'Always', !a.replace),
+      chip('empty', 'Only on alarm', a.replace === 'empty')],
+      hint: a.replace === 'empty' ? 'Appears in the nearest Empty above, else takes its own slot.' : '' });
     return out;
   }
   // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' (toggles
-  // border / vibe / highlight), 'arep' (replace target; '' = none).
+  // border / vibe / highlight), 'arep' ('empty' = shown only on alarm, in an Empty above; '' = always shown).
   function applyAlarm(r: any, key: string, value: string): void {
     const kind = alarmKind(r);
     if (kind === '') { delete r.alarm; return; }
@@ -1661,6 +1662,7 @@ const widgetListComponent = {
     '.wd-alarm-val{box-sizing:border-box;flex:0 0 auto;width:6rem;height:1.9rem;margin:0 .4rem .25rem 0;padding:0 .5rem;background:#1f1f1f;' +
       'color:#fff;border:none;border-radius:.3rem;font-size:16px}' +
     '.wd-unit{align-self:center;margin:0 .25rem .25rem 0;color:#bbb;font-size:.78rem}' +
+    '.wd-hint{flex-basis:100%;margin:0 0 .25rem 0;color:#bbb;font-size:.72rem}' +
     '.wd-chip.wd-on{background:#ff4700}' +
     '.wd-chip[disabled]{opacity:.7}',
   manipulator: {

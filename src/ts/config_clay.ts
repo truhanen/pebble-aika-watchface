@@ -184,9 +184,9 @@ const config = [
         'value, or On / Off for an On/Off reading. While the condition holds the alarm gives ' +
         'the <b>signals</b> you chose: a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
         'pulse when it starts (not in Quiet Time), and <b>Highlight</b> of the widget in the ' +
-        'alarm colours (set under Colors). <b>Replace</b> takes no space while the alarm is ' +
-        'off; when it is on, the widget is shown in the nearest <b>Empty</b> widget above it ' +
-        '(<b>Show in Empty above</b>), or in a slot of its own if there is none free. ' +
+        'alarm colours (set under Colors). With <b>Show: Only on alarm</b> the widget takes no ' +
+        'space while the alarm is off; when it is on, it appears in the nearest <b>Empty above</b> ' +
+        'it, or in a slot of its own if there is none free. ' +
         'Tip: put an Empty widget above the alarm widget to reserve the space, so nothing ' +
         'moves when the alarm shows. A row with an alarm shows ⚠ and its condition at the ' +
         'end of its label. Rotating groups and their members have no alarms.</details>' },

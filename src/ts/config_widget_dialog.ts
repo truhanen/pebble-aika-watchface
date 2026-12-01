@@ -784,12 +784,13 @@ export function alarmRows(row: any, text: string): any[] {
   }
   out.push({ key: 'asig', label: 'Signal', chips: [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
     chip('highlight', 'Highlight', !!a.highlight)] });
-  out.push({ key: 'arep', label: 'Replace', chips: [chip('', 'None', !a.replace),
-    chip('empty', 'Show in Empty above', a.replace === 'empty')] });
+  out.push({ key: 'arep', label: 'Show', chips: [chip('', 'Always', !a.replace),
+    chip('empty', 'Only on alarm', a.replace === 'empty')],
+    hint: a.replace === 'empty' ? 'Appears in the nearest Empty above, else takes its own slot.' : '' });
   return out;
 }
 // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' (toggles
-// border / vibe / highlight), 'arep' (replace target; '' = none).
+// border / vibe / highlight), 'arep' ('empty' = shown only on alarm, in an Empty above; '' = always shown).
 function applyAlarm(r: any, key: string, value: string): void {
   const kind = alarmKind(r);
   if (kind === '') { delete r.alarm; return; }

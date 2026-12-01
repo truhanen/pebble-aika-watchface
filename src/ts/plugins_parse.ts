@@ -261,18 +261,52 @@ export function base64ToBytes(s: any): number[] | null {
   return out;
 }
 
+// Aika's watch-side icon palette (GColor8): index 0 = ink (black; drawn in the theme stroke
+// colour), 1 = fill (white), 2 = clear.
+const ICON_PALETTE = [0xc0, 0xff, 0x00];
+
+// Class of one GColor8 palette entry in Aika's palette: 2 = transparent (argb alpha 00),
+// 0 = dark opaque colour, 1 = light opaque colour (luma at or above the midpoint).
+function paletteClass(c: number): number {
+  if (((c >> 6) & 3) === 0) { return 2; }
+  const luma = 0.299 * ((c >> 4) & 3) * 85 + 0.587 * ((c >> 2) & 3) * 85 + 0.114 * (c & 3) * 85;
+  return luma < 127.5 ? 0 : 1;
+}
+
 // An envelope icon `{pixels, palette, width, height}` (base64 strings) -> PluginIcon, or
 // null when missing, undecodable, oversized or too short for width x height.
+// The plugin spec allows 1..16 palette entries (a monochrome glyph is typically 2: transparent
+// + one ink; a rich image up to 16). The watch takes exactly [black, white, clear], so every
+// pixel index is remapped: a transparent entry or an index beyond the palette -> clear; an
+// opaque dark entry -> ink, a light one -> fill. A glyph whose drawn pixels all fall in one
+// class (a mono glyph's single ink may be black or white) is drawn entirely as ink, so it takes
+// the theme stroke colour whichever it was.
 export function decodeIcon(raw: any): PluginIcon | null {
   if (!raw || typeof raw !== 'object') { return null; }
   const w = raw.width, h = raw.height;
   if (typeof w !== 'number' || typeof h !== 'number' || w < 1 || h < 1 || w > MAX_ICON_DIM
       || h > MAX_ICON_DIM || Math.floor(w) !== w || Math.floor(h) !== h) { return null; }
   const pixels = base64ToBytes(raw.pixels), palette = base64ToBytes(raw.palette);
-  if (!pixels || !palette || palette.length !== 3) { return null; }
-  const need = h * Math.ceil(w / 2);
+  if (!pixels || !palette || palette.length < 1 || palette.length > 16) { return null; }
+  const stride = Math.ceil(w / 2);
+  const need = h * stride;
   if (pixels.length < need) { return null; }
-  return { width: w, height: h, palette: palette, pixels: pixels.slice(0, need) };
+  const cls = (idx: number) => (idx < palette.length ? paletteClass(palette[idx]) : 2);
+  let seenInk = false, seenFill = false;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const byte = pixels[y * stride + (x >> 1)];
+      const c = cls((x & 1) ? (byte & 0x0f) : (byte >> 4));
+      if (c === 0) { seenInk = true; } else if (c === 1) { seenFill = true; }
+    }
+  }
+  const single = !(seenInk && seenFill);   // one opaque class only: all of it is ink
+  const map = (idx: number) => { const c = cls(idx); return (single && c === 1) ? 0 : c; };
+  const out: number[] = [];
+  for (let i = 0; i < need; i++) {
+    out.push((map(pixels[i] >> 4) << 4) | map(pixels[i] & 0x0f));
+  }
+  return { width: w, height: h, palette: ICON_PALETTE.slice(), pixels: out };
 }
 
 // The icon AppMessage of one slot (own message: ~290 bytes of byte arrays).

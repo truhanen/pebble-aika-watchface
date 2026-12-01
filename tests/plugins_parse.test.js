@@ -124,7 +124,8 @@ test('formatNumber: negative and long values stay within the 11-byte watch buffe
 
 // ---- icons (the plugin `icon` shape: 4bpp palette-indexed bitmap, base64 in the envelope)
 const b64 = (bytes) => Buffer.from(bytes).toString('base64');
-const px23 = Array.from({ length: 276 }, (_, i) => (i * 7) & 0xff);
+// legacy [black, white, clear] indices only (0..2), so the remap is the identity
+const px23 = Array.from({ length: 276 }, (_, i) => ((i % 3) << 4) | ((i + 1) % 3));
 const iconEnv = (pixels, palette, w, h) => ({ pluginUuid: 'u', instances: [{ instanceId: 'i1',
   properties: { condition: { icon: { pixels: b64(pixels), palette: b64(palette), width: w, height: h } } } }] });
 const ICON_SEL = { category: 'weather', item: 'location', instanceId: 'i1', property: 'condition', shape: 'icon' };
@@ -148,13 +149,65 @@ test('decodeIcon: 23x23 icon decodes; bad size / palette / short pixels -> null'
   const ok = P.decodeIcon({ pixels: b64(px23), palette: b64(pal), width: 23, height: 23 });
   assert.deepStrictEqual(ok, { width: 23, height: 23, palette: pal, pixels: px23 });
   assert.strictEqual(P.decodeIcon({ pixels: b64(px23.slice(1)), palette: b64(pal), width: 23, height: 23 }), null);
-  assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64([1, 2]), width: 23, height: 23 }), null);
+  assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64([]), width: 23, height: 23 }), null);
+  assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64(Array(17).fill(0xc0)), width: 23, height: 23 }), null);
   assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64(pal), width: 24, height: 23 }), null);
   assert.strictEqual(P.decodeIcon({ pixels: b64(px23), palette: b64(pal), width: 0, height: 23 }), null);
   assert.strictEqual(P.decodeIcon(null), null);
   // extra trailing bytes are cut to h * ceil(w/2); a smaller square (non-square request) works
-  const small = P.decodeIcon({ pixels: b64([1, 2, 3, 4, 5, 6, 7, 8, 9]), palette: b64(pal), width: 3, height: 4 });
-  assert.deepStrictEqual(small.pixels, [1, 2, 3, 4, 5, 6, 7, 8]);
+  const small = P.decodeIcon({ pixels: b64([1, 2, 0, 1, 2, 0, 1, 2, 0]), palette: b64(pal), width: 3, height: 4 });
+  assert.deepStrictEqual(small.pixels, [1, 2, 0, 1, 2, 0, 1, 2]);
+});
+
+// A packed 4bpp image of `w` x `h` from a row-major list of indices (even x in the high nibble).
+function pack(idx, w, h) {
+  const stride = Math.ceil(w / 2), out = [];
+  for (let y = 0; y < h; y++) for (let b = 0; b < stride; b++) {
+    out.push((idx[y * w + 2 * b] << 4) | (2 * b + 1 < w ? idx[y * w + 2 * b + 1] : 0));
+  }
+  return out;
+}
+const unpack = (bytes, w, h) => { const o = [], st = Math.ceil(w / 2);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const b = bytes[y * st + (x >> 1)]; o.push((x & 1) ? b & 15 : b >> 4); } return o; };
+const dec = (idx, w, h, pal) => { const r = P.decodeIcon({ pixels: b64(pack(idx, w, h)), palette: b64(pal), width: w, height: h });
+  return r && { palette: r.palette, px: unpack(r.pixels, w, h) }; };
+
+test('decodeIcon: a 2-entry mono icon [transparent, black] (FMI, met-weather, Android WeatherPlugin) -> ink / clear', () => {
+  const r = dec([0, 1, 1, 0, 1, 0, 0, 1, 1], 3, 3, [0x00, 0xc0]);
+  assert.deepStrictEqual(r.palette, [0xc0, 0xff, 0x00]);
+  assert.deepStrictEqual(r.px, [2, 0, 0, 2, 0, 2, 2, 0, 0]);
+});
+
+test('decodeIcon: a mono glyph inked white still becomes ink (theme stroke colour)', () => {
+  const r = dec([0, 1, 1, 0], 2, 2, [0x00, 0xff]);
+  assert.deepStrictEqual(r.px, [2, 0, 0, 2]);
+});
+
+test('decodeIcon: a 3-entry [transparent, grey disc, white] mix keeps dark = ink, light = fill', () => {
+  // 0xC7 = dark orange-ish (luma < mid), 0xFF white
+  const r = dec([0, 1, 2, 2], 2, 2, [0x00, 0xc7, 0xff]);
+  assert.deepStrictEqual(r.px, [2, 0, 1, 1]);
+  // a light disc with white: both light -> one class -> all ink
+  const r2 = dec([0, 1, 2, 2], 2, 2, [0x00, 0xf8, 0xff]);
+  assert.deepStrictEqual(r2.px, [2, 0, 0, 0]);
+});
+
+test('decodeIcon: the legacy [black, white, clear] palette passes through unchanged', () => {
+  const idx = [0, 1, 2, 1, 0, 2];
+  assert.deepStrictEqual(dec(idx, 3, 2, [0xc0, 0xff, 0x00]).px, idx);
+});
+
+test('decodeIcon: a 16-colour image palette is classed per entry; indices beyond it are clear', () => {
+  const pal = [0x00, 0xc0, 0xff, 0xc3, 0xf0, 0x30, 0xcf, 0xea, 0x40, 0x80, 0xc1, 0xfe, 0xd5, 0xaa, 0x01, 0x3f];
+  assert.strictEqual(pal.length, 16);
+  const r = dec([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 4, 4, pal);
+  // transparent entries (alpha 00): 0, 5, 14, 15 -> clear; 0xc3 dark blue, 0xf0 red(luma 76), 0xcf cyan light, 0xea mid-light grey ...
+  assert.deepStrictEqual(r.px.filter((_, i) => [0, 5, 14, 15].indexOf(i) !== -1), [2, 2, 2, 2]);
+  assert.deepStrictEqual(r.px.slice(0, 4), [2, 0, 1, 0]);          // clear, black, white, dark blue
+  assert.strictEqual(r.px[6], 1);                                   // 0xcf cyan: light
+  assert.ok(r.px.every((v) => v >= 0 && v <= 2));
+  // a 2-entry palette with indices 2.. in the pixels: those are clear
+  assert.deepStrictEqual(dec([0, 1, 2, 3], 2, 2, [0x00, 0xc0]).px, [2, 0, 2, 2]);
 });
 
 test('selections: shape icon survives parse/serialize; groups ask for icons only when needed', () => {

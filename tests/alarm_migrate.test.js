@@ -11,8 +11,8 @@ const { widgetAlarmsToPayload } = require('../src/pkjs/widget_list_payload');
 
 const row = (id, ident) => ({ id, ident: ident || 'icon', font: 31 });
 const empty = () => row(0);
-const bat = (a) => ({ id: 2, ident: 'iconly', font: 31, alarm: Object.assign({ replace: 'empty' }, a) });
-const bt = (a) => ({ id: 38, ident: 'iconly', font: 31, alarm: Object.assign({ op: 'eq', value: 0, replace: 'empty' }, a) });
+const bat = (a) => ({ id: 2, ident: 'iconly', font: 31, alarm: Object.assign({ show: 'alarm' }, a) });
+const bt = (a) => ({ id: 38, ident: 'iconly', font: 31, alarm: Object.assign({ op: 'eq', value: 0, show: 'alarm' }, a) });
 
 function run(over, lists) {
   const s = Object.assign({
@@ -64,12 +64,12 @@ const TABLE = [
   ['battery warning % with a placed plain battery row: the alarm goes on that row',
     { SettingBatteryWarnPct: '15', SettingDisconnectIcon: '0' }, { WidgetListRight: [row(2, 'unit'), row(12)] },
     { WidgetListRight: [{ id: 2, ident: 'unit', font: 31, alarm: { op: 'le', value: 15, border: true } }, row(12)] }],
-  ['battery warning % with auto battery off and none placed: a Replace row',
+  ['battery warning % with auto battery off and none placed: an Only-on-alarm row',
     { SettingDisableAutobattery: '1', SettingBatteryWarnPct: '5', SettingDisconnectIcon: '0' }, null,
     { WidgetList: [row(144), row(10), bat({ op: 'le', value: 5, border: true })] }],
   ['battery days border (1.5 days): a battery days row',
     { SettingDisableAutobattery: '1', SettingBatteryWarnDays: '15', SettingDisconnectIcon: '0' }, null,
-    { WidgetList: [row(144), row(10), { id: 22, ident: 'icon', font: 31, alarm: { op: 'le', value: 1.5, border: true, replace: 'empty' } }] }],
+    { WidgetList: [row(144), row(10), { id: 22, ident: 'icon', font: 31, alarm: { op: 'le', value: 1.5, border: true, show: 'alarm' } }] }],
   ['battery days border with a placed plain days row: the alarm goes on it',
     { SettingDisableAutobattery: '1', SettingBatteryWarnDays: '10', SettingDisconnectIcon: '0' }, { WidgetListRight: [row(22)] },
     { WidgetListRight: [{ id: 22, ident: 'icon', font: 31, alarm: { op: 'le', value: 1, border: true } }] }],
@@ -77,7 +77,7 @@ const TABLE = [
     { SettingFallbackColumn: '1', SettingFallbackPosition: '2', SettingBatteryWarnPct: '20', SettingBatteryWarnDays: '5',
       SettingBluetoothVibe: '1', SettingBtWarnBorder: true }, null,
     { WidgetList: [row(144), row(10), bat({ op: 'le', value: 10 }), bat({ op: 'le', value: 20, border: true }),
-      { id: 22, ident: 'icon', font: 31, alarm: { op: 'le', value: 0.5, border: true, replace: 'empty' } },
+      { id: 22, ident: 'icon', font: 31, alarm: { op: 'le', value: 0.5, border: true, show: 'alarm' } },
       bt({ vibe: true, border: true })] }],
 ];
 
@@ -99,11 +99,11 @@ test('alarm migration: the user\'s own rows keep their order (only inserted arou
   assert.deepStrictEqual(s.WidgetList.filter((e) => !e.alarm).map((e) => e.id), [144, 10, 12, 9]);
 });
 
-test('alarm migration: every created alarm yields a record of the WidgetAlarms payload; a border row has a Replace', () => {
+test('alarm migration: every created alarm yields a record of the WidgetAlarms payload; every row is Only on alarm', () => {
   const { s } = run({ SettingBatteryWarnPct: '20', SettingBtWarnBorder: true });
   const payload = widgetAlarmsToPayload([s.WidgetListCenter, s.WidgetList, s.WidgetListRight]);
   assert.strictEqual(payload.length, 3 * 7);
-  s.WidgetList.filter((e) => e.alarm).forEach((e) => assert.strictEqual(e.alarm.replace, 'empty'));
+  s.WidgetList.filter((e) => e.alarm).forEach((e) => { assert.strictEqual(e.alarm.show, 'alarm'); assert.ok(!('replace' in e.alarm)); });
 });
 
 test('alarm migration: full list (16 rows) takes over the last Empty row; no Empty: skipped', () => {

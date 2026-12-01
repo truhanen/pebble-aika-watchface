@@ -75,7 +75,7 @@ function insertRow(list: any[], row: any, at: number | undefined): number {
 }
 
 function alarmRow(id: number, ident: string, alarm: any): any {
-  alarm.replace = 'empty';   // shown in an Empty above, else in a slot of its own while active
+  alarm.show = 'alarm';   // Only on alarm: the row reserves its slot permanently, blank until the alarm is on
   return { id: id, ident: ident, font: 31, alarm: alarm };
 }
 
@@ -100,7 +100,7 @@ export function migrateAlarmSettings(stored: any): boolean {
   // The old fallback column. Automatic: the left edge when it holds anything, else the right.
   const manual = fbCol === 1 || fbCol === 2;
   const col: any[] = manual ? (fbCol === 1 ? left : right) : (left.length > 0 ? left : right);
-  // Manual position p replaced the p-th widget: the Replace row goes right after it (it took that
+  // Manual position p replaced the p-th widget: the alarm row goes right after it (it took that
   // widget's slot); a position past the end, and Automatic, append.
   let cursor: number | undefined = manual ? Math.max(1, fbPos) : undefined;
   const add = (row: any): number => {

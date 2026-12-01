@@ -47,7 +47,13 @@ int main(void) {
   assert(!AlarmCalc_active(5, 0, true, 0));
   assert(!AlarmCalc_active(255, 0, true, 0));
   // signal bits are distinct, within the 5-bit field
-  assert((ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_REPLACE_EMPTY | ALARM_SIG_HIGHLIGHT | ALARM_SIG_REPLACE) == ALARM_SIG_MASK);
+  assert((ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_SHOW_ON_ALARM | ALARM_SIG_HIGHLIGHT | ALARM_SIG_REPLACE) == ALARM_SIG_MASK);
+  // "Only on alarm": hidden exactly while its alarm is inactive; other signals never hide
+  assert(AlarmCalc_hidden(ALARM_SIG_SHOW_ON_ALARM, false));
+  assert(!AlarmCalc_hidden(ALARM_SIG_SHOW_ON_ALARM, true));
+  assert(!AlarmCalc_hidden(ALARM_SIG_BORDER | ALARM_SIG_HIGHLIGHT, false));
+  assert(AlarmCalc_hidden(ALARM_SIG_SHOW_ON_ALARM | ALARM_SIG_BORDER, false));
+  assert(!AlarmCalc_hidden(0, false));
   printf("test_alarm_calc: OK\n");
   return 0;
 }

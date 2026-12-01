@@ -184,11 +184,9 @@ const config = [
         'value, or On / Off for an On/Off reading. While the condition holds the alarm gives ' +
         'the <b>signals</b> you chose: a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
         'pulse when it starts (not in Quiet Time), and <b>Highlight</b> of the widget in the ' +
-        'alarm colours (set under Colors). With <b>Show: Only on alarm</b> the widget takes no ' +
-        'space while the alarm is off; when it is on, it appears in the nearest <b>Empty above</b> ' +
-        'it, or in a slot of its own if there is none free. ' +
-        'Tip: put an Empty widget above the alarm widget to reserve the space, so nothing ' +
-        'moves when the alarm shows. A row with an alarm shows ⚠ and its condition at the ' +
+        'alarm colours (set under Colors). With <b>Show: Only on alarm</b> the widget keeps its ' +
+        'place and the space it needs, but is blank until the alarm is on, so nothing ever moves ' +
+        'when the alarm toggles. A row with an alarm shows ⚠ and its condition at the ' +
         'end of its label. Rotating groups and their members have no alarms.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
         '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">⚡ Battery note</summary>' +
@@ -212,7 +210,7 @@ const config = [
       { type: 'widgetList', messageKey: 'WidgetListCenter', defaultFont: 7,
         defaultValue: DEFAULT_LISTS.center },
       { type: 'text', defaultValue: '<b>Left edge</b>' },
-      // The last left row: Bluetooth, an alarm "= Off" shown in an Empty above (or its own slot) while disconnected
+      // The last left row: Bluetooth, an alarm "= Off" shown in its own (otherwise blank) slot while disconnected
       // (the old disconnect icon); matches the watch's default alarm record (alarms.c).
       { type: 'widgetList', messageKey: 'WidgetList', defaultFont: 5,
         defaultValue: DEFAULT_LISTS.left },

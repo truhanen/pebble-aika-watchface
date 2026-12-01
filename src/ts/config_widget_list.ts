@@ -753,7 +753,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const v = parseFloat(t);
     return (isNaN(v) || Math.abs(v) > ALARM_MILLI_MAX) ? null : v;
   }
-  // A clean alarm {op, value, border?, vibe?, highlight?, replace?}, or null: no valid op / number (a
+  // A clean alarm {op, value, border?, vibe?, highlight?, show?}, or null: no valid op / number (a
   // boolean: 0 or 1) or no signal. `kind` as alarmKind; '' (not alarmable) gives null.
   function cleanAlarm(raw: any, kind: string): any {
     if (kind === '' || !raw || typeof raw !== 'object' || ALARM_OPS.indexOf(raw.op) === -1) { return null; }
@@ -764,9 +764,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (raw.border === true) { out.border = true; }
     if (raw.vibe === true) { out.vibe = true; }
     if (raw.highlight === true) { out.highlight = true; }
-    // 'widget' (the retired "Widget above" target, saved by test builds) reads as 'empty'
-    if (raw.replace === 'widget' || raw.replace === 'empty') { out.replace = 'empty'; }
-    return (out.border || out.vibe || out.highlight || out.replace) ? out : null;
+    // show 'alarm' = Only on alarm. Migration: the retired Replace field (replace: 'empty' | 'widget') reads
+    // as show 'alarm' (the stored replace is dropped); idempotent.
+    if (raw.show === 'alarm' || raw.replace === 'widget' || raw.replace === 'empty') { out.show = 'alarm'; }
+    return (out.border || out.vibe || out.highlight || out.show) ? out : null;
   }
   // The compact marker of a row summary: "⚠≤10", a boolean "⚠=Off"; '' without a (complete) alarm.
   function alarmSummary(e: any): string {
@@ -778,7 +779,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function alarmInvalid(row: any): string {
     if (!row || !row.alarm) { return ''; }
     if (typeof row.alarm.value !== 'number' || isNaN(row.alarm.value)) { return 'Alarm: enter a number.'; }
-    if (!cleanAlarm(row.alarm, alarmKind(row))) { return 'Alarm: choose at least one signal (Border, Vibrate, Highlight or Replace).'; }
+    if (!cleanAlarm(row.alarm, alarmKind(row))) { return 'Alarm: choose at least one signal (Border, Vibrate, Highlight or Only on alarm).'; }
     return '';
   }
   // The Alarm block of the dialog (only for an alarmable reading on a plain row). `text` = the number field.
@@ -798,13 +799,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     out.push({ key: 'asig', label: 'Signal', chips: [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
       chip('highlight', 'Highlight', !!a.highlight)] });
-    out.push({ key: 'arep', label: 'Show', chips: [chip('', 'Always', !a.replace),
-      chip('empty', 'Only on alarm', a.replace === 'empty')],
-      hint: a.replace === 'empty' ? 'Appears in the nearest Empty above, else takes its own slot.' : '' });
+    out.push({ key: 'arep', label: 'Show', chips: [chip('', 'Always', !a.show),
+      chip('alarm', 'Only on alarm', a.show === 'alarm')],
+      hint: a.show === 'alarm' ? 'Keeps its place; blank until the alarm is on.' : '' });
     return out;
   }
   // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' (toggles
-  // border / vibe / highlight), 'arep' ('empty' = shown only on alarm, in an Empty above; '' = always shown).
+  // border / vibe / highlight), 'arep' ('alarm' = drawn only while the alarm is on, its slot kept; '' = always shown).
   function applyAlarm(r: any, key: string, value: string): void {
     const kind = alarmKind(r);
     if (kind === '') { delete r.alarm; return; }
@@ -816,7 +817,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!r.alarm) { return; }
     if (key === 'abool') { r.alarm.value = parseInt(value, 10) === 1 ? 1 : 0; }
     else if (key === 'asig') { if (r.alarm[value]) { delete r.alarm[value]; } else { r.alarm[value] = true; } }
-    else if (key === 'arep') { if (value === 'empty') { r.alarm.replace = 'empty'; } else { delete r.alarm.replace; } }
+    else if (key === 'arep') { if (value === 'alarm') { r.alarm.show = 'alarm'; } else { delete r.alarm.show; delete r.alarm.replace; } }
   }
   // The row with the number field's text applied (the value is null while it is not a number).
   function applyAlarmText(row: any, text: string): any {

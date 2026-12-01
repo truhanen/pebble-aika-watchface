@@ -55,8 +55,8 @@ int AlarmList_sanitize(AlarmRec *recs, int count, const WidgetSlot *const lists[
     if (!is_alarmable || !is_alarmable(s->members[0])) { continue; }
     if (AlarmList_find(recs, n, r->list, r->slot)) { continue; }       // one alarm per widget
     recs[n] = *r;
-    if (recs[n].signals & ALARM_SIG_REPLACE) {   // the retired "widget above" target: Empty above now
-      recs[n].signals = (uint8_t)((recs[n].signals & ~ALARM_SIG_REPLACE) | ALARM_SIG_REPLACE_EMPTY);
+    if (recs[n].signals & ALARM_SIG_REPLACE) {   // the retired "widget above" target: Show-on-alarm now
+      recs[n].signals = (uint8_t)((recs[n].signals & ~ALARM_SIG_REPLACE) | ALARM_SIG_SHOW_ON_ALARM);
     }
     n++;
   }

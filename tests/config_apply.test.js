@@ -130,7 +130,7 @@ test('ready after a 1.x upgrade: the migrated lists are pushed to the watch at o
   assert.deepStrictEqual(Object.keys(msg).sort(), ['SettingAlarmBgColor', 'SettingAlarmFgColor', 'SettingCenterWidgetList',
     'SettingRightWidgetList', 'SettingWidgetList', 'WidgetAlarms']);
   // weather temperature + condition icon (slot 0), electricity price (slot 1), steps; then the migrated
-  // battery (<= 10 %, Replace) and Bluetooth (= Off, Replace) rows of the old defaults (docs/widget_contract.md)
+  // battery (<= 10 %, Only on alarm) and Bluetooth (= Off, Only on alarm) rows of the old defaults (docs/widget_contract.md)
   assert.deepStrictEqual(msg.SettingWidgetList, [144, 31, 145, 0x40 | 31, 10, 31, 2, 0x80 | 31, 38, 0x80 | 31]);
   assert.deepStrictEqual(msg.WidgetAlarms, [1, 3, (1 << 5) | 4, 10000 & 255, 10000 >> 8, 0, 0, 1, 4, (2 << 5) | 4, 0, 0, 0, 0]);
   assert.strictEqual(msg.SettingAlarmBgColor, 0xFF0000);

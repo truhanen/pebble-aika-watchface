@@ -436,6 +436,7 @@ test('the Bluetooth, Warning border and auto-battery / fallback items are gone f
 test('the Widgets help has an Alarms paragraph', () => {
   const help = flattenConfig(configArr).filter((it) => it.id === 'widgets-help')[0].defaultValue;
   assert.match(help, /<b>Alarms\.<\/b>/);
-  assert.match(help, /Empty above/);
+  assert.match(help, /Only on alarm/);
+  assert.doesNotMatch(help, /Empty above/);
   assert.match(help, /alarm colours/);
 });

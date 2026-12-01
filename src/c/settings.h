@@ -47,7 +47,7 @@ typedef struct {
   char decimalSeparator;
   uint8_t reserved_precipUnit;   // unused since the built-in rain widgets were dropped; kept for the same reason
 
-  // The auto-battery / BT-disconnect fallback placement; unused since the alarms' Replace signal.
+  // The auto-battery / BT-disconnect fallback placement; unused since the alarms' Show-on-alarm signal.
   uint8_t reserved_fallbackColumn;
   uint8_t reserved_fallbackPosition;
 

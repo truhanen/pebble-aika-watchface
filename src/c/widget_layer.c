@@ -9,7 +9,7 @@
 #include "clock_face_calc.h"
 #include "test_hooks.h"
 #include "alarms.h"
-#include "alarm_layout.h"
+#include "alarm_calc.h"
 #include "theme.h"
 
 // One slot as shown right now: the active member, its size, and the height the slot
@@ -20,6 +20,7 @@ typedef struct {
   int16_t slot_h;
   WlItemDims dims;   // of the active member
   bool highlight;    // the widget drawn here has an active alarm with the highlight signal
+  bool hidden;       // "Only on alarm" and the alarm is off: the slot stays, nothing is drawn
 } Active;
 
 // An item with its final boxes.
@@ -28,6 +29,7 @@ typedef struct {
   GRect icon_box, value_box;
   bool has_icon, has_value;
   bool highlight;    // alarm colours on a rounded rectangle
+  bool hidden;       // reserves its slot, draws nothing
 } Placed;
 
 #define MAX_PLACED (2 * MAX_WIDGET_SLOTS + 2)
@@ -100,6 +102,7 @@ static void resolve_slot(int pos, const WidgetSlot *slot, int sod, Active *a) {
   int active = WidgetSlot_activeIndex(slot, sod);
   a->slot_h = 0;
   a->highlight = false;
+  a->hidden = false;
   for (int m = 0; m < slot->count; m++) {
     WidgetCtx c;
     WidgetSize s;
@@ -125,47 +128,16 @@ static void column_heights(const Active *col, int n, int16_t *h) {
   for (int i = 0; i < n; i++) { h[i] = col[i].slot_h; }
 }
 
-// The Replace rule (alarm_layout.h) on one column: inactive replacers drop out, an active one is
-// drawn in the slot it took (that slot keeps its font and position; the widget's height may
-// differ, so the slot's height does) or keeps a slot of its own. Compacts col in place, returns the new count.
-static int apply_replace(int pos, Active *col, int n) {
-  AlSlotIn in[MAX_WIDGET_SLOTS];
-  uint8_t sig[MAX_WIDGET_SLOTS];
-  bool act[MAX_WIDGET_SLOTS], has[MAX_WIDGET_SLOTS];
-  bool any = false;
+// The alarm state of every slot of one column: the highlight signal, and "Only on alarm" while
+// off = hidden. A hidden slot keeps its measured size and position (the column never reflows).
+static void apply_alarms(int pos, Active *col, int n) {
   for (int i = 0; i < n; i++) {
-    const WidgetSlot *sl = &s_slots[pos][i];
-    sig[i] = 0;
-    act[i] = false;
-    has[i] = Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, &sig[i], &act[i]);
-    in[i].is_replacer = has[i] && (sig[i] & ALARM_SIG_REPLACE_ANY) != 0;   // (sanitize leaves only REPLACE_EMPTY)
-    in[i].active = act[i];
-    in[i].is_empty = sl->count == 1 && sl->members[0] == EMPTY;
-    if (has[i]) { any = true; }
+    uint8_t sig = 0;
+    bool act = false;
+    if (!Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, &sig, &act)) { continue; }
+    col[i].highlight = act && (sig & ALARM_SIG_HIGHLIGHT);
+    col[i].hidden = AlarmCalc_hidden(sig, act);
   }
-  if (!any) { return n; }   // no alarm in this column
-  int8_t out[MAX_WIDGET_SLOTS];
-  AlarmLayout_resolve(in, n, out);
-  int m = 0;
-  for (int i = 0; i < n; i++) {
-    int src = out[i];
-    if (src == AL_HIDDEN) { continue; }
-    Active a = col[i];
-    if (src != i) {   // the replacer takes slot i, keeping its font (the old fallback semantics)
-      WidgetCtx c;
-      WidgetSize sz;
-      measure_member(pos, &s_slots[pos][src], 0, &c, &sz);
-      c.font = a.ctx.font;
-      Widgets_get(c.id)->measure(&c, &sz);
-      a.ctx = c;
-      a.size = sz;
-      a.dims = dims_of(&c, &sz);
-      a.slot_h = (int16_t)widget_height(&c, &sz);
-    }
-    a.highlight = has[src] && act[src] && (sig[src] & ALARM_SIG_HIGHLIGHT);
-    col[m++] = a;
-  }
-  return m;
 }
 
 // Place an item whose slot is slot_h high from slot_top (wl_place_v keeps everything it
@@ -178,7 +150,8 @@ static void place(const Active *a, int pos, int screen_w, int slot_top, int slot
   wl_place_v(&a->dims, slot_h, &vp);
   Placed *p = &s_placed[s_placed_count++];
   p->ctx = a->ctx;
-  p->highlight = a->highlight;
+  p->highlight = a->highlight && !a->hidden;
+  p->hidden = a->hidden;
   p->has_value = a->size.value_w > 0;
   p->has_icon = a->size.icon_w > 0;
   p->value_box = GRect(hp.value_x, slot_top + vp.ink_top, a->size.value_w, a->size.ink_h);
@@ -191,7 +164,7 @@ static void place(const Active *a, int pos, int screen_w, int slot_top, int slot
     if (p->icon_box.origin.x < x0) { x0 = p->icon_box.origin.x; }
     if (p->icon_box.origin.x + p->icon_box.size.w > x1) { x1 = p->icon_box.origin.x + p->icon_box.size.w; }
   }
-  it->used = p->has_value || p->has_icon;
+  it->used = !p->hidden && (p->has_value || p->has_icon);   // a hidden item has no ink for a neighbour's shadow to avoid
   it->has_icon = p->has_icon;
   it->icon = ss_rect(p->icon_box.origin.x, p->icon_box.origin.y, p->icon_box.size.w, p->icon_box.size.h);
   it->slot = ss_rect(x0, slot_top, x1 - x0, slot_h);
@@ -225,7 +198,7 @@ void WidgetLayer_prepare(GRect bounds) {
     n[c] = s_slot_count[c];
     for (int i = 0; i < n[c]; i++) { resolve_slot(c, &s_slots[c][i], sod, &col[c][i]); }
   }
-  for (int c = 0; c < WIDGET_POS_COUNT; c++) { n[c] = apply_replace(c, col[c], n[c]); }
+  for (int c = 0; c < WIDGET_POS_COUNT; c++) { apply_alarms(c, col[c], n[c]); }
   place_column(col[0], n[0], WIDGET_POS_LEFT, bounds);
   place_column(col[1], n[1], WIDGET_POS_RIGHT, bounds);
 
@@ -236,7 +209,7 @@ void WidgetLayer_drawIcons(GContext *ctx) {
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
     // the highlight covers only the value, so an icon / unit beside it stays below the hands as usual
-    if (p->has_icon && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
+    if (!p->hidden && p->has_icon && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
   }
 }
 
@@ -275,6 +248,7 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
   }
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
+    if (p->hidden) { continue; }
     WidgetText_setShadowScene(&s_scene, i);
     // alarm colours only on the highlighted part: the value, or an icon-only widget's icon
     Widgets_setAlarmColors(p->highlight);

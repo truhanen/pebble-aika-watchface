@@ -40,7 +40,7 @@ const AlarmRec *AlarmList_find(const AlarmRec *recs, int count, uint8_t list, ui
 
 // Drop, IN PLACE, the records that cannot apply: pointing past the list (slot >= counts[list]),
 // at a rotating group (slot->count > 1), at an id for which is_alarmable(id) is false, or a
-// second record for a slot already taken. A record with the retired ALARM_SIG_REPLACE (16) gets ALARM_SIG_REPLACE_EMPTY (4) instead. Order is kept. lists[l] / counts[l] are the parsed
+// second record for a slot already taken. A record with the retired ALARM_SIG_REPLACE (16) gets ALARM_SIG_SHOW_ON_ALARM (4) instead. Order is kept. lists[l] / counts[l] are the parsed
 // WidgetSlot arrays (WidgetList_parse) of centre / left / right. Returns the new count.
 int AlarmList_sanitize(AlarmRec *recs, int count, const WidgetSlot *const lists[ALARM_LIST_COUNT],
                        const int counts[ALARM_LIST_COUNT], bool (*is_alarmable)(uint8_t id));

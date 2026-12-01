@@ -18,13 +18,13 @@ static int s_count;
 static bool s_ready;                           // s_rec follows the current lists
 
 // The alarms of the default lists (settings.c set_defaults): the last left row (slot 8) is Bluetooth,
-// "= Off" with Replace (Empty above): the disconnect rune is shown in the Empty slot above while the phone
-// is away (or takes a slot of its own), like the old disconnect icon. KEEP IN SYNC with defaultWidgetLists() in src/ts/plugin_defaults.ts
+// "= Off" with Show-on-alarm: the disconnect rune is drawn in its own (otherwise blank) slot while the
+// phone is away, like the old disconnect icon. KEEP IN SYNC with defaultWidgetLists() in src/ts/plugin_defaults.ts
 // (tests/alarm_defaults.test.js). The right edge has a battery placed, so the old auto-battery had
 // nothing to add there and there is no default battery alarm.
 #define DEFAULT_ALARM_LEFT_SLOT 8
 static const uint8_t DEFAULT_ALARMS[ALARM_RECORD_BYTES] = {
-  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_SIG_REPLACE_EMPTY, 0, 0, 0, 0
+  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_SIG_SHOW_ON_ALARM, 0, 0, 0, 0
 };
 
 void Alarms_init(void) {

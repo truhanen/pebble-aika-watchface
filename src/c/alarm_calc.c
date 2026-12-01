@@ -13,3 +13,7 @@ bool AlarmCalc_active(uint8_t op, int32_t threshold_milli, bool has_value, int32
     default:          return false;
   }
 }
+
+bool AlarmCalc_hidden(uint8_t signals, bool active) {
+  return (signals & ALARM_SIG_SHOW_ON_ALARM) != 0 && !active;
+}

@@ -8,7 +8,7 @@
    under ALARMS_PERSIST_KEY, sanitized against the parsed widget lists, and each record's active
    bit. Evaluated at every draw of the face (WidgetLayer_prepare), which every minute tick, phone
    data, battery, Bluetooth and health event ends in. The signals are applied by their consumers:
-   the layer (Replace, Highlight), the face (Border) and this module (Vibrate). */
+   the layer (Show on alarm, Highlight), the face (Border) and this module (Vibrate). */
 
 #define ALARMS_PERSIST_KEY 324
 

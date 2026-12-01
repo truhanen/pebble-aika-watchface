@@ -2,12 +2,9 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 
 /* Pure widget-picker option model. The static (built-in) widgets are fixed; the
-   crypto coin options are appended dynamically from the cryptoList rows. Both
-   config_widget_list.ts (at runtime, reading the DOM) and the unit test use
-   buildOptions, so the mapping stays in one tested place. NOTE: this module is
-   imported by config_widget_list.ts at BUILD time (tsc inlines it); the values
-   are embedded into the serialized component, so keep it data-only + helper-free
-   (no spread/destructuring) for the toSource() re-eval. */
+   crypto / currency options are appended dynamically from their list rows. The unit tests use buildOptions as the reference for what config_widget_list.ts (which
+   cannot import: Clay serialises it with toSource()) inlines and reads from the DOM; the
+   sync tests compare the two. */
 
 export interface WidgetOption { id: number; label: string; }
 
@@ -86,49 +83,43 @@ export const FONT_PICKER_ORDER: number[] = [0, 1, 2, 3, 4, 5, 6, 9, 8, 7, 10, 12
 
 export const ROTATING_ID = 255;
 
-// Plugin widget options (ids 144..175): one per configured pluginList row, labelled with
-// the row's generated name (plugin_names.ts: "WEATHER Wea Loc Lon Tem"), inserted after
-// the last option of the same category (the label's first word, e.g. the WEATHER group)
-// or appended when the category is new. KEEP IN SYNC with pluginOptionsInto() inlined in
-// config_widget_list.ts.
-export function addPluginOptions(out: WidgetOption[], pluginRows: any): void {
-  const arr: any[] = Array.isArray(pluginRows) ? pluginRows : [];
-  for (let i = 0; i < arr.length; i++) {
-    const r = arr[i];
-    if (!r) { continue; }
-    const wid = parseInt(r.wid, 10);
-    const name = (typeof r.name === 'string') ? r.name : '';
-    if (isNaN(wid) || wid < PLUGIN_WID_BASE || wid >= PLUGIN_WID_BASE + 32 || name === '') { continue; }
-    const cat = name.split(' ')[0];
-    let at = -1;
-    for (let k = 0; k < out.length; k++) { if (out[k].label.split(' ')[0] === cat) { at = k; } }
-    if (at === -1) { out.push({ id: wid, label: name }); } else { out.splice(at + 1, 0, { id: wid, label: name }); }
-  }
-}
-
-export const PLUGIN_WID_BASE = 144;
-
-export function buildOptions(rows: any, pluginRows?: any): WidgetOption[] {
+// The native options of the widget picker dialog: the static ones, then one "RATE ..." entry
+// per crypto row ({wid, coin, vs, label}) and per currency row ({wid, base, quote, label}).
+// Plugin entries are not listed here (config_widget_dialog.ts builds them from the catalogue).
+// KEEP IN SYNC with currentOptions() inlined in config_widget_list.ts (tests/widget_options_sync
+// compares them for the same rows). Labels are the same pair the watch shows as the unit.
+export function buildOptions(rows: any, currencyRows?: any): WidgetOption[] {
   const out: WidgetOption[] = STATIC_WIDGETS.slice();
   const arr: any[] = Array.isArray(rows) ? rows : [];
   for (let i = 0; i < arr.length; i++) {
     const r = arr[i];
     if (!r) { continue; }
     const wid = parseInt(r.wid, 10);
-    if (isNaN(wid)) { continue; }
+    if (isNaN(wid) || wid === 0) { continue; }
     const coin = (typeof r.coin === 'string') ? r.coin : '';
-    const label = (typeof r.label === 'string' && r.label !== '')
-      ? r.label : coin.toUpperCase();
-    out.push({ id: wid, label: label });
+    const name = (typeof r.label === 'string' && r.label !== '') ? r.label : coin.toUpperCase();
+    const vs = (typeof r.vs === 'string') ? r.vs.toUpperCase() : '';
+    const label = (name.indexOf('/') !== -1 || vs === '') ? name : name + '/' + vs;
+    out.push({ id: wid, label: 'RATE ' + label });
   }
-  addPluginOptions(out, pluginRows);
+  const carr: any[] = Array.isArray(currencyRows) ? currencyRows : [];
+  for (let i = 0; i < carr.length; i++) {
+    const r = carr[i];
+    if (!r) { continue; }
+    const wid = parseInt(r.wid, 10);
+    if (isNaN(wid) || wid === 0) { continue; }
+    const base = (typeof r.base === 'string') ? r.base : '';
+    const quote = (typeof r.quote === 'string') ? r.quote : '';
+    const label = (typeof r.label === 'string' && r.label !== '') ? r.label : (base + '/' + quote);
+    out.push({ id: wid, label: 'RATE ' + label });
+  }
   return out;
 }
 
 // Options valid as a rotating-group MEMBER: every drawable widget except Empty (0)
 // and Rotating (255) — no nesting, no empty members.
-export function memberOptions(rows: any, pluginRows?: any): WidgetOption[] {
-  const all = buildOptions(rows, pluginRows);
+export function memberOptions(rows: any, currencyRows?: any): WidgetOption[] {
+  const all = buildOptions(rows, currencyRows);
   const out: WidgetOption[] = [];
   for (let i = 0; i < all.length; i++) {
     const o = all[i];
@@ -155,12 +146,11 @@ export const IDENT_TITLE: { [m: string]: string } = {
 const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
 const IDENT_UNIT_IDS: number[] = [2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 21, 22, 24, 25, 35, 40, 41, 42, 43, 44];
 
-// The modes the config button cycles through for a widget id, in cycle order; [] = the
-// widget has no identifier (the button is a placeholder). `pluginIcon` = the id is a plugin
-// widget (144..175) whose property is an icon: just the icon, nothing to switch.
-export function identModes(id: number, pluginIcon?: boolean): WidgetIdent[] {
-  if (pluginIcon && id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + 32) { return []; }
-  const slot = (id >= 144 && id <= 175) || (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
+// The modes the picker offers for a native widget id, in order; [] = the widget has no
+// identifier. Plugin rows ({id:'p'}) get their modes from the selection (selIdentModes in
+// config_widget_dialog.ts).
+export function identModes(id: number): WidgetIdent[] {
+  const slot = (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
   const icon = IDENT_ICON_IDS.indexOf(id) !== -1;
   const unit = slot || IDENT_UNIT_IDS.indexOf(id) !== -1;
   const out: WidgetIdent[] = [];
@@ -173,8 +163,8 @@ export function identModes(id: number, pluginIcon?: boolean): WidgetIdent[] {
 
 // The mode a stored ident shows as for this id: itself when offered, else the watch's
 // fallback (unit -> icon -> none, icon -> unit -> none).
-export function resolveIdent(id: number, ident: WidgetIdent, pluginIcon?: boolean): WidgetIdent {
-  const modes = identModes(id, pluginIcon);
+export function resolveIdent(id: number, ident: WidgetIdent): WidgetIdent {
+  const modes = identModes(id);
   if (modes.length === 0 || ident === 'none' || modes.indexOf(ident) !== -1) { return ident; }
   return modes[0];
 }

@@ -80,17 +80,23 @@ test('STATIC_WIDGETS includes the Battery Days widget (id 22)', () => {
   assert.strictEqual(opt.label, 'BATTERY days left');
 });
 
-test('buildOptions appends one option per crypto row, labelled by label||coin', () => {
+test('buildOptions appends one RATE option per crypto row (NAME/QUOTE) and per currency row', () => {
   const opts = buildOptions([
     { wid: 15, coin: 'bitcoin', label: 'BTC' },
-    { wid: 200, coin: 'dogecoin', label: '' },
+    { wid: 200, coin: 'dogecoin', label: '', vs: 'eur' },
+    { wid: 201, coin: 'x', label: 'ETH/USD', vs: 'eur' },
+  ], [
+    { wid: 216, base: 'EUR', quote: 'USD', label: '' },
+    { wid: 217, base: 'EUR', quote: 'SEK', label: 'Euro' },
   ]);
-  const tail = opts.slice(opts.length - 2);
+  const tail = opts.slice(STATIC_WIDGETS.length);
   assert.deepStrictEqual(tail, [
-    { id: 15, label: 'BTC' },
-    { id: 200, label: 'DOGECOIN' },
+    { id: 15, label: 'RATE BTC' },
+    { id: 200, label: 'RATE DOGECOIN/EUR' },
+    { id: 201, label: 'RATE ETH/USD' },
+    { id: 216, label: 'RATE EUR/USD' },
+    { id: 217, label: 'RATE Euro' },
   ]);
-  assert.strictEqual(opts.length, STATIC_WIDGETS.length + 2);
 });
 
 test('buildOptions tolerates an empty / non-array row list', () => {

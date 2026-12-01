@@ -28,7 +28,7 @@ export interface PluginSelection {
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   property: string;
   shape?: 'icon' | 't';   // absent = numericValue; 'icon' = the 3-colour bitmap shape; 't' = timestamp ("H:MM")
-  iconProperty?: string;  // numeric selections only: an icon property of the same item, shown beside the value
+  iconProperty?: string;  // numeric / timestamp selections: an icon property of the same item, shown beside the value
 }
 
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
@@ -56,7 +56,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
   else if (raw.shape === 't') { sel.shape = 't'; }
   const iconProp = str(raw.iconProperty);
-  if (iconProp && !sel.shape && iconProp !== property) { sel.iconProperty = iconProp; }
+  if (iconProp && sel.shape !== 'icon' && iconProp !== property) { sel.iconProperty = iconProp; }
   return sel;
 }
 
@@ -255,6 +255,13 @@ export function phoneIs24h(): boolean {
   return true;
 }
 
+// The decoded icon of a selection's iconProperty, or null (none chosen / not decodable).
+function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
+  if (!sel.iconProperty) { return null; }
+  const ip = inst && inst.properties ? inst.properties[sel.iconProperty] : undefined;
+  return decodeIcon(ip ? (ip as any).icon : undefined);
+}
+
 // The slot's result for a selection, read from the fetched envelope: formatted value
 // + unit, or "--" / "" when the instance, property or shape is missing. `is24h` only matters
 // for timestamp selections. A numeric selection with an iconProperty also carries that
@@ -269,7 +276,11 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, is2
   if (sel.shape === 't') {
     const ts = prop ? (prop as any).timestamp : undefined;
     const text = ts ? formatTimestamp(ts.value, is24h) : NO_DATA;
-    return text === NO_DATA ? noData(slot) : { slot: slot, value: text, unit: '' };
+    if (text === NO_DATA) { return noData(slot); }
+    const tres: PluginResult = { slot: slot, value: text, unit: '' };
+    const ticon = iconOf(inst, sel);
+    if (ticon) { tres.icon = ticon; }
+    return tres;
   }
   const nv = prop ? prop.numericValue : undefined;
   if (!nv || typeof nv.value !== 'number') { return noData(slot); }
@@ -278,11 +289,8 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, is2
   const unit = typeof nv.unit === 'string'
     ? truncateUtf8(nv.unit.replace(/[\x00-\x1f]/g, ''), MAX_UNIT_BYTES) : '';
   const res: PluginResult = { slot: slot, value: value, unit: unit };
-  if (sel.iconProperty) {
-    const ip = inst && inst.properties ? inst.properties[sel.iconProperty] : undefined;
-    const icon = decodeIcon(ip ? (ip as any).icon : undefined);
-    if (icon) { res.icon = icon; }
-  }
+  const icon = iconOf(inst, sel);
+  if (icon) { res.icon = icon; }
   return res;
 }
 

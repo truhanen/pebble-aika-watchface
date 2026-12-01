@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+// The widget picker dialog (config_widget_dialog.ts, inlined into the widgetList component):
+// the entry list, search, detail chips, identifier modes, the 32-selection limit and the
+// behaviour without a catalogue. Driven through the component in jsdom; the pure model
+// functions are tested directly.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const { mount, SAMPLE_CATALOGUE, WEATHER } = require('./widget_list_harness');
+const dlg = require('../src/pkjs/config_widget_dialog');
+const { STATIC_WIDGETS } = require('../src/pkjs/widget_options');
+
+const w = (id, font) => ({ id, ident: 'icon', font: font === undefined ? 31 : font });
+const TEMP = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' };
+const plug = (sel, ident, font) => ({ id: 'p', sel, ident: ident || 'unit', font: font === undefined ? 31 : font });
+const open = (value, opts) => { const m = mount(value || [w(0)], Object.assign({ catalogue: SAMPLE_CATALOGUE }, opts || {})); return { m, d: m.open(0) }; };
+
+// ----------------------------------------------------------------------- entry list
+
+test('list: EMPTY, Rotating, then the natives in today\'s order with their existing labels', () => {
+  const { d } = open();
+  const items = d.items();
+  assert.deepStrictEqual(items.slice(0, 2), ['EMPTY', '🔁 Rotating']);
+  const natives = STATIC_WIDGETS.map((o) => o.label);
+  // the native labels appear in order (plugin entries are interleaved, never reorder them)
+  const filtered = items.filter((l) => natives.indexOf(l) !== -1);
+  assert.deepStrictEqual(filtered, natives);
+  assert.ok(items.indexOf('TIME digital') !== -1, 'no plugin name on native entries');
+});
+
+test('list: one plugin entry per (plugin, category, item) with a n / i / t property, labelled CATEGORY Plugin: item', () => {
+  const items = open().d.items();
+  assert.ok(items.indexOf('WEATHER Weather: location') !== -1);
+  assert.ok(items.indexOf('PHONE Phone: phone state') !== -1, 'item humanised');
+  assert.ok(items.indexOf('CALENDAR Calendar: event') !== -1);
+  assert.ok(items.indexOf('ELECTR Aika: spot price') !== -1, 'electricity category word is ELECTR');
+  assert.ok(!items.some((l) => /Prefs|units/.test(l)), 'preferences skipped');
+  assert.ok(!items.some((l) => /series only/.test(l)), 'a series-only item has no usable reading');
+});
+
+test('list: a plugin entry follows the last native entry of its category; other categories come after, A-Z', () => {
+  const items = open().d.items();
+  const at = (l) => items.indexOf(l);
+  assert.strictEqual(at('WEATHER Weather: location'), at('WEATHER max rain 12 h') + 1);
+  assert.strictEqual(at('ELECTR Aika: spot price'), at('ELECTR cheapest hour') + 1);
+  const lastNative = Math.max.apply(null, STATIC_WIDGETS.map((o) => at(o.label)));
+  assert.ok(at('CALENDAR Calendar: event') > lastNative && at('PHONE Phone: phone state') > lastNative);
+  assert.ok(at('CALENDAR Calendar: event') < at('PHONE Phone: phone state'), 'A-Z');
+});
+
+test('list: two plugins serving the same item are both listed, in catalogue order', () => {
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.c[0].p.push({ u: 'fmi', n: 'FMI', i: [{ i: 'location', m: 1, s: [['temperature', 'n']] }] });
+  const items = open([w(0)], { catalogue: cat }).d.items();
+  const a = items.indexOf('WEATHER Weather: location');
+  assert.strictEqual(items[a + 1], 'WEATHER FMI: location');
+});
+
+test('list: plugin entries show a ›, the current choice a ●', () => {
+  const { d } = open([plug(TEMP)]);
+  assert.deepStrictEqual(d.current(), ['WEATHER Weather: location']);
+  const el = d.item('WEATHER Weather: location');
+  assert.ok(el.classList.contains('wd-cur'));
+  assert.strictEqual(el.querySelector('.wd-mark').textContent, '●');
+  assert.strictEqual(el.querySelector('.wd-more').textContent, '›');
+  assert.strictEqual(d.item('TIME digital').querySelector('.wd-more'), null);
+  assert.strictEqual(d.item('TIME digital').querySelector('.wd-mark').textContent, '');
+  assert.strictEqual(d.overlay.querySelectorAll('.wd-cur').length, 1);
+});
+
+test('list: a native row marks its native entry', () => {
+  const { d } = open([w(10)]);
+  assert.deepStrictEqual(d.current(), ['HEALTH steps']);
+});
+
+test('list: flat rows, no category headers', () => {
+  const { d } = open();
+  assert.strictEqual(d.overlay.querySelectorAll('.wd-list > *:not(.wd-item)').length, 0);
+});
+
+// --------------------------------------------------------------------------- search
+
+test('search filters on any word, case-insensitively', () => {
+  const { d } = open();
+  d.search('rain');
+  assert.deepStrictEqual(d.items(), ['WEATHER max rain 1 h', 'WEATHER max rain 3 h', 'WEATHER max rain 6 h',
+    'WEATHER max rain 9 h', 'WEATHER max rain 12 h']);
+  d.search('weather LOCATION');
+  assert.deepStrictEqual(d.items(), ['WEATHER Weather: location']);
+  d.search('  phone  ');
+  assert.deepStrictEqual(d.items(), ['PHONE Phone: phone state']);
+  d.search('nonexistentzz');
+  assert.deepStrictEqual(d.items(), []);
+  assert.ok(/No match/.test(d.overlay.querySelector('.wd-list').textContent));
+  d.search('');
+  assert.ok(d.items().length > 40);
+});
+
+test('a plugin entry can be picked from a search result', () => {
+  const { m, d } = open();
+  d.search('calendar');
+  d.pick('CALENDAR Calendar: event');
+  assert.deepStrictEqual(d.on('reading'), ['Starts at']);
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.property, 'starts_at');
+  assert.strictEqual(m.value()[0].sel.shape, 't');
+});
+
+// ------------------------------------------------------------------ detail chips
+
+test('native entries show only Font and Shown as; Empty only Font; icon-only 38 and Rotating none', () => {
+  const { d } = open([w(10)]);
+  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident']);
+  d.pick('EMPTY');
+  assert.deepStrictEqual(d.rowKeys(), ['font']);
+  d.pick('MISC bluetooth icon');
+  assert.deepStrictEqual(d.rowKeys(), []);
+  d.pick('🔁 Rotating');
+  assert.deepStrictEqual(d.rowKeys(), []);
+  d.pick('DATE d.m.');
+  assert.deepStrictEqual(d.rowKeys(), ['font'], 'dates have no identifier');
+});
+
+test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
+  const { d } = open();
+  d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'font', 'ident']);
+  assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
+  assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
+  d.pick('PHONE Phone: phone state');
+  assert.deepStrictEqual(d.rowKeys(), ['reading', 'font', 'ident']);
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }, { i: 'c', n: '' }];
+  const o = open([w(0)], { catalogue: cat });
+  o.d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(o.d.chips('which'), ['1st', '2nd', '3rd']);
+});
+
+test('Reading: numeric, timestamp and icon properties (icon shown as "Name ◉"); series skipped', () => {
+  const { d } = open();
+  d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'Uv index', 'Condition ◉']);
+  assert.deepStrictEqual(d.on('reading'), ['Temperature'], 'first property');
+  d.pick('ELECTR Aika: spot price');
+  assert.deepStrictEqual(d.chips('reading'), ['Price', 'Next cheap']);
+});
+
+test('Icon: only for a numeric / timestamp reading of an item with an icon property; none + the icons', () => {
+  const { d } = open();
+  d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(d.chips('icon'), ['none', 'Condition']);
+  assert.deepStrictEqual(d.on('icon'), ['none']);
+  d.tap('reading', 'Condition ◉');
+  assert.ok(d.rowKeys().indexOf('icon') === -1, 'no Icon row for an icon reading');
+  d.tap('reading', 'High');
+  assert.ok(d.rowKeys().indexOf('icon') !== -1);
+  d.pick('PHONE Phone: phone state');
+  assert.ok(d.rowKeys().indexOf('icon') === -1, 'no icon property on this item');
+});
+
+test('picking a different pair resets to the first instance and first reading; the same pair keeps them', () => {
+  const { d } = open([plug(Object.assign({}, TEMP, { instanceId: 'u-hki', property: 'low' }))]);
+  assert.deepStrictEqual(d.on('which'), ['Helsinki']);
+  assert.deepStrictEqual(d.on('reading'), ['Low']);
+  d.pick('WEATHER Weather: location');                         // already current: unchanged
+  assert.deepStrictEqual(d.on('reading'), ['Low']);
+  d.pick('PHONE Phone: phone state');
+  d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
+  assert.deepStrictEqual(d.on('reading'), ['Temperature']);
+});
+
+test('the chips write the selection: instanceId, property + shape, iconProperty', () => {
+  const { m, d } = open();
+  d.pick('WEATHER Weather: location');
+  d.tap('which', 'Helsinki');
+  d.tap('icon', 'Condition');
+  d.done().click();
+  const s = m.value()[0].sel;
+  assert.strictEqual(s.instanceId, 'u-hki');
+  assert.strictEqual(s.iconProperty, 'condition');
+  assert.strictEqual(s.property, 'temperature');
+  assert.strictEqual(s.shape, 'n');
+  assert.strictEqual(m.value()[0].ident, 'icon', 'adding an icon switches to V◉');
+  assert.strictEqual(m.label(0), 'WEATHER Temperature · Helsinki');
+});
+
+test('Font chips are width-sorted with a "default" chip first (31); Shown as is stored', () => {
+  const { m, d } = open([w(10)], { config: { defaultFont: 5 } });
+  const chips = d.chips('font');
+  assert.strictEqual(chips[0], 'default (M Gothic)');
+  assert.deepStrictEqual(chips.slice(1), dlg.FONT_PICKER_ORDER.map((i) => dlg.FONT_OPTIONS[i]));
+  assert.deepStrictEqual(d.on('font'), ['default (M Gothic)']);
+  d.tap('font', '2XL Leco 36');
+  d.tap('ident', 'VU');
+  d.done().click();
+  assert.deepStrictEqual(m.value(), [{ id: 10, ident: 'unit', font: 12 }]);
+});
+
+// ------------------------------------------------------------------ identifier modes
+
+test('Shown as: native widgets offer what identModes says', () => {
+  const { d } = open([w(10)]);
+  assert.deepStrictEqual(d.chips('ident'), ['V◉', 'VU', 'V', '◉']);
+  d.pick('WEATHER UV index');
+  assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
+  assert.deepStrictEqual(d.on('ident'), ['VU']);
+});
+
+test('Shown as: a plugin value without an icon offers VU / V', () => {
+  const { d } = open();
+  d.pick('PHONE Phone: phone state');
+  assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
+  assert.deepStrictEqual(d.on('ident'), ['VU']);
+});
+
+test('Shown as: a plugin value with an icon property offers V◉ / VU / V / ◉', () => {
+  const { d } = open();
+  d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
+  d.tap('icon', 'Condition');
+  assert.deepStrictEqual(d.chips('ident'), ['V◉', 'VU', 'V', '◉']);
+  assert.deepStrictEqual(d.on('ident'), ['V◉']);
+  d.tap('icon', 'none');
+  assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
+  assert.deepStrictEqual(d.on('ident'), ['VU']);
+});
+
+test('Shown as: a plugin icon property is ◉ only, fixed', () => {
+  const { m, d } = open();
+  d.pick('WEATHER Weather: location');
+  d.tap('reading', 'Condition ◉');
+  assert.deepStrictEqual(d.chips('ident'), ['◉']);
+  assert.ok(d.chip('ident', '◉').hasAttribute('disabled'));
+  d.done().click();
+  assert.strictEqual(m.root.querySelector('.wl-row .wl-idt').textContent, '◉');
+  assert.strictEqual(m.value()[0].sel.shape, 'i');
+  assert.strictEqual(m.value()[0].ident, 'icon');
+});
+
+test('switching the reading to an icon and back keeps a valid identifier', () => {
+  const { d } = open();
+  d.pick('WEATHER Weather: location');
+  d.tap('ident', 'V');
+  d.tap('reading', 'Condition ◉');
+  d.tap('reading', 'High');
+  assert.deepStrictEqual(d.on('ident'), ['VU'], 'back on a value the invalid \u25C9 falls back to the first mode');
+});
+
+// ------------------------------------------------------------------ 32-selection limit
+
+// n distinct selections spread over rows (a list holds at most 16): two plain rows, the rest in
+// rotating groups of up to 6 members.
+function manySels(n) {
+  const all = Array.from({ length: n }, (_, i) => plug({ plugin: 'p', category: 'misc', item: 'x', property: 'p' + i, shape: 'n' }));
+  const out = all.slice(0, Math.min(2, n));
+  for (let i = 2; i < n; i += 6) { out.push({ rotating: true, interval: 3, members: all.slice(i, i + 6) }); }
+  return out;
+}
+
+test('limit: Done is disabled with a note when a new selection would be the 33rd', () => {
+  const m = mount(manySels(32).concat([w(0)]), { catalogue: SAMPLE_CATALOGUE });
+  const d = m.open(m.rows().length - 1);
+  assert.ok(!d.doneDisabled());
+  d.pick('PHONE Phone: phone state');
+  assert.ok(d.doneDisabled());
+  assert.ok(/32/.test(d.note()));
+  d.done().click();                                           // ignored
+  assert.ok(m.doc.querySelector('.wd-overlay'));
+  d.pick('TIME digital');
+  assert.ok(!d.doneDisabled());
+  assert.strictEqual(d.note(), '');
+});
+
+test('limit: the 32nd selection is fine; a freed slot (replacing a placed selection) can be reused', () => {
+  const m = mount(manySels(31).concat([w(0)]), { catalogue: SAMPLE_CATALOGUE });
+  let d = m.open(m.rows().length - 1);
+  d.pick('PHONE Phone: phone state');
+  assert.ok(!d.doneDisabled(), 'the 32nd');
+  d.cancel();
+  const m2 = mount(manySels(32), { catalogue: SAMPLE_CATALOGUE });
+  d = m2.open(0);                                             // row 0 holds its own selection
+  d.pick('PHONE Phone: phone state');
+  assert.ok(!d.doneDisabled(), 'replacing row 0 frees its slot');
+});
+
+test('limit: re-using a selection that is placed elsewhere does not add a distinct one', () => {
+  const cat = { v: 2, c: [{ c: 'misc', p: [{ u: 'p', n: 'P', i: [{ i: 'x', s: [['p0', 'n'], ['p1', 'n']] }] }] }] };
+  const m = mount(manySels(32), { catalogue: cat });
+  const d = m.open(0);
+  d.tap('reading', 'P1');                                     // p1 sits in row 1
+  assert.ok(!d.doneDisabled());
+});
+
+test('limit: selections in the other widgetList components count', () => {
+  const other = mount(manySels(32), { catalogue: SAMPLE_CATALOGUE });
+  const m = mount([w(0)], { catalogue: SAMPLE_CATALOGUE, items: [{ $element: other.self.$element, get: () => other.value() }] });
+  const d = m.open(0);
+  d.pick('PHONE Phone: phone state');
+  assert.ok(d.doneDisabled());
+});
+
+test('limit: rotating members count too', () => {
+  const m = mount(manySels(32).concat([w(0)]), { catalogue: SAMPLE_CATALOGUE });
+  assert.ok(m.value().some((e) => e.rotating), 'the selections sit in groups');
+  const d = m.open(m.rows().length - 1);
+  d.pick('PHONE Phone: phone state');
+  assert.ok(d.doneDisabled());
+});
+
+// ------------------------------------------------------------- no catalogue / unavailable
+
+test('without a catalogue there are no plugin entries', () => {
+  [undefined, null, '', 'not json', { v: 2, c: [] }].forEach((cat) => {
+    const m = mount([w(0)], { catalogue: cat });
+    const items = m.open(0).items();
+    assert.ok(!items.some((l) => /›|Weather:|Phone:/.test(l)));
+    assert.strictEqual(items.length, STATIC_WIDGETS.length);
+  });
+});
+
+test('a saved plugin row without the catalogue: stored label, "plugin not available", font / identifier still work', () => {
+  const sel = Object.assign({}, TEMP, { label: 'WEATHER Temperature · Jyväskylä' });
+  const m = mount([plug(sel, 'unit', 31)]);
+  const d = m.open(0);
+  assert.deepStrictEqual(d.current(), []);
+  assert.ok(/WEATHER Temperature · Jyväskylä: plugin not available/.test(d.note()));
+  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident'], 'no plugin chips without the catalogue');
+  assert.deepStrictEqual(d.chips('ident'), ['VU', 'V']);
+  assert.ok(!d.doneDisabled());
+  d.tap('font', 'L Leco'); d.tap('ident', 'V');
+  d.done().click();
+  const v = m.value()[0];
+  assert.strictEqual(v.id, 'p');
+  assert.deepStrictEqual([v.font, v.ident, v.sel.property], [9, 'none', 'temperature']);
+});
+
+test('a saved plugin row can be replaced by another widget when the plugin is gone', () => {
+  const m = mount([plug(Object.assign({}, TEMP, { label: 'WEATHER Temperature' }))]);
+  const d = m.open(0);
+  d.pick('HEALTH steps'); d.done().click();
+  assert.strictEqual(m.value()[0].id, 10);
+});
+
+test('the dialog follows the catalogue arriving late (AFTER_BUILD redraws the rows)', () => {
+  const sel = Object.assign({}, TEMP);
+  delete sel.label;
+  let cat = null;
+  const m = mount([plug(sel)], { catalogue: undefined });
+  assert.strictEqual(m.label(0), 'WEATHER Temperature');
+  m.store.get = () => JSON.stringify(SAMPLE_CATALOGUE);
+  m.handlers.forEach(([ev, fn]) => { if (ev === 'afterBuild') { fn(); } });
+  assert.strictEqual(m.label(0), 'WEATHER Temperature · Jyväskylä');
+});
+
+// ---------------------------------------------------------------------- pure functions
+
+test('selKey ignores the label and treats shape "icon" / absent like "i" / "n"', () => {
+  const a = dlg.cleanSel({ plugin: 'p', category: 'c', item: 'i', property: 'x', shape: 'icon', label: 'A' });
+  const b = dlg.cleanSel({ plugin: 'p', category: 'c', item: 'i', property: 'x', shape: 'i', label: 'B' });
+  assert.strictEqual(dlg.selKey(a), dlg.selKey(b));
+  const n1 = dlg.cleanSel({ category: 'c', item: 'i', property: 'x' });
+  const n2 = dlg.cleanSel({ category: 'c', item: 'i', property: 'x', shape: 'n', instanceId: 7 });
+  assert.notStrictEqual(dlg.selKey(n1), dlg.selKey(n2), 'instance is part of the identity');
+  assert.strictEqual(n2.instanceId, '7');
+  assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i' }), null);
+  assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'x', shape: 'i', iconProperty: 'y' }).iconProperty, undefined);
+});
+
+test('collectSels: distinct selections of all lists incl. rotating members, first-seen order', () => {
+  const s = (p) => plug({ plugin: 'p', category: 'c', item: 'i', property: p, shape: 'n' });
+  const out = dlg.collectSels([[s('a'), w(10), { rotating: true, interval: 3, members: [s('b'), s('a')] }], [s('c'), s('b')]]);
+  assert.deepStrictEqual(out.map((x) => x.property), ['a', 'b', 'c']);
+});
+
+test('ordinal', () => {
+  assert.deepStrictEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(dlg.ordinal),
+    ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st', '111th']);
+});
+
+test('migrateLegacyEntry / migrateLegacyList', () => {
+  const legacy = [{ plugin: 'p', category: 'weather', item: 'location', property: 'temperature' }, null,
+    { category: 'weather', item: 'location', property: 'condition', shape: 'icon', plugin: 'p' }];
+  const e = dlg.migrateLegacyEntry({ id: 144, ident: 'unit', font: 5 }, legacy);
+  assert.deepStrictEqual(e, { id: 'p', ident: 'unit', font: 5, sel: { plugin: 'p', category: 'weather', item: 'location', property: 'temperature', shape: 'n' } });
+  assert.strictEqual(dlg.migrateLegacyEntry({ id: 145, ident: 'unit', font: 5 }, legacy).id, 0);
+  assert.strictEqual(dlg.migrateLegacyEntry({ id: 175, font: 5 }, legacy).id, 0);
+  const nat = { id: 10, ident: 'icon', font: 31 };
+  assert.strictEqual(dlg.migrateLegacyEntry(nat, legacy), nat, 'natives untouched');
+  assert.strictEqual(dlg.migrateLegacyEntry({ id: 176 }, legacy).id, 176);
+  const r = dlg.migrateLegacyList([nat, { rotating: true, interval: 2, members: [{ id: 146, ident: 'icon', font: 31 }, nat] }], legacy);
+  assert.ok(r.changed);
+  assert.strictEqual(r.list[1].members[0].sel.shape, 'i');
+  assert.strictEqual(r.list[1].interval, 2);
+  assert.ok(!dlg.migrateLegacyList([nat], legacy).changed);
+});

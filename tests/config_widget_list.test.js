@@ -1,83 +1,253 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuomas Airaksinen
 
-// The widgetList Clay component: the compact one-line row with the "Aa" font picker.
+// The widgetList Clay component: one-line summary rows that open the picker dialog, rotating
+// groups, the stored value (native + plugin rows, legacy migrations) and its payload.
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { JSDOM } = require('jsdom');
-const component = require('../src/pkjs/config_widget_list');
+const { mount, SAMPLE_CATALOGUE, WEATHER, component } = require('./widget_list_harness');
 const { widgetListToPayload } = require('../src/pkjs/widget_list_payload');
+const { identModes, STATIC_WIDGETS } = require('../src/pkjs/widget_options');
 
-function mount(value, config) {
-  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>');
-  global.window = dom.window;
-  global.document = dom.window.document;
-  const host = dom.window.document.getElementById('root');
-  host.innerHTML = component.template;
-  const self = { $element: [host.firstElementChild], trigger: () => {}, config: config || {} };
-  component.initialize.call(self, null, { on: () => {}, EVENTS: {} });
-  component.manipulator.set.call(self, value);
-  return { self, root: host.firstElementChild };
-}
-const w = (id, font) => ({ id, hide: false, font: font === undefined ? 31 : font });
-const defaultLabel = (el) => el.querySelector('.wl-fontbox option[value="31"]').textContent;
+const w = (id, font) => ({ id, ident: 'icon', font: font === undefined ? 31 : font });
+const wid = (id, ident) => ({ id, ident, font: 31 });
+const TEMP = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' };
+const plug = (sel, ident, font) => ({ id: 'p', sel, ident: ident || 'unit', font: font === undefined ? 31 : font });
 
-test('every font-capable row has one "Aa" control named Font, in the main line', () => {
-  const { root } = mount([w(10), w(7)]);
-  const rows = root.querySelectorAll('.wl-row');
-  rows.forEach((r) => {
-    const box = r.querySelector('.wl-main .wl-fontbox');
-    assert.ok(box, 'font control inside .wl-main');
-    assert.strictEqual(box.querySelector('.wl-aa').textContent, 'Aa');
-    const sel = box.querySelector('select');
-    assert.strictEqual(sel.getAttribute('aria-label'), 'Font');
-    assert.strictEqual(sel.getAttribute('title'), 'Font');
-    assert.strictEqual(r.querySelectorAll('.wl-fontrow').length, 0, 'no second line');
+test('rows are one-line summaries: no native selects, the label opens the dialog', () => {
+  const m = mount([w(10), w(7)]);
+  assert.strictEqual(m.root.querySelectorAll('select').length, 0);
+  m.rows().forEach((r) => {
+    const main = r.querySelector(':scope > .wl-main');
+    const kids = Array.from(main.children).map((c) => c.className.split(' ')[0]);
+    assert.deepStrictEqual(kids, ['wl-sum', 'wl-up', 'wl-down', 'wl-del']);
   });
+  assert.strictEqual(m.label(0), 'HEALTH steps');
+  assert.strictEqual(m.label(1), 'WEATHER condition');
 });
 
-test('Default option names the list default font (side 5, centre column 7)', () => {
-  const side = mount([w(10)], { defaultFont: 5 });
-  assert.strictEqual(defaultLabel(side.root), 'Default (M Gothic)');
-  const top = mount([w(30)], { defaultFont: 7 });
-  assert.strictEqual(defaultLabel(top.root), 'Default (XL Bitham)');
-  const none = mount([w(10)]);
-  assert.strictEqual(defaultLabel(none.root), 'Default');
+test('the summary shows a compact font label and the identifier label', () => {
+  const m = mount([{ id: 10, ident: 'icon', font: 5 }, { id: 10, ident: 'unit', font: 13 }, { id: 13, ident: 'none', font: 31 }],
+    { config: { defaultFont: 7 } });
+  const fnt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-fnt')[i];
+  const idt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-idt')[i];
+  assert.strictEqual(fnt(0).textContent, 'M G');
+  assert.strictEqual(fnt(1).textContent, '2XL L38');
+  assert.strictEqual(fnt(2).textContent, 'XL B');      // Default shows the list default font (XL Bitham)
+  assert.ok(fnt(2).classList.contains('wl-def'));
+  assert.ok(!fnt(0).classList.contains('wl-def'));
+  assert.deepStrictEqual([0, 1, 2].map((i) => idt(i).textContent), ['V◉', 'VU', 'V']);
 });
 
-test('a non-default font is marked on the Aa control', () => {
-  const { root } = mount([w(10), w(10, 3)]);
-  const boxes = root.querySelectorAll('.wl-fontbox');
-  assert.ok(!boxes[0].classList.contains('wl-custom'));
-  assert.ok(boxes[1].classList.contains('wl-custom'));
+test('icon-only widget (38) has no font label, Empty has one but no identifier', () => {
+  const m = mount([w(38), w(0, 3)]);
+  const main = (i) => m.rows()[i].querySelector('.wl-main');
+  assert.ok(main(0).querySelector('.wl-fnt').classList.contains('wl-ph'));
+  assert.ok(main(0).querySelector('.wl-idt').classList.contains('wl-ph'));
+  assert.ok(!main(1).querySelector('.wl-fnt').classList.contains('wl-ph'));
+  assert.ok(main(1).querySelector('.wl-idt').classList.contains('wl-ph'));
 });
 
-test('Empty rows have a font control and its value is read and encoded', () => {
-  const { self, root } = mount([w(0, 2)]);
-  const sel = root.querySelector('.wl-row .wl-font');
-  assert.ok(sel, 'Empty has a font select');
-  assert.strictEqual(sel.value, '2');
-  sel.value = '11';
-  const v = component.manipulator.get.call(self);
-  assert.deepStrictEqual(v, [{ id: 0, ident: 'icon', font: 11 }]);
-  assert.deepStrictEqual(widgetListToPayload(v), [0, 11]);
+test('plugin rows read "CATEGORY Reading · instance"; single-instance items omit the instance', () => {
+  const phone = { plugin: 'phone-uuid', category: 'phone', item: 'phone_state', property: 'battery_level', shape: 'n' };
+  const m = mount([plug(TEMP), plug(Object.assign({}, TEMP, { instanceId: 'u-hki', property: 'high' })),
+    plug(Object.assign({}, TEMP, { instanceId: undefined })), plug(phone)], { catalogue: SAMPLE_CATALOGUE });
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => m.label(i)), [
+    'WEATHER Temperature · Jyväskylä', 'WEATHER High · Helsinki',
+    'WEATHER Temperature · Jyväskylä',          // no instanceId = the first instance
+    'PHONE Battery level']);
 });
 
-test('icon-only widgets have no font control; text widgets in groups do', () => {
-  const { root } = mount([w(38), w(38), w(38), w(10),
-    { rotating: true, interval: 3, members: [w(38), w(10), w(0 + 2)] }]);
-  const rows = root.querySelectorAll('.wl-row');
-  for (let i = 0; i < 3; i++) { assert.strictEqual(rows[i].querySelectorAll('.wl-fontbox').length, 0); }
-  assert.strictEqual(rows[3].querySelectorAll('.wl-fontbox').length, 1);
-  const mems = rows[4].querySelectorAll('.wl-mem');
-  assert.strictEqual(mems[0].querySelectorAll('.wl-fontbox').length, 0);
-  assert.strictEqual(mems[1].querySelectorAll('.wl-mmain .wl-fontbox').length, 1);
-  assert.strictEqual(rows[4].querySelectorAll('.wl-fontrow').length, 0);
-  // the group header itself has no font control (only its members do)
-  let memberBoxes = 0;
-  mems.forEach((m) => { memberBoxes += m.querySelectorAll('.wl-fontbox').length; });
-  assert.strictEqual(rows[4].querySelectorAll('.wl-fontbox').length, memberBoxes);
+test('an unnamed instance is labelled 1st / 2nd / ...', () => {
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }];
+  const m = mount([plug(Object.assign({}, TEMP, { instanceId: 'b' }))], { catalogue: cat });
+  assert.strictEqual(m.label(0), 'WEATHER Temperature · 2nd');
+});
+
+test('without a catalogue a saved plugin row keeps its stored label', () => {
+  const sel = Object.assign({}, TEMP, { label: 'WEATHER Temperature · Jyväskylä' });
+  const m = mount([plug(sel), plug({ category: 'phone', item: 'x', property: 'battery_level', shape: 'n' })]);
+  assert.strictEqual(m.label(0), 'WEATHER Temperature · Jyväskylä');
+  assert.strictEqual(m.label(1), 'PHONE Battery level');
+  // a catalogue without the plugin keeps the snapshot too
+  const m2 = mount([plug(sel)], { catalogue: { v: 2, c: [] } });
+  assert.strictEqual(m2.label(0), 'WEATHER Temperature · Jyväskylä');
+});
+
+test('the stored value: plugin rows keep their selection, with a refreshed label snapshot', () => {
+  const m = mount([plug(TEMP, 'unit', 5), w(10)], { catalogue: SAMPLE_CATALOGUE });
+  const v = m.value();
+  assert.strictEqual(v[0].id, 'p');
+  assert.deepStrictEqual(v[0].sel, Object.assign({}, TEMP, { label: 'WEATHER Temperature · Jyväskylä' }));
+  assert.strictEqual(v[0].font, 5);
+  assert.strictEqual(v[0].ident, 'unit');
+  assert.deepStrictEqual(v[1], { id: 10, ident: 'icon', font: 31 });
+  // and it round-trips unchanged through set/get
+  const m2 = mount(v, { catalogue: SAMPLE_CATALOGUE });
+  assert.deepStrictEqual(m2.value(), v);
+});
+
+test('an unusable plugin row (no category / item / property) loads as Empty', () => {
+  const m = mount([{ id: 'p', sel: { category: 'x' }, ident: 'unit', font: 31 }, { id: 'p', ident: 'unit', font: 31 }]);
+  assert.deepStrictEqual(m.value().map((e) => e.id), [0, 0]);
+});
+
+test('tapping the label opens the dialog; Cancel and the backdrop change nothing', () => {
+  const m = mount([w(10)]);
+  const d = m.open(0);
+  assert.ok(d, 'dialog open');
+  assert.strictEqual(m.doc.querySelectorAll('.wd-overlay').length, 1);
+  m.sum(0).click();                                   // a second open is ignored
+  assert.strictEqual(m.doc.querySelectorAll('.wd-overlay').length, 1);
+  d.pick('TIME digital');
+  d.cancel();
+  assert.strictEqual(m.doc.querySelector('.wd-overlay'), null);
+  assert.deepStrictEqual(m.value(), [w(10)]);
+  const d2 = m.open(0);
+  d2.pick('TIME digital');
+  d2.backdrop();
+  assert.strictEqual(m.doc.querySelector('.wd-overlay'), null);
+  assert.deepStrictEqual(m.value(), [w(10)]);
+  assert.strictEqual(m.changes.n, 0);
+});
+
+test('Done applies the choice (native), keeps the font, and fires a change', () => {
+  const m = mount([{ id: 10, ident: 'icon', font: 5 }]);
+  const d = m.open(0);
+  d.pick('TIME digital');
+  d.done().click();
+  assert.deepStrictEqual(m.value(), [{ id: 35, ident: 'unit', font: 5 }]);
+  assert.strictEqual(m.label(0), 'TIME digital');
+  assert.strictEqual(m.changes.n, 1);
+});
+
+test('a freshly chosen max-rain widget starts in unit mode; other widgets in icon mode', () => {
+  const m = mount([w(10)]);
+  let d = m.open(0);
+  d.pick('WEATHER max rain 3 h'); d.done().click();
+  assert.deepStrictEqual(m.value()[0], { id: 41, ident: 'unit', font: 31 });
+  d = m.open(0);
+  d.pick('HEALTH heart rate'); d.done().click();
+  assert.deepStrictEqual(m.value()[0], { id: 12, ident: 'icon', font: 31 });
+});
+
+test('a plugin choice from the dialog is stored as {id:"p", sel}', () => {
+  const m = mount([w(10)], { catalogue: SAMPLE_CATALOGUE });
+  const d = m.open(0);
+  d.pick('WEATHER Weather: location');
+  d.tap('which', 'Helsinki');
+  d.tap('reading', 'High');
+  d.tap('font', 'M Gothic');
+  d.done().click();
+  const v = m.value();
+  assert.deepStrictEqual(v, [{ id: 'p', ident: 'unit', font: 5, sel: {
+    plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-hki', property: 'high', shape: 'n',
+    label: 'WEATHER High · Helsinki' } }]);
+  assert.strictEqual(m.label(0), 'WEATHER High · Helsinki');
+});
+
+test('"+ Add widget" adds an Empty row and opens the dialog on it', () => {
+  const m = mount([w(10)]);
+  m.root.querySelector('.wl-add').click();
+  assert.strictEqual(m.rows().length, 2);
+  const d = m.dom.window.document.querySelector('.wd-overlay');
+  assert.ok(d, 'dialog opened');
+  assert.deepStrictEqual(m.value()[1], { id: 0, ident: 'icon', font: 31 });
+  const dd = require('./widget_list_harness').dialogOf(m.doc);
+  assert.deepStrictEqual(dd.current(), ['EMPTY']);
+  dd.pick('DATE d.m.'); dd.done().click();
+  assert.strictEqual(m.value()[1].id, 26);
+});
+
+test('"+ Add widget" is hidden at the 16-row cap', () => {
+  const m = mount(Array.from({ length: 16 }, () => w(10)));
+  assert.strictEqual(m.rows().length, 16);
+  assert.strictEqual(m.root.querySelector('.wl-add').style.display, 'none');
+  const m2 = mount(Array.from({ length: 15 }, () => w(10)));
+  assert.notStrictEqual(m2.root.querySelector('.wl-add').style.display, 'none');
+});
+
+test('up / down / remove reorder the model; first up and last down are disabled', () => {
+  const m = mount([w(10), w(12), w(2)]);
+  const btn = (i, c) => m.rows()[i].querySelector('.' + c);
+  assert.ok(btn(0, 'wl-up').disabled && btn(2, 'wl-down').disabled);
+  btn(2, 'wl-up').click();
+  assert.deepStrictEqual(m.value().map((e) => e.id), [10, 2, 12]);
+  btn(0, 'wl-down').click();
+  assert.deepStrictEqual(m.value().map((e) => e.id), [2, 10, 12]);
+  btn(1, 'wl-del').click();
+  assert.deepStrictEqual(m.value().map((e) => e.id), [2, 12]);
+});
+
+// ---------------------------------------------------------------- rotating groups
+
+test('rotating group: header summary, interval select, members open the dialog without Empty/Rotating', () => {
+  const m = mount([{ rotating: true, interval: 4, members: [wid(7, 'icon'), wid(13, 'unit')] }]);
+  assert.strictEqual(m.label(0), '🔁 Rotating');
+  assert.strictEqual(m.root.querySelector('.wl-int').value, '4');
+  const mems = m.root.querySelectorAll('.wl-mem');
+  assert.strictEqual(mems.length, 2);
+  mems.forEach((mem) => {
+    const kids = Array.from(mem.querySelector('.wl-mmain').children).map((c) => c.className.split(' ')[0]);
+    assert.deepStrictEqual(kids, ['wl-sum', 'wl-placeholder', 'wl-placeholder', 'wl-mdel']);
+  });
+  const d = m.openMember(0, 1);
+  const items = d.items();
+  assert.ok(items.indexOf('EMPTY') === -1 && items.indexOf('🔁 Rotating') === -1);
+  assert.deepStrictEqual(d.current(), ['WEATHER UV index']);
+  d.pick('HEALTH steps'); d.done().click();
+  assert.deepStrictEqual(m.value()[0].members[1], { id: 10, ident: 'icon', font: 31 });
+});
+
+test('the group header dialog offers Empty and Rotating; a plain choice replaces the group, Rotating keeps it', () => {
+  const g = { rotating: true, interval: 3, members: [wid(7, 'icon'), wid(13, 'unit')] };
+  const m = mount([g]);
+  let d = m.open(0);
+  assert.deepStrictEqual(d.current(), ['🔁 Rotating']);
+  assert.ok(d.items().indexOf('EMPTY') !== -1);
+  d.pick('🔁 Rotating'); d.done().click();
+  assert.deepStrictEqual(m.value(), [g]);
+  d = m.open(0);
+  d.pick('DATE wkday'); d.done().click();
+  assert.deepStrictEqual(m.value(), [{ id: 32, ident: 'icon', font: 31 }]);
+});
+
+test('choosing Rotating on a plain row seeds a two-member group with the default interval', () => {
+  const m = mount([w(10)]);
+  const d = m.open(0);
+  d.pick('🔁 Rotating'); d.done().click();
+  const v = m.value();
+  assert.strictEqual(v[0].rotating, true);
+  assert.strictEqual(v[0].interval, 3);
+  assert.strictEqual(v[0].members.length, 2);
+  assert.strictEqual(m.rows()[0].querySelectorAll('.wl-mem').length, 2);
+});
+
+test('a rotating interval of 5 s (code 0) is kept, not coerced to the default', () => {
+  const m = mount([{ rotating: true, interval: 3, members: [w(10), w(12)] }]);
+  const sel = m.root.querySelector('.wl-int');
+  sel.value = '0';
+  sel.dispatchEvent(new (m.dom.window.Event)('change', { bubbles: true }));
+  assert.strictEqual(m.value()[0].interval, 0);
+});
+
+test('add / delete members; deleting down to one collapses the group to a plain widget', () => {
+  const m = mount([{ rotating: true, interval: 3, members: [w(10), w(12)] }]);
+  m.root.querySelector('.wl-madd').click();
+  assert.strictEqual(m.value()[0].members.length, 3);
+  assert.strictEqual(m.value()[0].members[2].id, 35, 'the new member is the first native widget');
+  m.root.querySelectorAll('.wl-mdel')[2].click();
+  m.root.querySelectorAll('.wl-mdel')[1].click();
+  assert.deepStrictEqual(m.value(), [{ id: 10, ident: 'icon', font: 31 }]);
+  assert.strictEqual(m.root.querySelectorAll('.wl-group').length, 0);
+});
+
+test('members can be plugin rows; their selections show in the member summary', () => {
+  const m = mount([{ rotating: true, interval: 3, members: [plug(TEMP), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
+  assert.strictEqual(m.root.querySelector('.wl-mem .wl-lbl').textContent, 'WEATHER Temperature · Jyväskylä');
+  assert.strictEqual(m.value()[0].members[0].id, 'p');
 });
 
 test('rotating members with Empty are still dropped by the encoder', () => {
@@ -85,294 +255,98 @@ test('rotating members with Empty are still dropped by the encoder', () => {
   assert.deepStrictEqual(widgetListToPayload([g]), [255, 2, 3, 10, 31, 12, 31]);
 });
 
-test('every row in a list has the same slot elements with placeholders for missing controls', () => {
-  // Test with a mix of plain, Empty, icon-only, rotating group with members, and top-list single row
-  const { root: sideList } = mount([
-    w(10),           // plain widget
-    w(0),            // Empty (has font, no hide)
-    w(38),           // icon-only (no font, no hide)
-    w(38),           // icon-only
-    { rotating: true, interval: 3, members: [w(2), w(10), w(38)] },  // rotating group
-  ], { defaultFont: 5 });
-
-  const { root: topList } = mount([w(35)], { defaultFont: 7 });  // single-row top list
-
-  // Check side list rows (should have: select, font, hide, up, down, del)
-  const sideRows = sideList.querySelectorAll('.wl-row > .wl-main');
-  assert.ok(sideRows.length >= 5, 'side list has at least 5 rows');
-
-  sideRows.forEach((main, i) => {
-    const slots = main.querySelectorAll(':scope > *');
-    assert.strictEqual(slots.length, 6, `side row ${i} has 6 slot elements (select + font + hide + up + down + del)`);
-
-    // First should be select
-    assert.ok(slots[0].classList.contains('wl-sel'), `side row ${i} slot 0 is select`);
-
-    // Check that font slot exists (either real or placeholder)
-    const fontSlot = slots[1];
-    assert.ok(
-      fontSlot.classList.contains('wl-fontbox') || fontSlot.classList.contains('wl-fontbox-ph'),
-      `side row ${i} slot 1 is font (real or placeholder)`
-    );
-
-    // Check that hide slot exists (either real button or placeholder)
-    const hideSlot = slots[2];
-    assert.ok(
-      hideSlot.tagName === 'BUTTON' || hideSlot.classList.contains('wl-hide-ph'),
-      `side row ${i} slot 2 is hide button or placeholder`
-    );
-
-    // Buttons should be the last 3 slots
-    assert.ok(slots[3].classList.contains('wl-up') || slots[3].classList.contains('wl-btn-ph'), `side row ${i} slot 3 is up button or placeholder`);
-    assert.ok(slots[4].classList.contains('wl-down') || slots[4].classList.contains('wl-btn-ph'), `side row ${i} slot 4 is down button or placeholder`);
-    assert.ok(slots[5].tagName === 'BUTTON', `side row ${i} slot 5 is del button`);
-  });
-
-  // Check top list rows (single slot list)
-  const topRows = topList.querySelectorAll('.wl-row > .wl-main');
-  assert.ok(topRows.length === 1, 'top list has 1 row');
-  const topSlots = topRows[0].querySelectorAll(':scope > *');
-  assert.strictEqual(topSlots.length, 6, 'top row has 6 slot elements');
-
-  // Check group members (should have: select, font, hide, up-placeholder, down-placeholder, del)
-  const groupRows = sideList.querySelectorAll('.wl-mems .wl-mem');
-  assert.ok(groupRows.length >= 2, 'rotating group has at least 2 members');
-  groupRows.forEach((mem, i) => {
-    const mains = mem.querySelectorAll('.wl-mmain > *');
-    assert.strictEqual(mains.length, 6, `group member ${i} has 6 slot elements (select + font + hide + up-ph + down-ph + del)`);
-  });
-});
-
-test('rotating group member rows align with outer rows (no right inset on group)', () => {
-  const { root } = mount([
-    w(10),           // plain widget
-    w(0),            // Empty
-    { rotating: true, interval: 3, members: [w(2), w(10), w(38)] },  // rotating group
-  ], { defaultFont: 5 });
-
-  // Get the computed style of the group to verify it has no right padding/margin that would prevent alignment
-  const group = root.querySelector('.wl-group');
-  assert.ok(group, 'group exists');
-
-  // Check that group uses flex layout for its content rows
-  const introw = group.querySelector('.wl-introw');
-  const mems = group.querySelector('.wl-mems');
-  assert.ok(introw, 'group has introw');
-  assert.ok(mems, 'group has mems container');
-
-  // Verify member rows have the same flex structure as outer rows
-  const outerMain = root.querySelector('.wl-row:not(:has(.wl-group)) > .wl-main');
-  const memberMain = group.querySelector('.wl-mem .wl-mmain');
-
-  // Both should use flex layout
-  assert.strictEqual(outerMain.style.display || 'flex', 'flex', 'outer row uses flex');
-  assert.strictEqual(memberMain.style.display || 'flex', 'flex', 'member row uses flex');
-
-  // Verify both have the same number of slot elements (structure for alignment)
-  const outerSlots = outerMain.querySelectorAll(':scope > *');
-  const memberSlots = memberMain.querySelectorAll(':scope > *');
-  assert.strictEqual(outerSlots.length, memberSlots.length, 'outer and member rows have same slot count');
-  assert.strictEqual(outerSlots.length, 6, 'both have 6 slots for alignment');
-});
-
-// ----------------------------------------------------------- identifier button
-
-const { identModes, STATIC_WIDGETS } = require('../src/pkjs/widget_options');
-const wid = (id, ident) => ({ id, ident, font: 31 });
-const identBtn = (root, i) => root.querySelectorAll('.wl-row')[i || 0].querySelector('.wl-main .wl-hide');
-const click = (el) => el.dispatchEvent(new (el.ownerDocument.defaultView.MouseEvent)('click', { bubbles: true }));
-
-test('the identifier button cycles V\u25c9 -> VU -> V -> \u25c9 -> V\u25c9 for a widget with both', () => {
-  const { self, root } = mount([wid(12, 'icon')]);
-  const b = identBtn(root);
-  assert.deepStrictEqual([b.textContent, b.getAttribute('data-ident')], ['V\u25c9', 'icon']);
-  click(b);
-  assert.deepStrictEqual([identBtn(root).textContent, identBtn(root).getAttribute('data-ident')], ['VU', 'unit']);
-  assert.ok(/unit/i.test(identBtn(root).title));
-  click(identBtn(root));
-  assert.deepStrictEqual([identBtn(root).textContent, identBtn(root).getAttribute('data-ident')], ['V', 'none']);
-  assert.ok(/value only/i.test(identBtn(root).title));
-  click(identBtn(root));
-  assert.deepStrictEqual([identBtn(root).textContent, identBtn(root).getAttribute('data-ident')], ['\u25c9', 'iconly']);
-  assert.ok(/icon only/i.test(identBtn(root).title));
-  assert.deepStrictEqual(component.manipulator.get.call(self), [wid(12, 'iconly')]);
-  click(identBtn(root));
-  assert.strictEqual(identBtn(root).getAttribute('data-ident'), 'icon');
-});
-
-test('a unit-only widget cycles only unit <-> none and starts on the unit', () => {
-  const { self, root } = mount([wid(13, 'icon')]);      // UV: no icon, default requested icon
-  assert.strictEqual(identBtn(root).getAttribute('data-ident'), 'unit');
-  click(identBtn(root));
-  assert.strictEqual(identBtn(root).getAttribute('data-ident'), 'none');
-  click(identBtn(root));
-  assert.strictEqual(identBtn(root).getAttribute('data-ident'), 'unit');
-  assert.deepStrictEqual(component.manipulator.get.call(self), [wid(13, 'unit')]);
-});
-
-test('widgets without an identifier get the placeholder, not a button', () => {
-  const { root } = mount([wid(0, 'icon'), wid(5, 'icon'), wid(26, 'icon'), wid(38, 'icon'), wid(11, 'icon')]);
-  root.querySelectorAll('.wl-row').forEach((r) => {
-    assert.strictEqual(r.querySelectorAll('.wl-main .wl-hide').length, 0);
-    assert.strictEqual(r.querySelectorAll('.wl-main .wl-hide-ph').length, 1);
-  });
-});
-
-test('rotating members get the same button and cycle the same modes', () => {
-  const { self, root } = mount([{ rotating: true, interval: 3, members: [wid(7, 'icon'), wid(13, 'unit')] }]);
-  const mem = root.querySelectorAll('.wl-mem');
-  const b0 = mem[0].querySelector('.wl-mhide');
-  click(b0);
-  assert.strictEqual(mem[0].querySelector('.wl-mhide').getAttribute('data-ident'), 'unit');
-  const v = component.manipulator.get.call(self);
-  assert.deepStrictEqual(v[0].members, [wid(7, 'unit'), wid(13, 'unit')]);
-  click(root.querySelectorAll('.wl-mem')[1].querySelector('.wl-mhide'));
-  assert.deepStrictEqual(component.manipulator.get.call(self)[0].members[1], wid(13, 'none'));
-});
+// ------------------------------------------------------- stored values and legacy forms
 
 test('legacy stored values load: hide -> none, otherwise icon', () => {
-  const { self, root } = mount([{ id: 7, hide: true, font: 31 }, { id: 12, hide: false, font: 31 }, 34]);
-  assert.strictEqual(identBtn(root, 0).getAttribute('data-ident'), 'none');
-  assert.strictEqual(identBtn(root, 1).getAttribute('data-ident'), 'icon');
-  assert.deepStrictEqual(component.manipulator.get.call(self).map((e) => e.ident), ['none', 'icon', 'none']);
+  const m = mount([{ id: 7, hide: true, font: 31 }, { id: 12, hide: false, font: 31 }, 34]);
+  assert.deepStrictEqual(m.value().map((e) => e.ident), ['none', 'icon', 'none']);
 });
 
-test('the button of every offered widget cycles exactly identModes()', () => {
-  STATIC_WIDGETS.forEach((o) => {
-    if (o.id === 0 || o.id === 255) { return; }
-    const modes = identModes(o.id);
-    const { root } = mount([wid(o.id, 'icon')]);
-    const b = identBtn(root);
-    if (modes.length === 0) { assert.strictEqual(b, null, 'no button for ' + o.id); return; }
-    const seen = [];
-    let cur = identBtn(root);
-    for (let i = 0; i < modes.length; i++) {
-      seen.push(cur.getAttribute('data-ident'));
-      click(cur);
-      cur = identBtn(root);
-    }
-    assert.deepStrictEqual(seen, modes, 'modes of widget ' + o.id);
-    assert.strictEqual(cur.getAttribute('data-ident'), modes[0], 'wraps around for ' + o.id);
-  });
+test('a saved retired Battery % (39) loads as battery (2) in unit mode, never as "Unknown #39"', () => {
+  const m = mount([{ id: 39, ident: 'icon', font: 31 }, { id: 39, ident: 'none', font: 5 }]);
+  assert.deepStrictEqual(m.value(), [{ id: 2, ident: 'unit', font: 31 }, { id: 2, ident: 'none', font: 5 }]);
+  assert.ok(!/Unknown #/.test(m.root.innerHTML));
 });
 
-test('identModes: the documented widgets', () => {
-  assert.deepStrictEqual(identModes(2), ['icon', 'unit', 'none', 'iconly']);
-  assert.deepStrictEqual(identModes(22), ['icon', 'unit', 'none', 'iconly']);
-  assert.deepStrictEqual(identModes(10), ['icon', 'unit', 'none', 'iconly']);
-  assert.deepStrictEqual(identModes(7), ['icon', 'unit', 'none', 'iconly']);   // WEATHER condition: N, N U, N-only, icon only
-  assert.deepStrictEqual(identModes(13), ['unit', 'none']);
-  assert.deepStrictEqual(identModes(210), ['unit', 'none']);
-  assert.deepStrictEqual(identModes(23), []);                  // retired Tuya LED row
-  assert.deepStrictEqual(identModes(5), []);
-  assert.deepStrictEqual(identModes(30), []);
-});
-
-test('choosing a max-rain widget starts it in unit mode; other widgets start in icon mode', () => {
-  const { root, self } = mount([w(10), { rotating: true, interval: 3, members: [w(10), w(12)] }]);
-  const change = (el) => el.dispatchEvent(new (el.ownerDocument.defaultView.Event)('change', { bubbles: true }));
-  const sel = root.querySelector('.wl-row .wl-sel');
-  sel.value = '41'; change(sel);
-  let v = component.manipulator.get.call(self);
-  assert.strictEqual(v[0].id, 41);
-  assert.strictEqual(v[0].ident, 'unit');
-  const sel2 = root.querySelector('.wl-row .wl-sel');
-  sel2.value = '12'; change(sel2);
-  v = component.manipulator.get.call(self);
-  assert.strictEqual(v[0].ident, 'icon');
-  const msel = root.querySelector('.wl-mem .wl-msel');
-  msel.value = '43'; change(msel);
-  v = component.manipulator.get.call(self);
-  assert.strictEqual(v[1].members[0].id, 43);
-  assert.strictEqual(v[1].members[0].ident, 'unit');
-});
-
-test('a saved retired Battery % (39) loads as battery (2) in unit mode, never as "Crypto #39"', () => {
-  const { root, self } = mount([{ id: 39, ident: 'icon', font: 31 }, { id: 39, ident: 'none', font: 5 }]);
-  const v = component.manipulator.get.call(self);
-  assert.deepStrictEqual(v[0], { id: 2, ident: 'unit', font: 31 });
-  assert.deepStrictEqual(v[1], { id: 2, ident: 'none', font: 5 });
-  assert.ok(!/Crypto #/.test(root.innerHTML));
-});
-
-test('the picker no longer offers the retired weather icon (37); WEATHER condition (7) does', () => {
+test('the dialog no longer offers the retired icons (36, 37); the merged widgets do', () => {
   assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 37), undefined);
-  const { root } = mount([w(7)]);
-  const opts = Array.from(root.querySelectorAll('.wl-sel option')).map((o) => o.value);
-  assert.ok(opts.indexOf('7') !== -1 && opts.indexOf('37') === -1);
-  assert.ok(/WEATHER condition</.test(root.innerHTML));
+  assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 36), undefined);
+  const items = mount([w(7)]).open(0).items();
+  assert.ok(items.indexOf('WEATHER condition') !== -1 && items.indexOf('BATTERY percentage') !== -1);
+  assert.ok(!items.some((l) => /icon$/.test(l) && /WEATHER|BATTERY/.test(l)));
 });
 
-test('a saved legacy weather icon (37) loads as 7 in icon-only mode, font kept, never "Unknown #37"', () => {
-  const { root, self } = mount([{ id: 37, ident: 'icon', font: 31 }, { id: 37, ident: 'none', font: 5 }, { id: 37, ident: 'icon', font: 31 },
-    { rotating: true, interval: 3, members: [{ id: 37, ident: 'icon', font: 4 }, w(10)] }]);
-  const v = component.manipulator.get.call(self);
+test('saved legacy weather / battery icons (37 / 36) load as 7 / 2 in icon-only mode, font kept', () => {
+  const m = mount([{ id: 37, ident: 'icon', font: 31 }, { id: 37, ident: 'none', font: 5 }, { id: 36, ident: 'icon', font: 31 },
+    { rotating: true, interval: 3, members: [{ id: 37, ident: 'icon', font: 4 }, { id: 36, ident: 'unit', font: 4 }, w(10)] }]);
+  const v = m.value();
   assert.deepStrictEqual(v[0], { id: 7, ident: 'iconly', font: 31 });
   assert.deepStrictEqual(v[1], { id: 7, ident: 'iconly', font: 5 });
-  assert.deepStrictEqual(v[2], { id: 7, ident: 'iconly', font: 31 });
+  assert.deepStrictEqual(v[2], { id: 2, ident: 'iconly', font: 31 });
   assert.deepStrictEqual(v[3].members[0], { id: 7, ident: 'iconly', font: 4 });
-  assert.ok(!/Unknown #/.test(root.innerHTML));
+  assert.deepStrictEqual(v[3].members[1], { id: 2, ident: 'iconly', font: 4 });
+  assert.ok(!/Unknown #/.test(m.root.innerHTML));
+  assert.deepStrictEqual(widgetListToPayload([v[0], v[2]]), [7, 31 | 0x80, 2, 31 | 0x80]);
+  assert.deepStrictEqual(mount(v).value(), v, 'idempotent');
 });
 
-test('a list holding both 7 (temperature) and 37 keeps two id-7 slots', () => {
-  const { self } = mount([{ id: 7, ident: 'none', font: 31 }, { id: 37, ident: 'icon', font: 31 }]);
-  const v = component.manipulator.get.call(self);
-  assert.deepStrictEqual(v, [{ id: 7, ident: 'none', font: 31 }, { id: 7, ident: 'iconly', font: 31 }]);
-  assert.deepStrictEqual(widgetListToPayload(v), [7, 31 | 0x20, 7, 31 | 0x80]);
+test('a list holding both 7 and 37 keeps two id-7 slots', () => {
+  const m = mount([{ id: 7, ident: 'none', font: 31 }, { id: 37, ident: 'icon', font: 31 }]);
+  assert.deepStrictEqual(m.value(), [{ id: 7, ident: 'none', font: 31 }, { id: 7, ident: 'iconly', font: 31 }]);
 });
 
-test('the picker no longer offers the retired battery icon (36); BATTERY percentage (2) does', () => {
-  assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 36), undefined);
-  const { root } = mount([w(2)]);
-  const opts = Array.from(root.querySelectorAll('.wl-sel option')).map((o) => o.value);
-  assert.ok(opts.indexOf('2') !== -1 && opts.indexOf('36') === -1);
-  assert.ok(/BATTERY percentage</.test(root.innerHTML) && !/BATTERY icon/.test(root.innerHTML));
+test('an unknown id is labelled "Unknown #N", an unbuilt coin row "RATE #N"', () => {
+  const m = mount([{ id: 99, ident: 'icon', font: 31 }, { id: 205, ident: 'unit', font: 31 }]);
+  assert.ok(/Unknown #99/.test(m.root.innerHTML));
+  assert.ok(/RATE #205/.test(m.root.innerHTML));
 });
 
-test('a saved legacy battery icon (36) loads as 2 in icon-only mode, font kept, never "Unknown #36"', () => {
-  const { root, self } = mount([{ id: 36, ident: 'icon', font: 31 }, { id: 36, ident: 'none', font: 5 },
-    { rotating: true, interval: 3, members: [{ id: 36, ident: 'unit', font: 4 }, w(10)] }]);
-  const v = component.manipulator.get.call(self);
-  assert.deepStrictEqual(v[0], { id: 2, ident: 'iconly', font: 31 });
-  assert.deepStrictEqual(v[1], { id: 2, ident: 'iconly', font: 5 });
-  assert.deepStrictEqual(v[2].members[0], { id: 2, ident: 'iconly', font: 4 });
-  assert.ok(!/Unknown #/.test(root.innerHTML));
-  // normalised once, the value is stable (idempotent) and encodes as id 2 + bit 7
-  assert.deepStrictEqual(widgetListToPayload(v), [2, 31 | 0x80, 2, 5 | 0x80, 255, 2, 3, 2, 4 | 0x80, 10, 31]);
-});
-
-test('a list holding both 2 and 36 keeps two id-2 slots; widget 2 cycles V◉ VU V ◉ and has a font', () => {
-  const { self, root } = mount([{ id: 2, ident: 'unit', font: 31 }, { id: 36, ident: 'icon', font: 31 }]);
-  const v = component.manipulator.get.call(self);
-  assert.deepStrictEqual(v, [{ id: 2, ident: 'unit', font: 31 }, { id: 2, ident: 'iconly', font: 31 }]);
-  const rows = root.querySelectorAll('.wl-row');
-  rows.forEach((r) => assert.strictEqual(r.querySelectorAll('.wl-main .wl-fontbox').length, 1));
-  assert.deepStrictEqual(component.manipulator.get.call(self), v);
-});
-
-test('an unknown id is labelled "Unknown #N", not as a crypto rate', () => {
-  const { root } = mount([{ id: 99, ident: 'icon', font: 31 }]);
-  assert.ok(/Unknown #99/.test(root.innerHTML));
-  assert.ok(!/Crypto #/.test(root.innerHTML));
-});
-
-test('crypto and currency rows appear as "RATE NAME/QUOTE" options', () => {
-  const { JSDOM } = require('jsdom');
-  const dom = new JSDOM('<!doctype html><html><body>' +
-    '<div class="cl-root"><div class="cl-row" data-wid="200"><select class="cl-coin"><option value="bitcoin" selected>BTC</option></select>' +
+test('crypto and currency rows appear as "RATE NAME/QUOTE" rows and dialog entries', () => {
+  const extra = '<div class="cl-root"><div class="cl-row" data-wid="200"><select class="cl-coin"><option value="bitcoin" selected>BTC</option></select>' +
     '<select class="cl-vs"><option value="usd" selected>USD</option></select><input class="cl-label" value="BTC"></div></div>' +
     '<div class="cul-root"><div class="cul-row" data-wid="216"><select class="cul-base"><option value="EUR" selected>EUR</option></select>' +
-    '<select class="cul-quote"><option value="USD" selected>USD</option></select><input class="cul-label" value=""></div></div>' +
-    '<div id="root"></div></body></html>');
-  global.window = dom.window;
-  global.document = dom.window.document;
-  const host = dom.window.document.getElementById('root');
-  host.innerHTML = component.template;
-  const self = { $element: [host.firstElementChild], trigger: () => {}, config: {} };
-  component.initialize.call(self, null, { on: () => {}, EVENTS: {} });
-  component.manipulator.set.call(self, [{ id: 200, ident: 'unit', font: 31 }, { id: 216, ident: 'unit', font: 31 }]);
-  const html = host.innerHTML;
-  assert.ok(/>RATE BTC\/USD</.test(html), 'crypto option label');
-  assert.ok(/>RATE EUR\/USD</.test(html), 'currency option label');
-  assert.ok(!/Crypto #|RATE #/.test(html));
+    '<select class="cul-quote"><option value="USD" selected>USD</option></select><input class="cul-label" value=""></div></div>';
+  const m = mount([{ id: 200, ident: 'unit', font: 31 }, { id: 216, ident: 'unit', font: 31 }], { extraHtml: extra });
+  assert.deepStrictEqual([m.label(0), m.label(1)], ['RATE BTC/USD', 'RATE EUR/USD']);
+  const items = m.open(0).items();
+  assert.ok(items.indexOf('RATE BTC/USD') !== -1 && items.indexOf('RATE EUR/USD') !== -1);
+});
+
+// -------------------------------------------------- 1.x plugin rows (id 144+n) migration
+
+test('a 1.x plugin row (id 144+n) becomes the plugin row of the saved selection n (catalogue `l`)', () => {
+  const cat = Object.assign({}, SAMPLE_CATALOGUE, { l: [
+    { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-hki', property: 'temperature' },
+    null,
+    { plugin: WEATHER, category: 'weather', item: 'location', property: 'condition', shape: 'icon' }] });
+  const m = mount([{ id: 144, ident: 'unit', font: 5 }, { id: 146, ident: 'icon', font: 31 }, { id: 145, ident: 'unit', font: 31 },
+    { rotating: true, interval: 3, members: [{ id: 144, ident: 'none', font: 31 }, w(10)] }], { catalogue: cat });
+  const v = m.value();
+  assert.strictEqual(v[0].id, 'p');
+  assert.strictEqual(v[0].sel.instanceId, 'u-hki');
+  assert.strictEqual(v[0].font, 5);
+  assert.strictEqual(v[1].sel.shape, 'i');
+  assert.strictEqual(v[2].id, 0, 'no selection for slot 1 -> Empty');
+  assert.strictEqual(v[3].members[0].id, 'p');
+  assert.strictEqual(m.label(0), 'WEATHER Temperature · Helsinki');
+});
+
+test('a 1.x plugin row without any saved selection is Empty, never "Unknown #144"', () => {
+  const m = mount([{ id: 144, ident: 'unit', font: 31 }, 150]);
+  assert.deepStrictEqual(m.value().map((e) => e.id), [0, 0]);
+  assert.ok(!/Unknown #|PLUGIN #/.test(m.root.innerHTML));
+});
+
+// ------------------------------------------------------------------ payload
+
+test('every native option still encodes in the payload', () => {
+  STATIC_WIDGETS.forEach((o) => {
+    if (o.id === 0 || o.id === 255) { return; }
+    const m = mount([wid(o.id, 'icon')]);
+    const v = m.value();
+    assert.strictEqual(v[0].id, o.id);
+    assert.strictEqual(widgetListToPayload(v).length, 2);
+    const modes = identModes(o.id);
+    assert.ok(modes.length === 0 || modes.indexOf(v[0].ident) !== -1 || v[0].ident === 'none');
+  });
 });

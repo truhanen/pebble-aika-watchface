@@ -147,21 +147,27 @@ const config = [
         '(for example the ISO date in a small font right below the digital time). On an ' +
         'edge, a widget’s value sits at the screen edge and its icon sits next to it, ' +
         'toward the centre.<br><br>' +
-        'Each row is one widget. Pick the widget from the dropdown, choose the ' +
-        '<b>font</b> of its value (Default = M Gothic at the edges, XL Bitham ' +
-        'in the center column), reorder with ▲ / ▼, remove with ✕, and add more with ' +
-        '“+ Add widget”.<br><br>' +
-        'The button after the dropdown (<b>V◉</b> / <b>VU</b> / <b>V</b> / <b>◉</b>) picks ' +
-        'what is shown for that widget; <b>V</b> stands for its <b>value</b> and ' +
-        '<b>◉</b> for its <b>icon</b>: <b>V◉</b> = the value with its icon (battery, ' +
-        'weather, steps, heart rate, …), <b>VU</b> = the value with its unit (%, °C, h, ' +
-        'bpm, UVI, a coin code, …), <b>V</b> = the value alone, making the widget ' +
-        'shorter so you can fit more along the edge, and <b>◉</b> = the icon alone. ' +
-        'Tap the button to cycle through the choices a widget has; a widget without an ' +
-        'icon has no <b>V◉</b> or <b>◉</b> and starts with its unit.<br>' +
+        'Each row is one widget. <b>Tap a row</b> to choose its widget: the picker lists the ' +
+        'built-in widgets and, when your Pebble app supports plugins, the readings of the ' +
+        'phone\'s plugins (for example “WEATHER Weather: location”, marked ›). Search ' +
+        'filters the list by any word. For a plugin entry the picker then offers its ' +
+        'instance (<b>Which</b>, e.g. a location), the <b>Reading</b> and, for a value, an ' +
+        '<b>Icon</b> to show beside it. Also pick the <b>font</b> of the value ' +
+        '(Default = M Gothic at the edges, XL Bitham in the center column), reorder with ' +
+        '▲ / ▼, remove with ✕, and add more with “+ Add widget”. At most 32 different ' +
+        'plugin readings can be used across the three lists.<br><br>' +
+        'The <b>Shown as</b> choice (<b>V◉</b> / <b>VU</b> / <b>V</b> / <b>◉</b>, also ' +
+        'shown at the end of each row) picks what is shown for that widget; <b>V</b> stands ' +
+        'for its <b>value</b> and <b>◉</b> for its <b>icon</b>: <b>V◉</b> = the value with ' +
+        'its icon (battery, weather, steps, heart rate, …), <b>VU</b> = the value with its ' +
+        'unit (%, °C, h, bpm, UVI, a coin code, …), <b>V</b> = the value alone, making the ' +
+        'widget shorter so you can fit more along the edge, and <b>◉</b> = the icon alone. ' +
+        'A widget without an icon has no <b>V◉</b> or <b>◉</b> and starts with its unit.<br>' +
         '(Widgets with nothing to switch — Empty, the dates, Seconds and the widgets that ' +
-        'only show an icon, such as Bluetooth or an icon from a plugin — have an inactive ' +
-        'button or none.)' },
+        'only show an icon, such as Bluetooth or an icon from a plugin — have no choice.)<br><br>' +
+        'Plugin entries come from the plugins installed on the phone and need a Pebble app ' +
+        'with plugin support; without it only the built-in widgets are listed, and a plugin ' +
+        'widget already placed keeps its name and still works.' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
         '<b>⚡ Battery note.</b> The watchface redraws <i>everything</i> at once — ' +
         'there is no partial refresh — so anything that forces a faster refresh ' +
@@ -210,20 +216,7 @@ const config = [
         'center column is not used). A position one past the last widget ' +
         'adds the battery / disconnect icon as an extra at the end instead of ' +
         'replacing one.' },
-    ],
-  },
-
-  // --------------------------------------------------------------------- Plugins
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', id: 'heading-plugins', defaultValue: 'Plugins' },
-      { type: 'text', defaultValue:
-        'Show numeric values or icons from the phone\'s Pebble plugins (e.g. weather) in a widget. ' +
-        'Add a property, then place it in one of the widget lists above; each slot becomes ' +
-        'one widget named CATEGORY Plugin Item Instance Prop (e.g. WEATHER Wea Loc Lon Tem). ' },
       { type: 'pluginCatalog', messageKey: 'PluginCatalog', defaultValue: '' },
-      { type: 'pluginList', messageKey: 'PluginList', defaultValue: [] },
     ],
   },
 

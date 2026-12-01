@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+/* Plugin slot allocation, run on the phone when the config page is saved. The widget lists
+   hold plugin rows as { id: 'p', sel, ident, font } (config_widget_dialog.ts); the watch only
+   knows plugin slots 0..31 = widget ids 144..175 and the phone's plugin_selections
+   (localStorage, an array indexed by slot, read by plugins.ts) says what each slot reads.
+   allocatePluginSlots gives every DISTINCT selection of the three lists (rotating members
+   included) one slot -- the same selection placed twice shares it -- keeping the slot a
+   selection already had in the previous plugin_selections (so the watch's persisted values
+   stay valid), reusing freed slots lowest-first, and rewrites the plugin rows to
+   { id: 144 + slot, ident, font } for widget_list_payload.ts. A selection beyond the 32 slots
+   is dropped (its rows become Empty): the dialog stops that from being saved.
+   Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
+
+import { cleanSel, selKey, collectSels, migrateLegacyList, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { PluginSelection } from './plugins_parse';
+
+// A row selection -> the phone-side stored form (shape 'icon' / 't' / absent = numeric, no label).
+export function toStoredSelection(sel: any): PluginSelection {
+  const out: PluginSelection = { category: sel.category, item: sel.item, property: sel.property };
+  if (sel.plugin) { out.plugin = sel.plugin; }
+  if (sel.instanceId) { out.instanceId = sel.instanceId; }
+  if (sel.shape === 'i') { out.shape = 'icon'; }
+  else if (sel.shape === 't') { out.shape = 't'; }
+  if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
+  return out;
+}
+
+export interface Allocation {
+  lists: any[][];                          // the lists with plugin rows rewritten to ids 144+slot
+  selections: (PluginSelection | null)[];  // by slot, null = unused (trailing nulls trimmed)
+  dropped: number;                         // distinct selections that did not fit
+}
+
+function rewriteEntry(e: any, slotOf: Record<string, number>): any {
+  if (!e || typeof e !== 'object' || e.id !== 'p') { return e; }
+  const sel = cleanSel(e.sel);
+  const slot = sel ? slotOf[selKey(sel)] : undefined;
+  if (slot === undefined) { return { id: 0, ident: 'icon', font: e.font }; }
+  return { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };
+}
+
+export function allocatePluginSlots(lists: any[], prev: (PluginSelection | null)[]): Allocation {
+  const distinct = collectSels(lists);
+  const used: boolean[] = [];
+  const slotOf: Record<string, number> = {};
+  // keep the previous slot of every selection that is still placed
+  const prevKeys: (string | null)[] = [];
+  for (let s = 0; s < prev.length && s < MAX_PLUGIN_SELECTIONS; s++) {
+    const c = prev[s] ? cleanSel(prev[s]) : null;
+    prevKeys.push(c ? selKey(c) : null);
+  }
+  for (let d = 0; d < distinct.length; d++) {
+    const k = selKey(distinct[d]);
+    for (let s = 0; s < prevKeys.length; s++) {
+      if (!used[s] && prevKeys[s] === k) { used[s] = true; slotOf[k] = s; break; }
+    }
+  }
+  // the rest take the lowest free slots
+  let dropped = 0;
+  for (let d = 0; d < distinct.length; d++) {
+    const k = selKey(distinct[d]);
+    if (slotOf[k] !== undefined) { continue; }
+    let s = 0;
+    while (s < MAX_PLUGIN_SELECTIONS && used[s]) { s++; }
+    if (s >= MAX_PLUGIN_SELECTIONS) { dropped++; continue; }
+    used[s] = true;
+    slotOf[k] = s;
+  }
+  const selections: (PluginSelection | null)[] = [];
+  for (let d = 0; d < distinct.length; d++) {
+    const s = slotOf[selKey(distinct[d])];
+    if (s === undefined) { continue; }
+    while (selections.length <= s) { selections.push(null); }
+    selections[s] = toStoredSelection(distinct[d]);
+  }
+  const out: any[][] = [];
+  for (let a = 0; a < lists.length; a++) {
+    const list: any[] = Array.isArray(lists[a]) ? lists[a] : [];
+    out.push(list.map((slot: any) => {
+      if (slot && typeof slot === 'object' && slot.rotating) {
+        const g: any = {};
+        Object.keys(slot).forEach((key) => { g[key] = slot[key]; });
+        g.members = (Array.isArray(slot.members) ? slot.members : []).map((m: any) => rewriteEntry(m, slotOf));
+        return g;
+      }
+      return rewriteEntry(slot, slotOf);
+    }));
+  }
+  return { lists: out, selections: selections, dropped: dropped };
+}
+
+const LIST_KEYS = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'];
+
+// Migrates 1.x plugin rows (id 144+n) of a clay-settings object to plugin rows, in place.
+// The slot-n selections come from the 1.x PluginList value when it is there, else from
+// `selections` (plugin_selections). Removes the obsolete PluginList key. Returns whether
+// anything changed. Idempotent.
+export function migrateClaySettings(stored: any, selections: (PluginSelection | null)[]): boolean {
+  if (!stored || typeof stored !== 'object') { return false; }
+  const legacy: any = (Array.isArray(stored.PluginList) && stored.PluginList.length > 0) ? stored.PluginList : selections;
+  let changed = false;
+  LIST_KEYS.forEach((k) => {
+    if (!Array.isArray(stored[k])) { return; }
+    const r = migrateLegacyList(stored[k], legacy);
+    if (r.changed) { stored[k] = r.list; changed = true; }
+  });
+  if (stored.PluginList !== undefined) { delete stored.PluginList; changed = true; }
+  return changed;
+}

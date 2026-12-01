@@ -16,6 +16,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { STATIC_WIDGETS } = require('../src/pkjs/widget_options');
+const DIALOG = 'src/ts/config_widget_dialog.ts';   // the canonical copy of the tables inlined into the component
 
 // Extract a `[{ id: N, label: '...' }, ...]` literal block by const name from a TS
 // source file. Handles single- and double-quoted labels (e.g. "Today's Date").
@@ -66,7 +67,7 @@ function parseStrings(relFile, constName) {
 
 test('config_widget_list FONT_OPTIONS stays in sync with widget_options FONT_OPTIONS', () => {
   const { FONT_OPTIONS } = require('../src/pkjs/widget_options');
-  const inlined = parseStrings('src/ts/config_widget_list.ts', 'FONT_OPTIONS');
+  const inlined = parseStrings(DIALOG, 'FONT_OPTIONS');
   assert.strictEqual(inlined.length, 17, 'parsed 17 inlined font labels (parser still works)');
   assert.deepStrictEqual(inlined, FONT_OPTIONS);
 });
@@ -81,13 +82,14 @@ test('widgetList component functions are self-contained (toSource-safe)', () => 
     assert.ok(!/__spread|__read|__assign|_this|require\(/.test(src), 'no helper/module references');
   });
   assert.ok(/FONT_OPTIONS/.test(comp.initialize.toString()), 'font list is inlined');
+  assert.ok(/openWidgetDialog/.test(comp.initialize.toString()), 'the dialog is inlined');
 });
 
 test('font picker order is a permutation of the font indices, same in both copies', () => {
   const { FONT_OPTIONS, FONT_PICKER_ORDER } = require('../src/pkjs/widget_options');
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src/ts/config_widget_list.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', DIALOG), 'utf8');
   const m = src.match(/const FONT_PICKER_ORDER: number\[\] = \[([^\]]*)\]/);
-  assert.ok(m, 'FONT_PICKER_ORDER not found in config_widget_list.ts');
+  assert.ok(m, 'FONT_PICKER_ORDER not found in the dialog module');
   const inlined = m[1].split(',').map((x) => parseInt(x, 10));
   assert.deepStrictEqual(inlined, FONT_PICKER_ORDER);
   assert.deepStrictEqual(FONT_PICKER_ORDER.slice().sort((a, b) => a - b),
@@ -105,7 +107,8 @@ test('ICONLY_IDS is the same in every copy (TS, inline, C)', () => {
     assert.ok(m, 'ICONLY_IDS literal');
     return m[1].split(',').map((x) => parseInt(x, 10));
   };
-  assert.deepStrictEqual(list(read('src/ts/config_widget_list.ts')), ICONLY_IDS);
+  assert.deepStrictEqual(list(read(DIALOG)), ICONLY_IDS);
+  assert.deepStrictEqual(list(read('src/ts/config_widget_list.ts')), ICONLY_IDS);   // the inlined copy of the block
   assert.deepStrictEqual(list(read('src/ts/widget_list_payload.ts')), ICONLY_IDS);
   const c = read('src/c/widget_list.c');
   const body = c.slice(c.indexOf('bool WidgetList_iconOnlyId'), c.indexOf('void WidgetList_canonical'));
@@ -115,4 +118,46 @@ test('ICONLY_IDS is the same in every copy (TS, inline, C)', () => {
   const derived = [];
   for (let id = 0; id < 45; id++) { if (identModes(id).indexOf('icon') !== -1) { derived.push(id); } }
   assert.deepStrictEqual(derived, ICONLY_IDS);
+});
+
+// The identifier modes the dialog module (inlined into the component) offers for a native id
+// are the ones widget_options.ts identModes() documents, for every id.
+test('nativeIdentModes (dialog) equals identModes (widget_options) for every id', () => {
+  const { identModes } = require('../src/pkjs/widget_options');
+  const dlg = require('../src/pkjs/config_widget_dialog');
+  for (let id = 0; id < 260; id++) {
+    assert.deepStrictEqual(dlg.nativeIdentModes(id), identModes(id), 'id ' + id);
+  }
+  assert.deepStrictEqual(dlg.IDENT_GLYPH, require('../src/pkjs/widget_options').IDENT_GLYPH);
+  assert.deepStrictEqual(dlg.IDENT_TITLE, require('../src/pkjs/widget_options').IDENT_TITLE);
+});
+
+// The inlined STATIC_OPTIONS plus the crypto / currency rows the component reads from the DOM
+// are exactly buildOptions() (the full native list incl. the RATE labels).
+test('the component native option list equals buildOptions for the same crypto / currency rows', () => {
+  const { JSDOM } = require('jsdom');
+  const { buildOptions } = require('../src/pkjs/widget_options');
+  const component = require('../src/pkjs/config_widget_list');
+  const dom = new JSDOM('<!doctype html><html><body>' +
+    '<div class="cl-root"><div class="cl-row" data-wid="200"><select class="cl-coin"><option value="bitcoin" selected>BTC</option></select>' +
+    '<select class="cl-vs"><option value="usd" selected>USD</option></select><input class="cl-label" value="BTC"></div>' +
+    '<div class="cl-row" data-wid="201"><select class="cl-coin"><option value="dogecoin" selected>DOGE</option></select>' +
+    '<select class="cl-vs"><option value="eur" selected>EUR</option></select><input class="cl-label" value=""></div></div>' +
+    '<div class="cul-root"><div class="cul-row" data-wid="216"><select class="cul-base"><option value="EUR" selected>EUR</option></select>' +
+    '<select class="cul-quote"><option value="USD" selected>USD</option></select><input class="cul-label" value=""></div></div>' +
+    '<div id="root"></div></body></html>');
+  global.window = dom.window;
+  global.document = dom.window.document;
+  const host = dom.window.document.getElementById('root');
+  host.innerHTML = component.template;
+  const self = { $element: [host.firstElementChild], trigger: () => {}, config: {} };
+  component.initialize.call(self, null, { on: () => {}, EVENTS: {} });
+  component.manipulator.set.call(self, [{ id: 0, ident: 'icon', font: 31 }]);
+  host.querySelector('.wl-sum').click();
+  const items = Array.from(dom.window.document.querySelectorAll('.wd-item'));
+  const got = items.map((e) => e.querySelector('.wd-lbl').textContent);
+  const want = buildOptions(
+    [{ wid: 200, coin: 'bitcoin', vs: 'usd', label: 'BTC' }, { wid: 201, coin: 'dogecoin', vs: 'eur', label: '' }],
+    [{ wid: 216, base: 'EUR', quote: 'USD', label: '' }]).map((o) => o.label);
+  assert.deepStrictEqual(got, want);
 });

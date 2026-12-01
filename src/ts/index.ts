@@ -6,9 +6,10 @@ import * as electricity from './electricity';
 import * as crypto from './crypto';
 import * as currency from './currency';
 import * as plugins from './plugins';
-import { anyPluginWidget, serializeSelections } from './plugins_parse';
+import { anyPluginWidget, serializeSelections, parseSelections } from './plugins_parse';
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
-import pluginListComponent from './config_plugin_list';
+import { allocatePluginSlots, migrateClaySettings } from './plugin_slots_alloc';
+import { migrateLegacyList } from './config_widget_dialog';
 import pluginCatalogComponent from './config_plugin_catalog';
 import cryptoListComponent from './config_crypto_list';
 import currencyListComponent from './config_currency_list';
@@ -29,7 +30,6 @@ clay.registerComponent(widgetListComponent);
 clay.registerComponent(cryptoListComponent);
 clay.registerComponent(currencyListComponent);
 clay.registerComponent(pluginCatalogComponent);
-clay.registerComponent(pluginListComponent);
 
 // Listen for when the watchface is opened.
 //
@@ -44,6 +44,9 @@ Pebble.addEventListener('ready', () => {
 
   // Tuya support was removed: drop its leftover phone-side config and cache (idempotent).
   scrubTuya();
+
+  // 1.x plugin rows (widget id 144+n) in the saved config become plugin rows of the merged picker.
+  migrateStoredConfig();
 
   // Seed the per-source enable flags on first ever run; webviewclosed re-derives them
   // from the placed widget ids after that.
@@ -91,27 +94,39 @@ Pebble.addEventListener('appmessage', (msg) => {
   plugins.updatePlugins(cold);
 });
 
+// Rewrites the widget lists saved in clay-settings from 1.x plugin rows (id 144+n, the
+// selection in the old Plugins section / plugin_selections) to plugin rows { id: 'p', sel },
+// so the config page and the lists sent to the watch agree. The slots stay valid: the first
+// save allocates every selection its old slot again (plugin_slots_alloc.ts).
+function migrateStoredConfig() {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem('clay-settings') || '{}') || {};
+    const selections = parseSelections(window.localStorage.getItem('plugin_selections'));
+    if (migrateClaySettings(stored, selections)) {
+      window.localStorage.setItem('clay-settings', JSON.stringify(stored));
+    }
+  } catch (e) { console.log('plugins: migrating the saved lists failed ' + e); }
+}
+
 // Bake the plugin catalogue (Pebble.enumeratePlugins(), supported shapes only, plus the
-// instance names of multi-instance items) into clay-settings for the pluginList component.
-// Empty catalogue when the phone app has no plugin support.
+// instance names of multi-instance items) into clay-settings for the widgetList components.
+// Empty catalogue when the phone app has no plugin support. `l` carries the saved selections
+// (by slot) for the migration of 1.x rows the config page might still meet.
 const PLUGIN_CATALOGUE_TIMEOUT_MS = 2000;   // never hold the config page back longer
 function seedPluginCatalog(done: () => void) {
   let enumerated: any[] = [];
   try {
     if (typeof Pebble.enumeratePlugins === 'function') { enumerated = Pebble.enumeratePlugins() || []; }
   } catch (e) { console.log('plugins: enumerate failed ' + e); }
-  const cat = buildCatalogue(enumerated);
+  const cat: any = buildCatalogue(enumerated);
   gatherInstances(cat, typeof Pebble.subscribeToSource === 'function'
     ? (req: any) => Pebble.subscribeToSource!(req) : undefined, PLUGIN_CATALOGUE_TIMEOUT_MS, (full) => {
     try {
       const stored = JSON.parse(window.localStorage.getItem('clay-settings') || '{}') || {};
-      stored.PluginCatalog = JSON.stringify(full);
-      // The saved selections are the list's value (Clay restores PluginList from clay-settings
-      // after the first save; before that fall back to what plugins.ts reads).
-      if (stored.PluginList === undefined) {
-        try { stored.PluginList = JSON.parse(window.localStorage.getItem('plugin_selections') || '[]'); }
-        catch (e) { stored.PluginList = []; }
-      }
+      const withLegacy: any = full;
+      const sels = parseSelections(window.localStorage.getItem('plugin_selections'));
+      if (sels.length > 0) { withLegacy.l = sels; }
+      stored.PluginCatalog = JSON.stringify(withLegacy);
       window.localStorage.setItem('clay-settings', JSON.stringify(stored));
     } catch (e) { console.log('plugins: seeding catalogue failed ' + e); }
     done();
@@ -120,6 +135,7 @@ function seedPluginCatalog(done: () => void) {
 
 Pebble.addEventListener('showConfiguration', () => {
   migrateCryptoList();
+  migrateStoredConfig();
   let opened = false;
   const openConfig = () => {
     if (opened) { return; }
@@ -191,15 +207,22 @@ Pebble.addEventListener('webviewclosed', (e) => {
   }
 
   // widget lists -> three v2 byte-array keys the watch draws (centre column, left / right
-  // edge; see docs/widget_contract.md).
-  dict.SettingCenterWidgetList = widgetListToPayload(s.WidgetListCenter);
-  dict.SettingWidgetList = widgetListToPayload(s.WidgetList);
-  dict.SettingRightWidgetList = widgetListToPayload(s.WidgetListRight);
+  // edge; see docs/widget_contract.md). Plugin rows ({id:'p', sel}) get their slots first:
+  // every distinct selection keeps its previous slot or takes a free one, the rows become
+  // ids 144+slot and plugin_selections (read by plugins.ts) is rewritten to match.
+  const prevSelections = parseSelections(window.localStorage.getItem('plugin_selections'));
+  const rawLists = [s.WidgetListCenter, s.WidgetList, s.WidgetListRight];
+  const lists = rawLists.map((l) => migrateLegacyList(l, prevSelections).list);
+  const alloc = allocatePluginSlots(lists, prevSelections);
+  if (alloc.dropped > 0) { console.log('plugins: ' + alloc.dropped + ' selections did not fit the 32 slots'); }
+  dict.SettingCenterWidgetList = widgetListToPayload(alloc.lists[0]);
+  dict.SettingWidgetList = widgetListToPayload(alloc.lists[1]);
+  dict.SettingRightWidgetList = widgetListToPayload(alloc.lists[2]);
 
   // derive disable_* flags from the plain widget ids (no flags) across ALL three lists
-  const widgetIDs = widgetListIds(s.WidgetListCenter)
-    .concat(widgetListIds(s.WidgetList))
-    .concat(widgetListIds(s.WidgetListRight));
+  const widgetIDs = widgetListIds(alloc.lists[0])
+    .concat(widgetListIds(alloc.lists[1]))
+    .concat(widgetListIds(alloc.lists[2]));
   window.localStorage.setItem('disable_weather',
     (widgetIDs.indexOf(7) !== -1 || widgetIDs.indexOf(8) !== -1 || widgetIDs.indexOf(13) !== -1 ||
      widgetIDs.some((id) => id >= 40 && id <= 44)) ? 'no' : 'yes');
@@ -212,11 +235,10 @@ Pebble.addEventListener('webviewclosed', (e) => {
   // currency: enabled iff any placed widget id is in the currency range [216, 223)
   const anyCurrency = widgetIDs.some((id) => id >= 216 && id < 223);
   window.localStorage.setItem('disable_currency', anyCurrency ? 'no' : 'yes');
-  // plugins: the selections come from the pluginList component (slot n = widget id 144+n);
-  // plugins.ts reads them from localStorage on every poll. A first save from an old phone
-  // app (no component value) must not wipe stored selections.
-  if (s.PluginList !== undefined) {
-    window.localStorage.setItem('plugin_selections', serializeSelections(s.PluginList));
+  // plugins: plugins.ts reads the slot selections from localStorage on every poll. A save
+  // without any widget list (an old phone app) must not wipe the stored selections.
+  if (rawLists.some((l) => Array.isArray(l))) {
+    window.localStorage.setItem('plugin_selections', serializeSelections(alloc.selections));
   }
   // plugins: enabled iff a placed widget id is in the plugin range [144, 176)
   window.localStorage.setItem('disable_plugins', anyPluginWidget(widgetIDs) ? 'no' : 'yes');

@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuomas Airaksinen
 
-/* Clay custom component "widgetList": a reorderable list of widget slots. Each row
-   is either a plain widget (a widget <select> plus an "Aa" font <select>), or a "Rotating"
-   group (main <select> == 255) that expands into an interval <select> + a member
-   sub-list, each member with its own widget + font selects. The component value is
-   an array of slot objects:
-     { id, ident, font }                                  plain widget
-     { rotating: true, interval, members: [{id, ident, font}, ...] }
-   `ident` is 'icon' | 'unit' | 'none' | 'iconly' (the icon alone, for widgets with an icon): what stands beside the value; the button on the
-   row cycles the modes the widget offers (older entries: hide -> 'none').
+/* Clay custom component "widgetList": a reorderable list of widget slots. Each row is a
+   one-line summary (label, compact font, identifier, up / down / remove); tapping the label
+   opens the widget picker dialog (config_widget_dialog.ts, inlined below) where the widget,
+   its plugin reading, font and identifier are chosen. A "Rotating" row is a group with an
+   interval <select> and member rows that open the same dialog. The component value is an
+   array of slot objects:
+     { id, ident, font }                                  native widget
+     { id: 'p', sel: {plugin, category, item, instanceId?, property, shape, iconProperty?,
+                      label?}, ident, font }              plugin widget (src/ts/plugin_slots_alloc.ts
+                                                          turns these into ids 144..175 at save)
+     { rotating: true, interval, members: [{...}, ...] }
+   `ident` is 'icon' | 'unit' | 'none' | 'iconly' (the icon alone, for widgets with an icon): what stands beside the value (older entries: hide -> 'none').
    `font` is 0..16 (widget_options.ts FONT_OPTIONS) or 31 = the position's default
    font. Older stored values (a flat marker-encoded int array: 255, count, interval,
-   members..., hide flag as 0x20 in the id, no font) are still parsed (valueToSlots).
+   members..., hide flag as 0x20 in the id, no font) are still parsed (valueToSlots), and 1.x
+   plugin rows (id 144+n, selection in the old Plugins section) are migrated (migrateLegacyEntry).
    The optional `max` config option caps the number of top-level rows (no list uses it
    any more; "+ Add widget" is hidden when full). See also
    widget_list_payload.ts + src/c/widget_list.c and docs/widget_contract.md.
@@ -26,33 +30,58 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const root: HTMLElement = self.$element[0];
   const cfgMax = parseInt(self.config && self.config.max, 10);
   const MAX = (cfgMax > 0 && cfgMax < 16) ? cfgMax : 16;   // max top-level rows
-  const ROTATING = 255;
   const MAX_MEMBERS = 6;
   const DEFAULT_INTERVAL = 3;     // 1 min
-  const FONT_DEFAULT = 31;        // "position default" (the watch picks per list)
-  // Font the watch uses for FONT_DEFAULT in this list (5 side lists, 7 centre column);
-  // only used to label the "Default (...)" option.
+  // Font the watch uses for FONT_DEFAULT in this list (5 side lists, 7 centre column).
   const cfgDefFont = parseInt(self.config && self.config.defaultFont, 10);
-  const MAX_FONT = 16;
   const LEGACY_HIDE_FLAG = 0x20;  // old stored values: hide flag OR-ed into the id
-  // Identifier modes. KEEP IN SYNC with identModes() in widget_options.ts (the test
-  // config_widget_list.test.js compares them for every offered id).
+
+  // BEGIN dialog
+  const ROTATING = 255;
+  const FONT_DEFAULT = 31;          // "position default" (the watch picks per list)
+  const MAX_FONT = 16;
+  const PLUGIN_BASE = 144;          // legacy (1.x) plugin widget ids 144..175 = slot n
+  const MAX_PLUGIN_SELECTIONS = 32; // = PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
+
+  // Font choices; index == font index in the payload. KEEP IN SYNC with
+  // src/ts/widget_options.ts FONT_OPTIONS and docs/widget_contract.md.
+  const FONT_OPTIONS: string[] = [
+    '3XS Gothic',
+    '2XS Gothic',
+    'XS Gothic',
+    'S Gothic',
+    'S Roboto',
+    'M Gothic',
+    'M Leco',
+    'XL Bitham',
+    'L Droid serif',
+    'L Leco',
+    'XL Leco',
+    '2XL Bitham',
+    '2XL Leco 36',
+    '2XL Leco 38',
+    '3XL Leco',
+    '5XL Leco',
+    '5XL Leco bold',
+  ];
+  // Picker order: font indices by rendered width. KEEP IN SYNC with widget_options.ts.
+  const FONT_PICKER_ORDER: number[] = [0, 1, 2, 3, 4, 5, 6, 9, 8, 7, 10, 12, 13, 11, 14, 15, 16];
+
+  // Identifier modes of the native widgets. KEEP IN SYNC with identModes() in widget_options.ts
+  // (tests/config_widget_list.test.js compares them for every offered id).
   const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
   const IDENT_UNIT_IDS: number[] = [2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 21, 22, 24, 25, 35, 40, 41, 42, 43, 44];
   const ICONLY_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
-  // A plugin widget whose property is an icon (the pluginList row carries data-shape="i").
-  function isPluginIcon(id: number): boolean {
-    const rowEls = document.querySelectorAll('.pl-root .pl-row');
-    for (let i = 0; i < rowEls.length; i++) {
-      const el = rowEls[i] as HTMLElement;
-      if (parseInt(el.getAttribute('data-wid') || '0', 10) === id) { return el.getAttribute('data-shape') === 'i'; }
-    }
-    return false;
-  }
-  // The modes the button cycles for an id, in order; [] = no identifier (placeholder).
-  function identModes(id: number): string[] {
-    if (id >= 144 && id <= 175 && isPluginIcon(id)) { return []; }   // icon property: just the icon
-    const slot = (id >= 144 && id <= 175) || (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
+  const UNIT_FIRST_IDS: number[] = [40, 41, 42, 43, 44];
+  // Button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
+  const IDENT_GLYPH: any = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
+  const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
+
+  // ---- identifier modes
+
+  // The modes a native widget offers, in order; [] = no identifier.
+  function nativeIdentModes(id: number): string[] {
+    const slot = (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
     const out: string[] = [];
     if (IDENT_ICON_IDS.indexOf(id) !== -1) { out.push('icon'); }
     if (slot || IDENT_UNIT_IDS.indexOf(id) !== -1) { out.push('unit'); }
@@ -60,58 +89,532 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (ICONLY_IDS.indexOf(id) !== -1) { out.push('iconly'); }   // the icon alone
     return out;
   }
-  // The ident a freshly chosen widget starts with: its unit where the unit is the point
-  // of the widget (the max-rain windows), else the first offered mode.
-  const UNIT_FIRST_IDS: number[] = [40, 41, 42, 43, 44];
-  function defaultIdent(id: number): string {
-    const modes = identModes(id);
-    if (UNIT_FIRST_IDS.indexOf(id) !== -1 && modes.indexOf('unit') !== -1) { return 'unit'; }
+  // The modes a plugin selection offers: an icon property is just the icon; a value with an
+  // icon property V◉/VU/V/◉; a value without one VU/V.
+  function selIdentModes(sel: any): string[] {
+    if (sel && sel.shape === 'i') { return []; }
+    if (sel && sel.iconProperty) { return ['icon', 'unit', 'none', 'iconly']; }
+    return ['unit', 'none'];
+  }
+  function identModesOf(e: any): string[] {
+    return e.id === 'p' ? selIdentModes(e.sel) : nativeIdentModes(e.id);
+  }
+  // The ident a freshly chosen widget starts with: its unit where the unit is the point of
+  // the widget (the max-rain windows), else the first offered mode.
+  function defaultIdentOf(e: any): string {
+    const modes = identModesOf(e);
+    if (e.id !== 'p' && UNIT_FIRST_IDS.indexOf(e.id) !== -1 && modes.indexOf('unit') !== -1) { return 'unit'; }
     return modes.length ? modes[0] : 'icon';
   }
-  // A stored ident as shown for this id: itself when offered, else the watch's fallback.
-  function resolveIdent(id: number, ident: string): string {
-    const modes = identModes(id);
+  // A stored ident as shown for this row: itself when offered, else the first mode.
+  function resolveIdentOf(e: any, ident: string): string {
+    const modes = identModesOf(e);
     if (modes.length === 0) { return 'icon'; }
     if (ident === 'none' || modes.indexOf(ident) !== -1) { return ident; }
     return modes[0];
+  }
+  // What the row's identifier label shows: a plugin icon property always reads ◉.
+  function identShown(e: any): string {
+    if (e.id === 'p' && e.sel && e.sel.shape === 'i') { return 'iconly'; }
+    return resolveIdentOf(e, e.ident);
+  }
+  // Has a font setting: text widgets and Empty (the font sets the slot height), not the
+  // icon-only widget nor a rotating group's header (its members have their own).
+  function hasFontRow(e: any): boolean {
+    return e.id === 'p' || (e.id !== 38 && e.id !== ROTATING);
   }
   function normIdent(raw: any): string {
     if (raw && (raw.ident === 'icon' || raw.ident === 'unit' || raw.ident === 'none' || raw.ident === 'iconly')) { return raw.ident; }
     return (raw && raw.hide) ? 'none' : 'icon';
   }
-  // Button labels: V = the value is shown, ◉ = the icon symbol, U = the unit.
-  const IDENT_GLYPH: any = { icon: 'V◉', unit: 'VU', none: 'V', iconly: '◉' };
-  const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
-  // Has a font setting: text widgets and Empty (the font sets the slot height), not
-  // the icon-only widgets nor a rotating group's header (its members have their own).
-  function hasFontId(id: number): boolean {
-    return id !== 38 && id !== ROTATING;
+  function normFont(raw: any): number {
+    const f = parseInt(raw, 10);
+    return (!isNaN(f) && ((f >= 0 && f <= MAX_FONT) || f === FONT_DEFAULT)) ? f : FONT_DEFAULT;
   }
-  function hideBtnHtml(id: number, ident: string, cls: string): string {
-    if (identModes(id).length === 0) {
-      // a plugin icon property: the icon alone, nothing to switch (an inactive label)
-      if (id >= 144 && id <= 175 && isPluginIcon(id)) {
-        return '<button type="button" class="' + cls + ' wl-fixed" disabled data-ident="icon" title="' +
-          IDENT_TITLE.iconly + '">' + IDENT_GLYPH.iconly + '</button>';
-      }
-      return hidePlaceholderHtml();
+  // A compact font label for the row: "M G" for M Gothic, "2XL L36" for 2XL Leco 36.
+  function fontShort(f: number): string {
+    const name = FONT_OPTIONS[f];
+    if (!name) { return ''; }
+    const parts = name.split(' ');
+    let rest = '';
+    for (let i = 1; i < parts.length; i++) {
+      rest += /^[0-9]+$/.test(parts[i]) ? parts[i] : parts[i].charAt(0).toUpperCase();
     }
-    const m = resolveIdent(id, ident);
-    return '<button type="button" class="' + cls + (m === 'none' ? ' wl-hidden' : '') +
-      '" data-ident="' + m + '" title="' + IDENT_TITLE[m] + '">' + IDENT_GLYPH[m] + '</button>';
+    return rest === '' ? parts[0] : parts[0] + ' ' + rest;
   }
 
-  function fontPlaceholderHtml(): string {
-    return '<span class="wl-placeholder wl-fontbox-ph" aria-hidden="true"></span>';
+  // ---- plugin selections
+
+  // 'n' numeric value (default), 'i' icon, 't' timestamp. Stored selections of the phone side
+  // (plugin_selections) say 'icon' for 'i' and leave 'n' out.
+  function normShape(raw: any): string {
+    if (raw === 'i' || raw === 'icon') { return 'i'; }
+    if (raw === 't') { return 't'; }
+    return 'n';
+  }
+  function nonEmpty(v: any): string {
+    if (typeof v === 'number') { return String(v); }
+    return (typeof v === 'string') ? v : '';
+  }
+  // A clean row selection {plugin?, category, item, instanceId?, property, shape, iconProperty?,
+  // label?}, or null when category / item / property are missing.
+  function cleanSel(raw: any): any {
+    if (!raw || typeof raw !== 'object') { return null; }
+    const category = nonEmpty(raw.category), item = nonEmpty(raw.item), property = nonEmpty(raw.property);
+    if (category === '' || item === '' || property === '') { return null; }
+    const sel: any = { category: category, item: item, property: property, shape: normShape(raw.shape) };
+    const plugin = nonEmpty(raw.plugin);
+    if (plugin !== '') { sel.plugin = plugin; }
+    const inst = nonEmpty(raw.instanceId);
+    if (inst !== '') { sel.instanceId = inst; }
+    const ip = nonEmpty(raw.iconProperty);
+    if (ip !== '' && sel.shape !== 'i' && ip !== property) { sel.iconProperty = ip; }
+    const label = nonEmpty(raw.label);
+    if (label !== '') { sel.label = label; }
+    return sel;
+  }
+  // Identity of a selection (the label is not part of it).
+  function selKey(sel: any): string {
+    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property,
+      normShape(sel.shape), sel.iconProperty || ''].join('|');
+  }
+  // The distinct plugin selections placed in the given lists (rows and rotating members),
+  // first occurrence order.
+  function collectSels(lists: any[]): any[] {
+    const out: any[] = [];
+    const seen: any = {};
+    function add(e: any): void {
+      if (!e || typeof e !== 'object' || e.id !== 'p') { return; }
+      const s = cleanSel(e.sel);
+      if (!s) { return; }
+      const k = selKey(s);
+      if (!seen[k]) { seen[k] = true; out.push(s); }
+    }
+    for (let a = 0; a < lists.length; a++) {
+      const list = Array.isArray(lists[a]) ? lists[a] : [];
+      for (let i = 0; i < list.length; i++) {
+        const slot = list[i];
+        if (slot && slot.rotating) {
+          const mems = Array.isArray(slot.members) ? slot.members : [];
+          for (let m = 0; m < mems.length; m++) { add(mems[m]); }
+        } else { add(slot); }
+      }
+    }
+    return out;
+  }
+  // A legacy (1.x) PluginList / plugin_selections entry -> a row selection.
+  function selFromStored(p: any): any {
+    return cleanSel(p);
+  }
+  // A 1.x entry with id 144+n (slot n of the old Plugins section) -> the plugin row of that
+  // selection, or EMPTY when no selection is known for n. Anything else is returned as is.
+  function migrateLegacyEntry(raw: any, legacy: any): any {
+    if (!raw || typeof raw !== 'object') { return raw; }
+    const id = parseInt(raw.id, 10);
+    if (raw.id === 'p' || isNaN(id) || id < PLUGIN_BASE || id >= PLUGIN_BASE + MAX_PLUGIN_SELECTIONS) { return raw; }
+    const src = Array.isArray(legacy) ? legacy[id - PLUGIN_BASE] : null;
+    const sel = src ? selFromStored(src) : null;
+    const out: any = {};
+    for (const k in raw) { if (Object.prototype.hasOwnProperty.call(raw, k)) { out[k] = raw[k]; } }
+    if (!sel) { out.id = 0; delete out.ident; return out; }
+    out.id = 'p';
+    out.sel = sel;
+    return out;
+  }
+  // A whole list (rows and rotating members) migrated; `changed` says whether anything moved.
+  function migrateLegacyList(list: any, legacy: any): { list: any[]; changed: boolean } {
+    const arr: any[] = Array.isArray(list) ? list : [];
+    const out: any[] = [];
+    let changed = false;
+    for (let i = 0; i < arr.length; i++) {
+      const s = arr[i];
+      if (s && typeof s === 'object' && s.rotating) {
+        const mems: any[] = [];
+        const src: any[] = Array.isArray(s.members) ? s.members : [];
+        for (let m = 0; m < src.length; m++) {
+          const n = migrateLegacyEntry(src[m], legacy);
+          if (n !== src[m]) { changed = true; }
+          mems.push(n);
+        }
+        const g: any = {};
+        for (const k in s) { if (Object.prototype.hasOwnProperty.call(s, k)) { g[k] = s[k]; } }
+        g.members = mems;
+        out.push(g);
+      } else {
+        const n = migrateLegacyEntry(s, legacy);
+        if (n !== s) { changed = true; }
+        out.push(n);
+      }
+    }
+    return { list: out, changed: changed };
   }
 
-  function hidePlaceholderHtml(): string {
-    return '<span class="wl-placeholder wl-hide-ph" aria-hidden="true"></span>';
+  // ---- catalogue lookups and labels
+
+  // The upper-case category word of labels ("electricity" is ELECTR like the native entries).
+  function catWord(category: string): string {
+    return category === 'electricity' ? 'ELECTR' : String(category).toUpperCase();
+  }
+  function humanize(s: any): string {
+    return String(s === undefined || s === null ? '' : s).replace(/[_\-]+/g, ' ');
+  }
+  function capital(s: string): string {
+    return s.charAt(0).toUpperCase() + s.substring(1);
+  }
+  function ordinal(n: number): string {
+    const m100 = n % 100, m10 = n % 10;
+    const suf = (m100 >= 11 && m100 <= 13) ? 'th' : (m10 === 1 ? 'st' : (m10 === 2 ? 'nd' : (m10 === 3 ? 'rd' : 'th')));
+    return n + suf;
+  }
+  // The catalogue item of a (plugin, category, item); `plugin` empty = any plugin.
+  function findItem(cat: any, plugin: any, category: string, item: string): any {
+    const cs = (cat && Array.isArray(cat.c)) ? cat.c : [];
+    for (let a = 0; a < cs.length; a++) {
+      if (cs[a].c !== category) { continue; }
+      for (let b = 0; b < cs[a].p.length; b++) {
+        const p = cs[a].p[b];
+        if (plugin && p.u !== plugin) { continue; }
+        for (let k = 0; k < p.i.length; k++) { if (p.i[k].i === item) { return p.i[k]; } }
+      }
+    }
+    return null;
+  }
+  // The readings of an item: [{property, shape: 'n'|'i'|'t'}] (series properties are skipped).
+  function itemProps(it: any): any[] {
+    const out: any[] = [];
+    const s = (it && Array.isArray(it.s)) ? it.s : [];
+    for (let a = 0; a < s.length; a++) {
+      const letters = String(s[a][1]);
+      if (letters.indexOf('n') !== -1) { out.push({ property: s[a][0], shape: 'n' }); }
+      if (letters.indexOf('i') !== -1) { out.push({ property: s[a][0], shape: 'i' }); }
+      if (letters.indexOf('t') !== -1) { out.push({ property: s[a][0], shape: 't' }); }
+    }
+    return out;
+  }
+  // The instance chip label: its name, else 1st / 2nd / ...
+  function instanceLabel(it: any, idx: number): string {
+    const list = (it && Array.isArray(it.n)) ? it.n : [];
+    return (list[idx] && list[idx].n) ? list[idx].n : ordinal(idx + 1);
+  }
+  function instanceIndex(it: any, instanceId: any): number {
+    const list = (it && Array.isArray(it.n)) ? it.n : [];
+    if (!instanceId) { return list.length ? 0 : -1; }
+    for (let i = 0; i < list.length; i++) { if (list[i].i === String(instanceId)) { return i; } }
+    return -1;
+  }
+  // The row summary of a selection: "WEATHER Temperature · Jyväskylä" (instance part only for
+  // multi-instance items). Without the catalogue item the stored snapshot is used.
+  function selLabel(sel: any, cat: any): string {
+    const base = catWord(sel.category) + ' ' + capital(humanize(sel.property));
+    const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
+    if (!it) { return sel.label ? sel.label : base; }
+    if (!it.m) { return base; }
+    if (!(it.n && it.n.length)) { return sel.label ? sel.label : base; }
+    const idx = instanceIndex(it, sel.instanceId);
+    return idx === -1 ? base : base + ' · ' + instanceLabel(it, idx);
+  }
+  function pluginAvailable(sel: any, cat: any): boolean {
+    return !!(cat && findItem(cat, sel.plugin, sel.category, sel.item));
   }
 
-  function buttonPlaceholderHtml(): string {
-    return '<span class="wl-placeholder wl-btn-ph" aria-hidden="true"></span>';
+  // ---- dialog entries
+
+  // Natives ([{id, label}], today's order incl. EMPTY / Rotating when allowed) with one plugin
+  // entry per (plugin, category, item) that has a numeric, icon or timestamp property, each
+  // inserted after the last entry of its category word; categories without natives go after
+  // them, A-Z. Entries: {kind:'native', key, id, label} | {kind:'plugin', key, label, plugin,
+  // pluginName, category, item, it}.
+  function buildEntries(natives: any[], cat: any, top: boolean): any[] {
+    const out: any[] = [];
+    for (let i = 0; i < natives.length; i++) {
+      const n = natives[i];
+      if (!top && (n.id === 0 || n.id === ROTATING)) { continue; }
+      out.push({ kind: 'native', key: 'n' + n.id, id: n.id, label: n.label });
+    }
+    const extra: any[] = [];
+    const cs = (cat && Array.isArray(cat.c)) ? cat.c : [];
+    for (let a = 0; a < cs.length; a++) {
+      if (cs[a].c === 'preferences') { continue; }
+      for (let b = 0; b < cs[a].p.length; b++) {
+        const p = cs[a].p[b];
+        for (let k = 0; k < p.i.length; k++) {
+          if (itemProps(p.i[k]).length === 0) { continue; }
+          const word = catWord(cs[a].c);
+          const e: any = { kind: 'plugin', key: 'p|' + p.u + '|' + cs[a].c + '|' + p.i[k].i,
+            label: word + ' ' + (p.n || 'plugin') + ': ' + humanize(p.i[k].i),
+            plugin: p.u, pluginName: p.n || '', category: cs[a].c, item: p.i[k].i, it: p.i[k] };
+          let at = -1;
+          for (let j = 0; j < out.length; j++) { if (out[j].label.split(' ')[0] === word) { at = j; } }
+          if (at === -1) { extra.push(e); } else { out.splice(at + 1, 0, e); }
+        }
+      }
+    }
+    // stable A-Z by category word for the categories without native entries
+    const words: string[] = [];
+    for (let i = 0; i < extra.length; i++) { const w = catWord(extra[i].category); if (words.indexOf(w) === -1) { words.push(w); } }
+    words.sort();
+    for (let w = 0; w < words.length; w++) {
+      for (let i = 0; i < extra.length; i++) { if (catWord(extra[i].category) === words[w]) { out.push(extra[i]); } }
+    }
+    return out;
   }
+  // Entries whose label contains every word of the query, case-insensitive.
+  function filterEntries(entries: any[], query: string): any[] {
+    const words = String(query).toLowerCase().split(/\s+/).filter(function(x) { return x !== ''; });
+    if (words.length === 0) { return entries; }
+    return entries.filter(function(e) {
+      const l = e.label.toLowerCase();
+      for (let i = 0; i < words.length; i++) { if (l.indexOf(words[i]) === -1) { return false; } }
+      return true;
+    });
+  }
+  // Is the dialog entry the row's current choice?
+  function entryMatches(entry: any, row: any): boolean {
+    if (entry.kind === 'native') { return row.id === entry.id; }
+    return row.id === 'p' && row.sel.category === entry.category && row.sel.item === entry.item &&
+      (!row.sel.plugin || row.sel.plugin === entry.plugin);
+  }
+  function copyRow(row: any): any {
+    const out: any = { id: row.id, ident: row.ident, font: row.font };
+    if (row.id === 'p') { out.sel = JSON.parse(JSON.stringify(row.sel)); }
+    return out;
+  }
+  // The row after picking an entry: a plugin entry starts on its first instance and first
+  // reading; font is kept, the identifier resets to the widget's default.
+  function rowForEntry(entry: any, prev: any, cat: any): any {
+    if (entry.kind === 'native') {
+      const r: any = { id: entry.id, ident: 'icon', font: normFont(prev.font) };
+      r.ident = defaultIdentOf(r);
+      return r;
+    }
+    const props = itemProps(entry.it);
+    const sel: any = { plugin: entry.plugin, category: entry.category, item: entry.item,
+      property: props.length ? props[0].property : '', shape: props.length ? props[0].shape : 'n' };
+    if (entry.it.m && entry.it.n && entry.it.n.length) { sel.instanceId = entry.it.n[0].i; }
+    const r: any = { id: 'p', sel: sel, ident: 'icon', font: normFont(prev.font) };
+    r.ident = defaultIdentOf(r);
+    sel.label = selLabel(sel, cat);
+    return r;
+  }
+
+  // ---- detail rows (chips below the list). Each: {key, label, chips: [{value, label, on, off?}]}.
+  // Plugin readings first (Which / Reading / Icon), then Font and Shown as for every widget.
+
+  function chip(value: string, label: string, on: boolean, off?: boolean): any {
+    return { value: value, label: label, on: on, off: !!off };
+  }
+  function pluginDetailRows(row: any, cat: any): any[] {
+    const out: any[] = [];
+    if (!row || row.id !== 'p') { return out; }
+    const sel = row.sel;
+    const it = findItem(cat, sel.plugin, sel.category, sel.item);
+    if (!it) { return out; }
+    if (it.m && it.n && it.n.length) {
+      const cur = instanceIndex(it, sel.instanceId);
+      const chips: any[] = [];
+      for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
+      out.push({ key: 'which', label: 'Which', chips: chips });
+    }
+    const props = itemProps(it);
+    const rc: any[] = [];
+    for (let i = 0; i < props.length; i++) {
+      const p = props[i];
+      rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' ◉' : ''),
+        p.property === sel.property && p.shape === normShape(sel.shape)));
+    }
+    out.push({ key: 'reading', label: 'Reading', chips: rc });
+    const icons: any[] = [];
+    for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i') { icons.push(props[i]); } }
+    if (normShape(sel.shape) !== 'i' && icons.length) {
+      const ic: any[] = [chip('', 'none', !sel.iconProperty)];
+      for (let i = 0; i < icons.length; i++) {
+        ic.push(chip(icons[i].property, capital(humanize(icons[i].property)), sel.iconProperty === icons[i].property));
+      }
+      out.push({ key: 'icon', label: 'Icon', chips: ic });
+    }
+    return out;
+  }
+  function fontRow(row: any, defaultFont: number): any {
+    if (!hasFontRow(row)) { return null; }
+    let defLabel = 'default';
+    if (!isNaN(defaultFont) && defaultFont >= 0 && defaultFont < FONT_OPTIONS.length) { defLabel += ' (' + FONT_OPTIONS[defaultFont] + ')'; }
+    const chips: any[] = [chip(String(FONT_DEFAULT), defLabel, row.font === FONT_DEFAULT)];
+    for (let k = 0; k < FONT_PICKER_ORDER.length; k++) {
+      const i = FONT_PICKER_ORDER[k];
+      chips.push(chip(String(i), FONT_OPTIONS[i], row.font === i));
+    }
+    return { key: 'font', label: 'Font', chips: chips };
+  }
+  function identRow(row: any): any {
+    if (row.id === 'p' && row.sel.shape === 'i') {
+      return { key: 'ident', label: 'Shown as', chips: [chip('iconly', IDENT_GLYPH.iconly, true, true)] };
+    }
+    const modes = identModesOf(row);
+    if (modes.length === 0) { return null; }
+    const cur = resolveIdentOf(row, row.ident);
+    const chips: any[] = [];
+    for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_GLYPH[modes[i]], modes[i] === cur)); }
+    return { key: 'ident', label: 'Shown as', chips: chips };
+  }
+  function detailRows(row: any, cat: any, defaultFont: number): any[] {
+    const out = pluginDetailRows(row, cat);
+    const f = fontRow(row, defaultFont);
+    if (f) { out.push(f); }
+    const id = identRow(row);
+    if (id) { out.push(id); }
+    return out;
+  }
+  // The row after tapping a chip of a detail row.
+  function applyDetail(row: any, key: string, value: string, cat: any): any {
+    const r = copyRow(row);
+    if (key === 'font') { r.font = normFont(value); return r; }
+    if (key === 'ident') { r.ident = value; return r; }
+    const sel = r.sel;
+    if (!sel) { return r; }
+    if (key === 'which') {
+      sel.instanceId = value;
+    } else if (key === 'reading') {
+      const k = value.lastIndexOf('|');
+      sel.property = value.substring(0, k);
+      sel.shape = value.substring(k + 1);
+      if (sel.shape === 'i' || sel.iconProperty === sel.property) { delete sel.iconProperty; }
+      r.ident = resolveIdentOf(r, r.ident);
+    } else if (key === 'icon') {
+      if (value === '') {
+        delete sel.iconProperty;
+        if (r.ident === 'icon' || r.ident === 'iconly') { r.ident = 'unit'; }
+      } else {
+        sel.iconProperty = value;
+        r.ident = 'icon';
+      }
+    }
+    sel.label = selLabel(sel, cat);
+    return r;
+  }
+  // Would this row push the distinct plugin selections over the 32 slots? `others` are the
+  // distinct selections used elsewhere (everything but this row).
+  function overLimit(row: any, others: any[]): boolean {
+    if (row.id !== 'p') { return false; }
+    const k = selKey(row.sel);
+    for (let i = 0; i < others.length; i++) { if (selKey(others[i]) === k) { return false; } }
+    return others.length >= MAX_PLUGIN_SELECTIONS;
+  }
+
+  // ---- the DOM dialog
+
+  function esc(s: any): string {
+    return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  // Opens the sheet on `doc`. p = { title, natives, catalogue, top (EMPTY / Rotating offered),
+  // current (a row), defaultFont, othersSels, onDone(row) }. Cancel / backdrop close without
+  // calling onDone. Returns { close, overlay }.
+  function openWidgetDialog(doc: any, p: any): any {
+    const cat = p.catalogue || null;
+    const entries = buildEntries(p.natives, cat, !!p.top);
+    const others: any[] = Array.isArray(p.othersSels) ? p.othersSels : [];
+    let row: any = copyRow(p.current);
+    if (row.id === 'p') { row.sel.label = row.sel.label || selLabel(row.sel, cat); }
+    let query = '';
+    const overlay = doc.createElement('div');
+    overlay.className = 'wd-overlay';
+    overlay.innerHTML =
+      '<div class="wd-sheet" role="dialog" aria-label="' + esc(p.title || 'Widget') + '">' +
+      '<div class="wd-head"><button type="button" class="wd-cancel">Cancel</button>' +
+      '<span class="wd-title">' + esc(p.title || 'Widget') + '</span>' +
+      '<button type="button" class="wd-done">Done</button></div>' +
+      '<input type="text" class="wd-search" placeholder="search…" aria-label="Search widgets" autocomplete="off">' +
+      '<div class="wd-list" role="listbox"></div>' +
+      '<div class="wd-detail"><div class="wd-note"></div><div class="wd-rows"></div></div>' +
+      '</div>';
+    doc.body.appendChild(overlay);
+    const listEl = overlay.querySelector('.wd-list');
+    const noteEl = overlay.querySelector('.wd-note');
+    const rowsEl = overlay.querySelector('.wd-rows');
+    const doneEl = overlay.querySelector('.wd-done');
+
+    function close(): void { if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); } }
+
+    function renderList(): void {
+      const shown = filterEntries(entries, query);
+      let html = '';
+      for (let i = 0; i < shown.length; i++) {
+        const e = shown[i];
+        const cur = entryMatches(e, row);
+        html += '<div class="wd-item' + (cur ? ' wd-cur' : '') + '" role="option" data-key="' + esc(e.key) + '"' +
+          (cur ? ' aria-selected="true"' : '') + '><span class="wd-mark">' + (cur ? '●' : '') + '</span>' +
+          '<span class="wd-lbl">' + esc(e.label) + '</span>' +
+          (e.kind === 'plugin' ? '<span class="wd-more">›</span>' : '') + '</div>';
+      }
+      if (shown.length === 0) { html = '<div class="wd-none">No match</div>'; }
+      listEl.innerHTML = html;
+    }
+    function renderDetail(): void {
+      const rows = detailRows(row, cat, p.defaultFont);
+      let html = '';
+      for (let i = 0; i < rows.length; i++) {
+        html += '<div class="wd-drow" data-row="' + rows[i].key + '"><span class="wd-dlbl">' + esc(rows[i].label) +
+          '</span><div class="wd-chips">';
+        for (let c = 0; c < rows[i].chips.length; c++) {
+          const ch = rows[i].chips[c];
+          html += '<button type="button" class="wd-chip' + (ch.on ? ' wd-on' : '') + '" data-val="' + esc(ch.value) + '"' +
+            (ch.off ? ' disabled' : '') + (rows[i].key === 'ident' ? ' title="' + esc(IDENT_TITLE[ch.value] || '') + '"' : '') +
+            '>' + esc(ch.label) + '</button>';
+        }
+        html += '</div></div>';
+      }
+      rowsEl.innerHTML = html;
+      let note = '';
+      if (row.id === 'p' && !pluginAvailable(row.sel, cat)) { note = (row.sel.label || selLabel(row.sel, cat)) + ': plugin not available'; }
+      const over = overLimit(row, others);
+      if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
+      noteEl.textContent = note;
+      noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over ? ' wd-note-bad' : '');
+      if (over) { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
+    }
+    renderList();
+    renderDetail();
+    const curEl = listEl.querySelector('.wd-cur');
+    if (curEl && curEl.scrollIntoView) { curEl.scrollIntoView({ block: 'center' }); }
+
+    overlay.addEventListener('click', function(ev: any) {
+      let t = ev.target;
+      if (t === overlay) { close(); return; }
+      while (t && t !== overlay && !(t.classList && (t.classList.contains('wd-item') || t.tagName === 'BUTTON'))) { t = t.parentNode; }
+      if (!t || t === overlay) { return; }
+      if (t.classList.contains('wd-cancel')) { close(); return; }
+      if (t.classList.contains('wd-done')) {
+        if (t.hasAttribute('disabled')) { return; }
+        const result = copyRow(row);
+        close();
+        if (p.onDone) { p.onDone(result); }
+        return;
+      }
+      if (t.classList.contains('wd-item')) {
+        const key = t.getAttribute('data-key');
+        for (let i = 0; i < entries.length; i++) {
+          if (entries[i].key === key) {
+            if (!entryMatches(entries[i], row)) { row = rowForEntry(entries[i], row, cat); }
+            break;
+          }
+        }
+        renderList(); renderDetail();
+        return;
+      }
+      if (t.classList.contains('wd-chip') && !t.hasAttribute('disabled')) {
+        const drow = t.parentNode.parentNode;
+        row = applyDetail(row, drow.getAttribute('data-row'), t.getAttribute('data-val'), cat);
+        renderDetail();
+      }
+    });
+    overlay.addEventListener('input', function(ev: any) {
+      if (ev.target && ev.target.classList && ev.target.classList.contains('wd-search')) {
+        query = ev.target.value;
+        renderList();
+      }
+    });
+    return { close: close, overlay: overlay };
+  }
+  // END dialog
 
   // Static widget options. KEEP IN SYNC with src/ts/widget_options.ts STATIC_WIDGETS
   // and src/c/widgets.h. Includes Empty(0) + Rotating(255) for the MAIN
@@ -155,30 +658,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 19, label: 'ELECTR cheapest hour' },
     { id: 38, label: 'MISC bluetooth icon' },
   ];
-
-  // Font choices; index == font index in the payload. KEEP IN SYNC with
-  // src/ts/widget_options.ts FONT_OPTIONS and docs/widget_contract.md.
-  const FONT_OPTIONS: string[] = [
-    '3XS Gothic',
-    '2XS Gothic',
-    'XS Gothic',
-    'S Gothic',
-    'S Roboto',
-    'M Gothic',
-    'M Leco',
-    'XL Bitham',
-    'L Droid serif',
-    'L Leco',
-    'XL Leco',
-    '2XL Bitham',
-    '2XL Leco 36',
-    '2XL Leco 38',
-    '3XL Leco',
-    '5XL Leco',
-    '5XL Leco bold',
-  ];
-  // Picker order: font indices by rendered width. KEEP IN SYNC with widget_options.ts.
-  const FONT_PICKER_ORDER: number[] = [0, 1, 2, 3, 4, 5, 6, 9, 8, 7, 10, 12, 13, 11, 14, 15, 16];
 
   const INTERVAL_OPTIONS: { code: number; label: string }[] = [
     { code: 0, label: '5 s' },
@@ -230,28 +709,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return out;
   }
-  // Plugin rows (pluginList component): wid + the generated widget name, empty slots skipped.
-  function readPluginRows(): { wid: number; name: string }[] {
-    const out: { wid: number; name: string }[] = [];
-    const rowEls = document.querySelectorAll('.pl-root .pl-row');
-    for (let i = 0; i < rowEls.length; i++) {
-      const el = rowEls[i] as HTMLElement;
-      out.push({ wid: parseInt(el.getAttribute('data-wid') || '0', 10) || 0, name: el.getAttribute('data-name') || '' });
-    }
-    return out;
-  }
-  // KEEP IN SYNC with addPluginOptions() in src/ts/widget_options.ts.
-  function pluginOptionsInto(out: { id: number; label: string }[]): void {
-    const arr = readPluginRows();
-    for (let i = 0; i < arr.length; i++) {
-      const r = arr[i];
-      if (r.wid < 144 || r.wid >= 176 || r.name === '') { continue; }
-      const cat = r.name.split(' ')[0];
-      let at = -1;
-      for (let k = 0; k < out.length; k++) { if (out[k].label.split(' ')[0] === cat) { at = k; } }
-      if (at === -1) { out.push({ id: r.wid, label: r.name }); } else { out.splice(at + 1, 0, { id: r.wid, label: r.name }); }
-    }
-  }
+  // The native widget options as the picker lists them: the static ones plus the crypto /
+  // currency rows. KEEP IN SYNC with buildOptions() in src/ts/widget_options.ts (tests/
+  // widget_options_sync.test.js compares them).
   function currentOptions(): { id: number; label: string }[] {
     const out: { id: number; label: string }[] = STATIC_OPTIONS.slice();
     const arr = readCryptoRows();
@@ -278,50 +738,37 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const label = (typeof r.label === 'string' && r.label !== '') ? r.label : (base + '/' + quote);
       out.push({ id: cwid, label: 'RATE ' + label });
     }
-    pluginOptionsInto(out);
     return out;
   }
 
-  // Label for a selected id with no option: a coin whose row isn't built yet, or an
-  // id this page doesn't know.
+  // Label for an id with no option: a coin whose row isn't built yet, or an id this page
+  // doesn't know.
   function missingLabel(id: number): string {
     if (id >= 200 && id <= 222) { return 'RATE #' + id; }
-    if (id >= 144 && id <= 175) { return 'PLUGIN #' + (id - 143); }
     return 'Unknown #' + id;
   }
 
-  // Options for the MAIN select (includes Empty + Rotating). `selected` preserved
-  // even if its option isn't built yet (crypto rows build later).
-  function mainOptionsHtml(selected: number): string {
-    const opts = currentOptions();
-    let html = '';
-    let found = false;
-    for (let i = 0; i < opts.length; i++) {
-      const o = opts[i];
-      if (o.id === selected) { found = true; }
-      html += '<option value="' + o.id + '"' + (o.id === selected ? ' selected' : '') + '>' + o.label + '</option>';
-    }
-    if (!found && selected !== 0) {
-      html += '<option value="' + selected + '" selected>' + missingLabel(selected) + '</option>';
-    }
-    return html;
+  // The plugin catalogue (plugins_catalog.ts v2, JSON in the hidden PluginCatalog item), or
+  // null when there is none (no plugin support / not built yet).
+  let catRaw: any = null;
+  let catParsed: any = null;
+  function getCatalogue(): any {
+    try {
+      const store = (clayConfig && clayConfig.getItemByMessageKey) ? clayConfig.getItemByMessageKey('PluginCatalog') : null;
+      const raw = store ? store.get() : '';
+      if (raw !== catRaw) {
+        catRaw = raw;
+        let p: any = null;
+        try { p = (typeof raw === 'string') ? JSON.parse(raw) : raw; } catch (e) { p = null; }
+        catParsed = (p && Array.isArray(p.c)) ? p : null;
+      }
+    } catch (e) { /* not built yet */ }
+    return catParsed;
   }
-
-  // Options for a MEMBER select: drawable widgets only (drop Empty(0) + Rotating(255)).
-  function memberOptionsHtml(selected: number): string {
-    const opts = currentOptions();
-    let html = '';
-    let found = false;
-    for (let i = 0; i < opts.length; i++) {
-      const o = opts[i];
-      if (o.id === 0 || o.id === ROTATING) { continue; }
-      if (o.id === selected) { found = true; }
-      html += '<option value="' + o.id + '"' + (o.id === selected ? ' selected' : '') + '>' + o.label + '</option>';
-    }
-    if (!found && selected !== 0 && selected !== ROTATING) {
-      html += '<option value="' + selected + '" selected>' + missingLabel(selected) + '</option>';
-    }
-    return html;
+  // 1.x plugin selections (slot n = widget id 144+n) PKJS passes along for the migration.
+  function legacySels(): any {
+    const c = getCatalogue();
+    return (c && Array.isArray(c.l)) ? c.l : null;
   }
 
   function firstMemberId(): number {
@@ -341,19 +788,22 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return html;
   }
 
-  // ---- slot model: {id,ident,font} (plain) | {rotating:true, interval, members:[{id,ident,font}]}
+  // ---- slot model: native {id,ident,font} | plugin {id:'p',sel,ident,font} |
+  //      {rotating:true, interval, members:[entry]}
 
-  function normFont(raw: any): number {
-    const f = parseInt(raw, 10);
-    return (!isNaN(f) && ((f >= 0 && f <= MAX_FONT) || f === FONT_DEFAULT)) ? f : FONT_DEFAULT;
-  }
-
-  // Stored entry -> {id, ident, font} (older entries: hide -> 'none'). Accepts an entry object or a legacy int (hide
-  // flag in 0x20; stored ids 33..57 can only be hidden ids 1..25 there).
-  function normEntry(raw: any): { id: number; ident: string; font: number } {
+  // Stored entry -> {id, ident, font} (older entries: hide -> 'none'). Accepts an entry
+  // object or a legacy int (hide flag in 0x20; stored ids 33..57 can only be hidden ids
+  // 1..25 there). 1.x plugin ids 144+n are migrated to plugin rows.
+  function normEntry(raw: any): any {
     if (raw && typeof raw === 'object') {
+      raw = migrateLegacyEntry(raw, legacySels());
+      if (raw.id === 'p') {
+        const sel = cleanSel(raw.sel);
+        if (!sel) { return { id: 0, ident: 'icon', font: normFont(raw.font) }; }
+        return { id: 'p', sel: sel, ident: normIdent(raw), font: normFont(raw.font) };
+      }
       const id = parseInt(raw.id, 10) || 0;
-      let ident = normIdent(raw);
+      const ident = normIdent(raw);
       // The retired "WEATHER condition icon" (37) and "BATTERY icon" (36) are now WEATHER condition (7)
       // and BATTERY percentage (2) in icon-only mode.
       if (id === 37) { return { id: 7, ident: 'iconly', font: normFont(raw.font) }; }
@@ -366,127 +816,33 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (v > LEGACY_HIDE_FLAG && v <= (LEGACY_HIDE_FLAG | 25)) {
       return { id: v - LEGACY_HIDE_FLAG, ident: 'none', font: FONT_DEFAULT };
     }
+    if (v >= PLUGIN_BASE && v < PLUGIN_BASE + MAX_PLUGIN_SELECTIONS) {
+      return normEntry({ id: v, ident: 'icon', font: FONT_DEFAULT });
+    }
     return { id: v, ident: 'icon', font: FONT_DEFAULT };
   }
 
-  function fontOptionsHtml(selected: number): string {
-    let defLabel = 'Default';
-    if (!isNaN(cfgDefFont) && cfgDefFont >= 0 && cfgDefFont < FONT_OPTIONS.length) {
-      defLabel += ' (' + FONT_OPTIONS[cfgDefFont] + ')';
+  // One entry as stored: the identifier resolved, a plugin selection with a fresh label.
+  function outEntry(e: any): any {
+    if (e.id === 'p') {
+      const sel = JSON.parse(JSON.stringify(e.sel));
+      sel.label = selLabel(sel, getCatalogue());
+      return { id: 'p', sel: sel, ident: resolveIdentOf(e, e.ident), font: e.font };
     }
-    let html = '<option value="' + FONT_DEFAULT + '"' + (selected === FONT_DEFAULT ? ' selected' : '') +
-      '>' + defLabel + '</option>';
-    for (let k = 0; k < FONT_PICKER_ORDER.length; k++) {
-      const i = FONT_PICKER_ORDER[k];
-      html += '<option value="' + i + '"' + (i === selected ? ' selected' : '') + '>' + FONT_OPTIONS[i] + '</option>';
-    }
-    return html;
-  }
-
-  function fontRowHtml(id: number, font: number, cls: string): string {
-    if (!hasFontId(id)) { return fontPlaceholderHtml(); }
-    // A native <select> (opacity 0) stretched over the visible "Aa" label: closed it
-    // reads "Aa", tapped it opens the native picker with the full list.
-    return '<span class="wl-fontbox' + (font !== FONT_DEFAULT ? ' wl-custom' : '') + '">' +
-      '<span class="wl-aa" aria-hidden="true">Aa</span>' +
-      '<select class="' + cls + '" title="Font" aria-label="Font">' + fontOptionsHtml(font) + '</select></span>';
-  }
-
-  function memberHtml(raw: any): string {
-    const e = normEntry(raw);
-    return '<div class="wl-mem">' +
-      '<div class="wl-mmain">' +
-      '<select class="wl-msel">' + memberOptionsHtml(e.id) + '</select>' +
-      fontRowHtml(e.id, e.font, 'wl-mfont') +
-      hideBtnHtml(e.id, e.ident, 'wl-mhide') +
-      buttonPlaceholderHtml() +
-      buttonPlaceholderHtml() +
-      '<button type="button" class="wl-mdel" title="Remove member">&#10005;</button>' +
-      '</div></div>';
-  }
-
-  function groupHtml(interval: number, members: any[]): string {
-    let mem = '';
-    for (let i = 0; i < members.length; i++) { mem += memberHtml(members[i]); }
-    return '<div class="wl-group">' +
-      '<div class="wl-introw"><span class="wl-intlbl">Every</span>' +
-      '<select class="wl-int">' + intervalOptionsHtml(interval) + '</select></div>' +
-      '<div class="wl-mems">' + mem + '</div>' +
-      '<button type="button" class="wl-madd">+ add member</button>' +
-      '</div>';
-  }
-
-  function rowHtml(slot: any): string {
-    const isRot = !!slot.rotating;
-    const e = normEntry(isRot ? 0 : slot);
-    const mainSel = isRot ? ROTATING : e.id;
-    let html = '<div class="wl-row">' +
-      '<div class="wl-main">' +
-      '<select class="wl-sel">' + mainOptionsHtml(mainSel) + '</select>' +
-      fontRowHtml(isRot ? 255 : e.id, isRot ? FONT_DEFAULT : e.font, 'wl-font') +
-      hideBtnHtml(isRot ? 255 : e.id, isRot ? 'icon' : e.ident, 'wl-hide') +
-      '<button type="button" class="wl-up" title="Move up">&#9650;</button>' +
-      '<button type="button" class="wl-down" title="Move down">&#9660;</button>' +
-      '<button type="button" class="wl-del" title="Remove">&#10005;</button>' +
-      '</div>';
-    if (isRot) {
-      const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
-      const mems = Array.isArray(slot.members) ? slot.members : [];
-      html += groupHtml(iv, mems);
-    }
-    return html + '</div>';
-  }
-
-  // Read the DOM rows into slot objects.
-  function readSlots(): any[] {
-    const slots: any[] = [];
-    const rows = root.querySelectorAll('.wl-row');
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] as HTMLElement;
-      const main = row.querySelector('.wl-sel') as HTMLSelectElement;
-      const mainVal = main ? (parseInt(main.value, 10) || 0) : 0;
-      if (mainVal === ROTATING) {
-        const intSel = row.querySelector('.wl-int') as HTMLSelectElement;
-        // NOTE: code 0 (5 s) is a VALID interval but falsy in JS, so `parseInt() ||
-        // DEFAULT` would silently coerce a 5 s selection to 1 min. Use an explicit
-        // NaN check, not `||`.
-        let interval = DEFAULT_INTERVAL;
-        if (intSel) { const ivCode = parseInt(intSel.value, 10); if (!isNaN(ivCode)) { interval = ivCode; } }
-        const members: any[] = [];
-        const memEls = row.querySelectorAll('.wl-mems .wl-mem');
-        for (let m = 0; m < memEls.length; m++) {
-          const mEl = memEls[m] as HTMLElement;
-          const msel = mEl.querySelector('.wl-msel') as HTMLSelectElement;
-          const base = msel ? (parseInt(msel.value, 10) || 0) : 0;
-          const mhb = mEl.querySelector('.wl-mhide') as HTMLButtonElement;
-          const mfont = mEl.querySelector('.wl-mfont') as HTMLSelectElement;
-          members.push({ id: base, ident: mhb ? normIdent({ ident: mhb.getAttribute('data-ident') }) : 'icon',
-            font: mfont ? normFont(mfont.value) : FONT_DEFAULT });
-        }
-        slots.push({ rotating: true, interval: interval, members: members });
-      } else {
-        const hb = row.querySelector('.wl-main .wl-hide') as HTMLButtonElement;
-        const font = row.querySelector('.wl-font') as HTMLSelectElement;
-        slots.push({ id: mainVal, ident: hb ? normIdent({ ident: hb.getAttribute('data-ident') }) : 'icon',
-          font: font ? normFont(font.value) : FONT_DEFAULT });
-      }
-    }
-    return slots;
+    return { id: e.id, ident: resolveIdentOf(e, e.ident), font: e.font };
   }
 
   // slot objects -> the component value (normalized slot objects).
-  function slotsToValue(slots: any[]): any[] {
+  function slotsToValue(list: any[]): any[] {
     const out: any[] = [];
-    for (let i = 0; i < slots.length && out.length < MAX; i++) {
-      const s = slots[i];
+    for (let i = 0; i < list.length && out.length < MAX; i++) {
+      const s = list[i];
       if (s && s.rotating) {
         const mems: any[] = [];
         const arr = Array.isArray(s.members) ? s.members : [];
         for (let m = 0; m < arr.length && mems.length < MAX_MEMBERS; m++) {
           const e = normEntry(arr[m]);
-          if (e.id !== 0 && e.id !== ROTATING) {
-            mems.push({ id: e.id, ident: resolveIdent(e.id, e.ident), font: e.font });
-          }
+          if (e.id !== 0 && e.id !== ROTATING) { mems.push(outEntry(e)); }
         }
         const iv = (s.interval >= 0 && s.interval <= 5) ? s.interval : DEFAULT_INTERVAL;
         if (mems.length >= 2) {
@@ -496,9 +852,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         }
       } else if (s) {
         const e = normEntry(s);
-        if (e.id !== ROTATING) {
-          out.push({ id: e.id, ident: resolveIdent(e.id, e.ident), font: e.font });
-        }
+        if (e.id !== ROTATING) { out.push(outEntry(e)); }
       }
     }
     return out;
@@ -507,9 +861,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // stored value (slot objects, or an older flat marker-encoded int array) -> slot
   // objects (for rebuild). Retired/internal ids 1 and 4 are dropped.
   function valueToSlots(value: any[]): any[] {
-    const slots: any[] = [];
+    const result: any[] = [];
     let i = 0;
-    while (i < value.length && slots.length < MAX) {
+    while (i < value.length && result.length < MAX) {
       const el: any = value[i];
       if (el && typeof el === 'object') {
         i += 1;
@@ -521,11 +875,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             if (e.id !== 1 && e.id !== 4) { members.push(e); }
           }
           const iv = parseInt(el.interval, 10);
-          slots.push({ rotating: true,
+          result.push({ rotating: true,
             interval: (iv >= 0 && iv <= 5) ? iv : DEFAULT_INTERVAL, members: members });
         } else {
           const e = normEntry(el);
-          if (e.id !== 1 && e.id !== 4) { slots.push(e); }
+          if (e.id !== 1 && e.id !== 4) { result.push(e); }
         }
         continue;
       }
@@ -543,24 +897,98 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           }
         }
         i = i + 3 + count;
-        slots.push({ rotating: true,
+        result.push({ rotating: true,
           interval: (interval >= 0 && interval <= 5) ? interval : DEFAULT_INTERVAL,
           members: members });
       } else {
         const e = normEntry(isNaN(head) ? 0 : head);
-        if (e.id !== 1 && e.id !== 4) { slots.push(e); }
+        if (e.id !== 1 && e.id !== 4) { result.push(e); }
         i += 1;
       }
     }
-    return slots;
+    return result;
   }
 
-  function renderSlots(slots: any[]): void {
+  // ---- rendering: the model (`slots`) is the source of truth; the DOM is redrawn from it.
+
+  let slots: any[] = [];
+  let lastHtml = '';
+
+  function entryLabel(e: any, opts: { id: number; label: string }[], cat: any): string {
+    if (e.id === 'p') { return selLabel(e.sel, cat); }
+    for (let i = 0; i < opts.length; i++) { if (opts[i].id === e.id) { return opts[i].label; } }
+    return missingLabel(e.id);
+  }
+
+  // The tappable summary: label, compact font, identifier label. `e` null = a rotating
+  // group header (nothing but the label).
+  function summaryHtml(label: string, e: any): string {
+    let fnt = '<span class="wl-fnt wl-ph"></span>';
+    let idt = '<span class="wl-idt wl-ph"></span>';
+    if (e && hasFontRow(e)) {
+      const shown = (e.font === FONT_DEFAULT) ? cfgDefFont : e.font;
+      const txt = (!isNaN(shown) && shown >= 0 && shown <= MAX_FONT) ? fontShort(shown) : 'Aa';
+      fnt = '<span class="wl-fnt' + (e.font === FONT_DEFAULT ? ' wl-def' : '') + '" title="Font' +
+        ((!isNaN(shown) && shown >= 0 && shown <= MAX_FONT) ? ': ' + FONT_OPTIONS[shown] : '') + '">' + esc(txt) + '</span>';
+    }
+    if (e && (identModesOf(e).length > 0 || (e.id === 'p' && e.sel.shape === 'i'))) {
+      const m = identShown(e);
+      idt = '<span class="wl-idt' + (m === 'none' ? ' wl-hidden' : '') + '" data-ident="' + m + '" title="' +
+        IDENT_TITLE[m] + '">' + IDENT_GLYPH[m] + '</span>';
+    }
+    return '<div class="wl-sum" role="button" tabindex="0" title="Change widget"><span class="wl-lbl">' +
+      esc(label) + '</span>' + fnt + idt + '</div>';
+  }
+
+  function memberHtml(e: any, opts: any, cat: any): string {
+    return '<div class="wl-mem">' +
+      '<div class="wl-mmain">' + summaryHtml(entryLabel(e, opts, cat), e) +
+      '<span class="wl-placeholder wl-btn-ph" aria-hidden="true"></span>' +
+      '<span class="wl-placeholder wl-btn-ph" aria-hidden="true"></span>' +
+      '<button type="button" class="wl-mdel" title="Remove member">&#10005;</button>' +
+      '</div></div>';
+  }
+
+  function groupHtml(interval: number, members: any[], opts: any, cat: any): string {
+    let mem = '';
+    for (let i = 0; i < members.length; i++) { mem += memberHtml(members[i], opts, cat); }
+    return '<div class="wl-group">' +
+      '<div class="wl-introw"><span class="wl-intlbl">Every</span>' +
+      '<select class="wl-int">' + intervalOptionsHtml(interval) + '</select></div>' +
+      '<div class="wl-mems">' + mem + '</div>' +
+      '<button type="button" class="wl-madd">+ add member</button>' +
+      '</div>';
+  }
+
+  function rowHtml(slot: any, opts: any, cat: any): string {
+    const isRot = !!slot.rotating;
+    let html = '<div class="wl-row">' +
+      '<div class="wl-main">' +
+      (isRot ? summaryHtml('🔁 Rotating', null) : summaryHtml(entryLabel(slot, opts, cat), slot)) +
+      '<button type="button" class="wl-up" title="Move up">&#9650;</button>' +
+      '<button type="button" class="wl-down" title="Move down">&#9660;</button>' +
+      '<button type="button" class="wl-del" title="Remove">&#10005;</button>' +
+      '</div>';
+    if (isRot) {
+      const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
+      html += groupHtml(iv, Array.isArray(slot.members) ? slot.members : [], opts, cat);
+    }
+    return html + '</div>';
+  }
+
+  function draw(): void {
     const list = root.querySelector('.wl-list') as HTMLElement;
+    const opts = currentOptions();
+    const cat = getCatalogue();
     let html = '';
-    for (let i = 0; i < slots.length && i < MAX; i++) { html += rowHtml(slots[i]); }
-    list.innerHTML = html;
+    for (let i = 0; i < slots.length && i < MAX; i++) { html += rowHtml(slots[i], opts, cat); }
+    if (html !== lastHtml) { list.innerHTML = html; lastHtml = html; }
     updateButtons();
+  }
+
+  function renderSlots(next: any[]): void {
+    slots = next;
+    draw();
   }
 
   function updateButtons(): void {
@@ -584,7 +1012,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // expose for the manipulator (set runs after initialize)
-  self._wlGetValue = function(): any[] { return slotsToValue(readSlots()); };
+  self._wlGetValue = function(): any[] { return slotsToValue(slots); };
   self._wlRebuild = function(value: any[]): void { renderSlots(valueToSlots(value)); };
 
   function rowIndexOf(node: Node | null): number {
@@ -598,32 +1026,87 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return null;
   }
 
+  // ---- the picker dialog
+
+  // The distinct plugin selections used outside the edited entry (this list with the entry
+  // blanked, plus the other widgetList components), for the 32-selection limit.
+  function otherSels(idx: number, mi: number): any[] {
+    const own = JSON.parse(JSON.stringify(slots));
+    if (mi >= 0) { own[idx].members[mi] = { id: 0 }; } else { own[idx] = { id: 0 }; }
+    const lists: any[] = [own];
+    try {
+      const items = (clayConfig && clayConfig.getItemsByType) ? clayConfig.getItemsByType('widgetList') : [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].$element && items[i].$element[0] === root) { continue; }
+        lists.push(items[i].get());
+      }
+    } catch (e) { /* only this list */ }
+    return collectSels(lists);
+  }
+
+  function openFor(sumEl: HTMLElement): void {
+    const rowEl = topRowOf(sumEl);
+    const idx = rowEl ? rowIndexOf(rowEl) : -1;
+    if (idx === -1 || !slots[idx]) { return; }
+    const memEl = sumEl.closest('.wl-mem') as HTMLElement;
+    let mi = -1;
+    if (memEl) {
+      const mems = (memEl.parentNode as HTMLElement).querySelectorAll('.wl-mem');
+      for (let k = 0; k < mems.length; k++) { if (mems[k] === memEl) { mi = k; break; } }
+    }
+    let current: any;
+    if (mi >= 0) { current = slots[idx].members[mi]; }
+    else if (slots[idx].rotating) { current = { id: ROTATING, ident: 'icon', font: FONT_DEFAULT }; }
+    else { current = slots[idx]; }
+    if (!current) { return; }
+    if (root.ownerDocument.querySelector('.wd-overlay')) { return; }
+    openWidgetDialog(root.ownerDocument, {
+      title: 'Widget',
+      natives: currentOptions(),
+      catalogue: getCatalogue(),
+      top: mi < 0,
+      current: normEntry(current),
+      defaultFont: cfgDefFont,
+      othersSels: otherSels(idx, mi),
+      onDone: function(r: any) { applyRow(idx, mi, r); },
+    });
+  }
+
+  function applyRow(idx: number, mi: number, r: any): void {
+    if (!slots[idx]) { return; }
+    if (mi >= 0) {
+      if (slots[idx].rotating && slots[idx].members[mi]) { slots[idx].members[mi] = normEntry(r); }
+    } else if (r.id === ROTATING) {
+      if (!slots[idx].rotating) {
+        const a = firstMemberId();
+        const m: any = { id: a, ident: 'icon', font: FONT_DEFAULT };
+        m.ident = defaultIdentOf(m);
+        slots[idx] = { rotating: true, interval: DEFAULT_INTERVAL, members: [m, { id: a, ident: m.ident, font: FONT_DEFAULT }] };
+      }
+    } else {
+      slots[idx] = normEntry(r);
+    }
+    draw();
+    self.trigger('change');
+  }
+
   root.addEventListener('click', function(ev: Event) {
     let target = ev.target as HTMLElement;
     if (!target) { return; }
+    const sum = target.closest ? (target.closest('.wl-sum') as HTMLElement) : null;
+    if (sum) { openFor(sum); return; }
     if (target.tagName !== 'BUTTON') {
       target = target.closest ? (target.closest('button') as HTMLElement) : null as any;
     }
     if (!target) { return; }
 
     if (target.classList.contains('wl-add')) {
-      const slots = readSlots();
-      if (slots.length < MAX) { slots.push({ id: 0, ident: 'icon', font: FONT_DEFAULT }); renderSlots(slots); self.trigger('change'); }
-      return;
-    }
-
-    if (target.classList.contains('wl-hide') || target.classList.contains('wl-mhide')) {
-      // cycle through the modes this widget offers (icon -> unit -> none)
-      const idSel = (target.parentNode as HTMLElement).querySelector('.wl-sel, .wl-msel') as HTMLSelectElement;
-      const modes = identModes(idSel ? (parseInt(idSel.value, 10) || 0) : 0);
-      if (modes.length === 0) { return; }
-      const cur = target.getAttribute('data-ident') || 'icon';
-      const next = modes[(modes.indexOf(cur) + 1) % modes.length];
-      if (next === 'none') { target.classList.add('wl-hidden'); } else { target.classList.remove('wl-hidden'); }
-      target.setAttribute('data-ident', next);
-      target.setAttribute('title', IDENT_TITLE[next]);
-      target.innerHTML = IDENT_GLYPH[next];
-      self.trigger('change');
+      if (slots.length < MAX) {
+        slots.push({ id: 0, ident: 'icon', font: FONT_DEFAULT });
+        draw(); self.trigger('change');
+        const sums = root.querySelectorAll('.wl-row .wl-main .wl-sum');
+        if (sums.length) { openFor(sums[sums.length - 1] as HTMLElement); }
+      }
       return;
     }
 
@@ -631,20 +1114,21 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!row) { return; }
     const idx = rowIndexOf(row);
     if (idx === -1) { return; }
-    const slots = readSlots();
 
     if (target.classList.contains('wl-del')) {
-      slots.splice(idx, 1); renderSlots(slots); self.trigger('change');
+      slots.splice(idx, 1); draw(); self.trigger('change');
     } else if (target.classList.contains('wl-up') && idx > 0) {
       const t = slots[idx]; slots[idx] = slots[idx - 1]; slots[idx - 1] = t;
-      renderSlots(slots); self.trigger('change');
+      draw(); self.trigger('change');
     } else if (target.classList.contains('wl-down') && idx < slots.length - 1) {
       const t = slots[idx]; slots[idx] = slots[idx + 1]; slots[idx + 1] = t;
-      renderSlots(slots); self.trigger('change');
+      draw(); self.trigger('change');
     } else if (target.classList.contains('wl-madd')) {
       const s = slots[idx];
       if (s && s.rotating && s.members.length < MAX_MEMBERS) {
-        s.members.push({ id: firstMemberId(), ident: 'icon', font: FONT_DEFAULT }); renderSlots(slots); self.trigger('change');
+        const m: any = { id: firstMemberId(), ident: 'icon', font: FONT_DEFAULT };
+        m.ident = defaultIdentOf(m);
+        s.members.push(m); draw(); self.trigger('change');
       }
     } else if (target.classList.contains('wl-mdel')) {
       const s = slots[idx];
@@ -663,84 +1147,44 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           if (s.members.length === 1) {
             slots[idx] = normEntry(s.members[0]);
           }
-          renderSlots(slots); self.trigger('change');
+          draw(); self.trigger('change');
         }
       }
+    }
+  });
+
+  root.addEventListener('keydown', function(ev: Event) {
+    const k = (ev as KeyboardEvent).key;
+    const t = ev.target as HTMLElement;
+    if ((k === 'Enter' || k === ' ') && t && t.classList && t.classList.contains('wl-sum')) {
+      ev.preventDefault();
+      openFor(t);
     }
   });
 
   root.addEventListener('change', function(ev: Event) {
-    const t = ev.target as HTMLElement;
-    if (!t || t.tagName !== 'SELECT') { return; }
-    if (t.classList.contains('wl-font') || t.classList.contains('wl-mfont')) {
-      const box = t.parentNode as HTMLElement;
-      if ((parseInt((t as HTMLSelectElement).value, 10)) !== FONT_DEFAULT) { box.classList.add('wl-custom'); }
-      else { box.classList.remove('wl-custom'); }
-    }
-    if (t.classList.contains('wl-msel')) {
-      // member select changed: the member starts in its widget's default identifier mode.
-      const mem = t.parentNode as HTMLElement;
-      const hb = mem ? mem.querySelector('[data-ident]') as HTMLElement : null;
-      if (hb) {
-        hb.setAttribute('data-ident', defaultIdent(parseInt((t as HTMLSelectElement).value, 10) || 0));
-        renderSlots(readSlots());
-      }
-    }
-    if (t.classList.contains('wl-sel')) {
-      // main select changed: reconcile rotating <-> plain, seeding a fresh group.
-      const slots = readSlots();
-      const row = topRowOf(t);
-      const idx = row ? rowIndexOf(row) : -1;
-      if (idx !== -1) {
-        const newVal = parseInt((t as HTMLSelectElement).value, 10) || 0;
-        if (newVal === ROTATING) {
-          if (!slots[idx].rotating) {
-            const a = firstMemberId();
-            slots[idx] = { rotating: true, interval: DEFAULT_INTERVAL, members: [{ id: a, ident: 'icon', font: FONT_DEFAULT }, { id: a, ident: 'icon', font: FONT_DEFAULT }] };
-          }
-        } else {
-          slots[idx] = { id: newVal, ident: defaultIdent(newVal), font: slots[idx].rotating ? FONT_DEFAULT : slots[idx].font };
-        }
-        renderSlots(slots);
-      }
+    const t = ev.target as HTMLSelectElement;
+    if (!t || t.tagName !== 'SELECT' || !t.classList.contains('wl-int')) { return; }
+    const row = topRowOf(t);
+    const idx = row ? rowIndexOf(row) : -1;
+    if (idx !== -1 && slots[idx] && slots[idx].rotating) {
+      // NOTE: code 0 (5 s) is a VALID interval but falsy in JS: no `parseInt() || DEFAULT`.
+      const ivCode = parseInt(t.value, 10);
+      slots[idx].interval = isNaN(ivCode) ? DEFAULT_INTERVAL : ivCode;
     }
     self.trigger('change');
   });
 
-  // Refresh crypto-coin options when the user opens a select (main or member).
-  root.addEventListener('mousedown', function(ev: Event) {
-    const t = ev.target as HTMLElement;
-    if (!t || t.tagName !== 'SELECT') { return; }
-    const sel = t as HTMLSelectElement;
-    const cur = parseInt(sel.value, 10) || 0;
-    if (sel.classList.contains('wl-sel')) { sel.innerHTML = mainOptionsHtml(cur); }
-    else if (sel.classList.contains('wl-msel')) { sel.innerHTML = memberOptionsHtml(cur); }
-  });
-
-  // Rebuild every select's options with the current labels (coin names, plugin names),
-  // preserving each selection.
-  function refreshAllSelects(): void {
-    const mains = root.querySelectorAll('.wl-row .wl-sel');
-    for (let i = 0; i < mains.length; i++) {
-      const sel = mains[i] as HTMLSelectElement; sel.innerHTML = mainOptionsHtml(parseInt(sel.value, 10) || 0);
-    }
-    const mems = root.querySelectorAll('.wl-row .wl-msel');
-    for (let i = 0; i < mems.length; i++) {
-      const sel = mems[i] as HTMLSelectElement; sel.innerHTML = memberOptionsHtml(parseInt(sel.value, 10) || 0);
-    }
-    // a plugin row may have become / stopped being an icon property: redraw the identifier buttons
-    renderSlots(readSlots());
-  }
-
-  // After ALL components build (cryptoList DOM now exists), refresh every select's
-  // options with real coin labels, preserving each selection.
+  // After ALL components build (the crypto / currency rows and the catalogue item now
+  // exist), redraw with the real labels. The labels also follow later edits of those rows.
   if (clayConfig && clayConfig.on && clayConfig.EVENTS) {
-    clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, refreshAllSelects);
+    clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, draw);
   }
-  // The pluginList component builds its rows (and their names) after the catalogue is
-  // read, and again on every edit: it announces that with this DOM event.
   if (typeof document !== 'undefined' && document.addEventListener) {
-    document.addEventListener('plugin-rows-changed', refreshAllSelects);
+    document.addEventListener('change', function(ev: Event) {
+      if (root.contains(ev.target as Node)) { return; }
+      draw();
+    });
   }
 }
 
@@ -751,42 +1195,65 @@ const widgetListComponent = {
     '<div class="wl-list"></div>' +
     '<button type="button" class="wl-add">+ Add widget</button>' +
     '</div>',
-  // Clay's base theme styles `button { min-width: 12rem; margin: 0 auto }`. Row /
-  // member buttons MUST override min-width (else forced to 12rem, squeezing selects).
+  // Clay's base theme styles `button { min-width: 12rem; margin: 0 auto }`. Row buttons
+  // MUST override min-width (else forced to 12rem, squeezing the summary).
   style:
-    '.wl-row{display:flex;flex-direction:column;margin:0 0 8px 0}' +
+    '.wl-row{display:flex;flex-direction:column;margin:0 0 6px 0}' +
     '.wl-main,.wl-mmain{display:flex;align-items:center;flex-wrap:nowrap;min-width:0}' +
-    '.wl-row .wl-sel,.wl-mem .wl-msel{flex:1 1 0;min-width:0;width:0;height:2.6rem;margin:0;' +
-      'background-color:#767676;color:#fff;border:none;border-radius:0.3rem;' +
-      'padding:0 0.3rem;font-size:.85rem;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;color-scheme:dark}' +
-    '.wl-row .wl-main button,.wl-mem .wl-mmain button{flex:0 0 auto;min-width:0;width:2rem;height:2.6rem;' +
+    '.wl-sum{flex:1 1 0;min-width:0;display:flex;align-items:center;min-height:2.4rem;padding:0.15rem 0.5rem;' +
+      'box-sizing:border-box;background-color:#767676;color:#fff;border-radius:0.3rem;font-size:.85rem;' +
+      'line-height:1.15;cursor:pointer}' +
+    '.wl-lbl{flex:1 1 0;min-width:0;overflow:hidden;word-break:break-word}' +
+    '.wl-fnt{flex:0 0 auto;margin-left:.4rem;min-width:2rem;text-align:right;font-size:.72rem;color:#fff;white-space:nowrap}' +
+    '.wl-def{color:#c8c8c8}' +
+    '.wl-idt{flex:0 0 auto;margin-left:.3rem;width:1.9rem;text-align:center;font-size:.78rem;white-space:nowrap}' +
+    '.wl-hidden{opacity:.6}' +
+    '.wl-ph{visibility:hidden}' +
+    '.wl-row .wl-main button,.wl-mem .wl-mmain button{flex:0 0 auto;min-width:0;width:2rem;height:2.4rem;' +
       'margin:0 0 0 3px;padding:0;font-size:.85rem}' +
-    '.wl-row .wl-main button.wl-hide,.wl-mem .wl-mmain button.wl-mhide{width:2.7rem;font-size:.8rem;' +
-      'white-space:nowrap;overflow:hidden;letter-spacing:0}' +
-    '.wl-row .wl-hidden{opacity:.55}' +
     '.wl-row button[disabled]{opacity:.35}' +
-    '.wl-fontbox{position:relative;flex:0 0 auto;width:2.5rem;height:2.6rem;margin:0 0 0 3px;' +
-      'background-color:#767676;border-radius:0.3rem;display:block}' +
-    '.wl-aa{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;' +
-      'justify-content:center;color:#fff;font-size:.9rem;pointer-events:none}' +
-    '.wl-custom .wl-aa{font-weight:bold;color:#ff9a3c}' +
-    '.wl-custom:after{content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;' +
-      'border-radius:3px;background:#ff9a3c;pointer-events:none}' +
-    '.wl-fontbox select{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;padding:0;' +
-      'opacity:0;border:none;font-size:16px}' +
     '.wl-placeholder{flex:0 0 auto;visibility:hidden;pointer-events:none}' +
-    '.wl-fontbox-ph{width:2.5rem;height:2.6rem;margin:0 0 0 3px}' +
-    '.wl-hide-ph{width:2.7rem;height:2.6rem;margin:0 0 0 3px}' +
-    '.wl-btn-ph{width:2rem;height:2.6rem;margin:0 0 0 3px}' +
+    '.wl-btn-ph{width:2rem;height:2.4rem;margin:0 0 0 3px}' +
     '.wl-group{margin:6px 0 0 12px;padding:0;border-left:3px solid #767676}' +
     '.wl-introw{display:flex;align-items:center;margin:0 0 6px -12px;padding:6px 0 0 20px}' +
     '.wl-intlbl{margin:0 8px 0 0;color:#fff}' +
     '.wl-group .wl-int{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;' +
       'border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-mems{margin:0 0 0 -12px;padding:0 0 0 20px}' +
-    '.wl-mem{margin:0 0 8px 0}' +
+    '.wl-mem{margin:0 0 6px 0}' +
     '.wl-madd{min-width:0;margin:2px 0 4px 0}' +
-    '.wl-add{margin:8px 0 10px 0}',
+    '.wl-add{margin:8px 0 10px 0}' +
+    // the picker dialog (plain DOM overlay on document.body, outside Clay's component styles)
+    '.wd-overlay{position:fixed;left:0;top:0;right:0;bottom:0;z-index:10000;background:rgba(0,0,0,.6);' +
+      'display:flex;flex-direction:column;justify-content:flex-end}' +
+    '.wd-sheet{display:flex;flex-direction:column;height:calc(100% - 24px);background:#333;color:#fff;' +
+      'border-radius:.6rem .6rem 0 0;overflow:hidden;font-size:.9rem}' +
+    '.wd-head{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;padding:.35rem .5rem;background:#484848}' +
+    '.wd-head button{min-width:0;width:auto;height:2.2rem;margin:0;padding:0 .9rem;font-size:.9rem}' +
+    '.wd-head .wd-cancel{background:#767676}' +
+    '.wd-head .wd-done{background:#ff4700}' +
+    '.wd-title{font-weight:bold}' +
+    '.wd-done[disabled]{opacity:.4}' +
+    '.wd-search{box-sizing:border-box;flex:0 0 auto;display:block;width:calc(100% - 1rem);height:2.2rem;margin:.4rem .5rem;' +
+      'padding:0 .6rem;background:#1f1f1f;color:#fff;border:none;border-radius:.3rem;font-size:16px}' +
+    '.wd-list{flex:1 1 0;min-height:6rem;overflow-y:auto;-webkit-overflow-scrolling:touch}' +
+    '.wd-item{display:flex;align-items:center;height:2rem;padding:0 .5rem;cursor:pointer;font-size:.85rem}' +
+    '.wd-cur{background:#555}' +
+    '.wd-mark{flex:0 0 1.1rem;color:#ff4700}' +
+    '.wd-lbl{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.wd-more{flex:0 0 auto;padding-left:.5rem;color:#bbb;font-size:1.1rem}' +
+    '.wd-none{padding:1rem .5rem;color:#bbb}' +
+    '.wd-detail{flex:0 1 auto;max-height:50%;overflow-y:auto;padding:.3rem .5rem .5rem;background:#3d3d3d;border-top:1px solid #666}' +
+    '.wd-note{display:none;margin:.2rem 0;font-size:.8rem;color:#f0c674}' +
+    '.wd-note-on{display:block}' +
+    '.wd-note-bad{color:#ff8a80}' +
+    '.wd-drow{display:flex;align-items:flex-start;margin:.15rem 0}' +
+    '.wd-dlbl{flex:0 0 4.4rem;padding-top:.4rem;color:#bbb;font-size:.78rem}' +
+    '.wd-chips{display:flex;flex-wrap:wrap;flex:1 1 0;min-width:0}' +
+    '.wd-chip{min-width:0;width:auto;margin:0 .25rem .25rem 0;padding:0 .55rem;height:1.9rem;background:#767676;color:#fff;' +
+      'border:none;border-radius:.3rem;font-size:.78rem;white-space:nowrap;text-transform:none;line-height:1.9rem}' +
+    '.wd-chip.wd-on{background:#ff4700}' +
+    '.wd-chip[disabled]{opacity:.7}',
   manipulator: {
     get: function(this: any): any[] {
       return this._wlGetValue ? this._wlGetValue() : [];

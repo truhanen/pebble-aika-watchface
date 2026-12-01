@@ -3,7 +3,7 @@
 
 /* Hidden Clay component holding the plugin catalogue JSON (plugins_catalog.ts, baked into
    clay-settings by PKJS seedPluginCatalog at showConfiguration). Renders nothing;
-   config_plugin_list reads it via clayConfig.getItemByMessageKey('PluginCatalog').
+   config_widget_list (the picker dialog) reads it via clayConfig.getItemByMessageKey('PluginCatalog').
    Serialized via toSource() -> keep self-contained. */
 
 const pluginCatalogComponent = {

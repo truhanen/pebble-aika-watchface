@@ -302,3 +302,22 @@ test('docs describe the 32 slots, the four-field record and the value + icon slo
   const h = fs.readFileSync(path.join(__dirname, '..', 'src', 'c', 'plugin_slots.h'), 'utf8');
   assert.ok(h.indexOf('#define PLUGIN_SLOT_COUNT ' + P.MAX_PLUGINS) !== -1);
 });
+
+// ---- timestamp + icon slots (the merged widget dialog offers an Icon for timestamp readings too) ----
+test('a timestamp selection keeps its iconProperty and the result carries the decoded icon', () => {
+  const S = { plugin: 'p', category: 'calendar', item: 'event', property: 'starts_at', shape: 't', iconProperty: 'icon' };
+  const sels = P.parseSelections(JSON.stringify([S]));
+  assert.strictEqual(sels[0].iconProperty, 'icon');
+  assert.strictEqual(sels[0].shape, 't');
+  assert.ok(P.groupSelections(sels)[0].icons, 'the subscription asks for icons');
+  const env = (withIcon) => {
+    const props = { starts_at: { timestamp: { value: Date.UTC(2026, 0, 1, 9, 5) / 1000 } } };
+    if (withIcon) { props.icon = { icon: { pixels: b64(px23), palette: b64([0xc0, 0xff, 0x00]), width: 23, height: 23 } }; }
+    return { instances: [{ instanceId: 'i', properties: props }] };
+  };
+  const r = P.resultFor(3, sels[0], env(true), true);
+  assert.ok(r.icon && r.value !== '--');
+  assert.strictEqual(P.resultFor(3, sels[0], env(false), true).icon, undefined);
+  // an icon selection never has a second icon
+  assert.strictEqual(P.parseSelections(JSON.stringify([Object.assign({}, S, { shape: 'icon' })]))[0].iconProperty, undefined);
+});

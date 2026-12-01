@@ -137,7 +137,7 @@ function locationSuccess(pos: GeolocationPosition): void {
 const WEATHER_LAST_SENT_KEY = 'weather_last_sent';
 
 export function sendWeatherToPebble(dictionary: WeatherDict): void {
-  // Weather was the ONLY source with no unchanged-suppression (crypto, currency and tuya
+  // Weather was the ONLY source with no unchanged-suppression (crypto and currency
   // all have one), so every poll cost a Bluetooth round-trip and woke the watch even when
   // the temperature, condition, forecast and UV were all identical. Skip the send when the
   // payload is byte-identical to the last one the watch acknowledged.

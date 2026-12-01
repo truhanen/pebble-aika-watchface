@@ -168,7 +168,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   // Toggle Clay's `hide` class on the item's root element directly, NOT the
   // manipulator's it.show()/it.hide(): those methods only exist on standard
   // components (whose string manipulator resolves to manipulators.js). Custom
-  // components (widgetList/cryptoList/currencyList/tuyaCatalog/tuyaList) declare a
+  // components (widgetList/cryptoList/currencyList) declare a
   // plain {get,set} manipulator with NO hide/show, so it.hide() would throw and
   // abort the whole applyVisibility pass at the first custom component (leaving
   // every later section stuck visible). $element + the `hide` class is exactly

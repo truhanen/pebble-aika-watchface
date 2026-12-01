@@ -113,6 +113,6 @@ test('ICONLY_IDS is the same in every copy (TS, inline, C)', () => {
   body.replace(/case (\d+):/g, (_, n) => { cIds.push(parseInt(n, 10)); return ''; });
   assert.deepStrictEqual(cIds, ICONLY_IDS);
   const derived = [];
-  for (let id = 0; id < 45; id++) { if (identModes(id).indexOf('icon') !== -1 && id !== 23) { derived.push(id); } }
+  for (let id = 0; id < 45; id++) { if (identModes(id).indexOf('icon') !== -1) { derived.push(id); } }
   assert.deepStrictEqual(derived, ICONLY_IDS);
 });

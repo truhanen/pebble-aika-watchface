@@ -5,7 +5,6 @@ import * as weather from './weather';
 import * as electricity from './electricity';
 import * as crypto from './crypto';
 import * as currency from './currency';
-import * as tuya from './tuya';
 import * as plugins from './plugins';
 import { anyPluginWidget, serializeSelections } from './plugins_parse';
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
@@ -13,9 +12,7 @@ import pluginListComponent from './config_plugin_list';
 import pluginCatalogComponent from './config_plugin_catalog';
 import cryptoListComponent from './config_crypto_list';
 import currencyListComponent from './config_currency_list';
-import tuyaListComponent from './config_tuya_list';
-import tuyaCatalogComponent from './config_tuya_catalog';
-import tuyaLedListComponent from './config_tuya_led_list';
+import { scrubTuya } from './tuya_scrub';
 import { migrateCryptoList } from './crypto_migrate';
 
 import Clay from 'pebble-clay';
@@ -31,9 +28,6 @@ const clay = new Clay(clayConfig, clayConfigCustom, { autoHandleEvents: false })
 clay.registerComponent(widgetListComponent);
 clay.registerComponent(cryptoListComponent);
 clay.registerComponent(currencyListComponent);
-clay.registerComponent(tuyaCatalogComponent);
-clay.registerComponent(tuyaListComponent);
-clay.registerComponent(tuyaLedListComponent);
 clay.registerComponent(pluginCatalogComponent);
 clay.registerComponent(pluginListComponent);
 
@@ -48,6 +42,9 @@ clay.registerComponent(pluginListComponent);
 Pebble.addEventListener('ready', () => {
   console.log('JS component is now READY');
 
+  // Tuya support was removed: drop its leftover phone-side config and cache (idempotent).
+  scrubTuya();
+
   // Seed the per-source enable flags on first ever run; webviewclosed re-derives them
   // from the placed widget ids after that.
   if (window.localStorage.getItem('disable_weather') === null) {
@@ -61,9 +58,6 @@ Pebble.addEventListener('ready', () => {
   }
   if (window.localStorage.getItem('disable_currency') === null) {
     window.localStorage.setItem('disable_currency', 'yes');
-  }
-  if (window.localStorage.getItem('disable_tuya') === null) {
-    window.localStorage.setItem('disable_tuya', 'yes');
   }
   if (window.localStorage.getItem('disable_plugins') === null) {
     window.localStorage.setItem('disable_plugins', 'yes');
@@ -94,22 +88,8 @@ Pebble.addEventListener('appmessage', (msg) => {
   electricity.updateElectricity(cold);
   crypto.updateCrypto(cold);
   currency.updateCurrency(cold);
-  tuya.updateTuya(cold);
   plugins.updatePlugins(cold);
 });
-
-// Bake the discovered Tuya catalog + a default (empty) sensor list into clay-settings
-// so the config page's custom components can read them (the config webview has no
-// localStorage). Mirrors PebbleTuyaControl's seedConfigData.
-function seedTuyaCatalog() {
-  let stored: Record<string, any>;
-  try { stored = JSON.parse(window.localStorage.getItem('clay-settings') || '{}') || {}; }
-  catch (e) { return; }
-  stored.TuyaCatalog = window.localStorage.getItem('tuya-catalog') || '{"v":1,"devices":[]}';
-  if (stored.TuyaList === undefined) { stored.TuyaList = []; }
-  if (stored.TuyaLedList === undefined) { stored.TuyaLedList = []; }
-  window.localStorage.setItem('clay-settings', JSON.stringify(stored));
-}
 
 // Bake the plugin catalogue (Pebble.enumeratePlugins(), supported shapes only, plus the
 // instance names of multi-instance items) into clay-settings for the pluginList component.
@@ -141,33 +121,14 @@ function seedPluginCatalog(done: () => void) {
 Pebble.addEventListener('showConfiguration', () => {
   migrateCryptoList();
   let opened = false;
-  let tuyaReady = false;
-  let pluginsReady = false;
   const openConfig = () => {
-    if (opened || !tuyaReady || !pluginsReady) { return; }
+    if (opened) { return; }
     opened = true;
-    seedTuyaCatalog();
     Pebble.openURL(clay.generateUrl());
   };
-  // Both catalogues are seeded into clay-settings before the URL is generated; the plugin
-  // one is time-bounded inside gatherInstances.
-  seedPluginCatalog(() => { pluginsReady = true; openConfig(); });
-  const tuyaDone = () => { tuyaReady = true; openConfig(); };
-  if (tuya.hasCachedCatalog()) {
-    // Devices were discovered before: open instantly from the cached catalog and
-    // refresh it in the background for the next open. A newly-added Tuya device
-    // appears one config-open later — worth it to avoid a multi-second wait every
-    // time. seedTuyaCatalog() (in openConfig) already ran, so the background
-    // saveCatalog only affects the next open.
-    tuyaDone();
-    tuya.discoverCatalog(() => {});
-  } else {
-    // First open with credentials (no cache yet): block on discovery so the sensor
-    // list is populated, with a fallback so a hung Tuya request never wedges the
-    // config page. No creds -> discoverCatalog calls back immediately (opens fast).
-    const fallback = setTimeout(tuyaDone, 12000);
-    tuya.discoverCatalog(() => { clearTimeout(fallback); tuyaDone(); });
-  }
+  // The plugin catalogue is seeded into clay-settings before the URL is generated; it is
+  // time-bounded inside gatherInstances.
+  seedPluginCatalog(openConfig);
 });
 
 Pebble.addEventListener('webviewclosed', (e) => {
@@ -251,10 +212,6 @@ Pebble.addEventListener('webviewclosed', (e) => {
   // currency: enabled iff any placed widget id is in the currency range [216, 223)
   const anyCurrency = widgetIDs.some((id) => id >= 216 && id < 223);
   window.localStorage.setItem('disable_currency', anyCurrency ? 'no' : 'yes');
-  // tuya: enabled iff a placed widget id is in the tuya sensor range [128, 144)
-  // or is the LED-row widget (23)
-  const anyTuya = widgetIDs.some((id) => (id >= 128 && id < 144) || id === 23);
-  window.localStorage.setItem('disable_tuya', anyTuya ? 'no' : 'yes');
   // plugins: the selections come from the pluginList component (slot n = widget id 144+n);
   // plugins.ts reads them from localStorage on every poll. A first save from an old phone
   // app (no component value) must not wipe stored selections.
@@ -270,7 +227,6 @@ Pebble.addEventListener('webviewclosed', (e) => {
     electricity.updateElectricity(true);
     crypto.updateCrypto(true);
     currency.updateCurrency(true);
-    tuya.updateTuya(true);
     plugins.updatePlugins(true);
   }, () => { console.log('Failed to send config data!'); });
 });

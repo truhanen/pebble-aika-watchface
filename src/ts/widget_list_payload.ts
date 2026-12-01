@@ -30,8 +30,7 @@ const CRYPTO_WID_BASE = 200;
 const MAX_CRYPTO = 16;
 const CURRENCY_WID_BASE = 216;
 const MAX_CURRENCY = 7;
-const TUYA_WID_BASE = 128;
-const MAX_TUYA = 16;
+const RETIRED_TUYA_LEDS = 23;       // retired with Tuya support (128..143 are retired too: not accepted)
 const PLUGIN_WID_BASE = 144;
 const MAX_PLUGINS = 16;
 const ROTATING_MARKER = 255;
@@ -61,10 +60,9 @@ interface Slot { members: Entry[]; interval: number; group: boolean; }
 function isValidId(id: number): boolean {
   if (id === 0) { return true; }
   if (id === 2 || id === 3) { return true; }
-  if (id >= 5 && id <= MAX_WIDGET_TYPE && id !== RETIRED_BATTERY_PCT) { return true; }
+  if (id >= 5 && id <= MAX_WIDGET_TYPE && id !== RETIRED_BATTERY_PCT && id !== RETIRED_TUYA_LEDS) { return true; }
   if (id >= CRYPTO_WID_BASE && id < CRYPTO_WID_BASE + MAX_CRYPTO) { return true; }
   if (id >= CURRENCY_WID_BASE && id < CURRENCY_WID_BASE + MAX_CURRENCY) { return true; }
-  if (id >= TUYA_WID_BASE && id < TUYA_WID_BASE + MAX_TUYA) { return true; }
   if (id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + MAX_PLUGINS) { return true; }
   return false;
 }

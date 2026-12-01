@@ -321,60 +321,6 @@ const config = [
     ],
   },
 
-  // ------------------------------------------------------------------ Tuya sensors
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', id: 'heading-tuya', defaultValue: 'Tuya sensors & switches' },
-      { type: 'text', defaultValue:
-        'Show live readings from your Tuya cloud sensors (soil moisture, temperature, ' +
-        'humidity, battery, …) in a widget. This talks to Tuya&#39;s cloud, so it ' +
-        'needs your own free Tuya developer keys &mdash; the official Tuya / Smart Life app ' +
-        'cannot be read directly.<br><br>' +
-        '<b>1.</b> Go to <b>iot.tuya.com</b> and sign up. In the left menu pick <b>Cloud &gt; ' +
-        'Development</b> and <b>Create Cloud Project</b> (type: Smart Home). This is a ' +
-        '<i>Cloud Project</i>, not an <i>App</i>. Pick the <b>Data Center</b> for your region ' +
-        '(e.g. Central Europe).<br>' +
-        '<b>2.</b> The project shows an <b>Access ID</b> and <b>Access Secret</b> &mdash; paste ' +
-        'them below.<br>' +
-        '<b>3.</b> In the project open <b>Devices &gt; Link App Account</b> and scan the QR with ' +
-        'the Smart&nbsp;Life app (<b>Me &gt; Scan</b>). Your sensors then appear under the ' +
-        'project.<br>' +
-        '<b>4.</b> Choose the <b>same Data Center</b> below as your account&#39;s region.<br><br>' +
-        'Already use the <b>Sykerö Tuya Lights</b> watchapp? It takes the very same Access ID / ' +
-        'Access Secret / Data Center &mdash; just reuse them here.' },
-      { type: 'input', messageKey: 'TuyaAccessId', label: 'Access ID', attributes: { placeholder: 'from your Cloud Project' } },
-      { type: 'input', messageKey: 'TuyaAccessSecret', label: 'Access Secret', attributes: { placeholder: 'from your Cloud Project' } },
-      { type: 'select', messageKey: 'TuyaRegion', label: 'Data center', defaultValue: 'eu', options: [
-        { label: 'Central Europe', value: 'eu' }, { label: 'Western America', value: 'us' },
-        { label: 'China', value: 'cn' }, { label: 'India', value: 'in' },
-        { label: 'Western Europe', value: 'eu-w' }, { label: 'Eastern America', value: 'us-e' } ] },
-      { type: 'text', defaultValue:
-        'Tip: this is Tuya&#39;s <b>data center</b> &mdash; not your country. Your country maps to ' +
-        'one of these six, and it must match your Cloud Project&#39;s data center or no sensors ' +
-        'will appear.<br><b>Western America</b> = all of the Americas (Argentina, Brazil, Chile, ' +
-        'Mexico, US, …), Japan/Korea/South-East Asia, and any country Tuya doesn&#39;t list. ' +
-        '<b>Central Europe</b> = Europe, most of Africa, Australia, the Middle East. ' +
-        '<b>China</b> and <b>India</b> = those two countries only.' },
-      { type: 'text', defaultValue:
-        'Save your credentials, then <b>close and reopen this page</b> so your devices can load. ' +
-        '(The first load talks to the Tuya cloud and can take a few seconds; after that the list ' +
-        'is cached, so this page opens instantly and refreshes in the background &mdash; a ' +
-        'newly-added device shows up the next time you open settings.)<br><br>' +
-        'Add a sensor, pick its datapoint &mdash; the dropdown shows each code&#39;s current value, ' +
-        'so the right one is easy to spot (e.g. a soil sensor&#39;s real moisture) &mdash; then place ' +
-        'it in one of the widget lists near the top of this page.<br><br>' +
-        'Precision: positive = decimals, negative = round. Trim: cut N leading digits. ' +
-        'Leave the label empty to use the datapoint code.' },
-      { type: 'tuyaCatalog', messageKey: 'TuyaCatalog', defaultValue: '' },
-      { type: 'tuyaList', messageKey: 'TuyaList', defaultValue: [] },
-      { type: 'text', defaultValue:
-        'Switches can also be shown as a compact row of coloured LEDs — add them below, ' +
-        'then place the <b>Tuya LEDs</b> widget in one of the widget lists.' },
-      { type: 'tuyaLedList', messageKey: 'TuyaLedList', defaultValue: [] },
-    ],
-  },
-
   // ------------------------------------------------------------- Bluetooth
   {
     type: 'section',

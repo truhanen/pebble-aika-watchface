@@ -53,7 +53,6 @@ export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 18, label: 'ELECTR next cheap' },
   { id: 19, label: 'ELECTR cheapest hour' },
   { id: 38, label: 'MISC bluetooth icon' },
-  { id: 23, label: 'MISC Tuya LEDs' },
 ];
 
 // Value-font choices for a widget row. The array index IS the font index sent in the
@@ -143,7 +142,7 @@ export function memberOptions(rows: any, pluginRows?: any): WidgetOption[] {
 // config_widget_list.ts. Widgets with neither (Empty, seconds, dates, beats) and the
 // icon-only one (38: nothing to switch off) are not toggleable.
 // 'iconly' = the icon alone (flags bit 7), offered by every widget that draws an icon next to a
-// value (IDENT_ICON_IDS minus the LED row 23, which is icon-only already). KEEP IN SYNC with
+// value (IDENT_ICON_IDS). KEEP IN SYNC with
 // the WidgetDesc table in src/c/widgets.c (widgets with an icon and a value) and
 // WidgetList_iconOnlyId() in src/c/widget_list.c. WEATHER condition's mode is the old widget 37, battery's the old widget 36.
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
@@ -153,7 +152,7 @@ export const IDENT_GLYPH: { [m: string]: string } = { icon: 'V◉', unit: 'VU', 
 export const IDENT_TITLE: { [m: string]: string } = {
   icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only'
 };
-const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 23, 24, 25, 40, 41, 42, 43, 44];
+const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
 const IDENT_UNIT_IDS: number[] = [2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 21, 22, 24, 25, 35, 40, 41, 42, 43, 44];
 
 // The modes the config button cycles through for a widget id, in cycle order; [] = the
@@ -161,7 +160,7 @@ const IDENT_UNIT_IDS: number[] = [2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 
 // widget (144..159) whose property is an icon: just the icon, nothing to switch.
 export function identModes(id: number, pluginIcon?: boolean): WidgetIdent[] {
   if (pluginIcon && id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + 16) { return []; }
-  const slot = (id >= 128 && id <= 159) || (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
+  const slot = (id >= 144 && id <= 159) || (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
   const icon = IDENT_ICON_IDS.indexOf(id) !== -1;
   const unit = slot || IDENT_UNIT_IDS.indexOf(id) !== -1;
   const out: WidgetIdent[] = [];

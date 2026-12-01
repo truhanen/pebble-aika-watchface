@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// Shared wid/label/value slot table for the phone-data widgets (crypto, currency,
-// tuya). Pebble-free so it host-compiles for tests/test_data_slots.c.
+// Shared wid/label/value slot table for the phone-data widgets (crypto, currency).
+// Pebble-free so it host-compiles for tests/test_data_slots.c.
 #define DATA_SLOT_LABEL_LEN 12   // up to 11 chars + NUL (fits "USDT/USD", "BTC/USD", "EUR/USD")
 #define DATA_SLOT_VALUE_LEN 16   // formatted value + NUL
 

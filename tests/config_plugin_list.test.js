@@ -186,11 +186,11 @@ test('widget picker lists one option per plugin row, grouped by category, live',
 test('buildOptions appends plugin options; static list unchanged without them', () => {
   assert.deepStrictEqual(buildOptions([]), STATIC_WIDGETS);
   const opts = buildOptions([], [{ wid: 145, name: 'WEATHER FMI Loc 2 Tem' }, { wid: 144, name: '' },
-    { wid: 100, name: 'BAD' }, { wid: 146, name: 'TUYA X Y' }]);
+    { wid: 100, name: 'BAD' }, { wid: 146, name: 'PLUGIN X Y' }]);
   assert.strictEqual(opts.length, STATIC_WIDGETS.length + 2);
   const i = opts.findIndex((o) => o.id === 145);
   assert.strictEqual(opts[i - 1].label, 'WEATHER max rain 12 h');
-  assert.deepStrictEqual(opts[opts.length - 1], { id: 146, label: 'TUYA X Y' });
+  assert.deepStrictEqual(opts[opts.length - 1], { id: 146, label: 'PLUGIN X Y' });
   assert.ok(memberOptions([], [{ wid: 145, name: 'A B' }]).some((o) => o.id === 145));
 });
 

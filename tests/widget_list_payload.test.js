@@ -52,7 +52,7 @@ test('Empty (0) is a valid slot', () => {
 });
 
 test('every contract id is accepted, in order', () => {
-  const ok = [0, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+  const ok = [0, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24,
     25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44];   // 36 / 37 = legacy input, sent as 2 / 7
   const sent = ok.map((id) => (id === 37 ? 7 : id === 36 ? 2 : id));
   // list in two halves so the 64-byte cap does not truncate
@@ -62,9 +62,15 @@ test('every contract id is accepted, in order', () => {
   assert.deepStrictEqual(rest.filter((_, i) => i % 2 === 0), sent.slice(20));
 });
 
-test('accepts the dynamic ranges: tuya 128..143, plugins 144..159, crypto 200..215, currency 216..222', () => {
-  const ids = [128, 143, 144, 159, 200, 215, 216, 222];
+test('accepts the dynamic ranges: plugins 144..159, crypto 200..215, currency 216..222', () => {
+  const ids = [144, 159, 200, 215, 216, 222];
   assert.deepStrictEqual(widgetListToPayload(ids.map((id) => w(id))).filter((_, i) => i % 2 === 0), ids);
+});
+
+test('drops the retired Tuya ids: 23 (LEDs) and 128..143 (sensors)', () => {
+  [23, 128, 135, 143].forEach((id) => {
+    assert.deepStrictEqual(widgetListToPayload([w(id)]), [], 'id ' + id + ' must be dropped');
+  });
 });
 
 test('drops ids outside the contract: 1 (internal), 4 (retired), 39, 45+, gaps, 160..199, 223+', () => {
@@ -291,7 +297,6 @@ test('weather merge: the new icon-only mode round-trips; the bit is cleared on o
   assert.deepStrictEqual(widgetListToPayload([iconly(7, 6)]), [7, 6 | 0x80]);
   assert.deepStrictEqual(widgetListToPayload([iconly(10, 6)]), [10, 6 | 0x80]);   // steps: has an icon
   assert.deepStrictEqual(widgetListToPayload([iconly(3, 6)]), [3, 6]);            // alt clock: no icon
-  assert.deepStrictEqual(widgetListToPayload([iconly(23, 6)]), [23, 6]);          // LED row: icon-only already
   assert.deepStrictEqual(widgetListToPayload([iconly(38, 6), iconly(1, 6)]), [38, 6]);   // 38 stays icon-only already (1 is internal)
   assert.deepStrictEqual(widgetListToPayload([rot(1, [iconly(7), iconly(2)])]), [255, 2, 1, 7, 31 | 0x80, 2, 31 | 0x80]);
   // migrating is idempotent: the payload of a migrated value is the payload of the legacy one

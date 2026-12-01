@@ -21,7 +21,6 @@ Widget fonts, sizes, positions, icons, & units are fully customizable. Available
 - Crypto
 - Currency
 - Electricity spot price
-- Tuya sensors & switch states
 - Bluetooth
 
 Other configurable features:

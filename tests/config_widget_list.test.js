@@ -263,7 +263,7 @@ test('identModes: the documented widgets', () => {
   assert.deepStrictEqual(identModes(7), ['icon', 'unit', 'none', 'iconly']);   // WEATHER condition: N, N U, N-only, icon only
   assert.deepStrictEqual(identModes(13), ['unit', 'none']);
   assert.deepStrictEqual(identModes(210), ['unit', 'none']);
-  assert.deepStrictEqual(identModes(23), ['icon', 'none']);   // the LED row is icon-only already
+  assert.deepStrictEqual(identModes(23), []);                  // retired Tuya LED row
   assert.deepStrictEqual(identModes(5), []);
   assert.deepStrictEqual(identModes(30), []);
 });

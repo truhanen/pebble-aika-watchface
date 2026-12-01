@@ -38,7 +38,7 @@ Identifier mode = bits 5/6: neither = ICON, bit 6 = UNIT, bit 5 = NONE. Both bit
 
 Each widget declares which identifiers it has (an icon, a unit, or both). When the requested mode is unavailable the watch falls back: UNIT -> ICON -> NONE, or ICON -> UNIT -> NONE. The config page offers only the available modes, in the order ICON, UNIT, NONE, ICONONLY, labelled by what is shown (`V` = the value, `◉` = the icon, `U` = the unit): `V◉` (value + icon), `VU` (value + unit), `V` (value only), `◉` (icon only). A plugin widget whose property is an icon shows an inactive `◉` (nothing to switch); a widget with no identifier at all has an empty placeholder instead of a button. Older stored config entries `{id, hide, font}` load as hide -> `none`, else `icon`; the stored field is now `ident: 'icon'|'unit'|'none'|'iconly'`.
 
-**ICONONLY.** Offered for every widget with an icon beside a value, derived from the icon kind of the WidgetDesc table in `src/c/widgets.c`: battery 2, WEATHER condition 7, forecast 8, sleep 9, steps 10, heart rate 12, deep sleep 20, distance 21, battery days 22, sleep + deep 24, sleep + deep bar 25 and max rain 40..44. Excluded: the LED row 23 and the widgets 1, 38 and plugin icon properties (already icon-only: no value to drop), and every widget without an icon (unit-only or text widgets). The cycle is ICON, UNIT, NONE, ICONONLY, skipping the modes a widget does not have (e.g. `V◉`, `VU`, `V`, `◉` for steps). In this mode the watch neither measures nor draws the value: the icon is drawn alone in the standard icon box, above the hands with the background shadow, exactly as the icon-only widgets (38, and the retired 36 / 37) were, and the slot is as high as the icon. The icon is the live one (battery level / charging, current or forecast condition, rain, sleep bar share), so it still updates; a widget whose icon is not available yet (weather before the first fetch) draws nothing, as in ICON mode, and the data-source checks still apply to the widget id (weather, rain). Mode 7 draws exactly what the old widget 37 drew, and widget 2 in this mode exactly what the old widget 36 drew (the legacy id 36 is migrated, see below). In the fallback-slot choice an ICONONLY slot is not preferred as a replaceable weather slot (as 37 was not). WEATHER condition therefore cycles `V◉` (icon + temperature), `VU` (temperature + unit), `V` (temperature only) and `◉` (the condition icon alone).
+**ICONONLY.** Offered for every widget with an icon beside a value, derived from the icon kind of the WidgetDesc table in `src/c/widgets.c`: battery 2, WEATHER condition 7, forecast 8, sleep 9, steps 10, heart rate 12, deep sleep 20, distance 21, battery days 22, sleep + deep 24, sleep + deep bar 25 and max rain 40..44. Excluded: the widgets 1, 38 and plugin icon properties (already icon-only: no value to drop), and every widget without an icon (unit-only or text widgets). The cycle is ICON, UNIT, NONE, ICONONLY, skipping the modes a widget does not have (e.g. `V◉`, `VU`, `V`, `◉` for steps). In this mode the watch neither measures nor draws the value: the icon is drawn alone in the standard icon box, above the hands with the background shadow, exactly as the icon-only widgets (38, and the retired 36 / 37) were, and the slot is as high as the icon. The icon is the live one (battery level / charging, current or forecast condition, rain, sleep bar share), so it still updates; a widget whose icon is not available yet (weather before the first fetch) draws nothing, as in ICON mode, and the data-source checks still apply to the widget id (weather, rain). Mode 7 draws exactly what the old widget 37 drew, and widget 2 in this mode exactly what the old widget 36 drew (the legacy id 36 is migrated, see below). In the fallback-slot choice an ICONONLY slot is not preferred as a replaceable weather slot (as 37 was not). WEATHER condition therefore cycles `V◉` (icon + temperature), `VU` (temperature + unit), `V` (temperature only) and `◉` (the condition icon alone).
 
 | Widget | Icon mode | Unit mode |
 |---|---|---|
@@ -56,10 +56,9 @@ Each widget declares which identifiers it has (an icon, a unit, or both). When t
 | 3 alt time | (no icon; shows the unit) | the alt-zone name |
 | 35 digital time | (no icon; shows the unit) | AM / PM (12 h only) |
 | 14, 18, 19 electricity | (no icon; shows the unit) | `c/kWh` fraction |
-| crypto / currency / tuya | (no icon; shows the unit) | the label |
+| crypto / currency | (no icon; shows the unit) | the label |
 | 144..159 plugin, numeric property | (no icon; shows the unit) | the plugin value's unit (`°C`); none = no identifier |
 | 144..159 plugin, icon property | the plugin's bitmap alone (always shown; no identifier switch) | (same) |
-| 23 Tuya LEDs | the LED row | (none) |
 | 26..34 dates, 5 seconds, 11 beats, 37 (legacy), 38 icon-only | no identifier switch | |
 
 - `id` uses the whole byte. The old 0x20 hide-flag-in-id encoding is gone.
@@ -129,7 +128,6 @@ These ids are kept, ported to the new API, and listed on the config page:
 | 20 | Deep sleep | SLEEP deep hours |
 | 21 | Distance | HEALTH distance |
 | 22 | Battery days left | BATTERY days left |
-| 23 | Tuya LEDs | MISC Tuya LEDs |
 | 24 | Sleep + deep sleep | SLEEP + deep hours |
 | 25 | Sleep + deep bar | SLEEP hours + deep bar |
 
@@ -137,7 +135,7 @@ These are dynamic ranges, unchanged:
 
 | Ids | Source |
 |---|---|
-| 128..143 | Tuya |
+| 128..143 | Retired (Tuya sensors, support removed): not accepted by the phone, dropped by the watch |
 | 144..159 | Plugin properties: selection `n` (localStorage `plugin_selections`, index `n`) is id 144+n. The phone sends `PluginData`, a string of `slot<US>value<US>unit` records (US = 0x1f), `slot` = `id - 144`. The watch shows `--` until a slot has arrived. The slots (value + unit) are persisted (keys 320/321), so they show at once after a restart. Layout note: a plugin widget in the top slot of the left edge sits beside the date, so its unit (and a long value) can be squeezed out -- the same rule as for every other widget there (e.g. the `37/43` forecast), not a plugin-specific bug. Icon properties (the plugin `icon` shape, `selection.shape = 'icon'`): the `PluginData` value of such a slot is the marker `@` and the bitmap follows in its own AppMessage per slot, so it never competes with `PluginData`: `PluginIconSlot` (int 0..15), `PluginIconWidth`, `PluginIconHeight` (int, <= 23), `PluginIconPalette` (bytes, exactly 3: GColor8 black `c0`, white `ff`, clear `00`), `PluginIconPixels` (bytes: 4bpp palette indices, high nibble first, rows of `ceil(w/2)` bytes, `h` rows; 276 bytes at 23 x 23). The phone requests `iconPixelSize` 23 x 23 (= the icon box) only for groups with an icon selection, and resends a bitmap only when it changed (or on a cold request). The watch draws it in the icon box with black -> the theme's icon stroke colour, white -> the icon fill colour, clear transparent. Icons are NOT persisted (16 x 276 bytes would not fit the persist store): the slot kind is, the bitmap is re-sent by the phone after a restart (the watch counts a missing bitmap as missing data and asks for a cold refresh), and the icon is blank until then. |
 | 200..215 | Crypto |
 | 216..222 | Currency |
@@ -145,6 +143,7 @@ These are dynamic ranges, unchanged:
 Other existing ids:
 
 - **1** (BT disconnect): internal only, used by the fallback; never listed on the config page.
+- **23** (Tuya LEDs) and **128..143** (Tuya sensors): **retired** with Tuya support. The phone no longer accepts them and the watch drops them on sanitize (`WidgetList_isDrawableId`); the id numbers are not reused.
 - **4** (old date): **retired**. Drop it from the config page; it is replaced by 26..34.
 - **15/16/17**: legacy crypto ids. Treat them as crypto, but don't list them.
 

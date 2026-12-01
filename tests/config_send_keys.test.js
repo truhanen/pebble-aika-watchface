@@ -43,7 +43,7 @@ test('every config toggle setting is wired into the straight-through send path',
 // missing from the send path — it renders and gates perfectly in the webview while the
 // watch keeps its C default. Verified at the time of writing that no existing Setting*
 // item of these types is absent, so this starts green and only catches new mistakes.
-// (Colours, widget lists and the crypto/currency/tuya custom components are deliberately
+// (Colours, widget lists and the crypto/currency custom components are deliberately
 // NOT covered: they are not scalars and index.ts handles them on their own paths.)
 test('every scalar config setting is wired into the straight-through send path', () => {
   const set = new Set(STRAIGHT_THROUGH_KEYS);

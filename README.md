@@ -23,7 +23,7 @@ A readable analog watchface for the Pebble Time 2.
 - **A "breathing" clock centre** (on by default): the centre moves up and down with the minute hand's direction. This reduces the distortion from the minute hand's changing length and makes the face feel closer to a square than the rectangular screen really is.
 - **Fully customizable widgets:** fonts, sizes, positions, icons and units, in three columns (left edge, right edge, centre).
 
-Widget categories: time, date, weather, rain, health, sleep, battery, crypto, currency, electricity spot price, Tuya sensors & switch states, and Bluetooth.
+Widget categories: time, date, weather, rain, health, sleep, battery, crypto, currency, electricity spot price, and Bluetooth.
 
 Other settings: colors, night mode, battery & Bluetooth warnings (border and widget), weather units and data source (Open-Meteo or FMI), rotating widget groups, languages and periodic vibrations.
 
@@ -48,7 +48,7 @@ Open the watchface's settings in the Pebble app.
 
 This watchface is a rework of [Sykerö TimeStyle](https://github.com/Sykero-Software/TimeStylePebble), which is itself a fork of [freakified/TimeStylePebble](https://github.com/freakified/TimeStylePebble) ("TimeStyle").
 
-The widget system, the phone-side data sources (weather, electricity price, crypto, currency, Tuya) and the configuration page come from those projects. The analog clock face comes from the [Nyquist watchface](https://github.com/truhanen/pebble-nyquist-watchface).
+The widget system, the phone-side data sources (weather, electricity price, crypto, currency) and the configuration page come from those projects. The analog clock face comes from the [Nyquist watchface](https://github.com/truhanen/pebble-nyquist-watchface).
 
 ## Development
 

@@ -42,7 +42,6 @@
 #   elec N                flat electricity price, 1/100 c/kWh
 #   crypto WID,LABEL,VALUE ...      CryptoData slots (wid 200..215), e.g. 200,BTC/USD,62
 #   currency WID,LABEL,VALUE ...    CurrencyData slots (wid 216..222), e.g. 216,EUR/USD,1.08
-#   tuyaleds STATES       TuyaLeds string, one char per switch: 1 on, 0 off, ? unknown
 #   colors 0xFG 0xBG      time colour and background colour (SettingColorTime/BG)
 #   delay CS              overview GIF frames only: frame delay in 1/100 s
 #   clock HHMM            overview GIF frames only: this frame shows HH:MM:00 and the running
@@ -292,7 +291,7 @@ ALIASES = {
   'battery_days': 22, 'date_d_m': 26, 'date_dd_mm': 27, 'date_wkday_dd': 30,
   'date_wkday_d_m': 31, 'date_wkday': 32, 'date_dd_mon': 33, 'date_iso': 34,
   'digital': 35, 'bat_icon': 2, 'weather_icon': 7, 'bt_icon': 38,
-  'tuya_leds': 23, 'sleep_bar': 25, 'deep': 20, 'sleep_deep': 24,
+  'sleep_bar': 25, 'deep': 20, 'sleep_deep': 24,
   'rain1': 40, 'rain3': 41, 'rain6': 42, 'rain9': 43, 'rain12': 44,
 }
 ICONLY = (2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44)   # widget_list.c WidgetList_iconOnlyId
@@ -327,7 +326,7 @@ INFO = {0: (0, 0, None), 2: (1, 1, '%'), 3: (1, 0, None), 5: (1, 0, None), 6: (1
         7: (1, 1, '\u00b0C'), 8: (1, 1, '\u00b0C'), 9: (1, 1, 'h'), 10: (1, 1, 'steps'),
         11: (1, 0, None), 12: (1, 1, 'bpm'), 13: (1, 0, 'UVI'), 14: (1, 0, 'c/kWh'),
         18: (1, 0, 'c/kWh'), 19: (1, 0, 'c/kWh'), 20: (1, 1, 'h'), 21: (1, 1, 'km'),
-        22: (1, 1, 'd'), 23: (0, 1, None), 24: (1, 1, 'h'), 25: (1, 1, 'h'),
+        22: (1, 1, 'd'), 24: (1, 1, 'h'), 25: (1, 1, 'h'),
         35: (1, 0, None), 38: (0, 1, None),
         40: (1, 1, 'mm/h'), 41: (1, 1, 'hi mm/3 h'), 42: (1, 1, 'hi mm/6 h'),
         43: (1, 1, 'hi mm/9 h'), 44: (1, 1, 'hi mm/12 h')}
@@ -438,7 +437,6 @@ apply_line() {
              [ "$kw" = currency ] && key=CurrencyData
              for t in $rest; do packed+="${packed:+$'\x1f'}${t//,/$'\x1f'}"; done
              "$EMU" string "$key=$packed" ;;
-    tuyaleds) "$EMU" string "TuyaLeds=$rest" ;;
     int)     # shellcheck disable=SC2086
              send_int $rest ;;
     left|right|center)

@@ -6,9 +6,7 @@
 #include "electricity.h"
 #include "crypto.h"
 #include "currency.h"
-#include "tuya.h"
 #include "plugin.h"
-#include "tuya_leds.h"
 #include "languages.h"
 #include "night_window_calc.h"
 #include "widget_list.h"
@@ -163,13 +161,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     persist_write_string(CURRENCY_PERSIST_KEY_DATA, currency_tuple->value->cstring);
   }
 
-  // Tuya sensors: same packed wid/label/value format as crypto, own message key.
-  Tuple *tuya_tuple = dict_find(iterator, MESSAGE_KEY_TuyaData);
-  if (tuya_tuple != NULL && tuya_tuple->type == TUPLE_CSTRING) {
-    Tuya_parse(tuya_tuple->value->cstring);
-    persist_write_string(TUYA_PERSIST_KEY_DATA, tuya_tuple->value->cstring);
-  }
-
   // Plugin widgets: slot/value/unit records for ids 144..159; Plugin_parse persists.
   Tuple *plugin_tuple = dict_find(iterator, MESSAGE_KEY_PluginData);
   if (plugin_tuple != NULL && plugin_tuple->type == TUPLE_CSTRING) {
@@ -185,14 +176,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     Plugin_setIcon((uint8_t)icon_slot_tuple->value->int32, (uint8_t)icon_w_tuple->value->int32,
                    (uint8_t)icon_h_tuple->value->int32, icon_pal_tuple->value->data, icon_pal_tuple->length,
                    icon_pix_tuple->value->data, icon_pix_tuple->length);
-  }
-
-  // Tuya LED row: compact per-switch state string ('1'/'0'/'?'), own message key.
-  Tuple *tuya_leds_tuple = dict_find(iterator, MESSAGE_KEY_TuyaLeds);
-  if (tuya_leds_tuple != NULL && tuya_leds_tuple->type == TUPLE_CSTRING) {
-    TuyaLeds_parse(tuya_leds_tuple->value->cstring);
-    persist_write_string(TUYA_LEDS_PERSIST_KEY_DATA, tuya_leds_tuple->value->cstring);
-    APP_LOG(APP_LOG_LEVEL_INFO, "tuya leds: %s", tuya_leds_tuple->value->cstring);
   }
 
   // does this message contain new config information?

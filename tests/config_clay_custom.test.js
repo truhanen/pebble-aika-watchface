@@ -43,7 +43,7 @@ function makeElement() {
 // it: give hide/show only to non-custom items, and derive `.shown` from the `hide`
 // class on $element (the real visibility mechanism), not a separate flag.
 const CUSTOM_TYPES = {
-  widgetList: 1, cryptoList: 1, currencyList: 1, tuyaCatalog: 1, tuyaList: 1,
+  widgetList: 1, cryptoList: 1, currencyList: 1,
   pluginCatalog: 1, pluginList: 1
 };
 
@@ -481,10 +481,10 @@ test('accordion: chevron flips ▸ -> ▾ when a section opens', () => {
   assert.match(w.$manipulatorTarget.innerHTML, /▾/, 'open shows ▾');
 });
 
-test('accordion: Widgets is a single group (14 rows, not split by sub-labels)', () => {
+test('accordion: Widgets is a single group (13 rows, not split by sub-labels)', () => {
   const c = render([]);
   const headings = c.getAllItems().filter((it) => it.config.type === 'heading');
-  assert.strictEqual(headings.length, 14, 'exactly 14 accordion heading rows (14 sections 1:1)');
+  assert.strictEqual(headings.length, 13, 'exactly 13 accordion heading rows (13 sections 1:1)');
   const head = openSectionFor(c, 'SettingFallbackColumn');
   assert.strictEqual(head.config.defaultValue, 'Widgets',
     'fallback setting opens under the "Widgets" heading, not a sub-label');
@@ -519,7 +519,6 @@ test('accordion: custom-component sections collapse (widgetList/cryptoList/... h
   assert.strictEqual(c.byKey['WidgetListCenter'].shown, false);
   assert.strictEqual(c.byKey['CryptoList'].shown, false);
   assert.strictEqual(c.byKey['CurrencyList'].shown, false);
-  assert.strictEqual(c.byKey['TuyaList'].shown, false);
   // Sections AFTER the first custom component must also collapse (the abort left
   // Weather..Data Refresh stuck visible).
   assert.strictEqual(c.byKey['weather_datasource'].shown, false, 'Weather collapses (after widgetList)');

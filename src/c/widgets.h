@@ -30,7 +30,6 @@ typedef enum {
   DEEP_SLEEP_TIMER          = 20,
   DISTANCE                  = 21,
   BATTERY_DAYS              = 22,
-  TUYA_LEDS                 = 23,
   SLEEP_COMBINED            = 24,
   SLEEP_DEEP_BAR            = 25,
   DATE_D_M_DOT              = 26,   // 4.7.
@@ -63,7 +62,7 @@ typedef enum {
 
 // What the widget layer hands every widget call.
 typedef struct {
-  uint8_t id;         // WidgetType, or a crypto / currency / tuya wid
+  uint8_t id;         // WidgetType, or a crypto / currency / plugin wid
   uint8_t font;       // widget_fonts.h index of the value font
   uint8_t ident;      // WlIdent the user asked for (widget_list.h); the widget resolves it
 } WidgetCtx;

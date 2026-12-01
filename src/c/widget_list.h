@@ -18,17 +18,15 @@
    it dominates bits 5/6; cleared on every other id). */
 
 // Numeric mirrors -- keep in sync with src/c/widgets.h (MAX_WIDGET_TYPE),
-// src/c/crypto.h (CRYPTO_WID_BASE / MAX_CRYPTO), src/c/tuya.h, src/ts/widget_list_payload.ts,
-// src/ts/config_tuya_list.ts.
+// src/c/crypto.h (CRYPTO_WID_BASE / MAX_CRYPTO), src/ts/widget_list_payload.ts.
 #define WL_MAX_WIDGET_TYPE   44    // RAIN_MAX_12H
 #define WL_RETIRED_BATTERY_PCT_ID 39   // retired id inside the range; 40..44 are the rain widgets
+#define WL_RETIRED_TUYA_LEDS_ID 23 // the old Tuya LEDs widget (Tuya support removed; 128..143 retired too)
 #define WL_RETIRED_DATE_ID   4     // the old DATE widget, replaced by 26..34
 #define WL_CRYPTO_WID_BASE   200
 #define WL_MAX_CRYPTO        16
 #define WL_CURRENCY_WID_BASE 216
 #define WL_MAX_CURRENCY      7
-#define WL_TUYA_WID_BASE     128
-#define WL_MAX_TUYA          16
 #define WL_PLUGIN_WID_BASE   144   // src/c/plugin.h (PLUGIN_WID_BASE / PLUGIN_SLOT_COUNT)
 #define WL_MAX_PLUGINS       16
 
@@ -78,7 +76,7 @@ typedef struct {
 } WidgetSlot;
 
 // Drawable id: a normal type 0..WL_MAX_WIDGET_TYPE (not the retired DATE) or a crypto /
-// currency / tuya / plugin wid. EMPTY(0) draws nothing but is a real slot (it reserves the ink
+// currency / plugin wid. EMPTY(0) draws nothing but is a real slot (it reserves the ink
 // height of its font), so lists keep it.
 bool WidgetList_isDrawableId(uint8_t id);
 

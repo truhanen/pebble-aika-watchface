@@ -17,9 +17,7 @@
 #include "electricity_calc.h"
 #include "crypto.h"
 #include "currency.h"
-#include "tuya.h"
 #include "plugin.h"
-#include "tuya_leds.h"
 #include "battery_days.h"
 #include "sleep_calc.h"
 #include "clock_face.h"
@@ -33,7 +31,7 @@
 
 typedef enum {
   ICON_NONE, ICON_BATTERY, ICON_BT_OFF, ICON_BT_STATE, ICON_STEPS, ICON_HEART, ICON_WEATHER,
-  ICON_FORECAST, ICON_RAIN, ICON_SLEEP, ICON_DEEP_SLEEP, ICON_SLEEP_BAR, ICON_LEDS, ICON_PLUGIN
+  ICON_FORECAST, ICON_RAIN, ICON_SLEEP, ICON_DEEP_SLEEP, ICON_SLEEP_BAR, ICON_PLUGIN
 } IconKind;
 
 typedef struct {
@@ -452,12 +450,10 @@ static bool unit_cheap_price(const WidgetCtx *c, char *buf, size_t n) {
   return true;
 }
 
-/***** phone data slots (crypto, currency, tuya sensors) *****/
+/***** phone data slots (crypto, currency) *****/
 
 static CryptoSlot *data_slot(uint8_t wid) {
-  return Crypto_isWid(wid) ? Crypto_find(wid)
-       : Currency_isWid(wid) ? Currency_find(wid)
-       : Tuya_find(wid);
+  return Crypto_isWid(wid) ? Crypto_find(wid) : Currency_find(wid);
 }
 
 static bool value_slot(const WidgetCtx *c, char *buf, size_t n) {
@@ -513,13 +509,12 @@ static const WidgetDesc DESC_SLEEP_COMBINED = { value_sleep_combined, ICON_SLEEP
 static const WidgetDesc DESC_SLEEP_BAR = { value_sleep, ICON_SLEEP_BAR, unit_hours };
 static const WidgetDesc DESC_ELECTRICITY = { value_electricity, ICON_NONE, unit_electricity };
 static const WidgetDesc DESC_CHEAP = { value_cheap_time, ICON_NONE, unit_cheap_price };
-static const WidgetDesc DESC_TUYA_LEDS = { NULL, ICON_LEDS, NULL };
 static const WidgetDesc DESC_SLOT = { value_slot, ICON_NONE, unit_slot };
 static const WidgetDesc DESC_PLUGIN = { value_plugin, ICON_NONE, unit_plugin };
 static const WidgetDesc DESC_PLUGIN_ICON = { NULL, ICON_PLUGIN, NULL };   // the slot's bitmap alone
 
 static const WidgetDesc *desc_for(uint8_t id) {
-  if (Crypto_isWid(id) || Currency_isWid(id) || Tuya_isWid(id)) { return &DESC_SLOT; }
+  if (Crypto_isWid(id) || Currency_isWid(id)) { return &DESC_SLOT; }
   if (Plugin_isWid(id)) { return Plugin_isIconWid(id) ? &DESC_PLUGIN_ICON : &DESC_PLUGIN; }
   if (id >= DATE_D_M_DOT && id <= DATE_ISO) { return &DESC_DATE; }
   switch (id) {
@@ -542,7 +537,6 @@ static const WidgetDesc *desc_for(uint8_t id) {
     case DEEP_SLEEP_TIMER:     return &DESC_DEEP_SLEEP;
     case DISTANCE:             return &DESC_DISTANCE;
     case BATTERY_DAYS:         return &DESC_BATTERY_DAYS;
-    case TUYA_LEDS:            return &DESC_TUYA_LEDS;
     case SLEEP_COMBINED:       return &DESC_SLEEP_COMBINED;
     case SLEEP_DEEP_BAR:       return &DESC_SLEEP_BAR;
     case DIGITAL_TIME:         return &DESC_DIGITAL_TIME;
@@ -577,10 +571,6 @@ static const WidgetDesc *desc_for(uint8_t id) {
 #define SLEEP_BAR_W 12
 #define SLEEP_BAR_H WL_ICON_H
 
-// The Tuya LED row: LEDs LED_D wide in a row WL_ICON_H high.
-#define LED_D 14
-#define LED_GAP 2
-
 static GDrawCommandImage *icon_image(IconKind kind) {
   switch (kind) {
     case ICON_STEPS:    return s_steps_image;
@@ -593,8 +583,6 @@ static GDrawCommandImage *icon_image(IconKind kind) {
     default:            return NULL;
   }
 }
-
-static uint8_t led_count(void) { return TuyaLeds_count == 0 ? 1 : TuyaLeds_count; }
 
 // Nub and body in one colour (the icon's shape, for its shadow).
 static void draw_battery_silhouette(GContext *g, GRect box, GColor color) {
@@ -707,31 +695,6 @@ static void draw_sleep_bar(GContext *g, GRect box, GColor fg) {
   }
 }
 
-static void draw_leds_silhouette(GContext *g, GRect box, GColor color) {
-  graphics_context_set_fill_color(g, color);
-  for (int i = 0; i < led_count(); i++) {
-    graphics_fill_circle(g, GPoint(box.origin.x + i * (LED_D + LED_GAP) + LED_D / 2, box.origin.y + WL_ICON_H / 2),
-                         LED_D / 2);
-  }
-}
-
-// A row of LEDs, green on / red off, an empty ring for an unknown state (and for no
-// data at all, so a placed widget is visibly present but declares it knows nothing).
-static void draw_leds(GContext *g, GRect box, GColor fg) {
-  const int r = LED_D / 2;
-  bool no_data = TuyaLeds_count == 0;
-  graphics_context_set_stroke_color(g, fg);
-  for (int i = 0; i < led_count(); i++) {
-    uint8_t state = no_data ? TUYA_LED_UNKNOWN : TuyaLeds_states[i];
-    GPoint p = GPoint(box.origin.x + i * (LED_D + LED_GAP) + r, box.origin.y + WL_ICON_H / 2);
-    if (state == TUYA_LED_ON || state == TUYA_LED_OFF) {
-      graphics_context_set_fill_color(g, (state == TUYA_LED_ON) ? GColorGreen : GColorRed);
-      graphics_fill_circle(g, p, r);
-    }
-    graphics_draw_circle(g, p, r);
-  }
-}
-
 /********** the Widget functions **********/
 
 // ICONONLY mode of a widget that has an icon: the icon alone, in the standard icon box, as
@@ -799,10 +762,6 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
       out->icon_w = SLEEP_BAR_W;
       out->icon_h = SLEEP_BAR_H;
       break;
-    case ICON_LEDS:
-      out->icon_w = led_count() * LED_D + (led_count() - 1) * LED_GAP;
-      out->icon_h = WL_ICON_H;
-      break;
   }
 }
 
@@ -822,7 +781,6 @@ static void draw_icon_silhouette(GContext *g, const WidgetCtx *c, GRect box, GCo
     case ICON_BT_STATE: draw_bt_strokes(g, box, bluetooth_connection_service_peek(), color); break;
     case ICON_BT_OFF:   draw_bt_strokes(g, box, false, color); break;
     case ICON_BATTERY:  draw_battery_silhouette(g, box, color); break;
-    case ICON_LEDS:     draw_leds_silhouette(g, box, color); break;
     case ICON_PLUGIN:   Plugin_drawIcon(g, c->id, box.origin, color, color); break;
     default: {
       GDrawCommandImage *img = icon_image(d->icon);
@@ -861,7 +819,6 @@ static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
     case ICON_BT_OFF:    draw_bt_rune(g, box, false, fg, bg); break;
     case ICON_BATTERY:   draw_battery(g, box, fg, bg); break;
     case ICON_SLEEP_BAR: draw_sleep_bar(g, box, fg); break;
-    case ICON_LEDS:      draw_leds(g, box, fg); break;
     case ICON_PLUGIN:    Plugin_drawIcon(g, c->id, box.origin, theme.iconStrokeColor, theme.iconFillColor); break;
     default: {
       GDrawCommandImage *img = icon_image(kind);

@@ -37,7 +37,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const LEGACY_HIDE_FLAG = 0x20;  // old stored values: hide flag OR-ed into the id
   // Identifier modes. KEEP IN SYNC with identModes() in widget_options.ts (the test
   // config_widget_list.test.js compares them for every offered id).
-  const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 23, 24, 25, 40, 41, 42, 43, 44];
+  const IDENT_ICON_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
   const IDENT_UNIT_IDS: number[] = [2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 18, 19, 20, 21, 22, 24, 25, 35, 40, 41, 42, 43, 44];
   const ICONLY_IDS: number[] = [2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44];
   // A plugin widget whose property is an icon (the pluginList row carries data-shape="i").
@@ -52,7 +52,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The modes the button cycles for an id, in order; [] = no identifier (placeholder).
   function identModes(id: number): string[] {
     if (id >= 144 && id <= 159 && isPluginIcon(id)) { return []; }   // icon property: just the icon
-    const slot = (id >= 128 && id <= 159) || (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
+    const slot = (id >= 144 && id <= 159) || (id >= 200 && id <= 222) || (id >= 15 && id <= 17);
     const out: string[] = [];
     if (IDENT_ICON_IDS.indexOf(id) !== -1) { out.push('icon'); }
     if (slot || IDENT_UNIT_IDS.indexOf(id) !== -1) { out.push('unit'); }
@@ -154,7 +154,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 18, label: 'ELECTR next cheap' },
     { id: 19, label: 'ELECTR cheapest hour' },
     { id: 38, label: 'MISC bluetooth icon' },
-    { id: 23, label: 'MISC Tuya LEDs' },
   ];
 
   // Font choices; index == font index in the payload. KEEP IN SYNC with
@@ -231,20 +230,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return out;
   }
-  function readTuyaRows(): { wid: number; deviceId: string; code: string; label: string }[] {
-    const out: { wid: number; deviceId: string; code: string; label: string }[] = [];
-    const rowEls = document.querySelectorAll('.tul-root .tul-row');
-    for (let i = 0; i < rowEls.length; i++) {
-      const el = rowEls[i] as HTMLElement;
-      const wid = parseInt(el.getAttribute('data-wid') || '0', 10) || 0;
-      const devSel = el.querySelector('.tul-device') as HTMLSelectElement;
-      const codeSel = el.querySelector('.tul-code') as HTMLSelectElement;
-      const labelIn = el.querySelector('.tul-label') as HTMLInputElement;
-      out.push({ wid: wid, deviceId: devSel ? devSel.value : '', code: codeSel ? codeSel.value : '',
-        label: labelIn ? labelIn.value : '' });
-    }
-    return out;
-  }
   // Plugin rows (pluginList component): wid + the generated widget name, empty slots skipped.
   function readPluginRows(): { wid: number; name: string }[] {
     const out: { wid: number; name: string }[] = [];
@@ -293,15 +278,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const label = (typeof r.label === 'string' && r.label !== '') ? r.label : (base + '/' + quote);
       out.push({ id: cwid, label: 'RATE ' + label });
     }
-    const tarr = readTuyaRows();
-    for (let i = 0; i < tarr.length; i++) {
-      const r = tarr[i];
-      if (!r) { continue; }
-      const twid = r.wid;
-      if (isNaN(twid) || twid === 0) { continue; }
-      const label = (typeof r.label === 'string' && r.label !== '') ? r.label : (r.code || 'Tuya');
-      out.push({ id: twid, label: 'MISC ' + label });
-    }
     pluginOptionsInto(out);
     return out;
   }
@@ -310,7 +286,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // id this page doesn't know.
   function missingLabel(id: number): string {
     if (id >= 200 && id <= 222) { return 'RATE #' + id; }
-    if (id >= 128 && id <= 143) { return 'MISC #' + id; }
     if (id >= 144 && id <= 159) { return 'PLUGIN #' + (id - 143); }
     return 'Unknown #' + id;
   }

@@ -8,9 +8,7 @@
 #include "electricity.h"
 #include "crypto.h"
 #include "currency.h"
-#include "tuya.h"
 #include "plugin.h"
-#include "tuya_leds.h"
 #include "widgets.h"
 #include "widget_list.h"
 #include "battery_days.h"
@@ -216,8 +214,7 @@ static void main_window_unload(Window *window) {
 // every coin wid (legacy 15/16/17 and the configurable 200+ range).
 static bool isPhoneDataWidget(WidgetType w) {
   return w == ELECTRICITY || w == NEXT_CHEAP_ELEC || w == CHEAPEST_ELEC_HOUR
-      || w == TUYA_LEDS
-      || Crypto_isWid((uint8_t)w) || Currency_isWid((uint8_t)w) || Tuya_isWid((uint8_t)w)
+      || Crypto_isWid((uint8_t)w) || Currency_isWid((uint8_t)w)
       || Plugin_isWid((uint8_t)w);
 }
 
@@ -256,12 +253,9 @@ static bool widget_source_missing(uint8_t w) {
       return !Weather_hasData();
     case RAIN_MAX_1H: case RAIN_MAX_3H: case RAIN_MAX_6H: case RAIN_MAX_9H: case RAIN_MAX_12H:
       return !Weather_hasData() || Weather_weatherInfo.rainMax[w - RAIN_MAX_1H] == RAIN_UNKNOWN;
-    case TUYA_LEDS:
-      return TuyaLeds_count == 0;
     default:
       if (Crypto_isWid(w))   { return Crypto_find(w) == NULL; }
       if (Currency_isWid(w)) { return Currency_find(w) == NULL; }
-      if (Tuya_isWid(w))     { return Tuya_find(w) == NULL; }
       if (Plugin_isWid(w))   { return Plugin_find(w) == NULL || Plugin_iconMissing(w); }
       return false;
   }
@@ -306,10 +300,10 @@ void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     // The watch is the only party that knows its persist was wiped (reinstall /
     // firmware wipe): the phone's *_last_sent stamps survive and would suppress a
     // re-send as "unchanged". Ask for a FORCED round in that case, rate limited so a
-    // permanently failing source (bad Tuya keys) can't fetch on every relaunch.
+    // permanently failing source (e.g. a failing phone source) can't fetch on every relaunch.
     //
-    // The rate limit BACKS OFF, because a source can be permanently missing (wrong Tuya
-    // credentials, a coin the phone cannot price, denied location). At a flat 10 min that
+    // The rate limit BACKS OFF, because a source can be permanently missing (a coin the phone cannot price, denied
+    // location). At a flat 10 min that
     // meant 144 forced rounds a day instead of 48 -- and a cold request bypasses every
     // phone-side throttle, including electricity's 11 h one and its ~400 B message, the
     // largest in the system. So: double the spacing after each cold round that fails to
@@ -448,9 +442,7 @@ static void init() {
   Electricity_init();
   Crypto_init();
   Currency_init();
-  Tuya_init();
   Plugin_init();
-  TuyaLeds_init();
 
   // init the messaging thing
   messaging_init(redrawScreen);

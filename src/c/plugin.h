@@ -6,7 +6,7 @@
 #include "plugin_slots.h"
 
 // The slot table is persisted in two blobs (slots 0..7 and 8..15; one persist value is
-// capped at 256 bytes). 310-318 are crypto/currency/tuya/etc., 319 is the poll state,
+// capped at 256 bytes). 310-318 are crypto/currency/etc., 319 is the poll state,
 // so 320/321 are free.
 #define PLUGIN_PERSIST_KEY_LO 320
 #define PLUGIN_PERSIST_KEY_HI 321

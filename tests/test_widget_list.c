@@ -30,7 +30,8 @@ int main(void) {
   assert(!WidgetList_isDrawableId(39));     // the separate Battery % widget is gone
   assert(WidgetList_isDrawableId(40) && WidgetList_isDrawableId(44));   // rain max 1 h .. 12 h
   assert(!WidgetList_isDrawableId(45));
-  assert(WidgetList_isDrawableId(128) && WidgetList_isDrawableId(143));
+  assert(!WidgetList_isDrawableId(23));     // Tuya LEDs: retired with Tuya support
+  for (int id = 128; id <= 143; id++) { assert(!WidgetList_isDrawableId((uint8_t)id)); }   // Tuya sensors: retired
   assert(WidgetList_isDrawableId(144) && WidgetList_isDrawableId(159) && !WidgetList_isDrawableId(160));   // plugins
   assert(WidgetList_isDrawableId(200) && WidgetList_isDrawableId(215));
   assert(WidgetList_isDrawableId(216) && WidgetList_isDrawableId(222) && !WidgetList_isDrawableId(223));
@@ -226,7 +227,7 @@ int main(void) {
     assert(n == 4 && b[0] == 7 && b[1] == (D | H) && b[2] == 7 && b[3] == (D | 0x80)); }
   { uint8_t b[] = {7, D | 0x80, 3, D | 0x80}; int n = SAN(b, 64, 16);  // ICONONLY only where there is an icon beside a value
     assert(n == 4 && b[1] == (D | 0x80) && b[3] == D); }
-  { uint8_t b[] = {10, D | 0x80 | H, 23, D | 0x80, 38, D | 0x80, 1, 0x80 | 4, 40, D | 0x80 | 0x40};
+  { uint8_t b[] = {10, D | 0x80 | H, 3, D | 0x80, 38, D | 0x80, 1, 0x80 | 4, 40, D | 0x80 | 0x40};
     int n = SAN(b, 64, 16);                                         // steps keeps it (and it dominates NONE/UNIT)
     assert(n == 10 && b[1] == (D | 0x80) && b[3] == D && b[5] == D && b[7] == 4 && b[9] == (D | 0x80)); }
   { uint8_t b[] = {0xFF, 2, 1, 2, D | 0x80, 3, D | 0x80}; int n = SAN(b, 64, 16);   // in a group, per member
@@ -240,6 +241,8 @@ int main(void) {
     int n = WidgetList_parse(b, sizeof b, s, 4);
     assert(n == 2 && s[0].members[0] == 7 && WidgetList_flagIdent(s[0].flags[0]) == WL_IDENT_ICONONLY);
     assert(s[1].members[0] == 7 && WidgetList_flagIdent(s[1].flags[0]) == WL_IDENT_NONE); }
+  { uint8_t b[] = {23, D, 7, D, 128, D, 143, D, 10, D}; int n = SAN(b, 64, 16);   // retired Tuya ids are dropped
+    assert(n == 4 && b[0] == 7 && b[2] == 10); }
   // --- battery merge: legacy id 36 reads as id 2 + ICONONLY, font kept ---
   { uint8_t b[] = {36, 5}; int n = SAN(b, 64, 16);
     assert(n == 2 && b[0] == 2 && b[1] == (5 | 0x80)); }

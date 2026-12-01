@@ -456,7 +456,7 @@ test('the preset entry "STAT hi rain 12 h" is the last list entry, always presen
   assert.deepStrictEqual(d.rowKeys(), ['dp', 'trim', 'ident', 'font']);
   d.done().click();
   const r = m.value()[0];
-  assert.deepStrictEqual(r.sel, { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+  assert.deepStrictEqual(r.sel, { category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
     stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' });
   assert.strictEqual(r.sel.plugin, undefined);
   assert.strictEqual(m.label(0), 'STAT hi rain 12 h');
@@ -466,7 +466,7 @@ test('the preset entry works without any catalogue and marks a preset row (not t
   const m = mount([w(0)], { catalogue: null });
   const d = m.open(0);
   assert.strictEqual(d.items()[d.items().length - 1], 'STAT hi rain 12 h');
-  const o = open([plug({ category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's', stat: { fn: 'hi', hours: 12 } })]);
+  const o = open([plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's', stat: { fn: 'hi', hours: 12 } })]);
   assert.deepStrictEqual(o.d.current(), ['STAT hi rain 12 h'], 'plugin entry WEATHER Weather: location is not marked');
   const p = open([plug(HOURLY)]);
   assert.deepStrictEqual(p.d.current(), ['WEATHER Weather: location'], 'a statistic of a plugin marks its plugin entry');

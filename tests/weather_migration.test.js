@@ -51,7 +51,7 @@ test('migration table: 8 -> high, 13 -> uv_index (identifier: unit / none kept, 
 
 test('migration table: 44 -> the "STAT hi rain 12 h" preset without a plugin; 40..43 -> EMPTY', () => {
   const r = migrateLegacyEntry(old(44, 'unit', 3), []);
-  assert.deepStrictEqual(r, { id: 'p', sel: { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+  assert.deepStrictEqual(r, { id: 'p', sel: { category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
     stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, ident: 'unit', font: 3 });
   assert.strictEqual(r.sel.plugin, undefined);
   assert.strictEqual(statLabel(r.sel), 'STAT hi rain 12 h');
@@ -77,7 +77,7 @@ test('migrateClaySettings (phone, at ready / showConfiguration) migrates all thr
   assert.deepStrictEqual(stored.WidgetListCenter, [old(30)]);
   assert.deepStrictEqual(stored.WidgetList.map((e) => e.id), ['p', 'p', 'p', 0]);
   assert.deepStrictEqual(stored.WidgetList.slice(0, 3).map((e) => e.sel.property + '/' + e.ident), ['condition/iconly', 'temperature/none', 'high/unit']);
-  assert.deepStrictEqual(stored.WidgetListRight[0].members.map((e) => e.sel.property), ['hourly_precipitation', 'condition']);
+  assert.deepStrictEqual(stored.WidgetListRight[0].members.map((e) => e.sel.property), ['hourly_precipitation_amount', 'condition']);
   assert.strictEqual(migrateClaySettings(stored, []), false, 'idempotent');
 });
 
@@ -93,13 +93,13 @@ test('after the migration the save path gives every selection a slot and the wat
   const s = r.selections;
   assert.deepStrictEqual(s[0], { plugin: UUID, category: 'weather', item: 'location', property: 'condition', shape: 'icon' });
   assert.deepStrictEqual(s[1], { plugin: UUID, category: 'weather', item: 'location', property: 'temperature', iconProperty: 'condition' });
-  assert.deepStrictEqual(s[3], { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's', stat: { fn: 'hi', hours: 12 } });
+  assert.deepStrictEqual(s[3], { category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's', stat: { fn: 'hi', hours: 12 } });
   // ...and the stored form round-trips through plugin_selections, statistic included
   assert.deepStrictEqual(parseSelections(serializeSelections(s)), s);
 });
 
 test('a statistic selection survives cleanSel and keeps its identity; a bad statistic is dropped', () => {
-  const sel = { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's', stat: { fn: 'hi', hours: '12' } };
+  const sel = { category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's', stat: { fn: 'hi', hours: '12' } };
   assert.deepStrictEqual(cleanSel(sel).stat, { fn: 'hi', hours: 12 });
   assert.notStrictEqual(selKey(sel), selKey(Object.assign({}, sel, { stat: { fn: 'lo', hours: 12 } })));
   assert.notStrictEqual(selKey(sel), selKey(Object.assign({}, sel, { stat: { fn: 'hi', hours: 6 } })));
@@ -110,13 +110,13 @@ test('a statistic selection survives cleanSel and keeps its identity; a bad stat
 });
 
 test('a statistic slot is subscribed like any selection (no plugin uuid = the preferred source) and reads "--" without a series', () => {
-  const sel = normalizeSelection({ category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's', stat: { fn: 'hi', hours: 12 } });
+  const sel = normalizeSelection({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's', stat: { fn: 'hi', hours: 12 } });
   assert.ok(sel);
   const g = groupSelections([sel]);
   assert.strictEqual(g.length, 1);
   assert.strictEqual(g[0].plugin, undefined);
-  assert.deepStrictEqual(g[0].properties, ['hourly_precipitation']);
-  const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation: { numericValue: { value: 3, unit: 'mm' } } } }] };
+  assert.deepStrictEqual(g[0].properties, ['hourly_precipitation_amount']);
+  const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation_amount: { numericValue: { value: 3, unit: 'mm' } } } }] };
   assert.deepStrictEqual(resultFor(0, sel, env), { slot: 0, value: '--', unit: '' });
   const packed = packPluginData([]).split('\x1f');
   assert.deepStrictEqual(packed.slice(0, 4), ['0', '--', '', '0']);
@@ -132,7 +132,7 @@ test('1.x widget 44 migrates to the preset, which now produces a real value from
   const stored = toStoredSelection(row.sel);
   const sel = normalizeSelection(stored);
   const NOW = 1000000;
-  const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation: { series: { start: NOW - 1800, stepSec: 3600,
+  const env = { instances: [{ instanceId: '1', properties: { hourly_precipitation_amount: { series: { start: NOW - 1800, stepSec: 3600,
     numericValue: { values: [0.2, 1.5, 0.4, 3.1], unit: 'mm' } } } } }] };
   assert.deepStrictEqual(resultFor(0, sel, env, NOW), { slot: 0, value: '3.1', unit: 'mm/12h' });
 });
@@ -168,4 +168,38 @@ test("the 'ready' handler seeds plugin_selections with the defaults when none ar
   const ready = js.slice(start, js.indexOf('addEventListener(', start + 10));
   assert.ok(/getItem\('plugin_selections'\) === null/.test(ready));
   assert.ok(ready.indexOf('defaultPluginSelections') !== -1);
+});
+
+// ---- the first 2.0 betas stored the rain preset reading hourly_precipitation (the probability %);
+// Weather plugins send mm in hourly_precipitation_amount.
+const OLD_RAIN = () => ({ category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's', stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' });
+const NEW_RAIN = () => Object.assign(OLD_RAIN(), { property: 'hourly_precipitation_amount' });
+
+test('a saved old rain preset row migrates to the amount property (idempotent, label and format kept)', () => {
+  const row = { id: 'p', sel: Object.assign(OLD_RAIN(), { fmt: { dp: 1 } }), ident: 'unit', font: 31 };
+  const r = migrateLegacyEntry(row, []);
+  assert.strictEqual(r.sel.property, 'hourly_precipitation_amount');
+  assert.strictEqual(r.sel.label, 'STAT hi rain 12 h');
+  assert.deepStrictEqual(r.sel.fmt, { dp: 1 });
+  assert.strictEqual(row.sel.property, 'hourly_precipitation', 'the input is not mutated');
+  assert.strictEqual(migrateLegacyEntry(r, []), r, 'idempotent: nothing to change');
+  // other precipitation rows are not touched: with a plugin, another statistic, another window
+  const keep = [Object.assign(OLD_RAIN(), { plugin: UUID }), Object.assign(OLD_RAIN(), { stat: { fn: 'lo', hours: 12 } }),
+    Object.assign(OLD_RAIN(), { stat: { fn: 'hi', hours: 6 } })];
+  keep.forEach((sel) => { const e = { id: 'p', sel, ident: 'unit', font: 31 }; assert.strictEqual(migrateLegacyEntry(e, []), e); });
+});
+
+test('migrateClaySettings moves old rain rows (also rotating members) to the amount property, once', () => {
+  const stored = { WidgetList: [{ id: 'p', sel: OLD_RAIN(), ident: 'unit', font: 31 }],
+    WidgetListRight: [{ rotating: true, interval: 3, members: [{ id: 'p', sel: OLD_RAIN(), ident: 'unit', font: 31 }] }] };
+  assert.strictEqual(migrateClaySettings(stored, []), true);
+  assert.deepStrictEqual(stored.WidgetList[0].sel, NEW_RAIN());
+  assert.deepStrictEqual(stored.WidgetListRight[0].members[0].sel, NEW_RAIN());
+  assert.strictEqual(migrateClaySettings(stored, []), false);
+});
+
+test('the old rain preset is still labelled "STAT hi rain 12 h"; the preset selection reads the amount', () => {
+  assert.strictEqual(statLabel(OLD_RAIN()), 'STAT hi rain 12 h');
+  assert.strictEqual(statLabel(NEW_RAIN()), 'STAT hi rain 12 h');
+  assert.strictEqual(require('../src/pkjs/config_widget_dialog').PRESET_SEL.property, 'hourly_precipitation_amount');
 });

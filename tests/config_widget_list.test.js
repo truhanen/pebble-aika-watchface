@@ -305,7 +305,7 @@ test('saved 1.x weather widgets load as rows bound to the Weather plugin (the co
   assert.deepStrictEqual(v[3], row(WSEL('condition', 'i', { label: 'WEATHER Condition' }), 'icon', 4));
   assert.deepStrictEqual(v[4], row(WSEL('high', 'n', { label: 'WEATHER High' }), 'unit', 31));
   assert.deepStrictEqual(v[5], row(WSEL('uv_index', 'n', { label: 'WEATHER UV index' }), 'none', 31));
-  assert.deepStrictEqual(v[6], row({ category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+  assert.deepStrictEqual(v[6], row({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
     stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, 'unit', 31));
   assert.deepStrictEqual(v[7], { id: 0, ident: 'icon', font: 3 }, 'max rain 1 h: no successor -> EMPTY');
   assert.deepStrictEqual(v[8], { id: 0, ident: 'icon', font: 31 }, 'max rain 9 h: no successor -> EMPTY');

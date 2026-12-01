@@ -166,7 +166,7 @@ Other existing ids:
 | 7 icon only, and 37 | `condition` (shape `i`, the icon), identifier icon only |
 | 8 | `high` (shape `n`); an icon / icon-only identifier becomes unit |
 | 13 | `uv_index` (shape `n`) |
-| 44 | the statistic preset `{category:'weather', item:'location', property:'hourly_precipitation', shape:'s', stat:{fn:'hi', hours:12}}` with no `plugin` (any plugin serving it), label `STAT hi rain 12 h`. It gets a slot like any selection and computes a real value from the series (see "Series statistics") |
+| 44 | the statistic preset `{category:'weather', item:'location', property:'hourly_precipitation_amount', shape:'s', stat:{fn:'hi', hours:12}}` with no `plugin` (any plugin serving it), label `STAT hi rain 12 h`. It reads the series of `hourly_precipitation_amount` (mm); `hourly_precipitation` is the probability (%) in third-party weather plugins. Rows saved by the first betas with the old property are migrated on load / apply. It gets a slot like any selection and computes a real value from the series (see "Series statistics") |
 | 40..43 | Empty (font kept) |
 
 The flat int encoding of very old lists is migrated the same way (a hidden 7 is the temperature, value only). A watch that still holds a 1.x list of retired ids simply drops them until the next config save.

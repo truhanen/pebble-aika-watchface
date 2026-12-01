@@ -244,6 +244,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The max-rain windows 40..43 have no successor and become EMPTY (font kept).
   //   7 -> temperature + the condition icon (ident kept)   7 iconly, 37 -> condition icon
   //   8 -> high   13 -> uv_index   44 -> the "hi rain 12 h" statistic preset (no plugin)
+  const RAIN_PROPERTY = 'hourly_precipitation_amount';
+  const OLD_RAIN_PROPERTY = 'hourly_precipitation';
   function weatherSel(property: string, shape: string, extra: any): any {
     const sel: any = { plugin: WEATHER_PLUGIN, category: 'weather', item: 'location', property: property, shape: shape };
     if (extra) { for (const k in extra) { sel[k] = extra[k]; } }
@@ -263,7 +265,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     } else if (id === 13) {
       sel = weatherSel('uv_index', 'n', null);
     } else if (id === 44) {
-      sel = { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
+      sel = { category: 'weather', item: 'location', property: RAIN_PROPERTY, shape: 's',
         stat: { fn: 'hi', hours: 12 } };
     } else if (id >= 40 && id <= 43) {
       return { id: 0, font: font };
@@ -317,6 +319,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!isNaN(tn) && tn > 0) { raw.trim = tn > 3 ? 3 : tn; }
     return cleanFmt(raw);
   }
+  // A saved row of the old rain preset (no plugin, hourly_precipitation = the probability) -> the
+  // same row reading hourly_precipitation_amount. Idempotent; any other row is returned as is.
+  function migrateRainPreset(raw: any): any {
+    const sel = raw.sel;
+    if (!sel || sel.plugin || sel.category !== 'weather' || sel.item !== 'location' || sel.property !== OLD_RAIN_PROPERTY
+        || sel.shape !== 's' || !sel.stat || sel.stat.fn !== 'hi' || parseInt(sel.stat.hours, 10) !== 12) { return raw; }
+    const out: any = {};
+    for (const k in raw) { if (Object.prototype.hasOwnProperty.call(raw, k)) { out[k] = raw[k]; } }
+    out.sel = {};
+    for (const k in sel) { if (Object.prototype.hasOwnProperty.call(sel, k)) { out.sel[k] = sel[k]; } }
+    out.sel.property = RAIN_PROPERTY;
+    return out;
+  }
   // A phase-5 row of Aika's crypto / currency plugin items (instanceId = the coin / pair wid) gets
   // the number format of that coin / pair row (names.cf / names.uf) when it has none yet.
   function migrateAikaFormat(raw: any, names: any): any {
@@ -338,7 +353,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // no selection is known for n. Anything else is returned as is.
   function migrateLegacyEntry(raw: any, legacy: any, names?: any): any {
     if (!raw || typeof raw !== 'object') { return raw; }
-    if (raw.id === 'p') { return migrateAikaFormat(raw, names); }
+    if (raw.id === 'p') { return migrateAikaFormat(migrateRainPreset(raw), names); }
     const id = parseInt(raw.id, 10);
     if (raw.id !== 'p' && (id === 14 || id === 18 || id === 19 || (id >= 15 && id <= 17) || (id >= 200 && id <= 222))) {
       const a = migrateAikaEntry(raw, names);
@@ -447,11 +462,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The fixed statistic preset "STAT hi rain 12 h": no plugin uuid, so the preferred source answers
   // (and 1.x widget 44 migrates to it).
-  const PRESET_SEL: any = { category: 'weather', item: 'location', property: 'hourly_precipitation',
+  // Weather plugins send `hourly_precipitation` = probability (%) and `hourly_precipitation_amount`
+  // = mm; the preset reads the amount (the first 2.0 betas read the probability: migrated below).
+  const PRESET_SEL: any = { category: 'weather', item: 'location', property: RAIN_PROPERTY,
     shape: 's', stat: { fn: 'hi', hours: 12 } };
   // The row summary of a series statistic that no plugin is named for: "STAT hi rain 12 h".
   function statLabel(sel: any): string {
-    const what = sel.property === 'hourly_precipitation' ? 'rain' : humanize(sel.property).toLowerCase();
+    const what = (sel.property === RAIN_PROPERTY || sel.property === OLD_RAIN_PROPERTY) ? 'rain' : humanize(sel.property).toLowerCase();
     return 'STAT ' + (sel.stat ? sel.stat.fn : 'hi') + ' ' + what + ' ' + (sel.stat ? sel.stat.hours : 12) + ' h';
   }
   // The row summary of a selection: "WEATHER Temperature · Jyväskylä" (instance part only for

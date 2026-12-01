@@ -595,6 +595,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function copyRow(row: any): any {
     const out: any = { id: row.id, ident: row.ident, font: row.font };
     if (row.id === 'p') { out.sel = JSON.parse(JSON.stringify(row.sel)); }
+    if (row.alarm) { out.alarm = JSON.parse(JSON.stringify(row.alarm)); }
     return out;
   }
   // The row after picking an entry: a plugin entry starts on its first instance and first
@@ -626,7 +627,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // ---- detail rows (chips below the list). Each: {key, label, chips: [{value, label, on, off?}]}.
-  // Plugin readings first (Which / Reading / Icon), then Font and Shown as for every widget.
+  // Plugin readings first (Which / Reading / Icon), then Font and Shown as for every widget, then the Alarm
+  // block (alarmRows) of an alarmable reading on a plain row (detailRows' `alarmText` given).
 
   function chip(value: string, label: string, on: boolean, off?: boolean): any {
     return { value: value, label: label, on: on, off: !!off };
@@ -717,19 +719,123 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur)); }
     return { key: 'ident', label: 'Shown as', chips: chips };
   }
-  function detailRows(row: any, cat: any, defaultFont: number): any[] {
+  // ---- alarms (one per plain row, on an alarmable reading; sent as WidgetAlarms, widget_list_payload.ts)
+
+  // Native widgets with an alarm. KEEP IN SYNC with Widgets_isAlarmable / Widgets_alarmValue in src/c/widgets.c.
+  const ALARM_NATIVE_IDS: number[] = [2, 22, 10, 21, 12, 9, 20, 24, 25, 38];
+  const ALARM_OPS: string[] = ['lt', 'le', 'eq', 'ge', 'gt'];
+  const ALARM_OP_GLYPH: any = { lt: '<', le: '≤', eq: '=', ge: '≥', gt: '>' };
+  // The unit the threshold is in (the widget's displayed unit); the watch measures distance in km or mi by
+  // its own setting, which the page cannot know.
+  const ALARM_UNIT: any = { 2: '%', 22: 'days', 10: 'steps', 21: 'km / mi (as shown)', 12: 'bpm',
+    9: 'h', 20: 'h', 24: 'h', 25: 'h' };
+  const ALARM_MILLI_MAX = 2147483.647;   // int32 milli-units
+
+  // 'n' numeric reading, 'b' boolean (On / Off), '' not alarmable (an icon, a timestamp, dates, time, Empty,
+  // a rotating group). A plugin row counts by its (first) reading's shape.
+  function alarmKind(e: any): string {
+    if (!e) { return ''; }
+    if (e.id === 'p') {
+      const shape = e.sel ? normShape(e.sel.shape) : '';
+      return shape === 'b' ? 'b' : ((shape === 'n' || shape === 's') ? 'n' : '');
+    }
+    if (e.id === 38) { return 'b'; }
+    return ALARM_NATIVE_IDS.indexOf(e.id) !== -1 ? 'n' : '';
+  }
+  // The unit label next to the number field ('' = none: plugin catalogues carry no units).
+  function alarmUnit(e: any): string {
+    return (e && e.id !== 'p' && ALARM_UNIT[e.id]) ? ALARM_UNIT[e.id] : '';
+  }
+  // The number typed into the field (a decimal point or comma, optional minus), or null.
+  function parseAlarmValue(text: any): number | null {
+    const t = String(text === undefined || text === null ? '' : text).replace(/^\s+|\s+$/g, '').replace(',', '.');
+    if (!/^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$/.test(t)) { return null; }
+    const v = parseFloat(t);
+    return (isNaN(v) || Math.abs(v) > ALARM_MILLI_MAX) ? null : v;
+  }
+  // A clean alarm {op, value, border?, vibe?, highlight?, replace?}, or null: no valid op / number (a
+  // boolean: 0 or 1) or no signal. `kind` as alarmKind; '' (not alarmable) gives null.
+  function cleanAlarm(raw: any, kind: string): any {
+    if (kind === '' || !raw || typeof raw !== 'object' || ALARM_OPS.indexOf(raw.op) === -1) { return null; }
+    const v = raw.value;
+    if (typeof v !== 'number' || isNaN(v) || Math.abs(v) > ALARM_MILLI_MAX) { return null; }
+    if (kind === 'b' && v !== 0 && v !== 1) { return null; }
+    const out: any = { op: raw.op, value: v };
+    if (raw.border === true) { out.border = true; }
+    if (raw.vibe === true) { out.vibe = true; }
+    if (raw.highlight === true) { out.highlight = true; }
+    if (raw.replace === 'widget' || raw.replace === 'empty') { out.replace = raw.replace; }
+    return (out.border || out.vibe || out.highlight || out.replace) ? out : null;
+  }
+  // The compact marker of a row summary: "⚠ ≤10", a boolean "⚠ =Off"; '' without a (complete) alarm.
+  function alarmSummary(e: any): string {
+    const a = e ? cleanAlarm(e.alarm, alarmKind(e)) : null;
+    if (!a) { return ''; }
+    return '⚠ ' + ALARM_OP_GLYPH[a.op] + (alarmKind(e) === 'b' ? (a.value === 1 ? 'On' : 'Off') : String(a.value));
+  }
+  // Why the dialog's alarm is not complete yet ('' = fine or none): Done stays disabled.
+  function alarmInvalid(row: any): string {
+    if (!row || !row.alarm) { return ''; }
+    if (typeof row.alarm.value !== 'number' || isNaN(row.alarm.value)) { return 'Alarm: enter a number.'; }
+    if (!cleanAlarm(row.alarm, alarmKind(row))) { return 'Alarm: choose at least one signal (Border, Vibrate, Highlight or Replace).'; }
+    return '';
+  }
+  // The Alarm block of the dialog (only for an alarmable reading on a plain row). `text` = the number field.
+  function alarmRows(row: any, text: string): any[] {
+    const out: any[] = [];
+    const kind = alarmKind(row);
+    if (kind === '') { return out; }
+    const a = row.alarm;
+    const oc: any[] = [chip('', 'none', !a)];
+    for (let i = 0; i < ALARM_OPS.length; i++) { oc.push(chip(ALARM_OPS[i], ALARM_OP_GLYPH[ALARM_OPS[i]], !!a && a.op === ALARM_OPS[i])); }
+    out.push({ key: 'aop', label: 'Alarm', chips: oc });
+    if (!a) { return out; }
+    if (kind === 'b') {
+      out.push({ key: 'abool', label: 'State', chips: [chip('0', 'Off', a.value === 0), chip('1', 'On', a.value === 1)] });
+    } else {
+      out.push({ key: 'aval', label: 'Value', input: true, unit: alarmUnit(row), text: text, chips: [] });
+    }
+    out.push({ key: 'asig', label: 'Signal', chips: [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
+      chip('highlight', 'Highlight', !!a.highlight)] });
+    out.push({ key: 'arep', label: 'Replace', chips: [chip('', 'none', !a.replace), chip('widget', 'Widget above', a.replace === 'widget'),
+      chip('empty', 'Empty above', a.replace === 'empty')] });
+    return out;
+  }
+  // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' (toggles
+  // border / vibe / highlight), 'arep' (replace target; '' = none).
+  function applyAlarm(r: any, key: string, value: string): void {
+    const kind = alarmKind(r);
+    if (kind === '') { delete r.alarm; return; }
+    if (key === 'aop') {
+      if (value === '') { delete r.alarm; return; }
+      if (!r.alarm) { r.alarm = { op: value, value: kind === 'b' ? 0 : null }; } else { r.alarm.op = value; }
+      return;
+    }
+    if (!r.alarm) { return; }
+    if (key === 'abool') { r.alarm.value = parseInt(value, 10) === 1 ? 1 : 0; }
+    else if (key === 'asig') { if (r.alarm[value]) { delete r.alarm[value]; } else { r.alarm[value] = true; } }
+    else if (key === 'arep') { if (value === '') { delete r.alarm.replace; } else { r.alarm.replace = value; } }
+  }
+  // The row with the number field's text applied (the value is null while it is not a number).
+  function applyAlarmText(row: any, text: string): any {
+    const r = copyRow(row);
+    if (r.alarm) { r.alarm.value = parseAlarmValue(text); }
+    return r;
+  }
+  function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string): any[] {
     const out = pluginDetailRows(row, cat);
     const id = identRow(row);
     if (id) { out.push(id); }
     const f = fontRow(row, defaultFont);
     if (f) { out.push(f); }
-    return out;
+    return typeof alarmText === 'string' ? out.concat(alarmRows(row, alarmText)) : out;
   }
   // The row after tapping a chip of a detail row.
   function applyDetail(row: any, key: string, value: string, cat: any): any {
     const r = copyRow(row);
     if (key === 'font') { r.font = normFont(value); return r; }
     if (key === 'ident') { r.ident = value; return r; }
+    if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep') { applyAlarm(r, key, value); return r; }
     const sel = r.sel;
     if (!sel) { return r; }
     if (key === 'which') {
@@ -743,6 +849,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
       if (sel.shape === 'i' || sel.shape === 't' || sel.shape === 'b') { delete sel.fmt; }
       r.ident = resolveIdentOf(r, r.ident);
+      if (r.alarm && alarmKind(r) !== alarmKind(row)) { delete r.alarm; }   // a number and an On/Off reading do not share a threshold
     } else if (key === 'second') {
       if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
     } else if (key === 'fn' && sel.stat) {
@@ -847,6 +954,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const others: any[] = Array.isArray(p.othersSels) ? p.othersSels : [];
     let row: any = copyRow(p.current);
     if (row.id === 'p') { row.sel.label = row.sel.label || selLabel(row.sel, cat); }
+    const plain = !!p.top;   // alarms: plain rows only (not the members of a rotating group)
+    if (!plain || alarmKind(row) === '') { delete row.alarm; }
+    let alarmText = row.alarm ? String(row.alarm.value) : '';
     let query = '';
     const overlay = doc.createElement('div');
     overlay.className = 'wd-overlay';
@@ -886,11 +996,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       listEl.innerHTML = html;
     }
     function renderDetail(): void {
-      const rows = detailRows(row, cat, p.defaultFont);
+      if (!row.alarm) { alarmText = ''; }
+      else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
+      const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined);
       let html = '';
       for (let i = 0; i < rows.length; i++) {
         html += '<div class="wd-drow" data-row="' + rows[i].key + '"><span class="wd-dlbl">' + esc(rows[i].label) +
           '</span><div class="wd-chips">';
+        if (rows[i].input) {
+          html += '<input type="text" class="wd-alarm-val" inputmode="decimal" autocomplete="off" aria-label="Alarm value" value="' +
+            esc(rows[i].text) + '">' + (rows[i].unit !== '' ? '<span class="wd-unit">' + esc(rows[i].unit) + '</span>' : '');
+        }
         for (let c = 0; c < rows[i].chips.length; c++) {
           const ch = rows[i].chips[c];
           html += '<button type="button" class="wd-chip' + (ch.on ? ' wd-on' : '') + '" data-val="' + esc(ch.value) + '"' +
@@ -900,13 +1016,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         html += '</div></div>';
       }
       rowsEl.innerHTML = html;
+      updateStatus();
+    }
+    // The note line and the Done button: the plugin / slot-limit notes, an incomplete alarm.
+    function updateStatus(): void {
       let note = '';
       if (row.id === 'p' && !pluginAvailable(row.sel, cat)) { note = (row.sel.label || selLabel(row.sel, cat)) + ': plugin not available'; }
       const over = overLimit(row, others, p.defaultFont);
       if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
+      const incomplete = alarmInvalid(row);
+      if (incomplete !== '' && !over) { note = incomplete; }
       noteEl.textContent = note;
-      noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over ? ' wd-note-bad' : '');
-      if (over) { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
+      noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' ? ' wd-note-bad' : '');
+      if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
     }
     renderList();
     renderDetail();
@@ -944,6 +1066,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       }
     });
     overlay.addEventListener('input', function(ev: any) {
+      if (ev.target && ev.target.classList && ev.target.classList.contains('wd-alarm-val')) {
+        alarmText = ev.target.value;
+        row = applyAlarmText(row, alarmText);
+        updateStatus();   // not renderDetail: it would rebuild the field being typed in
+        return;
+      }
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-search')) {
         query = ev.target.value;
         renderList();
@@ -1055,6 +1183,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // ---- slot model: native {id,ident,font} | plugin {id:'p',sel,ident,font} |
   //      {rotating:true, interval, members:[entry]}
 
+  // `e` with the stored alarm of `raw` when its reading is alarmable and the alarm is complete.
+  function withAlarm(e: any, raw: any): any {
+    const a = cleanAlarm(raw.alarm, alarmKind(e));
+    if (a) { e.alarm = a; }
+    return e;
+  }
+
   // Stored entry -> {id, ident, font} (older entries: hide -> 'none'). Accepts an entry
   // object or a legacy int (hide flag in 0x20; stored ids 33..57 can only be hidden ids
   // 1..25 there). 1.x plugin ids 144+n are migrated to plugin rows.
@@ -1064,7 +1199,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (raw.id === 'p') {
         const sel = cleanSel(raw.sel);
         if (!sel) { return { id: 0, ident: 'icon', font: normFont(raw.font) }; }
-        return { id: 'p', sel: sel, ident: normIdent(raw), font: normFont(raw.font) };
+        return withAlarm({ id: 'p', sel: sel, ident: normIdent(raw), font: normFont(raw.font) }, raw);
       }
       const id = parseInt(raw.id, 10) || 0;
       const ident = normIdent(raw);
@@ -1073,7 +1208,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (id === 36) { return { id: 2, ident: 'iconly', font: normFont(raw.font) }; }
       // The retired "Battery %" widget (39) is now battery (2) in unit mode.
       if (id === 39) { return { id: 2, ident: ident === 'none' ? 'none' : 'unit', font: normFont(raw.font) }; }
-      return { id: id, ident: ident, font: normFont(raw.font) };
+      return withAlarm({ id: id, ident: ident, font: normFont(raw.font) }, raw);
     }
     const v = parseInt(raw, 10) || 0;
     if (v > LEGACY_HIDE_FLAG && v <= (LEGACY_HIDE_FLAG | 25)) {
@@ -1090,9 +1225,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (e.id === 'p') {
       const sel = JSON.parse(JSON.stringify(e.sel));
       sel.label = selLabel(sel, getCatalogue());
-      return { id: 'p', sel: sel, ident: resolveIdentOf(e, e.ident), font: e.font };
+      return withAlarm({ id: 'p', sel: sel, ident: resolveIdentOf(e, e.ident), font: e.font }, e);
     }
-    return { id: e.id, ident: resolveIdentOf(e, e.ident), font: e.font };
+    return withAlarm({ id: e.id, ident: resolveIdentOf(e, e.ident), font: e.font }, e);
   }
 
   // slot objects -> the component value (normalized slot objects).
@@ -1105,7 +1240,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         const arr = Array.isArray(s.members) ? s.members : [];
         for (let m = 0; m < arr.length && mems.length < MAX_MEMBERS; m++) {
           const e = normEntry(arr[m]);
-          if (e.id !== 0 && e.id !== ROTATING) { mems.push(outEntry(e)); }
+          if (e.id !== 0 && e.id !== ROTATING) { const o = outEntry(e); delete o.alarm; mems.push(o); }   // members have no alarm
         }
         const iv = (s.interval >= 0 && s.interval <= 5) ? s.interval : DEFAULT_INTERVAL;
         if (mems.length >= 2) {
@@ -1135,6 +1270,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           const src = Array.isArray(el.members) ? el.members : [];
           for (let m = 0; m < src.length && m < MAX_MEMBERS; m++) {
             const e = normEntry(src[m]);
+            delete e.alarm;   // members have no alarm
             if (e.id !== 1 && e.id !== 4) { members.push(e); }
           }
           const iv = parseInt(el.interval, 10);
@@ -1199,8 +1335,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       idt = '<span class="wl-idt' + (m === 'none' ? ' wl-hidden' : '') + '" data-ident="' + m + '" title="' +
         IDENT_TITLE[m] + '">' + IDENT_GLYPH[m] + '</span>';
     }
+    const alm = e ? alarmSummary(e) : '';
     return '<div class="wl-sum" role="button" tabindex="0" title="Change widget"><span class="wl-lbl">' +
-      esc(label) + '</span>' + fnt + idt + '</div>';
+      esc(label) + (alm !== '' ? ' <span class="wl-alm" title="Alarm">' + esc(alm) + '</span>' : '') + '</span>' + fnt + idt + '</div>';
   }
 
   function memberHtml(e: any, opts: any, cat: any): string {
@@ -1340,7 +1477,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function applyRow(idx: number, mi: number, r: any): void {
     if (!slots[idx]) { return; }
     if (mi >= 0) {
-      if (slots[idx].rotating && slots[idx].members[mi]) { slots[idx].members[mi] = normEntry(r); }
+      if (slots[idx].rotating && slots[idx].members[mi]) { const m = normEntry(r); delete m.alarm; slots[idx].members[mi] = m; }
     } else if (r.id === ROTATING) {
       if (!slots[idx].rotating) {
         const a = firstMemberId();
@@ -1469,6 +1606,7 @@ const widgetListComponent = {
       'line-height:1.15;cursor:pointer}' +
     '.wl-lbl{flex:1 1 0;min-width:0;overflow:hidden;word-break:break-word;display:-webkit-box;' +
       '-webkit-box-orient:vertical;-webkit-line-clamp:2}' +
+    '.wl-alm{white-space:nowrap;color:#ffd24d;font-weight:bold}' +
     '.wl-fnt{flex:0 0 auto;margin-left:.3rem;min-width:1.6rem;text-align:right;font-size:.68rem;color:#fff;white-space:nowrap}' +
     '.wl-def{color:#c8c8c8}' +
     '.wl-idt{flex:0 0 auto;margin-left:.2rem;width:1.7rem;text-align:center;font-size:.74rem;white-space:nowrap}' +
@@ -1519,6 +1657,9 @@ const widgetListComponent = {
     '.wd-drow[data-row="font"] .wd-chip{height:1.5rem;line-height:1.5rem;padding:0 .35rem;font-size:.68rem;margin:0 .2rem .2rem 0}' +
     '.wd-chip{min-width:0;width:auto;margin:0 .25rem .25rem 0;padding:0 .55rem;height:1.9rem;background:#767676;color:#fff;' +
       'border:none;border-radius:.3rem;font-size:.78rem;white-space:nowrap;text-transform:none;line-height:1.9rem}' +
+    '.wd-alarm-val{box-sizing:border-box;flex:0 0 auto;width:6rem;height:1.9rem;margin:0 .4rem .25rem 0;padding:0 .5rem;background:#1f1f1f;' +
+      'color:#fff;border:none;border-radius:.3rem;font-size:16px}' +
+    '.wd-unit{align-self:center;margin:0 .25rem .25rem 0;color:#bbb;font-size:.78rem}' +
     '.wd-chip.wd-on{background:#ff4700}' +
     '.wd-chip[disabled]{opacity:.7}',
   manipulator: {

@@ -26,10 +26,11 @@ export const PHONE_ONLY_KEYS: string[] = [
   'SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct',
 ];
 
-// Clay items of the retired Bluetooth / auto-battery / warning-border features. The watch no longer
-// reads them (the alarms replace them: docs/widget_contract.md), so they are NOT sent; the items
-// stay in config_clay.ts until the alarm config page removes them, and the migration (which turns
-// them into alarm rows) still reads their stored values.
+// Clay keys of the retired Bluetooth / auto-battery / warning-border features. The watch no longer
+// reads them (the alarms replace them: docs/widget_contract.md), so they are NOT sent, and their
+// items are gone from the config page. Their stored values stay in clay-settings for the migration
+// (which turns them into alarm rows): Clay rewrites clay-settings from the page on every save, so
+// restoreRetiredKeys puts them back after getSettings.
 export const RETIRED_WATCH_KEYS: string[] = [
   'SettingDisconnectIcon', 'SettingBluetoothVibe', 'SettingDisableAutobattery',
   'SettingAutoBatteryThreshold', 'SettingFallbackColumn', 'SettingFallbackPosition',
@@ -46,3 +47,18 @@ export const COLOR_KEYS: string[] = [
   'SettingAlarmBgColor', 'SettingAlarmFgColor',
   'SettingNightBgColor', 'SettingNightFgColor',
 ];
+
+// Puts the retired keys of the clay-settings JSON as it was before a save (`before`) back into the
+// settings written by the save (`after`), where the page no longer has them. Returns the new JSON
+// text, or null when nothing needs restoring (or either text is unusable).
+export function restoreRetiredKeys(before: string | null, after: string | null): string | null {
+  try {
+    const b = JSON.parse(before || '{}') || {};
+    const a = JSON.parse(after || '{}') || {};
+    let changed = false;
+    RETIRED_WATCH_KEYS.forEach((k) => {
+      if (b[k] !== undefined && a[k] === undefined) { a[k] = b[k]; changed = true; }
+    });
+    return changed ? JSON.stringify(a) : null;
+  } catch (e) { return null; }
+}

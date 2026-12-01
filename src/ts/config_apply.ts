@@ -4,13 +4,13 @@
 /* The phone-side effect of a widget configuration, shared by the config save (webviewclosed)
    and the automatic push after the 1.x -> 2.0 migration at 'ready' (index.ts): migrate any 1.x
    rows, allocate the plugin slots, store what plugins.ts and Aika's plugin read from
-   localStorage, and build the three widget-list byte arrays for the watch. Pure (storage is
+   localStorage, and build the three widget-list byte arrays and the WidgetAlarms bytes for the watch. Pure (storage is
    passed in; no Pebble globals): tests/config_apply.test.js. */
 
 import { allocatePluginSlots, legacyNames } from './plugin_slots_alloc';
 import { migrateLegacyList } from './config_widget_dialog';
 import { parseSelections, serializeSelections, anyPluginWidget } from './plugins_parse';
-import { widgetListToPayload, widgetListIds } from './widget_list_payload';
+import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload } from './widget_list_payload';
 import { buildPluginConfig, serializePluginConfig, PLUGIN_CONFIG_KEY } from './plugin_config';
 
 export interface KeyValueStore {
@@ -19,7 +19,7 @@ export interface KeyValueStore {
 }
 
 export interface WidgetListsResult {
-  dict: Record<string, number[]>;   // SettingCenterWidgetList / SettingWidgetList / SettingRightWidgetList
+  dict: Record<string, number[]>;   // SettingCenterWidgetList / SettingWidgetList / SettingRightWidgetList, and WidgetAlarms when any row has an alarm
   dropped: number;                  // distinct selections that did not fit the 32 plugin slots
 }
 
@@ -48,12 +48,14 @@ export function applyWidgetLists(settings: any, store: KeyValueStore): WidgetLis
   }
   // plugins: enabled iff a placed widget id is in the plugin range [144, 176)
   store.setItem('disable_plugins', anyPluginWidget(widgetIDs) ? 'no' : 'yes');
-  return {
-    dict: {
-      SettingCenterWidgetList: widgetListToPayload(alloc.lists[0]),
-      SettingWidgetList: widgetListToPayload(alloc.lists[1]),
-      SettingRightWidgetList: widgetListToPayload(alloc.lists[2]),
-    },
-    dropped: alloc.dropped,
+  const dict: Record<string, number[]> = {
+    SettingCenterWidgetList: widgetListToPayload(alloc.lists[0]),
+    SettingWidgetList: widgetListToPayload(alloc.lists[1]),
+    SettingRightWidgetList: widgetListToPayload(alloc.lists[2]),
   };
+  // The alarms ride in the same message (list numbers 0 centre / 1 left / 2 right = the order of
+  // alloc.lists). No key = no alarms: the watch clears them when it gets lists without it.
+  const alarms = widgetAlarmsToPayload(alloc.lists);
+  if (alarms.length > 0) { dict.WidgetAlarms = alarms; }
+  return { dict: dict, dropped: alloc.dropped };
 }

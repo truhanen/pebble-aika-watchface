@@ -13,7 +13,7 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, selHasIcon, iconPxFor, normFont, ICON_PX_LARGE, migrateLegacyList, fmtFromLegacy, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { cleanSel, selKey, collectSels, selHasIcon, iconPxFor, normFont, ICON_PX_LARGE, migrateLegacyList, fmtFromLegacy, cleanAlarm, alarmKind, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 import { normalizeRows as normalizeCoinRows, labelFor as coinLabel } from './crypto_parse';
 import { normalizeRows as normalizeCurrencyRows, labelFor as pairLabel } from './currency_parse';
@@ -53,7 +53,10 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   }
   const slot = sel ? slotOf[selKey(sel)] : undefined;
   if (slot === undefined) { return { id: 0, ident: 'icon', font: e.font }; }
-  return { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };
+  const out: any = { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };
+  const alarm = sel ? cleanAlarm(e.alarm, alarmKind({ id: 'p', sel: sel })) : null;   // numeric, statistic or On / Off readings only
+  if (alarm) { out.alarm = alarm; }
+  return out;
 }
 
 export function allocatePluginSlots(lists: any[], prev: (PluginSelection | null)[]): Allocation {

@@ -23,6 +23,8 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
+import { ALARM_OPS, ALARM_NATIVE_IDS, cleanAlarm } from './config_widget_dialog';
+
 export const MAX_LIST_BYTES = 64;
 const MAX_WIDGET_TYPE = 45;         // DATE_WKDAY_D. Retired inside the range: 4 (date), 7, 8, 13, 37, 39..44 (the 1.x weather
                                     // widgets: they migrate to Weather plugin rows, config_widget_dialog.ts), 23 (Tuya)
@@ -52,7 +54,7 @@ const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-interface Entry { id: number; ident: WidgetIdent; font: number; }
+interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; }
 interface Slot { members: Entry[]; interval: number; group: boolean; }
 
 function isPluginId(id: number): boolean {
@@ -97,7 +99,12 @@ function entryFromObject(o: any): Entry | null {
   if (!o || typeof o !== 'object') { return null; }
   const id = parseInt(o.id, 10);
   if (isNaN(id) || !isValidId(id)) { return null; }
-  return canonical({ id: id, ident: identOf(o), font: fontOf(o.font) });
+  const e = canonical({ id: id, ident: identOf(o), font: fontOf(o.font) });
+  // The alarm of an alarmable id (native list or a plugin slot: config_apply kind-checked the
+  // plugin rows before the allocation); the watch's Widgets_isAlarmable agrees.
+  const a = (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id)) ? cleanAlarm(o.alarm, id === 38 ? 'b' : 'n') : null;
+  if (a) { e.alarm = a; }
+  return e;
 }
 
 // Legacy flat value: an id possibly carrying the 0x20 hide flag (ids 33..57 can only
@@ -168,21 +175,65 @@ function flagsOf(e: Entry): number {
   return e.font | (e.ident === 'none' ? FLAG_NONE : (e.ident === 'unit' ? FLAG_UNIT : 0));
 }
 
-export function widgetListToPayload(list: any): number[] {
-  const cap = MAX_LIST_BYTES;
+// The slots that make it into the payload, in payload order: empty groups skipped, the list stops
+// before exceeding the byte cap. The position in this array is the slot index the watch's
+// WidgetList_parse gives the slot (a rotating group is one slot).
+function packedSlots(list: any): Slot[] {
   const slots = parseSlots(list);
-  const out: number[] = [];
+  const out: Slot[] = [];
+  let bytes = 0;
   for (let s = 0; s < slots.length; s++) {
     const slot = slots[s];
     const n = slot.members.length;
     if (n === 0) { continue; }
+    const size = (slot.group && n >= 2) ? 3 + 2 * n : 2;
+    if (bytes + size > MAX_LIST_BYTES) { break; }   // whole group only
+    bytes += size;
+    out.push(slot);
+  }
+  return out;
+}
+
+export function widgetListToPayload(list: any): number[] {
+  const out: number[] = [];
+  const slots = packedSlots(list);
+  for (let s = 0; s < slots.length; s++) {
+    const slot = slots[s];
+    const n = slot.members.length;
     if (slot.group && n >= 2) {
-      if (out.length + 3 + 2 * n > cap) { break; }   // whole group only
       out.push(ROTATING_MARKER, n, slot.interval);
       for (let m = 0; m < n; m++) { out.push(slot.members[m].id, flagsOf(slot.members[m])); }
     } else {
-      if (out.length + 2 > cap) { break; }
       out.push(slot.members[0].id, flagsOf(slot.members[0]));
+    }
+  }
+  return out;
+}
+
+// The WidgetAlarms bytes (docs/widget_contract.md; src/c/alarm_list.c): 7 bytes per alarmed plain
+// row: list (0 centre, 1 left, 2 right), slot index in the SANITIZED payload of that list, (op << 5) |
+// signals, int32 threshold in milli-units, little-endian. `lists` = the three lists in that order
+// (after the plugin slot allocation, as for widgetListToPayload). Rotating groups carry no alarm.
+const SIG_BORDER = 1, SIG_VIBE = 2, SIG_REPLACE_EMPTY = 4, SIG_HIGHLIGHT = 8, SIG_REPLACE = 16;
+const MAX_ALARM_RECORDS = 48;
+export function widgetAlarmsToPayload(lists: any[]): number[] {
+  const out: number[] = [];
+  for (let l = 0; l < 3 && l < lists.length; l++) {
+    const slots = packedSlots(lists[l]);
+    for (let s = 0; s < slots.length; s++) {
+      const slot = slots[s];
+      if (slot.group && slot.members.length >= 2) { continue; }
+      const a = slot.members[0].alarm;
+      if (!a || out.length >= MAX_ALARM_RECORDS * 7) { continue; }
+      let sig = 0;
+      if (a.border) { sig |= SIG_BORDER; }
+      if (a.vibe) { sig |= SIG_VIBE; }
+      if (a.highlight) { sig |= SIG_HIGHLIGHT; }
+      if (a.replace === 'widget') { sig |= SIG_REPLACE; } else if (a.replace === 'empty') { sig |= SIG_REPLACE_EMPTY; }
+      let milli = Math.round(a.value * 1000);
+      if (milli > 2147483647) { milli = 2147483647; } else if (milli < -2147483648) { milli = -2147483648; }
+      const u = milli >>> 0;
+      out.push(l, s, (ALARM_OPS.indexOf(a.op) << 5) | sig, u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF);
     }
   }
   return out;

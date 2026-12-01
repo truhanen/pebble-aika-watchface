@@ -19,7 +19,7 @@ import clayConfigCustom from './config_clay_custom';
 import widgetListComponent from './config_widget_list';
 import { isWatchPollRequest, isColdPollRequest } from './poll_request';
 import { toAppMessageValue } from './app_message_value';
-import { STRAIGHT_THROUGH_KEYS, COLOR_KEYS } from './config_send_keys';
+import { STRAIGHT_THROUGH_KEYS, COLOR_KEYS, restoreRetiredKeys } from './config_send_keys';
 
 const clay = new Clay(clayConfig, clayConfigCustom, { autoHandleEvents: false });
 clay.registerComponent(widgetListComponent);
@@ -200,7 +200,14 @@ Pebble.addEventListener('webviewclosed', (e) => {
   // messageKey, with each value wrapped as { value: X[, precision] } (Clay's
   // serialize() shape). Flatten those wrappers into `s` so each `s[k]` is the
   // bare value the rest of this handler expects.
+  const settingsBefore = window.localStorage.getItem('clay-settings');
   const raw = clay.getSettings(e.response, false);
+  // The page no longer has the retired Bluetooth / auto-battery / warning-border items, so this
+  // save dropped their stored values; the alarm migration still needs them.
+  try {
+    const restored = restoreRetiredKeys(settingsBefore, window.localStorage.getItem('clay-settings'));
+    if (restored !== null) { window.localStorage.setItem('clay-settings', restored); }
+  } catch (err) { console.log('restoring the retired settings failed ' + err); }
   const s: Record<string, any> = {};
   Object.keys(raw).forEach((k) => {
     const v = raw[k];
@@ -242,6 +249,7 @@ Pebble.addEventListener('webviewclosed', (e) => {
   dict.SettingCenterWidgetList = applied.dict.SettingCenterWidgetList;
   dict.SettingWidgetList = applied.dict.SettingWidgetList;
   dict.SettingRightWidgetList = applied.dict.SettingRightWidgetList;
+  if (applied.dict.WidgetAlarms) { dict.WidgetAlarms = applied.dict.WidgetAlarms; }   // absent = no alarms
 
   console.log('Preparing message: ' + JSON.stringify(dict));
   Pebble.sendAppMessage(dict, () => {

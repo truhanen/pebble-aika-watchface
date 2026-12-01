@@ -181,3 +181,17 @@ test('straight-through keys are all declared messageKeys; the Aika plugin settin
     assert.ok(!STRAIGHT_THROUGH_KEYS.includes(k) && !declared.has(k), k);
   });
 });
+
+test('restoreRetiredKeys puts the retired keys back after a Clay save dropped them (the alarm migration reads them)', () => {
+  const { restoreRetiredKeys } = require('../src/pkjs/config_send_keys');
+  const before = JSON.stringify({ SettingBtWarnBorder: true, SettingFallbackColumn: '1', SettingColorTime: '0', Other: 1 });
+  const after = JSON.stringify({ SettingColorTime: '5', SettingFallbackColumn: '2' });
+  const out = JSON.parse(restoreRetiredKeys(before, after));
+  assert.strictEqual(out.SettingBtWarnBorder, true);
+  assert.strictEqual(out.SettingFallbackColumn, '2', 'a key the save still has is not overwritten');
+  assert.strictEqual(out.SettingColorTime, '5');
+  assert.strictEqual(out.Other, undefined, 'only the retired keys come back');
+  assert.strictEqual(restoreRetiredKeys(before, before), null, 'nothing to restore');
+  assert.strictEqual(restoreRetiredKeys('{oops', after), null);
+  assert.strictEqual(restoreRetiredKeys(null, after), null);
+});

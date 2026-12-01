@@ -199,7 +199,7 @@ test('Font chips are width-sorted with a "default" chip first (31); Shown as is 
   assert.deepStrictEqual(chips.slice(1), dlg.FONT_PICKER_ORDER.map((i) => dlg.FONT_OPTIONS[i]));
   assert.deepStrictEqual(d.on('font'), ['default (M Gothic)']);
   d.tap('font', '2XL Leco 36');
-  d.tap('ident', 'Value & unit');
+  d.tap('ident', 'Value + unit');
   d.done().click();
   assert.deepStrictEqual(m.value(), [{ id: 10, ident: 'unit', font: 12 }]);
 });
@@ -208,29 +208,29 @@ test('Font chips are width-sorted with a "default" chip first (31); Shown as is 
 
 test('Shown as: native widgets offer what identModes says', () => {
   const { d } = open([w(10)]);
-  assert.deepStrictEqual(d.chips('ident'), ['Value & icon', 'Value & unit', 'Value', 'Icon']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value + icon', 'Value + unit', 'Value', 'Icon']);
   d.pick('DATE week number');
-  assert.deepStrictEqual(d.chips('ident'), ['Value & unit', 'Value']);
-  assert.deepStrictEqual(d.on('ident'), ['Value & unit']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
+  assert.deepStrictEqual(d.on('ident'), ['Value + unit']);
 });
 
 test('Shown as: a plugin value without an icon offers VU / V', () => {
   const { d } = open();
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.chips('ident'), ['Value & unit', 'Value']);
-  assert.deepStrictEqual(d.on('ident'), ['Value & unit']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
+  assert.deepStrictEqual(d.on('ident'), ['Value + unit']);
 });
 
 test('Shown as: a plugin value with an icon property offers VI / VU / V / I', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('ident'), ['Value & unit', 'Value']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
   d.tap('icon', 'Condition');
-  assert.deepStrictEqual(d.chips('ident'), ['Value & icon', 'Value & unit', 'Value', 'Icon']);
-  assert.deepStrictEqual(d.on('ident'), ['Value & icon']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value + icon', 'Value + unit', 'Value', 'Icon']);
+  assert.deepStrictEqual(d.on('ident'), ['Value + icon']);
   d.tap('icon', 'none');
-  assert.deepStrictEqual(d.chips('ident'), ['Value & unit', 'Value']);
-  assert.deepStrictEqual(d.on('ident'), ['Value & unit']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
+  assert.deepStrictEqual(d.on('ident'), ['Value + unit']);
 });
 
 test('Shown as: a plugin icon property is I only, fixed', () => {
@@ -251,7 +251,7 @@ test('switching the reading to an icon and back keeps a valid identifier', () =>
   d.tap('ident', 'Value');
   d.tap('reading', 'Condition icon');
   d.tap('reading', 'High');
-  assert.deepStrictEqual(d.on('ident'), ['Value & unit'], 'back on a value the invalid \u25C9 falls back to the first mode');
+  assert.deepStrictEqual(d.on('ident'), ['Value + unit'], 'back on a value the invalid \u25C9 falls back to the first mode');
 });
 
 // ------------------------------------------------------------------ 32-selection limit
@@ -334,7 +334,7 @@ test('a saved plugin row without the catalogue: stored label, "plugin not availa
   assert.deepStrictEqual(d.current(), []);
   assert.ok(/WEATHER Temperature · Jyväskylä: plugin not available/.test(d.note()));
   assert.deepStrictEqual(d.rowKeys(), ['ident', 'font'], 'no plugin chips without the catalogue');
-  assert.deepStrictEqual(d.chips('ident'), ['Value & unit', 'Value']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
   assert.ok(!d.doneDisabled());
   d.tap('font', 'L Leco'); d.tap('ident', 'Value');
   d.done().click();
@@ -441,7 +441,7 @@ test('leaving a series reading drops Function / Window and the statistic; an ico
 
 test('a series reading with an icon property keeps both and offers VI / VU / V / I', () => {
   const { m, d } = open([plug(Object.assign({}, HOURLY, { iconProperty: 'condition' }), 'icon')]);
-  assert.deepStrictEqual(d.chips('ident'), ['Value & icon', 'Value & unit', 'Value', 'Icon']);
+  assert.deepStrictEqual(d.chips('ident'), ['Value + icon', 'Value + unit', 'Value', 'Icon']);
   d.done().click();
   assert.strictEqual(m.value()[0].sel.iconProperty, 'condition');
 });

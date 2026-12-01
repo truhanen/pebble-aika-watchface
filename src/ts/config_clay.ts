@@ -158,7 +158,7 @@ const config = [
         '▲ / ▼, remove with ✕, and add more with “+ Add widget”. At most 32 different ' +
         'plugin readings can be used across the three lists.<br><br>' +
         'The <b>Shown as</b> choice in the widget dialog picks what is shown with the value: ' +
-        '<b>Value &amp; icon</b> (battery, steps, heart rate, …), <b>Value &amp; unit</b> ' +
+        '<b>Value + icon</b> (battery, steps, heart rate, …), <b>Value + unit</b> ' +
         '(%, °C, h, bpm, a coin code, …), <b>Value</b> alone (shorter, so more fits along ' +
         'the edge) or the <b>Icon</b> alone. Each row shows it in short at its end: ' +
         '<b>VI</b>, <b>VU</b>, <b>V</b> or <b>I</b>. ' +

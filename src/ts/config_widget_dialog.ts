@@ -64,7 +64,7 @@ export const AIKA_PLUGIN = '55a7038e-c87b-432a-8816-50108f72670c';
 // Button labels: V = the value is shown, I = the icon symbol, U = the unit.
 export const IDENT_GLYPH: any = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
 // The dialog's "Shown as" chips use words; the row summaries keep the compact glyphs above.
-export const IDENT_WORD: any = { icon: 'Value & icon', unit: 'Value & unit', none: 'Value', iconly: 'Icon' };
+export const IDENT_WORD: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value', iconly: 'Icon' };
 export const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
 
 // ---- identifier modes

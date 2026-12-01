@@ -81,7 +81,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // Button labels: V = the value is shown, I = the icon symbol, U = the unit.
   const IDENT_GLYPH: any = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
   // The dialog's "Shown as" chips use words; the row summaries keep the compact glyphs above.
-  const IDENT_WORD: any = { icon: 'Value & icon', unit: 'Value & unit', none: 'Value', iconly: 'Icon' };
+  const IDENT_WORD: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value', iconly: 'Icon' };
   const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
 
   // ---- identifier modes

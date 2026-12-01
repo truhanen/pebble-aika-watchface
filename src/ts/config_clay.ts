@@ -225,7 +225,7 @@ const config = [
   {
     type: 'section',
     items: [
-      { type: 'heading', id: 'heading-electricity', defaultValue: 'Aika plugin: Electricity' },
+      { type: 'heading', id: 'heading-electricity', defaultValue: 'Electricity plugin' },
       { type: 'text', id: 'elec-plugin-help', defaultValue:
         'These settings configure Aika\'s own phone plugin (Finnish spot prices from ' +
         'porssisahko.net); other watchfaces that use Aika\'s plugin see the same data. ' +
@@ -270,7 +270,7 @@ const config = [
   {
     type: 'section',
     items: [
-      { type: 'heading', id: 'heading-crypto', defaultValue: 'Aika plugin: Crypto & currency' },
+      { type: 'heading', id: 'heading-crypto', defaultValue: 'Crypto & currency plugin' },
       { type: 'text', id: 'finance-plugin-help', defaultValue:
         'These lists configure Aika\'s own phone plugin (also usable by other watchfaces): ' +
         'each coin or pair becomes an instance of FINANCE Aika: crypto / currency in the widget picker. ' +

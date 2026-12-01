@@ -754,11 +754,11 @@ export function cleanAlarm(raw: any, kind: string): any {
   if (raw.replace === 'widget' || raw.replace === 'empty') { out.replace = 'empty'; }
   return (out.border || out.vibe || out.highlight || out.replace) ? out : null;
 }
-// The compact marker of a row summary: "⚠ ≤10", a boolean "⚠ =Off"; '' without a (complete) alarm.
+// The compact marker of a row summary: "⚠≤10", a boolean "⚠=Off"; '' without a (complete) alarm.
 export function alarmSummary(e: any): string {
   const a = e ? cleanAlarm(e.alarm, alarmKind(e)) : null;
   if (!a) { return ''; }
-  return '⚠ ' + ALARM_OP_GLYPH[a.op] + (alarmKind(e) === 'b' ? (a.value === 1 ? 'On' : 'Off') : String(a.value));
+  return '⚠' + ALARM_OP_GLYPH[a.op] + (alarmKind(e) === 'b' ? (a.value === 1 ? 'On' : 'Off') : String(a.value));
 }
 // Why the dialog's alarm is not complete yet ('' = fine or none): Done stays disabled.
 export function alarmInvalid(row: any): string {

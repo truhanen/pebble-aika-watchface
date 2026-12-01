@@ -51,11 +51,11 @@ test('parseAlarmValue: decimals with a point or comma, a minus; nothing else', (
   ['', 'abc', '1e3', '1.2.3', '--1', '9999999999'].forEach((t) => assert.strictEqual(dlg.parseAlarmValue(t), null, t));
 });
 
-test('alarmSummary: "⚠ ≤10", booleans "⚠ =Off"; none without an alarm', () => {
-  assert.strictEqual(dlg.alarmSummary(w(2, 31, { op: 'le', value: 10, vibe: true })), '⚠ ≤10');
-  assert.strictEqual(dlg.alarmSummary(w(22, 31, { op: 'lt', value: 1.5, border: true })), '⚠ <1.5');
-  assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 0, replace: 'empty' })), '⚠ =Off');
-  assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 1, vibe: true })), '⚠ =On');
+test('alarmSummary: "⚠≤10", booleans "⚠=Off"; none without an alarm', () => {
+  assert.strictEqual(dlg.alarmSummary(w(2, 31, { op: 'le', value: 10, vibe: true })), '⚠≤10');
+  assert.strictEqual(dlg.alarmSummary(w(22, 31, { op: 'lt', value: 1.5, border: true })), '⚠<1.5');
+  assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 0, replace: 'empty' })), '⚠=Off');
+  assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 1, vibe: true })), '⚠=On');
   assert.strictEqual(dlg.alarmSummary(w(2)), '');
   assert.strictEqual(dlg.alarmSummary(w(30, 31, { op: 'le', value: 10, vibe: true })), '', 'a date is not alarmable');
 });
@@ -84,7 +84,7 @@ test('dialog: a battery row: condition chips, number + unit, signals, Replace; D
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val').value, '10', 'the typed text survives a chip tap');
   d.done().click();
   assert.deepStrictEqual(m.value()[0].alarm, { op: 'le', value: 10, vibe: true, replace: 'empty' });
-  assert.ok(/⚠ ≤10/.test(m.label(0)), m.label(0));
+  assert.ok(/⚠≤10/.test(m.label(0)), m.label(0));
   assert.ok(m.root.querySelector('.wl-alm'));
 });
 
@@ -135,7 +135,7 @@ test('dialog: a boolean (Bluetooth 38) gets On / Off chips instead of the number
   d.tap('arep', 'Only on alarm');
   d.done().click();
   assert.deepStrictEqual(m.value()[0].alarm, { op: 'eq', value: 0, vibe: true, replace: 'empty' });
-  assert.ok(/⚠ =Off/.test(m.label(0)));
+  assert.ok(/⚠=Off/.test(m.label(0)));
   const d2 = m.open(0);
   d2.tap('abool', 'On');
   d2.done().click();
@@ -212,7 +212,7 @@ test('component value: members and non-alarmable rows carry no alarm, whatever w
 test('row summary: the marker sits in the label, which wraps to as many lines as it needs', () => {
   const m = mount([w(2, 31, { op: 'le', value: 10, vibe: true })], { catalogue: SAMPLE_CATALOGUE });
   const lbl = m.root.querySelector('.wl-lbl');
-  assert.ok(lbl.querySelector('.wl-alm') && /BATTERY percentage\s+⚠ ≤10/.test(lbl.textContent), lbl.textContent);
+  assert.ok(lbl.querySelector('.wl-alm') && /BATTERY percentage\s+⚠≤10/.test(lbl.textContent), lbl.textContent);
   const { component } = require('./widget_list_harness');
   assert.doesNotMatch(component.style, /\.wl-lbl\{[^}]*line-clamp/);   // no ellipsis: the row grows
 });

@@ -60,12 +60,29 @@ test('running plugin.js registers a source handler on the plugin host Pebble', (
   const src = fs.readFileSync(path.join(root, 'plugin.js'), 'utf8');
   let handler = null;
   const sandbox = { Pebble: { registerSourceHandler(fn) { handler = fn; } }, localStorage: { getItem: () => null, setItem() {} },
-    XMLHttpRequest: function () {}, console: { log() {} }, Date, JSON, Math };
-  new Function('Pebble', 'localStorage', 'XMLHttpRequest', 'console', src)(sandbox.Pebble, sandbox.localStorage, sandbox.XMLHttpRequest, sandbox.console);
+    console: { log() {} } };
+  new Function('Pebble', 'localStorage', 'console', src)(sandbox.Pebble, sandbox.localStorage, sandbox.console);
   assert.strictEqual(typeof handler, 'function');
   let out = null;
   handler({ kind: 'source', category: 'nothing', item: 'x' }, { data(e) { out = { data: e }; }, error(c) { out = { error: c }; } });
   assert.deepStrictEqual(out, { error: 'INVALID_REQUEST' });
+});
+
+test('plugin.js never touches XMLHttpRequest (the plugin host has none): it fetches with fetch', async () => {
+  const src = fs.readFileSync(path.join(root, 'plugin.js'), 'utf8');
+  assert.ok(!/XMLHttpRequest/.test(src));
+  let handler = null;
+  const urls = [];
+  const fakeFetch = (url) => { urls.push(url); return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify({ prices: [] })) }); };
+  // XMLHttpRequest is not a parameter: a use would be a ReferenceError in node, as in the plugin host
+  new Function('Pebble', 'localStorage', 'console', 'fetch', src)(
+    { registerSourceHandler(fn) { handler = fn; } }, { getItem: () => null, setItem() {} }, { log() {} }, fakeFetch);
+  assert.strictEqual(typeof globalThis.XMLHttpRequest, 'undefined');
+  const out = await new Promise((resolve) => {
+    handler({ kind: 'source', category: 'electricity', item: 'spot_price' }, { data(e) { resolve({ data: e }); }, error(c) { resolve({ error: c }); } });
+  });
+  assert.deepStrictEqual(urls, ['https://api.porssisahko.net/v2/latest-prices.json']);
+  assert.ok(out.error, 'an empty price table is an error, but the request went through fetch');
 });
 
 test('the build hooks: wscript bundles plugin.js, plugin.js is gitignored, the Makefile has the target', () => {

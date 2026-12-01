@@ -6,13 +6,13 @@
    plugin host evaluates it cold per request; it only registers the source handler. */
 
 import { handleSource } from './source';
-import { xhrRequest } from '../http';
+import { fetchText } from './fetch';
 
 Pebble.registerSourceHandler!((request: any, respond: any) => {
   handleSource(request, {
     now: () => Date.now(),
     getItem: (k) => localStorage.getItem(k),
     setItem: (k, v) => { localStorage.setItem(k, v); },
-    get: (url, done) => xhrRequest(url, 'GET', (text) => done(null, text), (msg) => done(msg, '')),
+    get: (url, done) => fetchText(url, done),
   }, respond);
 });

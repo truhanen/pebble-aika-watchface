@@ -212,3 +212,26 @@ test('every property and shape the sources emit is declared in package.json pebb
   check('finance', 'currency', run(makeEnv({ now: NOW_MS, store: cfgStore(clayCur), responses: {
     'https://open.er-api.com/v6/latest/EUR': { rates: { USD: 1, SEK: 1 } }, 'https://open.er-api.com/v6/latest/USD': { rates: { JPY: 1 } } } }), 'finance', 'currency').data);
 });
+
+/***** fetchText (the plugin's HTTP GET over the host's fetch) *****/
+
+const { fetchText } = require('../src/pkjs/plugin/fetch');
+const withFetch = async (impl, fn) => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = impl;
+  try { return await fn(); } finally { globalThis.fetch = saved; }
+};
+const callFetchText = (url) => new Promise((resolve) => {
+  const calls = [];
+  fetchText(url, (err, text) => { calls.push([err, text]); setTimeout(() => resolve(calls), 5); });
+});
+
+test('fetchText: a 200 gives the body, a non-2xx and a rejection give an error, done fires once', async () => {
+  assert.strictEqual(typeof XMLHttpRequest, 'undefined', 'the fake host has no XMLHttpRequest');
+  const ok = await withFetch(() => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('body') }), () => callFetchText('u'));
+  assert.deepStrictEqual(ok, [[null, 'body']]);
+  const bad = await withFetch(() => Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('x') }), () => callFetchText('u'));
+  assert.deepStrictEqual(bad, [['HTTP 503', '']]);
+  const net = await withFetch(() => Promise.reject(new TypeError('fetch failed: u')), () => callFetchText('u'));
+  assert.deepStrictEqual(net, [['fetch failed: u', '']]);
+});

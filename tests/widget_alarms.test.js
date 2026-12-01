@@ -209,12 +209,12 @@ test('component value: members and non-alarmable rows carry no alarm, whatever w
   assert.strictEqual(v[4].alarm, undefined, 'an alarm without a signal is dropped');
 });
 
-test('row summary: the marker sits in the label, which still clamps to two lines', () => {
+test('row summary: the marker sits in the label, which wraps to as many lines as it needs', () => {
   const m = mount([w(2, 31, { op: 'le', value: 10, vibe: true })], { catalogue: SAMPLE_CATALOGUE });
   const lbl = m.root.querySelector('.wl-lbl');
   assert.ok(lbl.querySelector('.wl-alm') && /BATTERY percentage\s+⚠ ≤10/.test(lbl.textContent), lbl.textContent);
   const { component } = require('./widget_list_harness');
-  assert.match(component.style, /\.wl-lbl\{[^}]*-webkit-line-clamp:2/);
+  assert.doesNotMatch(component.style, /\.wl-lbl\{[^}]*line-clamp/);   // no ellipsis: the row grows
 });
 
 /***** WidgetAlarms bytes *****/

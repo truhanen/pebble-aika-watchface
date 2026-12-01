@@ -1606,8 +1606,7 @@ const widgetListComponent = {
     '.wl-sum{flex:1 1 0;min-width:0;display:flex;align-items:center;min-height:2.4rem;padding:0.15rem 0.4rem;' +
       'box-sizing:border-box;background-color:#767676;color:#fff;border-radius:0.3rem;font-size:.8rem;' +
       'line-height:1.15;cursor:pointer}' +
-    '.wl-lbl{flex:1 1 0;min-width:0;overflow:hidden;word-break:break-word;display:-webkit-box;' +
-      '-webkit-box-orient:vertical;-webkit-line-clamp:2}' +
+    '.wl-lbl{flex:1 1 0;min-width:0;word-break:break-word}' +
     '.wl-alm{white-space:nowrap;color:#ffd24d;font-weight:bold}' +
     '.wl-fnt{flex:0 0 auto;margin-left:.3rem;min-width:1.6rem;text-align:right;font-size:.68rem;color:#fff;white-space:nowrap}' +
     '.wl-def{color:#c8c8c8}' +

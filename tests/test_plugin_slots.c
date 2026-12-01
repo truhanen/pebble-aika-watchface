@@ -4,6 +4,7 @@
 #include "plugin_slots.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define US "\x1f"
@@ -149,6 +150,58 @@ int main(void) {
     PluginTime_format(13, 40, false, false, b, sizeof(b)); assert(strcmp(b, "1:40") == 0);
     PluginTime_format(12, 0, false, false, b, sizeof(b));  assert(strcmp(b, "12:00") == 0);
     PluginTime_format(3, 15, true, true, b, sizeof(b));    assert(strcmp(b, "3:15+") == 0);   // a later day
+  }
+
+  // ---- icon RLE round trips ----
+  {
+    srand(12345);
+    static const uint8_t dims[][2] = {{1,1},{2,1},{1,7},{15,12},{23,23},{30,24},{45,45},{46,46},{7,46},{46,3}};
+    for (unsigned d = 0; d < sizeof(dims) / sizeof(dims[0]); d++) {
+      uint8_t w = dims[d][0], h = dims[d][1];
+      size_t stride = (w + 1) / 2, bytes = (size_t)h * stride;
+      uint8_t src[PLUGIN_ICON_MAX_PIXELS], dec[PLUGIN_ICON_MAX_PIXELS], enc[2 * PLUGIN_ICON_MAX_PIXELS + 8];
+      for (int mode = 0; mode < 4; mode++) {   // 0 random 0..2, 1 all clear, 2 all black, 3 mostly one value
+        memset(src, 0, sizeof(src));
+        for (uint8_t y = 0; y < h; y++) {
+          for (uint8_t x = 0; x < w; x++) {
+            uint8_t v = mode == 0 ? (uint8_t)(rand() % 3) : mode == 1 ? 2 : mode == 2 ? 0 : (rand() % 20 ? 2 : 1);
+            src[y * stride + x / 2] |= (x & 1) ? v : (uint8_t)(v << 4);
+          }
+        }
+        size_t n = PluginIcon_rleEncode(src, w, h, enc, sizeof(enc));
+        assert(n > 0);
+        if (mode == 1) { assert(n == ((size_t)w * h + 63) / 64); }   // runs cross rows, 64 per byte
+        memset(dec, 0xAA, sizeof(dec));
+        assert(PluginIcon_rleDecode(enc, n, w, h, dec));
+        assert(memcmp(src, dec, bytes) == 0);
+        if (n > 1) {   // too short / too long / wrong size are refused
+          assert(!PluginIcon_rleDecode(enc, n - 1, w, h, dec));
+        }
+        enc[n] = 0x80;   // one more valid run (index 2, run 1)
+        assert(!PluginIcon_rleDecode(enc, n + 1, w, h, dec));
+        assert(!PluginIcon_rleDecode(enc, n, (uint8_t)(w == 46 ? 45 : w + 1), h, dec));   // wrong size
+      }
+    }
+    // Worst case: 46 x 46 alternating (no runs) needs one byte per pixel: 2116 bytes.
+    uint8_t src[PLUGIN_ICON_MAX_PIXELS], enc[2200], dec[PLUGIN_ICON_MAX_PIXELS];
+    for (int i = 0; i < PLUGIN_ICON_MAX_PIXELS; i++) { src[i] = 0x01; }   // 0,1,0,1...
+    assert(PluginIcon_rleEncode(src, 46, 46, enc, sizeof(enc)) == 46u * 46u);
+    assert(PluginIcon_rleEncode(src, 46, 46, enc, 253) == 0);            // does not fit the cap
+    assert(PluginIcon_rleDecode(enc, 46 * 46, 46, 46, dec) && memcmp(src, dec, sizeof(dec)) == 0);
+    // An index above 2 cannot be coded, an index-3 byte cannot be decoded; bad sizes are refused.
+    uint8_t bad[2] = { 0x30, 0x00 };
+    assert(PluginIcon_rleEncode(bad, 2, 1, enc, sizeof(enc)) == 0);
+    uint8_t three = 0xC1;   // index 3, run 2
+    assert(!PluginIcon_rleDecode(&three, 1, 2, 1, dec));
+    assert(PluginIcon_rleEncode(src, 0, 5, enc, sizeof(enc)) == 0 && PluginIcon_rleEncode(src, 47, 5, enc, sizeof(enc)) == 0);
+    assert(!PluginIcon_rleDecode(enc, 1, 0, 5, dec));
+    // Pad nibble of an odd width is ignored on encode and zero on decode.
+    uint8_t odd[2] = { 0x21, 0x2F };   // 3 x 1: pixels 2, 1, 2 and a junk pad nibble
+    size_t n = PluginIcon_rleEncode(odd, 3, 1, enc, sizeof(enc));
+    assert(n == 3 && PluginIcon_rleDecode(enc, n, 3, 1, dec) && dec[0] == 0x21 && dec[1] == 0x20);
+    // A cropped mono cloud-like glyph (mostly runs) stays far below the per-key limit.
+    memset(src, 0x22, sizeof(src));
+    assert(PluginIcon_rleEncode(src, 30, 24, enc, sizeof(enc)) == (30u * 24u + 63) / 64);
   }
 
   printf("PASS\n");

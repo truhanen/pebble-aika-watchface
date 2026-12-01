@@ -12,6 +12,15 @@
 #define PLUGIN_SLOTS_PER_BLOB   8
 #define PLUGIN_PERSIST_BLOBS    (PLUGIN_SLOT_COUNT / PLUGIN_SLOTS_PER_BLOB)
 
+// Icons: one persist value per slot, key PLUGIN_ICON_PERSIST_KEY_BASE + slot (330..361): [w][h][RLE bytes]
+// (PluginIcon_rleEncode; at most 2 + 254 bytes). The sum over all slots is capped at
+// PLUGIN_ICON_PERSIST_BUDGET bytes. The 4 KB store holds settings (<= 256 + 4), poll state (12),
+// battery days (blob + version), slot blobs (864) = ~1.3 KB at most, leaving ~2.7 KB; 1.8 KB for icons
+// keeps ~0.9 KB spare. An icon that does not encode into one value or does not fit the budget is
+// shown but not persisted (it comes back with the phone's cold refresh).
+#define PLUGIN_ICON_PERSIST_KEY_BASE 330
+#define PLUGIN_ICON_PERSIST_BUDGET   1800
+
 #define PLUGIN_WID_BASE 144       // widget ids [144, 144+PLUGIN_SLOT_COUNT) = 144-175
 
 extern PluginSlot Plugin_slots[PLUGIN_SLOT_COUNT];
@@ -24,10 +33,10 @@ void        Plugin_parse(const char *data);   // apply a PluginData string + per
 PluginSlot *Plugin_find(uint8_t wid);         // slot with data for a wid, or NULL
 
 // Icon slots (hasIcon: an icon-only slot, or a value slot whose item icon is shown beside the
-// value): the bitmap arrives in its own message and is NOT persisted (32 x ~290 bytes would
-// not fit the 4 KB persist store), so after a restart the icon is missing until the phone
-// resends it: Plugin_find() still returns the slot (so the widget keeps its place) while
-// Plugin_iconMissing() makes main.c ask for a cold refresh.
+// value): the bitmap arrives in its own message and is persisted RLE-coded (see above), so it
+// shows at once after a restart. An icon that was not persisted (too big for the budget) is missing
+// until the phone resends it: Plugin_find() still returns the slot (so the widget keeps its place)
+// while Plugin_iconMissing() makes main.c ask for a cold refresh.
 bool      Plugin_isIconWid(uint8_t wid);       // plugin widget whose slot is an icon-only slot (kind ICON)
 GBitmap  *Plugin_icon(uint8_t wid);            // the slot's bitmap (either kind), or NULL when none (yet)
 bool      Plugin_iconMissing(uint8_t wid);     // slot expecting a bitmap (hasIcon) without one

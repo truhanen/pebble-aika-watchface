@@ -32,7 +32,8 @@ typedef struct {
   uint8_t has;                 // 1 once the phone has sent this slot (even as "--")
   uint8_t kind;                // PLUGIN_KIND_*
   uint8_t hasIcon;             // 1: a bitmap belongs to this slot (always for kind ICON; also a
-                               // value slot with an icon property). The bitmap itself is not persisted.
+                               // value slot with an icon property). The bitmap is persisted separately
+                               // (RLE, keys PLUGIN_ICON_PERSIST_KEY_BASE + slot; see plugin.c).
 } PluginSlot;
 
 // Apply the records in `data` to slots[PLUGIN_SLOT_COUNT] IN PLACE (slots the message
@@ -69,3 +70,18 @@ void PluginIcon_copyRows(uint8_t *dst, uint16_t dstStride, const uint8_t *src, u
 // GColor8 byte given the widget's stroke / fill colour bytes: black -> `stroke`,
 // white -> `fill`, clear -> 0x00 (transparent).
 uint8_t PluginIcon_colour(uint8_t idx, uint8_t stroke, uint8_t fill);
+
+/***** icon persistence: run-length coding of the 2-bit class values *****/
+// One byte = (index << 6) | (run - 1): index 0..2 (3 is invalid), run 1..64 (a longer run
+// continues in the next byte). The pixel stream is the icon row by row (x = 0..w-1, the
+// padding nibble of an odd width is not part of it), so a run may continue across rows.
+#define PLUGIN_ICON_RLE_MAX_RUN 64
+
+// Encode w x h source pixels (rows of ceil(w/2) bytes, high nibble first) into `out`
+// (capacity `cap`). Returns the encoded length, or 0 when an index > 2 occurs, the arguments
+// are invalid (w, h not 1..46) or the result does not fit `cap`.
+size_t PluginIcon_rleEncode(const uint8_t *pixels, uint8_t w, uint8_t h, uint8_t *out, size_t cap);
+
+// Decode into `pixels` (h * ceil(w/2) bytes; the padding nibble of each row is zeroed). Returns
+// true iff `enc` decodes to exactly w * h valid pixels (no short, long or index-3 data).
+bool PluginIcon_rleDecode(const uint8_t *enc, size_t len, uint8_t w, uint8_t h, uint8_t *pixels);

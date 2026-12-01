@@ -14,6 +14,15 @@ _Static_assert(PLUGIN_SLOTS_PER_BLOB * PLUGIN_PERSIST_BLOBS == PLUGIN_SLOT_COUNT
 PluginSlot Plugin_slots[PLUGIN_SLOT_COUNT];
 static GBitmap *s_icons[PLUGIN_SLOT_COUNT];   // one blank 4bpp-palette bitmap per received icon
 
+static uint16_t s_stored[PLUGIN_SLOT_COUNT];   // persisted icon bytes per slot (0 = none)
+
+#define ICON_ENC_CAP (PERSIST_DATA_MAX_LENGTH - 2)
+_Static_assert(PLUGIN_ICON_PERSIST_BUDGET < 4096 - 1500, "icon budget leaves too little of the 4 KB store");
+
+static void forget_stored(uint8_t i) {
+  if (s_stored[i]) { persist_delete(PLUGIN_ICON_PERSIST_KEY_BASE + i); s_stored[i] = 0; }
+}
+
 static void free_icon(uint8_t i) {
   if (s_icons[i]) { gbitmap_destroy(s_icons[i]); s_icons[i] = NULL; }   // frees its palette too
 }
@@ -31,7 +40,7 @@ static void save(void) {
 void Plugin_parse(const char *data) {
   if (PluginSlots_parse(data, Plugin_slots) > 0) {
     for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a slot that no longer has an icon drops its bitmap
-      if (!Plugin_slots[i].hasIcon) { free_icon(i); }
+      if (!Plugin_slots[i].hasIcon) { free_icon(i); forget_stored(i); }
     }
     save();
   }
@@ -52,19 +61,69 @@ bool Plugin_iconMissing(uint8_t wid) {
       && Plugin_icon(wid) == NULL;
 }
 
+// Build the slot's bitmap from rows of ceil(w/2) bytes; the palette is tinted at draw time.
+static bool build_icon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, const uint8_t *pixels) {
+  GColor *pal = (GColor *)malloc(16 * sizeof(GColor));   // 4bpp palette: 16 entries
+  if (!pal) { return false; }
+  memset(pal, 0, 16 * sizeof(GColor));
+  GBitmap *bmp = gbitmap_create_blank_with_palette(GSize(w, h), GBitmapFormat4BitPalette, pal, true);
+  if (!bmp) { free(pal); return false; }
+  PluginIcon_copyRows(gbitmap_get_data(bmp), gbitmap_get_bytes_per_row(bmp), pixels, w, h);
+  for (uint8_t i = 0; i < PLUGIN_ICON_PALETTE_LEN; i++) { pal[i].argb = palette[i]; }
+  free_icon(slot);
+  s_icons[slot] = bmp;
+  return true;
+}
+
+// Persist the icon ([w][h][RLE]) unless the identical record is already stored; an icon that does
+// not encode into one value or would exceed the budget is not stored (and its old record is dropped).
+static void persist_icon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *pixels) {
+  const uint32_t key = PLUGIN_ICON_PERSIST_KEY_BASE + slot;
+  uint8_t *rec = (uint8_t *)malloc(2 * PERSIST_DATA_MAX_LENGTH);   // heap, not the small app stack
+  if (!rec) { return; }
+  size_t n = PluginIcon_rleEncode(pixels, w, h, rec + 2, ICON_ENC_CAP);
+  uint32_t total = 0;
+  for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) { if (i != slot) { total += s_stored[i]; } }
+  if (n == 0 || total + n + 2 > PLUGIN_ICON_PERSIST_BUDGET) {
+    forget_stored(slot);
+  } else {
+    rec[0] = w; rec[1] = h;
+    const size_t len = n + 2;
+    if (!(s_stored[slot] == len && persist_get_size(key) == (int)len
+          && persist_read_data(key, rec + PERSIST_DATA_MAX_LENGTH, len) == (int)len
+          && memcmp(rec, rec + PERSIST_DATA_MAX_LENGTH, len) == 0)) {
+      s_stored[slot] = persist_write_data(key, rec, len) == (int)len ? (uint16_t)len : 0;
+    }
+  }
+  free(rec);
+}
+
 void Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, uint16_t paletteLen,
                     const uint8_t *pixels, uint16_t pixelLen) {
   if (slot >= PLUGIN_SLOT_COUNT || !Plugin_slots[slot].has || !Plugin_slots[slot].hasIcon || !palette || !pixels
       || !PluginIcon_valid(w, h, paletteLen, pixelLen)) { return; }
-  GColor *pal = (GColor *)malloc(16 * sizeof(GColor));   // 4bpp palette: 16 entries
-  if (!pal) { return; }
-  memset(pal, 0, 16 * sizeof(GColor));
-  GBitmap *bmp = gbitmap_create_blank_with_palette(GSize(w, h), GBitmapFormat4BitPalette, pal, true);
-  if (!bmp) { free(pal); return; }
-  PluginIcon_copyRows(gbitmap_get_data(bmp), gbitmap_get_bytes_per_row(bmp), pixels, w, h);
-  for (uint8_t i = 0; i < PLUGIN_ICON_PALETTE_LEN; i++) { pal[i].argb = palette[i]; }   // tinted at draw time
-  free_icon(slot);
-  s_icons[slot] = bmp;
+  if (build_icon(slot, w, h, palette, pixels)) { persist_icon(slot, w, h, pixels); }
+}
+
+// Restore the persisted icons of the slots that still expect one; anything else is deleted.
+static void load_icons(void) {
+  static const uint8_t palette[PLUGIN_ICON_PALETTE_LEN] = { 0xC0, 0xFF, 0x00 };   // black, white, clear
+  uint8_t *buf = (uint8_t *)malloc(PERSIST_DATA_MAX_LENGTH + PLUGIN_ICON_MAX_PIXELS);
+  for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {
+    const uint32_t key = PLUGIN_ICON_PERSIST_KEY_BASE + i;
+    if (!persist_exists(key)) { continue; }
+    const int len = persist_get_size(key);
+    bool ok = buf && Plugin_slots[i].has && Plugin_slots[i].hasIcon && len > 3 && len <= PERSIST_DATA_MAX_LENGTH
+        && persist_read_data(key, buf, len) == len;
+    if (ok) {
+      const uint8_t w = buf[0], h = buf[1];
+      uint8_t *pix = buf + PERSIST_DATA_MAX_LENGTH;
+      ok = w >= 1 && w <= PLUGIN_ICON_MAX_DIM && h >= 1 && h <= PLUGIN_ICON_MAX_DIM
+        && PluginIcon_rleDecode(buf + 2, (size_t)len - 2, w, h, pix) && build_icon(i, w, h, palette, pix);
+    }
+    if (ok) { s_stored[i] = (uint16_t)len; } else { persist_delete(key); }
+  }
+  free(buf);
 }
 
 void Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill) {
@@ -87,6 +146,7 @@ PluginSlot *Plugin_find(uint8_t wid) {
 
 void Plugin_init() {
   memset(Plugin_slots, 0, sizeof(Plugin_slots));
+  memset(s_stored, 0, sizeof(s_stored));
   // A blob of another size (an older build's slot layout) is dropped, not misread.
   for (int b = 0; b < PLUGIN_PERSIST_BLOBS; b++) {
     const uint32_t key = PLUGIN_PERSIST_KEY_BASE + b;
@@ -102,4 +162,5 @@ void Plugin_init() {
     Plugin_slots[i].value[PLUGIN_VALUE_LEN - 1] = '\0';
     Plugin_slots[i].unit[PLUGIN_UNIT_LEN - 1] = '\0';
   }
+  load_icons();
 }

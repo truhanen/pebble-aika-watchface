@@ -108,3 +108,47 @@ void PluginIcon_copyRows(uint8_t *dst, uint16_t dstStride, const uint8_t *src, u
 uint8_t PluginIcon_colour(uint8_t idx, uint8_t stroke, uint8_t fill) {
   return idx == 0 ? stroke : (idx == 1 ? fill : 0x00);
 }
+
+static uint8_t pixel_at(const uint8_t *pixels, uint8_t w, uint8_t x, uint8_t y) {
+  uint8_t b = pixels[(size_t)y * ((w + 1) / 2) + x / 2];
+  return (x & 1) ? (b & 0x0F) : (b >> 4);
+}
+
+size_t PluginIcon_rleEncode(const uint8_t *pixels, uint8_t w, uint8_t h, uint8_t *out, size_t cap) {
+  if (!pixels || !out || w < 1 || w > PLUGIN_ICON_MAX_DIM || h < 1 || h > PLUGIN_ICON_MAX_DIM) { return 0; }
+  size_t n = 0;
+  int cur = -1, run = 0;
+  for (uint8_t y = 0; y < h; y++) {
+    for (uint8_t x = 0; x < w; x++) {
+      uint8_t v = pixel_at(pixels, w, x, y);
+      if (v > 2) { return 0; }
+      if (v == cur && run < PLUGIN_ICON_RLE_MAX_RUN) { run++; continue; }
+      if (run > 0) {
+        if (n >= cap) { return 0; }
+        out[n++] = (uint8_t)((cur << 6) | (run - 1));
+      }
+      cur = v; run = 1;
+    }
+  }
+  if (n >= cap) { return 0; }
+  out[n++] = (uint8_t)((cur << 6) | (run - 1));
+  return n;
+}
+
+bool PluginIcon_rleDecode(const uint8_t *enc, size_t len, uint8_t w, uint8_t h, uint8_t *pixels) {
+  if (!enc || !pixels || w < 1 || w > PLUGIN_ICON_MAX_DIM || h < 1 || h > PLUGIN_ICON_MAX_DIM) { return false; }
+  const size_t total = (size_t)w * h;
+  size_t pos = 0;
+  memset(pixels, 0, (size_t)h * ((w + 1) / 2));
+  for (size_t i = 0; i < len; i++) {
+    uint8_t v = enc[i] >> 6;
+    size_t run = (size_t)(enc[i] & 0x3F) + 1;
+    if (v > 2 || pos + run > total) { return false; }
+    for (size_t k = 0; k < run; k++, pos++) {
+      uint8_t x = (uint8_t)(pos % w), y = (uint8_t)(pos / w);
+      uint8_t *b = &pixels[(size_t)y * ((w + 1) / 2) + x / 2];
+      *b |= (x & 1) ? v : (uint8_t)(v << 4);
+    }
+  }
+  return pos == total;
+}

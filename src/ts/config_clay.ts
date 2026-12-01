@@ -139,7 +139,15 @@ const config = [
     type: 'section',
     items: [
       { type: 'heading', defaultValue: 'Widgets' },
+      // Collapsed by default: a native <details> (Clay's text item renders HTML); the <style> swaps
+      // the two summary labels so it reads "Show help ▸" / "Hide help ▾" (tests/config_widgets_help.test.js).
       { type: 'text', id: 'widgets-help', defaultValue:
+        '<style>#widgets-help details>summary{cursor:pointer;list-style:none;font-weight:bold;padding:4px 0}' +
+        '#widgets-help details>summary::-webkit-details-marker{display:none}' +
+        '#widgets-help .help-hide,#widgets-help details[open] .help-show{display:none}' +
+        '#widgets-help details[open] .help-hide{display:inline}</style>' +
+        'Widgets are placed in three lists (center column, left and right edge); tap a row to choose its widget.' +
+        '<details><summary><span class="help-show">Show help ▸</span><span class="help-hide">Hide help ▾</span></summary>' +
         'Widgets are placed in three lists: the <b>center column</b> and the <b>left</b> and ' +
         '<b>right edge</b> of the screen. Each column is laid out top to bottom, spread ' +
         'evenly between the top and bottom of the screen (a single widget sits in the ' +
@@ -167,7 +175,7 @@ const config = [
         'only show an icon, such as Bluetooth or an icon from a plugin — have no choice.)<br><br>' +
         'Plugin entries come from the plugins installed on the phone and need a Pebble app ' +
         'with plugin support; without it only the built-in widgets are listed, and a plugin ' +
-        'widget already placed keeps its name and still works.' },
+        'widget already placed keeps its name and still works.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
         '<b>⚡ Battery note.</b> The watchface redraws <i>everything</i> at once — ' +
         'there is no partial refresh — so anything that forces a faster refresh ' +

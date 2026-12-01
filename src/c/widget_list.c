@@ -53,6 +53,7 @@ bool WidgetList_isDrawableId(uint8_t id) {
   if (id == WL_RETIRED_DATE_ID) { return false; }
   if (id == WL_RETIRED_WEATHER_CURRENT_ID || id == WL_RETIRED_WEATHER_FORECAST_ID
       || id == WL_RETIRED_WEATHER_UV_ID || id == WL_RETIRED_WEATHER_ICON_ID) { return false; }   // built-in weather (now plugin rows)
+  if (id >= WL_RETIRED_BATTERY_PCT_ID && id <= WL_RETIRED_RAIN_LAST_ID) { return false; }   // 39 Battery %, 40..44 max rain
   if (id == WL_RETIRED_TUYA_LEDS_ID) { return false; }       // Tuya LEDs (support removed; 128..143 too)
   // electricity (14, 18, 19), crypto (15..17, 200..215) and currency (216..222): Aika's own plugin now
   if (id == WL_RETIRED_ELEC_PRICE_ID || id == WL_RETIRED_ELEC_NEXT_ID || id == WL_RETIRED_ELEC_CHEAPEST_ID

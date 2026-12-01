@@ -58,7 +58,7 @@ Each widget declares which identifiers it has (an icon, a unit, or both). When t
 | 144..175 plugin, timestamp property | (no icon; shows the unit) | (value `H:MM` formatted by the watch, no unit) |
 | Aika plugin electricity / crypto / currency rows | numeric plugin rows: the unit is the plugin's (`c/kWh`; crypto `BTC/USD`, currency `EUR/USD`, drawn as a fraction) | |
 | 144..175 plugin, icon property | the plugin's bitmap alone (always shown; no identifier switch) | (same) |
-| 26..34 dates, 5 seconds, 11 beats, 37 (legacy), 38 icon-only | no identifier switch | |
+| 26..34 and 45 dates, 5 seconds, 11 beats, 37 (legacy), 38 icon-only | no identifier switch | |
 
 - `id` uses the whole byte. The old 0x20 hide-flag-in-id encoding is gone.
 - `id` 0 (Empty) is a valid slot.
@@ -134,7 +134,7 @@ Other existing ids:
 
 - **1** (BT disconnect): internal only, used by the fallback; never listed on the config page.
 - **23** (Tuya LEDs) and **128..143** (Tuya sensors): **retired** with Tuya support. The phone no longer accepts them and the watch drops them on sanitize (`WidgetList_isDrawableId`); the id numbers are not reused.
-- **7, 8, 13, 37, 40..44** (the built-in weather: current weather, forecast low/high, UV index, the old weather icon, max rain 1..12 h): **retired** with the built-in weather (2.0). Weather is read from the phone's Weather plugin through plugin rows (uuid `00000000-0000-0000-0001-000000000002`, `weather/location`); Aika no longer fetches any weather and needs no weather domain. The phone no longer accepts these ids (`widgetListToPayload`), the watch drops them on sanitize (`WidgetList_isDrawableId`), the numbers are not reused, and `WL_MAX_WIDGET_TYPE` / `MAX_WIDGET_TYPE` is 38. Saved lists migrate on the phone (see "Migration of the 1.x weather widgets"). The persisted weather blob (key 223) is deleted at start-up; the `useMetric` / `precipUnit` fields of the settings blob stay as reserved bytes (`reserved_useMetric`, `reserved_precipUnit`) so the persisted layout is unchanged (no `CURRENT_SETTINGS_VERSION` bump).
+- **7, 8, 13, 37, 40..44** (the built-in weather: current weather, forecast low/high, UV index, the old weather icon, max rain 1..12 h): **retired** with the built-in weather (2.0). Weather is read from the phone's Weather plugin through plugin rows (uuid `00000000-0000-0000-0001-000000000002`, `weather/location`); Aika no longer fetches any weather and needs no weather domain. The phone no longer accepts these ids (`widgetListToPayload`), the watch drops them on sanitize (`WidgetList_isDrawableId`), the numbers are not reused, and `WL_MAX_WIDGET_TYPE` / `MAX_WIDGET_TYPE` is 45 (the retired 39..44 inside the range are dropped explicitly). Saved lists migrate on the phone (see "Migration of the 1.x weather widgets"). The persisted weather blob (key 223) is deleted at start-up; the `useMetric` / `precipUnit` fields of the settings blob stay as reserved bytes (`reserved_useMetric`, `reserved_precipUnit`) so the persisted layout is unchanged (no `CURRENT_SETTINGS_VERSION` bump).
 - **4** (old date): **retired**. Drop it from the config page; it is replaced by 26..34.
 - **14, 18, 19** (electricity price, next cheap, cheapest hour), **15, 16, 17** (legacy crypto), **200..215** (crypto) and **216..222** (currency): **retired** with the move of those sources into Aika's own phone plugin (2.0). The phone no longer accepts them (`widgetListToPayload`), the watch drops them on sanitize (`WidgetList_isDrawableId`), the numbers are not reused. Saved lists migrate on the phone (see "Migration of the 1.x electricity, crypto and currency widgets"). The persisted blobs (keys 310..312 the price table, 313 crypto, 316 currency) are deleted at start-up (`persist_delete`, a no-op when absent); the `elec*` fields of the settings blob stay as reserved bytes (`reserved_elec*`) so the layout is unchanged. The `ElecStartEpoch`, `ElecPrices`, `CryptoData`, `CurrencyData` and `SettingElec*` AppMessage keys are removed.
 
@@ -155,6 +155,7 @@ Other existing ids:
 | 36 | **Retired**: battery icon only | (not offered) | Merged into id 2 (BATTERY percentage) as its ICONONLY mode (flags bit 7); see "Migration" below. |
 | 37 | **Retired**: weather icon only | (not offered) | Was merged into id 7 (see 7 above); now migrated to the Weather plugin's condition icon. |
 | 38 | Bluetooth icon only | MISC bluetooth icon | Shows a connected or disconnected glyph. |
+| 45 | Date `Wkday d` | DATE wkday d | Mo 3 (day without a leading zero; first free id after 38, 39..44 stay retired) |
 
 - Weekday and month names are localised (`languages.c`).
 
@@ -202,4 +203,4 @@ The plugin reads its settings from `localStorage` key `aika_plugin_config` (JSON
 **Fallback slot (auto-battery / BT disconnect).** In Automatic column mode the substitution replaces the last visible slot of the host column (`widget_layer.c`); it no longer prefers a weather slot.
 
 **Permissions.** `package.json` keeps the porssisahko, coingecko and er-api Internet domains (Aika's plugin fetches them) and the `Location` permission (it dropped the `location` capability and the FMI / Open-Meteo domains): the phone app's built-in Weather plugin declares `callerPermissions: Location`, so a caller reading weather through `Pebble.subscribeToSource` must hold it. Aika itself reads no location.
-- `MAX_WIDGET_TYPE` is 38 (`BLUETOOTH_ICON`; the retired id 36 stays inside the range as accepted legacy input; 4, 7, 8, 13, 14, 15, 16, 17, 18, 19, 23, 37 inside the range are retired and dropped). Id 39 (a separate Battery % widget) existed briefly and is gone: widget 2 in unit mode replaces it.
+- `MAX_WIDGET_TYPE` is 45 (`DATE_WKDAY_D`; the retired id 36 stays inside the range as accepted legacy input; 4, 7, 8, 13, 14, 15, 16, 17, 18, 19, 23, 37, 39..44 inside the range are retired and dropped). Id 39 (a separate Battery % widget) existed briefly and is gone: widget 2 in unit mode replaces it.

@@ -28,10 +28,12 @@ int main(void) {
   assert(WidgetList_isDrawableId(35));      // digital time
   assert(WidgetList_isDrawableId(38));      // BLUETOOTH_ICON
   assert(!WidgetList_isDrawableId(39));     // the separate Battery % widget is gone
+  for (int r = 39; r <= 44; r++) { assert(!WidgetList_isDrawableId((uint8_t)r)); }   // retired: Battery %, max-rain weather
+  assert(WidgetList_isDrawableId(45));      // DATE_WKDAY_D
+  assert(!WidgetList_isDrawableId(46));
   assert(!WidgetList_isDrawableId(40) && !WidgetList_isDrawableId(44));   // rain max 1 h .. 12 h: retired with the built-in weather
   assert(!WidgetList_isDrawableId(7) && !WidgetList_isDrawableId(8) && !WidgetList_isDrawableId(13) && !WidgetList_isDrawableId(37));   // weather ids: retired too (now plugin rows)
   assert(WidgetList_isDrawableId(5) && WidgetList_isDrawableId(6) && WidgetList_isDrawableId(9) && WidgetList_isDrawableId(12) && WidgetList_isDrawableId(36));   // their neighbours stay
-  assert(!WidgetList_isDrawableId(45));
   assert(!WidgetList_isDrawableId(23));     // Tuya LEDs: retired with Tuya support
   for (int id = 128; id <= 143; id++) { assert(!WidgetList_isDrawableId((uint8_t)id)); }   // Tuya sensors: retired
   assert(WidgetList_isDrawableId(144) && WidgetList_isDrawableId(175) && !WidgetList_isDrawableId(176) && !WidgetList_isDrawableId(199));   // plugins: 32 slots

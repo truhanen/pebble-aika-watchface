@@ -960,6 +960,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { code: 0, label: '5 s' },
     { code: 1, label: '10 s' },
     { code: 2, label: '30 s' },
+    { id: 45, label: 'DATE wkday d' },
     { code: 3, label: '1 min' },
     { code: 4, label: '2 min' },
     { code: 5, label: '5 min' },

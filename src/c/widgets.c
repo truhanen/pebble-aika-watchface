@@ -269,7 +269,7 @@ static bool value_beats(const WidgetCtx *c, char *buf, size_t n) {
   return true;
 }
 
-// The date widgets 26..34. Weekday and month come from the language tables.
+// The date widgets 26..34 and 45. Weekday and month come from the language tables.
 static bool value_date(const WidgetCtx *c, char *buf, size_t n) {
   int d = s_tm.tm_mday, m = s_tm.tm_mon + 1, y = s_tm.tm_year + 1900;
   const char *wd_upper = dayNames[settings.languageId][(unsigned)s_tm.tm_wday % 7];
@@ -286,6 +286,7 @@ static bool value_date(const WidgetCtx *c, char *buf, size_t n) {
     case DATE_DD_MM:      snprintf(buf, n, "%02d.%02d", d, m); break;
     case DATE_D_M_YYYY:   snprintf(buf, n, "%d.%d.%d", d, m, y); break;
     case DATE_WKDAY_DD:   snprintf(buf, n, "%s %02d", wd, d); break;
+    case DATE_WKDAY_D:    snprintf(buf, n, "%s %d", wd, d); break;
     case DATE_WKDAY_D_M:  snprintf(buf, n, "%s %d.%d.", wd, d, m); break;
     case DATE_WKDAY:      snprintf(buf, n, "%s", wd); break;
     case DATE_DD_MON:     snprintf(buf, n, "%02d %s", d, mon); break;
@@ -391,7 +392,7 @@ static const WidgetDesc *desc_for(uint8_t id) {
     if (Plugin_isIconWid(id)) { return &DESC_PLUGIN_ICON; }
     return Plugin_icon(id) ? &DESC_PLUGIN_VALUE_ICON : &DESC_PLUGIN;
   }
-  if (id >= DATE_D_M_DOT && id <= DATE_ISO) { return &DESC_DATE; }
+  if ((id >= DATE_D_M_DOT && id <= DATE_ISO) || id == DATE_WKDAY_D) { return &DESC_DATE; }
   switch (id) {
     case EMPTY:                return &DESC_EMPTY;
     case BLUETOOTH_DISCONNECT: return &DESC_BT;

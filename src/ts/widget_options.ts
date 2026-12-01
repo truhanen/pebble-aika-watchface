@@ -24,6 +24,7 @@ export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 5, label: 'TIME seconds' },
   { id: 11, label: 'TIME swatch beats' },
   { id: 30, label: 'DATE wkday dd' },
+  { id: 45, label: 'DATE wkday d' },
   { id: 31, label: 'DATE wkday d.m.' },
   { id: 32, label: 'DATE wkday' },
   { id: 26, label: 'DATE d.m.' },

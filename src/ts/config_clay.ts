@@ -139,15 +139,12 @@ const config = [
     type: 'section',
     items: [
       { type: 'heading', defaultValue: 'Widgets' },
-      // Collapsed by default: a native <details> (Clay's text item renders HTML); the <style> swaps
-      // the two summary labels so it reads "Show help ▸" / "Hide help ▾" (tests/config_widgets_help.test.js).
+      // Collapsed by default: a native <details> (Clay's text item renders HTML). No CSS: Clay
+      // doesn't put the item id on the element, so the summary is one label and the webview's
+      // own disclosure marker shows open/closed (tests/config_widgets_help.test.js).
       { type: 'text', id: 'widgets-help', defaultValue:
-        '<style>#widgets-help details>summary{cursor:pointer;list-style:none;font-weight:bold;padding:4px 0}' +
-        '#widgets-help details>summary::-webkit-details-marker{display:none}' +
-        '#widgets-help .help-hide,#widgets-help details[open] .help-show{display:none}' +
-        '#widgets-help details[open] .help-hide{display:inline}</style>' +
         'Widgets are placed in three lists (center column, left and right edge); tap a row to choose its widget.' +
-        '<details><summary><span class="help-show">Show help ▸</span><span class="help-hide">Hide help ▾</span></summary>' +
+        '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">Help</summary>' +
         'Widgets are placed in three lists: the <b>center column</b> and the <b>left</b> and ' +
         '<b>right edge</b> of the screen. Each column is laid out top to bottom, spread ' +
         'evenly between the top and bottom of the screen (a single widget sits in the ' +
@@ -177,7 +174,8 @@ const config = [
         'with plugin support; without it only the built-in widgets are listed, and a plugin ' +
         'widget already placed keeps its name and still works.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
-        '<b>⚡ Battery note.</b> The watchface redraws <i>everything</i> at once — ' +
+        '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">⚡ Battery note</summary>' +
+        'The watchface redraws <i>everything</i> at once — ' +
         'there is no partial refresh — so anything that forces a faster refresh ' +
         'costs battery across the whole face, not just its own widget.<br><br>' +
         '<b>Seconds</b> is by far the most expensive widget: it redraws the entire ' +
@@ -185,7 +183,7 @@ const config = [
         'Expect a large drop in battery life if you place it.<br>' +
         'A rotating group set to <b>5 / 10 / 30 s</b> is the same effect on a smaller ' +
         'scale (12 / 6 / 2 extra full redraws per minute). Intervals of <b>1 min or ' +
-        'longer are free</b> — they ride the refresh the watchface does anyway.' },
+        'longer are free</b> — they ride the refresh the watchface does anyway.</details>' },
       // Defaults: font 31 = "Default" (the watch maps it per list: Gothic medium on
       // the edges, Bitham large in the center column). Each edge groups an icon-only
       // widget over its value (temperature: no identifier; battery: the % unit) in the top corner and one widget in the

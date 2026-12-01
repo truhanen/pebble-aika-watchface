@@ -16,10 +16,29 @@ test('Widgets help starts collapsed and expands on tap', () => {
   assert.ok(details, 'has a details element');
   assert.strictEqual(details.open, false);
   const sum = details.querySelector('summary');
-  assert.match(sum.textContent, /Show help/);
-  assert.match(sum.textContent, /Hide help/);
+  assert.strictEqual(sum.textContent, 'Help');
   sum.click();
   assert.strictEqual(details.open, true);
   sum.click();
   assert.strictEqual(details.open, false);
+});
+
+test('Battery note starts collapsed and expands on tap', () => {
+  const sec = cfg.find((e) => e.type === 'section' && e.items.some((i) => i.id === 'widgets-power-warning'));
+  const item = sec.items.find((i) => i.id === 'widgets-power-warning');
+  const dom = new JSDOM('<div>' + item.defaultValue + '</div>');
+  const details = dom.window.document.querySelector('details');
+  assert.ok(details, 'has a details element');
+  assert.strictEqual(details.open, false);
+  const sum = details.querySelector('summary');
+  assert.match(sum.textContent, /Battery note/);
+  sum.click();
+  assert.strictEqual(details.open, true);
+});
+
+test('collapsible texts carry no <style> (Clay does not scope it to the item)', () => {
+  for (const id of ['widgets-help', 'widgets-power-warning']) {
+    const sec = cfg.find((e) => e.type === 'section' && e.items.some((i) => i.id === id));
+    assert.ok(!/<style/i.test(sec.items.find((i) => i.id === id).defaultValue), id);
+  }
 });

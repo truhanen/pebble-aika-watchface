@@ -312,11 +312,34 @@ export function decodeIcon(raw: any): PluginIcon | null {
   }
   const single = !(seenInk && seenFill);   // one opaque class only: all of it is ink
   const map = (idx: number) => { const c = cls(idx); return (single && c === 1) ? 0 : c; };
-  const out: number[] = [];
-  for (let i = 0; i < need; i++) {
-    out.push((map(pixels[i] >> 4) << 4) | map(pixels[i] & 0x0f));
+  // Remap, then crop to the drawn pixels: plugin glyphs carry transparent margins (FMI's cloud
+  // fills about the middle half of its box), and the watch lays out and spaces an icon by its
+  // bitmap size, so a 46 px glyph would otherwise leave a band of empty space around it.
+  const px: number[] = [];
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const byte = pixels[y * stride + (x >> 1)];
+      const c = map((x & 1) ? (byte & 0x0f) : (byte >> 4));
+      px.push(c);
+      if (c !== 2) {
+        if (x < x0) { x0 = x; } if (x > x1) { x1 = x; }
+        if (y < y0) { y0 = y; } if (y > y1) { y1 = y; }
+      }
+    }
   }
-  return { width: w, height: h, palette: ICON_PALETTE.slice(), pixels: out };
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }   // nothing drawn: keep the whole (clear) box
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, cs = Math.ceil(cw / 2);
+  const out: number[] = [];
+  for (let y = 0; y < ch; y++) {
+    for (let b = 0; b < cs; b++) {
+      const xa = x0 + b * 2, xb = xa + 1;
+      const hi = px[(y0 + y) * w + xa];
+      const lo = xb <= x1 ? px[(y0 + y) * w + xb] : 2;   // the pad nibble of an odd width is clear
+      out.push((hi << 4) | lo);
+    }
+  }
+  return { width: cw, height: ch, palette: ICON_PALETTE.slice(), pixels: out };
 }
 
 // The icon AppMessage of one slot (own message: ~290 bytes of byte arrays).

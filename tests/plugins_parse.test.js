@@ -124,8 +124,12 @@ test('formatNumber: negative and long values stay within the 11-byte watch buffe
 
 // ---- icons (the plugin `icon` shape: 4bpp palette-indexed bitmap, base64 in the envelope)
 const b64 = (bytes) => Buffer.from(bytes).toString('base64');
-// legacy [black, white, clear] indices only (0..2), so the remap is the identity
-const px23 = Array.from({ length: 276 }, (_, i) => ((i % 3) << 4) | ((i + 1) % 3));
+// legacy [black, white, clear] indices; every pixel drawn (ink / fill) and the pad nibble clear,
+// so the remap and the crop to the drawn pixels are both the identity
+const px23 = Array.from({ length: 276 }, (_, i) => {
+  const y = Math.floor(i / 12), b = i % 12, x = b * 2;
+  return (((x + y) % 2) << 4) | (b === 11 ? 2 : (x + 1 + y) % 2);
+});
 const iconEnv = (pixels, palette, w, h) => ({ pluginUuid: 'u', instances: [{ instanceId: 'i1',
   properties: { condition: { icon: { pixels: b64(pixels), palette: b64(palette), width: w, height: h } } } }] });
 const ICON_SEL = { category: 'weather', item: 'location', instanceId: 'i1', property: 'condition', shape: 'icon' };
@@ -156,7 +160,9 @@ test('decodeIcon: 23x23 icon decodes; bad size / palette / short pixels -> null'
   assert.strictEqual(P.decodeIcon(null), null);
   // extra trailing bytes are cut to h * ceil(w/2); a smaller square (non-square request) works
   const small = P.decodeIcon({ pixels: b64([1, 2, 0, 1, 2, 0, 1, 2, 0]), palette: b64(pal), width: 3, height: 4 });
-  assert.deepStrictEqual(small.pixels, [1, 2, 0, 1, 2, 0, 1, 2]);
+  assert.strictEqual(small.width, 3);
+  assert.strictEqual(small.height, 4);
+  assert.strictEqual(small.pixels.length, 8);
 });
 
 // A packed 4bpp image of `w` x `h` from a row-major list of indices (even x in the high nibble).
@@ -170,12 +176,14 @@ function pack(idx, w, h) {
 const unpack = (bytes, w, h) => { const o = [], st = Math.ceil(w / 2);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const b = bytes[y * st + (x >> 1)]; o.push((x & 1) ? b & 15 : b >> 4); } return o; };
 const dec = (idx, w, h, pal) => { const r = P.decodeIcon({ pixels: b64(pack(idx, w, h)), palette: b64(pal), width: w, height: h });
-  return r && { palette: r.palette, px: unpack(r.pixels, w, h) }; };
+  return r && { palette: r.palette, w: r.width, h: r.height, px: unpack(r.pixels, r.width, r.height) }; };
 
 test('decodeIcon: a 2-entry mono icon [transparent, black] (FMI, met-weather, Android WeatherPlugin) -> ink / clear', () => {
   const r = dec([0, 1, 1, 0, 1, 0, 0, 1, 1], 3, 3, [0x00, 0xc0]);
   assert.deepStrictEqual(r.palette, [0xc0, 0xff, 0x00]);
-  assert.deepStrictEqual(r.px, [2, 0, 0, 2, 0, 2, 2, 0, 0]);
+  // the empty left column is cropped away: 2 x 3
+  assert.deepStrictEqual([r.w, r.h], [2, 3]);
+  assert.deepStrictEqual(r.px, [0, 0, 0, 2, 0, 0]);
 });
 
 test('decodeIcon: a mono glyph inked white still becomes ink (theme stroke colour)', () => {
@@ -193,7 +201,7 @@ test('decodeIcon: a 3-entry [transparent, grey disc, white] mix keeps dark = ink
 });
 
 test('decodeIcon: the legacy [black, white, clear] palette passes through unchanged', () => {
-  const idx = [0, 1, 2, 1, 0, 2];
+  const idx = [0, 1, 0, 1, 0, 2];
   assert.deepStrictEqual(dec(idx, 3, 2, [0xc0, 0xff, 0x00]).px, idx);
 });
 
@@ -207,7 +215,19 @@ test('decodeIcon: a 16-colour image palette is classed per entry; indices beyond
   assert.strictEqual(r.px[6], 1);                                   // 0xcf cyan: light
   assert.ok(r.px.every((v) => v >= 0 && v <= 2));
   // a 2-entry palette with indices 2.. in the pixels: those are clear
-  assert.deepStrictEqual(dec([0, 1, 2, 3], 2, 2, [0x00, 0xc0]).px, [2, 0, 2, 2]);
+  const one = dec([0, 1, 2, 3], 2, 2, [0x00, 0xc0]);
+  assert.deepStrictEqual([one.w, one.h, one.px], [1, 1, [0]]);   // only (1,0) drawn: cropped to it
+});
+
+test('decodeIcon: crops a glyph to its drawn pixels (transparent margins removed); all-clear keeps the box', () => {
+  // 6 x 5, a 2 x 2 blob at (2,1)..(3,2) in a transparent margin
+  const idx = Array(30).fill(0);
+  [[2, 1], [3, 1], [2, 2], [3, 2]].forEach(([x, y]) => { idx[y * 6 + x] = 1; });
+  const r = dec(idx, 6, 5, [0x00, 0xc0]);
+  assert.deepStrictEqual([r.w, r.h, r.px], [2, 2, [0, 0, 0, 0]]);
+  const blank = dec(Array(6).fill(0), 3, 2, [0x00, 0xc0]);
+  assert.deepStrictEqual([blank.w, blank.h], [3, 2]);
+  assert.ok(blank.px.every((v) => v === 2));
 });
 
 test('selections: shape icon survives parse/serialize; groups ask for icons only when needed', () => {

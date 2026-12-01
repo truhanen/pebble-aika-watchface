@@ -155,8 +155,8 @@ test('Reading: numeric, timestamp and icon and series properties (icon "Name ico
 test('Icon: only for a numeric / timestamp reading of an item with an icon property; none + the icons', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('icon'), ['none', 'Condition']);
-  assert.deepStrictEqual(d.on('icon'), ['none']);
+  assert.deepStrictEqual(d.chips('icon'), ['None', 'Condition']);
+  assert.deepStrictEqual(d.on('icon'), ['None']);
   d.tap('reading', 'Condition icon');
   assert.ok(d.rowKeys().indexOf('icon') === -1, 'no Icon row for an icon reading');
   d.tap('reading', 'High');
@@ -228,7 +228,7 @@ test('Shown as: a plugin value with an icon property offers VI / VU / V / I', ()
   d.tap('icon', 'Condition');
   assert.deepStrictEqual(d.chips('ident'), ['Value + icon', 'Value + unit', 'Value', 'Icon']);
   assert.deepStrictEqual(d.on('ident'), ['Value + icon']);
-  d.tap('icon', 'none');
+  d.tap('icon', 'None');
   assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
   assert.deepStrictEqual(d.on('ident'), ['Value + unit']);
 });
@@ -551,10 +551,10 @@ test('migration: precision / trim of the 1.x coin and pair rows become sel.fmt (
 test('Second: none + the other numeric readings, only for a numeric reading; stored as property2', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('second'), ['none', 'High', 'Low', 'UV index']);   // not Temperature itself, no icon / series
-  assert.deepStrictEqual(d.on('second'), ['none']);
+  assert.deepStrictEqual(d.chips('second'), ['None', 'High', 'Low', 'UV index']);   // not Temperature itself, no icon / series
+  assert.deepStrictEqual(d.on('second'), ['None']);
   d.tap('reading', 'Low');
-  assert.deepStrictEqual(d.chips('second'), ['none', 'Temperature', 'High', 'UV index']);
+  assert.deepStrictEqual(d.chips('second'), ['None', 'Temperature', 'High', 'UV index']);
   d.tap('second', 'High');
   assert.deepStrictEqual(d.on('second'), ['High']);
   d.done().click();
@@ -563,7 +563,7 @@ test('Second: none + the other numeric readings, only for a numeric reading; sto
   assert.strictEqual(v.sel.property2, 'high');
   assert.strictEqual(v.sel.label, 'WEATHER Low/High · Jyväskylä');
   const d2 = m.open(0);
-  d2.tap('second', 'none');
+  d2.tap('second', 'None');
   d2.done().click();
   assert.strictEqual(m.value()[0].sel.property2, undefined);
   const d3 = m.open(0);
@@ -573,14 +573,14 @@ test('Second: none + the other numeric readings, only for a numeric reading; sto
   d3.tap('reading', 'Hourly temperature series');
   assert.ok(d3.rowKeys().indexOf('second') === -1, 'nor for a series');
   d3.tap('reading', 'High');
-  assert.deepStrictEqual(d3.on('second'), ['none'], 'leaving a numeric reading dropped the second one');
+  assert.deepStrictEqual(d3.on('second'), ['None'], 'leaving a numeric reading dropped the second one');
 });
 
 test('Second: picking it as the Reading drops it; property2 is part of the selection identity', () => {
   const lowHigh = Object.assign({}, TEMP, { property: 'low', property2: 'high' });
   const { d } = open([plug(lowHigh)]);
   d.tap('reading', 'High');
-  assert.deepStrictEqual(d.on('second'), ['none']);
+  assert.deepStrictEqual(d.on('second'), ['None']);
   assert.notStrictEqual(dlg.selKey(lowHigh), dlg.selKey(Object.assign({}, lowHigh, { property2: undefined })));
   assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { property2: 'low' })).property2, undefined);
   assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { shape: 't' })).property2, undefined);

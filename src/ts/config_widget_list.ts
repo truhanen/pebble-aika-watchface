@@ -673,7 +673,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const nums: any[] = [];
       for (let i = 0; i < props.length; i++) { if (props[i].shape === 'n' && props[i].property !== sel.property) { nums.push(props[i]); } }
       if (nums.length) {
-        const sc: any[] = [chip('', 'none', !sel.property2)];
+        const sc: any[] = [chip('', 'None', !sel.property2)];
         for (let i = 0; i < nums.length; i++) { sc.push(chip(nums[i].property, capital(humanize(nums[i].property)), sel.property2 === nums[i].property)); }
         out.push({ key: 'second', label: 'Second', chips: sc });
       }
@@ -689,7 +689,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const icons: any[] = [];
     for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i') { icons.push(props[i]); } }
     if (normShape(sel.shape) !== 'i' && icons.length) {
-      const ic: any[] = [chip('', 'none', !sel.iconProperty)];
+      const ic: any[] = [chip('', 'None', !sel.iconProperty)];
       for (let i = 0; i < icons.length; i++) {
         ic.push(chip(icons[i].property, capital(humanize(icons[i].property)), sel.iconProperty === icons[i].property));
       }
@@ -787,7 +787,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const kind = alarmKind(row);
     if (kind === '') { return out; }
     const a = row.alarm;
-    const oc: any[] = [chip('', 'none', !a)];
+    const oc: any[] = [chip('', 'None', !a)];
     for (let i = 0; i < ALARM_OPS.length; i++) { oc.push(chip(ALARM_OPS[i], ALARM_OP_GLYPH[ALARM_OPS[i]], !!a && a.op === ALARM_OPS[i])); }
     out.push({ key: 'aop', label: 'Alarm', chips: oc });
     if (!a) { return out; }
@@ -798,7 +798,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     out.push({ key: 'asig', label: 'Signal', chips: [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
       chip('highlight', 'Highlight', !!a.highlight)] });
-    out.push({ key: 'arep', label: 'Replace', chips: [chip('', 'none', !a.replace),
+    out.push({ key: 'arep', label: 'Replace', chips: [chip('', 'None', !a.replace),
       chip('empty', 'Show in Empty above', a.replace === 'empty')] });
     return out;
   }

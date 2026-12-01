@@ -64,16 +64,16 @@ test('alarmSummary: "⚠ ≤10", booleans "⚠ =Off"; none without an alarm', ()
 
 test('dialog: a battery row: condition chips, number + unit, signals, Replace; Done writes the alarm and the summary shows it', () => {
   const { m, d } = open([w(2)]);
-  assert.deepStrictEqual(d.chips('aop'), ['none', '<', '≤', '=', '≥', '>']);
-  assert.deepStrictEqual(d.on('aop'), ['none']);
+  assert.deepStrictEqual(d.chips('aop'), ['None', '<', '≤', '=', '≥', '>']);
+  assert.deepStrictEqual(d.on('aop'), ['None']);
   assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop'], 'hidden while the condition is none');
   d.tap('aop', '≤');
   assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'arep']);
   assert.strictEqual(d.overlay.querySelector('.wd-unit').textContent, '%');
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val').getAttribute('inputmode'), 'decimal');
   assert.deepStrictEqual(d.chips('asig'), ['Border', 'Vibrate', 'Highlight']);
-  assert.deepStrictEqual(d.chips('arep'), ['none', 'Show in Empty above']);
-  assert.deepStrictEqual(d.on('arep'), ['none']);
+  assert.deepStrictEqual(d.chips('arep'), ['None', 'Show in Empty above']);
+  assert.deepStrictEqual(d.on('arep'), ['None']);
   assert.ok(d.doneDisabled() && /number/.test(d.note()), 'no number yet');
   typeValue(d, '10');
   assert.ok(d.doneDisabled() && /signal/.test(d.note()), 'a number but no signal');
@@ -94,11 +94,11 @@ test('dialog: reopening shows the saved alarm; condition none removes it; Replac
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val').value, '80');
   assert.deepStrictEqual(d.on('asig'), ['Border', 'Highlight']);
   assert.deepStrictEqual(d.on('arep'), ['Show in Empty above']);
-  d.tap('arep', 'none');
-  assert.deepStrictEqual(d.on('arep'), ['none']);
+  d.tap('arep', 'None');
+  assert.deepStrictEqual(d.on('arep'), ['None']);
   d.tap('asig', 'Border');
   assert.deepStrictEqual(d.on('asig'), ['Highlight']);
-  d.tap('aop', 'none');
+  d.tap('aop', 'None');
   assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop']);
   d.done().click();
   assert.strictEqual(m.value()[0].alarm, undefined);
@@ -155,7 +155,7 @@ test('dialog: no alarm block for non-alarmable widgets, Empty, a rotating group 
 test('dialog: choosing another widget starts without the alarm (its unit would not match)', () => {
   const { m, d } = open([w(2, 31, { op: 'le', value: 10, vibe: true })]);
   d.pick('HEALTH steps');
-  assert.deepStrictEqual(d.on('aop'), ['none']);
+  assert.deepStrictEqual(d.on('aop'), ['None']);
   d.tap('aop', '>');
   d.tap('asig', 'Border');
   typeValue(d, '9000');
@@ -175,7 +175,7 @@ test('dialog: plugin rows: n and s readings and booleans are alarmable, icons an
   d.tap('reading', 'Condition icon');
   assert.ok(d.rowKeys().indexOf('aop') === -1, 'an icon reading has no alarm');
   d.tap('reading', 'High');
-  assert.deepStrictEqual(d.on('aop'), ['none'], 'the alarm was dropped with the icon');
+  assert.deepStrictEqual(d.on('aop'), ['None'], 'the alarm was dropped with the icon');
   d.cancel();
   const o = open([{ id: 'p', sel: sel('hourly_temperature', 's', { stat: { fn: 'hi', hours: 12 } }), ident: 'unit', font: 31 }]);
   assert.ok(o.d.rowKeys().indexOf('aop') !== -1, 'a series statistic');
@@ -192,7 +192,7 @@ test('dialog: plugin rows: n and s readings and booleans are alarmable, icons an
   assert.deepStrictEqual(b.m.value()[0].alarm, { op: 'eq', value: 1, vibe: true });
   const b2 = b.m.open(0);
   b2.tap('reading', 'Temp');   // boolean -> number: a different kind, the alarm is dropped
-  assert.deepStrictEqual(b2.on('aop'), ['none']);
+  assert.deepStrictEqual(b2.on('aop'), ['None']);
   b2.cancel();
 });
 

@@ -109,8 +109,8 @@ test('dialog: boolean readings are listed in Reading and are not offered Decimal
   const rows = dlg.pluginDetailRows(prow(SEL), CAT);
   const keys = rows.map((r) => r.key);
   assert.deepStrictEqual(keys, ['reading', 'icon']);
-  assert.deepStrictEqual(rows[0].chips.map((c) => c.label), ['Dnd', 'Charging', 'Battery', 'Ico icon']);
-  assert.deepStrictEqual(rows[0].chips.filter((c) => c.on).map((c) => c.value), ['dnd|b']);
+  assert.deepStrictEqual(rows[0].options.map((c) => c.label), ['Dnd', 'Charging', 'Battery', 'Ico icon']);
+  assert.deepStrictEqual(rows[0].options.filter((c) => c.on).map((c) => c.value), ['dnd|b']);
 });
 
 test('dialog: Shown as offers V alone, or V / VI / I with an iconProperty', () => {

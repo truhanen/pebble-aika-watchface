@@ -71,6 +71,8 @@ function dialogOf(doc) {
   const overlay = doc.querySelector('.wd-overlay');
   if (!overlay) { return null; }
   const q = (s) => Array.from(overlay.querySelectorAll(s));
+  const ddField = (key) => overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-dd');
+  const ddOpen = (key) => !!overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-dd-list');
   return {
     overlay,
     items: () => q('.wd-item').map((e) => e.querySelector('.wd-lbl').textContent),
@@ -88,14 +90,44 @@ function dialogOf(doc) {
       input.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
     },
     rowKeys: () => q('.wd-drow').map((e) => e.getAttribute('data-row')),
-    chips: (key) => q('.wd-drow[data-row="' + key + '"] .wd-chip').map((e) => e.textContent),
-    on: (key) => q('.wd-drow[data-row="' + key + '"] .wd-chip.wd-on').map((e) => e.textContent),
+    // chip rows: the chips. Dropdown rows: the option labels (opens the list for a moment when it is closed).
+    chips: (key) => {
+      const field = ddField(key);
+      if (!field) { return q('.wd-drow[data-row="' + key + '"] .wd-chip').map((e) => e.textContent); }
+      const wasOpen = ddOpen(key);
+      if (!wasOpen) { field.click(); }
+      const labels = q('.wd-drow[data-row="' + key + '"] .wd-opt .wd-lbl').map((e) => e.textContent);
+      if (!wasOpen) { ddField(key).click(); }
+      return labels;
+    },
+    // the chips that are on; a dropdown row: its current choice (the closed field's text)
+    on: (key) => {
+      const field = ddField(key);
+      if (field) { return [field.querySelector('.wd-dd-cur').textContent]; }
+      return q('.wd-drow[data-row="' + key + '"] .wd-chip.wd-on').map((e) => e.textContent);
+    },
     chip: (key, label) => {
       const el = q('.wd-drow[data-row="' + key + '"] .wd-chip').filter((e) => e.textContent === label)[0];
       if (!el) { throw new Error('no chip ' + label + ' in row ' + key); }
       return el;
     },
-    tap: (key, label) => { q('.wd-drow[data-row="' + key + '"] .wd-chip').filter((e) => e.textContent === label)[0].click(); },
+    // a chip; a dropdown row: opens the list (when closed) and picks the option
+    tap: (key, label) => {
+      if (ddField(key)) {
+        if (!ddOpen(key)) { ddField(key).click(); }
+        const opt = q('.wd-drow[data-row="' + key + '"] .wd-opt').filter((e) => e.querySelector('.wd-lbl').textContent === label)[0];
+        if (!opt) { throw new Error('no option ' + label + ' in dropdown ' + key); }
+        opt.click();
+        return;
+      }
+      q('.wd-drow[data-row="' + key + '"] .wd-chip').filter((e) => e.textContent === label)[0].click();
+    },
+    // dropdown pieces
+    ddField,
+    ddOpen,
+    ddOpenKeys: () => q('.wd-dd.wd-open').map((e) => e.parentNode.parentNode.getAttribute('data-row')),
+    ddOptions: (key) => q('.wd-drow[data-row="' + key + '"] .wd-opt'),
+    groups: () => q('.wd-grp').map((e) => e.textContent),
     note: () => overlay.querySelector('.wd-note').textContent,
     done: () => overlay.querySelector('.wd-done'),
     doneDisabled: () => overlay.querySelector('.wd-done').hasAttribute('disabled'),

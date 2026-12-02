@@ -412,7 +412,7 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
   d.tap('reading', 'Hourly temperature series');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'fn', 'window', 'icon', 'dp', 'trim', 'ident', 'font', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'fn', 'window', 'dp', 'trim', 'ident', 'font', 'aop']);
   assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum']);
   assert.deepStrictEqual(d.on('fn'), ['hi']);
   assert.deepStrictEqual(d.chips('window'), ['1 h', '3 h', '6 h', '12 h', '24 h', '48 h']);
@@ -614,4 +614,104 @@ test('limit: an icon reading at 23 and at 46 px are two of the 32; Done is disab
   assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 16), others, 5), true);
   assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 5), false, 'font 31 = the list default (M Gothic, 23 px)');
   assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 7), true, 'default XL Bitham = 46 px');
+});
+
+// ----------------------------------------------------------------------- groups and dropdowns
+
+test('groups: headings only for the groups present, in the order Reading, Statistic, Number, Style, Alarm', () => {
+  const { d } = open([plug(TEMP)]);
+  assert.deepStrictEqual(d.groups(), ['Reading', 'Number', 'Style', 'Alarm']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'dp', 'trim', 'ident', 'font', 'aop']);
+  d.tap('reading', 'Hourly temperature series');
+  assert.deepStrictEqual(d.groups(), ['Reading', 'Statistic', 'Number', 'Style', 'Alarm']);
+  d.tap('reading', 'Condition icon');
+  assert.deepStrictEqual(d.groups(), ['Reading', 'Style'], 'an icon reading: no statistic / number / alarm');
+  d.pick('EMPTY');
+  assert.deepStrictEqual(d.groups(), ['Style']);
+  assert.deepStrictEqual(d.rowKeys(), ['font']);
+});
+
+test('groups: every row carries its group, and a heading precedes the first row of each group only', () => {
+  const rows = dlg.detailRows(plug(Object.assign({}, TEMP, { shape: 's', property: 'hourly_temperature', stat: { fn: 'hi', hours: 12 } })), SAMPLE_CATALOGUE, 5, '');
+  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['reading:which', 'reading:reading', 'reading:icon',
+    'statistic:fn', 'statistic:window', 'number:dp', 'number:trim', 'style:ident', 'style:font', 'alarm:aop']);
+  const { d } = open([plug(TEMP)]);
+  const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (e.className === 'wd-grp' ? '#' + e.textContent : e.getAttribute('data-row')));
+  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'second', 'icon', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', '#Alarm', 'aop']);
+});
+
+test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {
+  const rows = dlg.detailRows(plug(TEMP), SAMPLE_CATALOGUE, 5, '');
+  rows.forEach((r) => assert.strictEqual(r.kind, (r.key === 'reading' || r.key === 'font') ? 'dropdown' : 'chips', r.key));
+  assert.ok(rows.filter((r) => r.kind === 'dropdown').every((r) => r.options.length > 1 && r.chips.length === 0));
+});
+
+test('dropdown: closed shows the current choice and an arrow; open lists every option with the current marked; tapping picks and collapses', () => {
+  const { m, d } = open([plug(TEMP)]);
+  const field = d.ddField('reading');
+  assert.ok(field && /Temperature/.test(field.textContent) && /▾/.test(field.textContent));
+  assert.strictEqual(field.getAttribute('aria-expanded'), 'false');
+  assert.ok(!d.ddOpen('reading') && d.ddOptions('reading').length === 0, 'closed: no list');
+  field.click();
+  assert.ok(d.ddOpen('reading'));
+  assert.strictEqual(d.ddField('reading').getAttribute('aria-expanded'), 'true');
+  const opts = d.ddOptions('reading');
+  assert.deepStrictEqual(opts.map((e) => e.querySelector('.wd-lbl').textContent),
+    ['Temperature', 'High', 'Low', 'UV index', 'Condition icon', 'Hourly temperature series']);
+  assert.strictEqual(opts[0].querySelector('.wd-mark').textContent, '●');
+  assert.strictEqual(opts[1].querySelector('.wd-mark').textContent, '');
+  assert.strictEqual(opts[0].getAttribute('role'), 'option');
+  opts[1].click();   // High
+  assert.ok(!d.ddOpen('reading'), 'collapsed after the pick');
+  assert.deepStrictEqual(d.on('reading'), ['High']);
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.property, 'high');
+});
+
+test('dropdown: the Font dropdown keeps the picker order and the default label; picking sets the font', () => {
+  const { m, d } = open([plug(TEMP)]);
+  const labels = d.chips('font');
+  assert.strictEqual(labels.length, 18);
+  assert.ok(/^default/.test(labels[0]));
+  assert.strictEqual(labels[1], '3XS Gothic');
+  assert.ok(!d.ddOpen('font'), 'd.chips leaves it closed');
+  d.tap('font', '2XL Leco 36');
+  assert.deepStrictEqual(d.on('font'), ['2XL Leco 36']);
+  d.done().click();
+  assert.strictEqual(m.value()[0].font, 12);
+});
+
+test('dropdown: only one open at a time; any other tap in the detail collapses it', () => {
+  const { d } = open([plug(TEMP)]);
+  d.ddField('reading').click();
+  assert.deepStrictEqual(d.ddOpenKeys(), ['reading']);
+  d.ddField('font').click();
+  assert.deepStrictEqual(d.ddOpenKeys(), ['font'], 'opening Font closes Reading');
+  assert.ok(!d.ddOpen('reading'));
+  d.ddField('font').click();
+  assert.deepStrictEqual(d.ddOpenKeys(), [], 'the field toggles');
+  d.ddField('font').click();
+  d.chip('dp', '2').click();                              // a chip
+  assert.deepStrictEqual(d.ddOpenKeys(), []);
+  d.ddField('reading').click();
+  d.overlay.querySelector('.wd-grp').click();             // a heading
+  assert.deepStrictEqual(d.ddOpenKeys(), []);
+  d.ddField('reading').click();
+  d.pick('WEATHER Weather: location');                    // the entry list
+  assert.deepStrictEqual(d.ddOpenKeys(), []);
+  d.ddField('font').click();
+  d.overlay.querySelector('.wd-dlbl').click();            // a label
+  assert.deepStrictEqual(d.ddOpenKeys(), []);
+});
+
+test('dropdown: Escape collapses; Enter on an option picks it', () => {
+  const { d } = open([plug(TEMP)]);
+  const key = (el, k) => el.dispatchEvent(new (d.overlay.ownerDocument.defaultView.KeyboardEvent)('keydown', { key: k, bubbles: true, cancelable: true }));
+  d.ddField('reading').click();
+  key(d.ddField('reading'), 'Escape');
+  assert.deepStrictEqual(d.ddOpenKeys(), []);
+  d.ddField('reading').click();
+  key(d.ddOptions('reading')[2], 'Enter');   // Low
+  assert.deepStrictEqual(d.on('reading'), ['Low']);
+  assert.deepStrictEqual(d.ddOpenKeys(), []);
 });

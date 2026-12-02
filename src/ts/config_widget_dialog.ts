@@ -612,9 +612,29 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
   return r;
 }
 
-// ---- detail rows (chips below the list). Each: {key, label, chips: [{value, label, on, off?}]}.
-// Plugin readings first (Which / Reading / Icon), then Font and Shown as for every widget, then the Alarm
-// block (alarmRows) of an alarmable reading on a plain row (detailRows' `alarmText` given).
+// ---- detail rows (below the list). Each: {key, label, group, kind?: 'chips' | 'dropdown', chips: [{value, label, on, off?}]}
+// (a dropdown row has the same list under `options`, `chips` empty). `group` is one of GROUP_ORDER; the dialog sorts the
+// rows by it (stable) and prints GROUP_LABEL as a small heading before the first row of each group present:
+//   reading (Which, Reading, Second, Icon), statistic (Function, Window), number (Decimals, Drop digits),
+//   style (Shown as, Font), alarm (the Alarm block, alarmRows: only an alarmable reading on a plain row).
+
+export const GROUP_ORDER: string[] = ['reading', 'statistic', 'number', 'style', 'alarm'];
+export const GROUP_LABEL: any = { reading: 'Reading', statistic: 'Statistic', number: 'Number', style: 'Style', alarm: 'Alarm' };
+// The rows stably ordered by group (rows keep their order inside a group).
+export function sortByGroup(rows: any[]): any[] {
+  const out: any[] = [];
+  for (let g = 0; g < GROUP_ORDER.length; g++) {
+    for (let i = 0; i < rows.length; i++) { if (rows[i].group === GROUP_ORDER[g]) { out.push(rows[i]); } }
+  }
+  return out;
+}
+// A row of choices: chips, or (dropdown) a compact one-line field that opens a list.
+function chipRow(key: string, label: string, group: string, chips: any[]): any {
+  return { key: key, label: label, group: group, kind: 'chips', chips: chips };
+}
+function dropdownRow(key: string, label: string, group: string, options: any[]): any {
+  return { key: key, label: label, group: group, kind: 'dropdown', options: options, chips: [] };
+}
 
 function chip(value: string, label: string, on: boolean, off?: boolean): any {
   return { value: value, label: label, on: on, off: !!off };
@@ -628,10 +648,10 @@ function fmtRows(sel: any): any[] {
   const f = sel.fmt || {};
   const dc: any[] = [chip('auto', 'auto', f.dp === undefined)];
   for (let d = 0; d <= 4; d++) { dc.push(chip(String(d), String(d), f.dp === d)); }
-  out.push({ key: 'dp', label: 'Decimals', chips: dc });
+  out.push(chipRow('dp', 'Decimals', 'number', dc));
   const tc: any[] = [];
   for (let d = 0; d <= 3; d++) { tc.push(chip(String(d), String(d), (f.trim || 0) === d)); }
-  out.push({ key: 'trim', label: 'Drop digits', chips: tc });
+  out.push(chipRow('trim', 'Drop digits', 'number', tc));
   return out;
 }
 export function pluginDetailRows(row: any, cat: any): any[] {
@@ -645,7 +665,7 @@ export function pluginDetailRows(row: any, cat: any): any[] {
     const cur = instanceIndex(it, sel.instanceId);
     const chips: any[] = [];
     for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
-    out.push({ key: 'which', label: 'Which', chips: chips });
+    out.push(chipRow('which', 'Which', 'reading', chips));
   }
   const props = itemProps(it);
   const rc: any[] = [];
@@ -654,23 +674,23 @@ export function pluginDetailRows(row: any, cat: any): any[] {
     rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' icon' : (p.shape === 's' ? ' series' : '')),
       p.property === sel.property && p.shape === normShape(sel.shape)));
   }
-  out.push({ key: 'reading', label: 'Reading', chips: rc });
+  out.push(dropdownRow('reading', 'Reading', 'reading', rc));
   if (normShape(sel.shape) === 'n') {
     const nums: any[] = [];
     for (let i = 0; i < props.length; i++) { if (props[i].shape === 'n' && props[i].property !== sel.property) { nums.push(props[i]); } }
     if (nums.length) {
       const sc: any[] = [chip('', 'None', !sel.property2)];
       for (let i = 0; i < nums.length; i++) { sc.push(chip(nums[i].property, capital(humanize(nums[i].property)), sel.property2 === nums[i].property)); }
-      out.push({ key: 'second', label: 'Second', chips: sc });
+      out.push(chipRow('second', 'Second', 'reading', sc));
     }
   }
   if (normShape(sel.shape) === 's' && sel.stat) {
     const fc: any[] = [];
     for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FNS[i], sel.stat.fn === STAT_FNS[i])); }
-    out.push({ key: 'fn', label: 'Function', chips: fc });
+    out.push(chipRow('fn', 'Function', 'statistic', fc));
     const wc: any[] = [];
     for (let i = 0; i < STAT_WINDOWS.length; i++) { wc.push(chip(String(STAT_WINDOWS[i]), STAT_WINDOWS[i] + ' h', sel.stat.hours === STAT_WINDOWS[i])); }
-    out.push({ key: 'window', label: 'Window', chips: wc });
+    out.push(chipRow('window', 'Window', 'statistic', wc));
   }
   const icons: any[] = [];
   for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i') { icons.push(props[i]); } }
@@ -679,7 +699,7 @@ export function pluginDetailRows(row: any, cat: any): any[] {
     for (let i = 0; i < icons.length; i++) {
       ic.push(chip(icons[i].property, capital(humanize(icons[i].property)), sel.iconProperty === icons[i].property));
     }
-    out.push({ key: 'icon', label: 'Icon', chips: ic });
+    out.push(chipRow('icon', 'Icon', 'reading', ic));
   }
   return out.concat(fmtRows(sel));
 }
@@ -692,18 +712,18 @@ export function fontRow(row: any, defaultFont: number): any {
     const i = FONT_PICKER_ORDER[k];
     chips.push(chip(String(i), FONT_OPTIONS[i], row.font === i));
   }
-  return { key: 'font', label: 'Font', chips: chips };
+  return dropdownRow('font', 'Font', 'style', chips);
 }
 export function identRow(row: any): any {
   if (row.id === 'p' && row.sel.shape === 'i') {
-    return { key: 'ident', label: 'Shown as', chips: [chip('iconly', IDENT_WORD.iconly, true, true)] };
+    return chipRow('ident', 'Shown as', 'style', [chip('iconly', IDENT_WORD.iconly, true, true)]);
   }
   const modes = identModesOf(row);
   if (modes.length === 0) { return null; }
   const cur = resolveIdentOf(row, row.ident);
   const chips: any[] = [];
   for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur)); }
-  return { key: 'ident', label: 'Shown as', chips: chips };
+  return chipRow('ident', 'Shown as', 'style', chips);
 }
 // ---- alarms (one per plain row, on an alarmable reading; sent as WidgetAlarms, widget_list_payload.ts)
 
@@ -776,18 +796,18 @@ export function alarmRows(row: any, text: string): any[] {
   const a = row.alarm;
   const oc: any[] = [chip('', 'None', !a)];
   for (let i = 0; i < ALARM_OPS.length; i++) { oc.push(chip(ALARM_OPS[i], ALARM_OP_GLYPH[ALARM_OPS[i]], !!a && a.op === ALARM_OPS[i])); }
-  out.push({ key: 'aop', label: 'Alarm', chips: oc });
+  out.push(chipRow('aop', 'Alarm', 'alarm', oc));
   if (!a) { return out; }
   if (kind === 'b') {
-    out.push({ key: 'abool', label: 'State', chips: [chip('0', 'Off', a.value === 0), chip('1', 'On', a.value === 1)] });
+    out.push(chipRow('abool', 'State', 'alarm', [chip('0', 'Off', a.value === 0), chip('1', 'On', a.value === 1)]));
   } else {
-    out.push({ key: 'aval', label: 'Value', input: true, unit: alarmUnit(row), text: text, chips: [] });
+    out.push({ key: 'aval', label: 'Value', group: 'alarm', kind: 'chips', input: true, unit: alarmUnit(row), text: text, chips: [] });
   }
-  out.push({ key: 'asig', label: 'Signal', chips: [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
-    chip('highlight', 'Highlight', !!a.highlight)] });
-  out.push({ key: 'arep', label: 'Show', chips: [chip('', 'Always', !a.show),
-    chip('alarm', 'Only on alarm', a.show === 'alarm')],
-    hint: a.show === 'alarm' ? 'Keeps its place; blank until the alarm is on.' : '' });
+  out.push(chipRow('asig', 'Signal', 'alarm', [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
+    chip('highlight', 'Highlight', !!a.highlight)]));
+  const rep = chipRow('arep', 'Show', 'alarm', [chip('', 'Always', !a.show), chip('alarm', 'Only on alarm', a.show === 'alarm')]);
+  rep.hint = a.show === 'alarm' ? 'Keeps its place; blank until the alarm is on.' : '';
+  out.push(rep);
   return out;
 }
 // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' (toggles
@@ -812,12 +832,13 @@ export function applyAlarmText(row: any, text: string): any {
   return r;
 }
 export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string): any[] {
-  const out = pluginDetailRows(row, cat);
+  let out = pluginDetailRows(row, cat);
   const id = identRow(row);
   if (id) { out.push(id); }
   const f = fontRow(row, defaultFont);
   if (f) { out.push(f); }
-  return typeof alarmText === 'string' ? out.concat(alarmRows(row, alarmText)) : out;
+  if (typeof alarmText === 'string') { out = out.concat(alarmRows(row, alarmText)); }
+  return sortByGroup(out);
 }
 // The row after tapping a chip of a detail row.
 export function applyDetail(row: any, key: string, value: string, cat: any): any {
@@ -882,7 +903,7 @@ function esc(s: any): string {
 // Keeps the page behind the dialog still while it is open: the body is pinned (position: fixed
 // at the current offset, the technique that also holds in iOS / Android webviews) and the
 // scroll position is restored exactly on unlock (idempotent). A touch drag is only allowed
-// inside a scroller (.wd-list / .wd-detail) that can still move in the drag's direction, so
+// inside a scroller (.wd-list / .wd-detail / an open .wd-dd-list) that can still move in the drag's direction, so
 // the end of the dialog's own scrolling never chains to the page.
 function lockPageScroll(doc: any, overlay: any): () => void {
   const win = doc.defaultView;
@@ -901,6 +922,8 @@ function lockPageScroll(doc: any, overlay: any): () => void {
   function scroller(t: any): any {
     while (t && t !== overlay) {
       if (t.classList && (t.classList.contains('wd-list') || t.classList.contains('wd-detail'))) { return t; }
+      // an open dropdown list scrolls itself when it has more options than fit; a short one passes the drag on
+      if (t.classList && t.classList.contains('wd-dd-list') && t.scrollHeight > t.clientHeight) { return t; }
       t = t.parentNode;
     }
     return null;
@@ -947,6 +970,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   if (!plain || alarmKind(row) === '') { delete row.alarm; }
   let alarmText = row.alarm ? String(row.alarm.value) : '';
   let query = '';
+  let openDd = '';   // key of the open dropdown row ('' = none); at most one
   const overlay = doc.createElement('div');
   overlay.className = 'wd-overlay';
   overlay.innerHTML =
@@ -989,9 +1013,37 @@ export function openWidgetDialog(doc: any, p: any): any {
     else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
     const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined);
     let html = '';
+    let lastGroup = '';
+    if (openDd !== '') {
+      let still = false;
+      for (let i = 0; i < rows.length; i++) { if (rows[i].key === openDd && rows[i].kind === 'dropdown') { still = true; } }
+      if (!still) { openDd = ''; }
+    }
     for (let i = 0; i < rows.length; i++) {
+      if (rows[i].group !== lastGroup) {
+        lastGroup = rows[i].group;
+        html += '<div class="wd-grp" data-group="' + lastGroup + '">' + esc(GROUP_LABEL[lastGroup] || lastGroup) + '</div>';
+      }
       html += '<div class="wd-drow" data-row="' + rows[i].key + '"><span class="wd-dlbl">' + esc(rows[i].label) +
         '</span><div class="wd-chips">';
+      if (rows[i].kind === 'dropdown') {
+        const opts = rows[i].options;
+        const isOpen = rows[i].key === openDd;
+        let curLabel = '';
+        for (let c = 0; c < opts.length; c++) { if (opts[c].on) { curLabel = opts[c].label; break; } }
+        html += '<button type="button" class="wd-dd' + (isOpen ? ' wd-open' : '') + '" aria-haspopup="listbox" aria-expanded="' +
+          (isOpen ? 'true' : 'false') + '"><span class="wd-dd-cur">' + esc(curLabel) + '</span><span class="wd-dd-arrow">' +
+          (isOpen ? '▴' : '▾') + '</span></button>';
+        if (isOpen) {
+          html += '<div class="wd-dd-list" role="listbox" aria-label="' + esc(rows[i].label) + '">';
+          for (let c = 0; c < opts.length; c++) {
+            html += '<div class="wd-opt' + (opts[c].on ? ' wd-sel' : '') + '" role="option" tabindex="0" data-val="' + esc(opts[c].value) + '"' +
+              (opts[c].on ? ' aria-selected="true"' : '') + '><span class="wd-mark">' + (opts[c].on ? '●' : '') + '</span>' +
+              '<span class="wd-lbl">' + esc(opts[c].label) + '</span></div>';
+          }
+          html += '</div>';
+        }
+      }
       if (rows[i].input) {
         html += '<input type="text" class="wd-alarm-val" inputmode="decimal" autocomplete="off" aria-label="Alarm value" value="' +
           esc(rows[i].text) + '">' + (rows[i].unit !== '' ? '<span class="wd-unit">' + esc(rows[i].unit) + '</span>' : '');
@@ -1005,6 +1057,12 @@ export function openWidgetDialog(doc: any, p: any): any {
       html += '</div></div>';
     }
     rowsEl.innerHTML = html;
+    if (openDd !== '') {
+      const dl = rowsEl.querySelector('.wd-dd-list');
+      const cur = dl ? dl.querySelector('.wd-sel') : null;
+      if (cur && dl) { dl.scrollTop = Math.max(0, cur.offsetTop - dl.clientHeight / 2); }
+      if (dl && dl.scrollIntoView) { dl.scrollIntoView({ block: 'nearest' }); }
+    }
     updateStatus();
   }
   // The note line and the Done button: the plugin / slot-limit notes, an incomplete alarm.
@@ -1027,8 +1085,25 @@ export function openWidgetDialog(doc: any, p: any): any {
   overlay.addEventListener('click', function(ev: any) {
     let t = ev.target;
     if (t === overlay) { close(); return; }
-    while (t && t !== overlay && !(t.classList && (t.classList.contains('wd-item') || t.tagName === 'BUTTON'))) { t = t.parentNode; }
-    if (!t || t === overlay) { return; }
+    while (t && t !== overlay && !(t.classList && (t.classList.contains('wd-item') || t.classList.contains('wd-opt') || t.tagName === 'BUTTON'))) { t = t.parentNode; }
+    // any tap other than on a dropdown field / option collapses an open dropdown
+    const wasOpen = openDd !== '';
+    const onDd = !!t && t !== overlay && t.classList && (t.classList.contains('wd-dd') || t.classList.contains('wd-opt'));
+    if (wasOpen && !onDd) { openDd = ''; }
+    if (!t || t === overlay) { if (wasOpen) { renderDetail(); } return; }
+    if (t.classList.contains('wd-dd')) {
+      const key = t.parentNode.parentNode.getAttribute('data-row');
+      openDd = (openDd === key) ? '' : key;
+      renderDetail();
+      return;
+    }
+    if (t.classList.contains('wd-opt')) {
+      const key = t.parentNode.parentNode.parentNode.getAttribute('data-row');
+      openDd = '';
+      row = applyDetail(row, key, t.getAttribute('data-val'), cat);
+      renderDetail();
+      return;
+    }
     if (t.classList.contains('wd-cancel')) { close(); return; }
     if (t.classList.contains('wd-done')) {
       if (t.hasAttribute('disabled')) { return; }
@@ -1052,6 +1127,15 @@ export function openWidgetDialog(doc: any, p: any): any {
       const drow = t.parentNode.parentNode;
       row = applyDetail(row, drow.getAttribute('data-row'), t.getAttribute('data-val'), cat);
       renderDetail();
+    }
+  });
+  overlay.addEventListener('keydown', function(ev: any) {
+    if (openDd === '') { return; }
+    if (ev.key === 'Escape') { openDd = ''; renderDetail(); ev.stopPropagation(); return; }
+    const t = ev.target;
+    if ((ev.key === 'Enter' || ev.key === ' ') && t && t.classList && t.classList.contains('wd-opt')) {
+      ev.preventDefault();
+      t.click();
     }
   });
   overlay.addEventListener('input', function(ev: any) {

@@ -327,6 +327,24 @@ test('a hidden legacy flat weather id (7 | 0x20) migrates to the temperature in 
   assert.strictEqual(v[1].sel.property, 'uv_index');
 });
 
+test('touch drags inside an open dropdown list: followed while it scrolls, passed on to the detail when it fits', () => {
+  const m = mount([{ id: 'p', sel: { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' }, ident: 'unit', font: 31 }],
+    { catalogue: SAMPLE_CATALOGUE });
+  const d = m.open(0);
+  d.ddField('font').click();
+  const dl = d.overlay.querySelector('.wd-dd-list');
+  const detail = d.overlay.querySelector('.wd-detail');
+  const set = (el, props) => Object.keys(props).forEach((k) => Object.defineProperty(el, k, { value: props[k], configurable: true }));
+  set(dl, { scrollHeight: 600, clientHeight: 256, scrollTop: 100 });
+  set(detail, { scrollHeight: 900, clientHeight: 300, scrollTop: 0 });
+  touch(dl, 'touchstart', 100);
+  assert.ok(!touch(dl, 'touchmove', 60).defaultPrevented, 'the open list scrolls up');
+  touch(dl, 'touchstart', 100);
+  assert.ok(!touch(dl, 'touchmove', 140).defaultPrevented, 'and down');
+  set(dl, { scrollHeight: 256, clientHeight: 256, scrollTop: 0 });
+  touch(dl, 'touchstart', 100);
+  assert.ok(!touch(dl, 'touchmove', 60).defaultPrevented, 'a list that fits passes the drag to the scrollable detail');
+});
 test('the preset row (a statistic without a plugin) opens its dialog without chips for readings, is "available" and marks the preset entry', () => {
   const m = mount([{ id: 'p', sel: { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
     stat: { fn: 'hi', hours: 12 } }, ident: 'unit', font: 31 }]);

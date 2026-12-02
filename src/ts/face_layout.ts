@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+/* Pure TypeScript port of the watch's widget layout maths: src/c/widget_layout_calc.c (placement of values, icons,
+   units, headers and edge columns), the column handling of src/c/widget_layer.c (place_column / place /
+   apply_alarms) and AlarmPlace_resolve (src/c/alarm_place.c). Integer maths throughout (C truncating division,
+   floor centring), so the result matches the watch pixel for pixel; only the widths (valueW, iconW, headW) come
+   from the caller (the config page measures them in the browser).
+   tests/face_layout_parity.test.js compiles tests/parity_widget_layout.c and compares this port with the C code
+   on many fixtures; tests/face_layout_metrics.test.js checks FL_METRICS against src/c/widget_font_metrics.h.
+   Written to be inlined into a Clay component later (see config_widget_list.ts): plain functions, `var`, no
+   spread / destructuring / classes; the functions only call each other and the constants below. */
+
+export const FL_SCREEN_W = 200;      // Pebble Time 2 (emery)
+export const FL_SCREEN_H = 228;
+export const FL_STRIP_W = 5;         // CF_STRIP_W (clock_face_calc.h)
+export const FL_ICON_GAP = 3;        // WL_ICON_GAP
+export const FL_EDGE_INSET = 2;
+export const FL_MIN_COLUMN_GAP = 5;
+export const FL_FRACTION_GAP = 1;
+export const FL_HEAD_GAP = 2;
+export const FL_ICON_H = 23;
+export const FL_TICK_DEPTH = 5;
+export const FL_TICK_SHADOW = 2;
+export const FL_UNIT_FONT = 0;       // GOTHIC_14, the font of every inline unit
+export const FL_LEFT = 0;            // WlPosition
+export const FL_RIGHT = 1;
+export const FL_CENTER = 2;
+// Alarm placements (alarm_calc.h ALARM_PLACE_*) and AlarmPlace kinds (alarm_place.h ApKind).
+export const FL_PLACE_ALWAYS = 0x00;
+export const FL_PLACE_BLANK = 0x04;
+export const FL_PLACE_HIDDEN = 0x10;
+export const FL_PLACE_REPLACE = 0x14;
+export const FL_AP_NONE = 0;
+export const FL_AP_BLANK = 1;
+export const FL_AP_OWN = 2;
+export const FL_AP_REPLACER = 3;
+
+// Copy of WIDGET_FONT_METRICS in src/c/widget_font_metrics.h (without the glyph coverage strings); synced by
+// tests/face_layout_metrics.test.js. Index = widget font number.
+export const FL_METRICS = [
+  { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, fallback: 1 },   // 0 Gothic 3x-small (GOTHIC_14)
+  { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, fallback: 0 },   // 1 Gothic 2x-small (GOTHIC_14_BOLD)
+  { digitTop: 7, digitH: 11, capTop: 7, capH: 11, base: 18, xTop: 10, descBottom: 21, fallback: 0 },   // 2 Gothic x-small (GOTHIC_18_BOLD)
+  { digitTop: 10, digitH: 14, capTop: 10, capH: 14, base: 24, xTop: 13, descBottom: 28, fallback: 4 },   // 3 Gothic small (GOTHIC_24_BOLD)
+  { digitTop: 6, digitH: 15, capTop: 6, capH: 15, base: 21, xTop: 10, descBottom: 25, fallback: 3 },   // 4 Roboto small (ROBOTO_CONDENSED_21)
+  { digitTop: 10, digitH: 18, capTop: 10, capH: 18, base: 28, xTop: 14, descBottom: 32, fallback: 8 },   // 5 Gothic medium (GOTHIC_28_BOLD)
+  { digitTop: 6, digitH: 14, capTop: 6, capH: 14, base: 20, xTop: 6, descBottom: 20, fallback: 3 },   // 6 Leco medium (LECO_20_BOLD_NUMBERS)
+  { digitTop: 9, digitH: 21, capTop: 9, capH: 21, base: 30, xTop: 14, descBottom: 35, fallback: 8 },   // 7 Bitham large (BITHAM_30_BLACK)
+  { digitTop: 8, digitH: 20, capTop: 8, capH: 20, base: 28, xTop: 13, descBottom: 35, fallback: 7 },   // 8 Droid serif large (DROID_SERIF_28_BOLD)
+  { digitTop: 8, digitH: 18, capTop: 8, capH: 18, base: 26, xTop: 8, descBottom: 26, fallback: 5 },   // 9 Leco large (LECO_26_BOLD_NUMBERS_AM_PM)
+  { digitTop: 10, digitH: 22, capTop: 9, capH: 23, base: 32, xTop: 9, descBottom: 32, fallback: 7 },   // 10 Leco x-large (LECO_32_BOLD_NUMBERS)
+  { digitTop: 12, digitH: 30, capTop: 13, capH: 29, base: 42, xTop: 19, descBottom: 49, fallback: 7 },   // 11 Bitham 2x-large (BITHAM_42_BOLD)
+  { digitTop: 11, digitH: 25, capTop: 11, capH: 25, base: 36, xTop: 11, descBottom: 36, fallback: 7 },   // 12 Leco 2x-large 36 (LECO_36_BOLD_NUMBERS)
+  { digitTop: 11, digitH: 27, capTop: 11, capH: 27, base: 38, xTop: 11, descBottom: 38, fallback: 11 },   // 13 Leco 2x-large 38 (LECO_38_BOLD_NUMBERS)
+  { digitTop: 13, digitH: 29, capTop: 13, capH: 29, base: 42, xTop: 13, descBottom: 42, fallback: 11 },   // 14 Leco 3x-large (LECO_42_NUMBERS)
+  { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, fallback: 11 },   // 15 Leco 4x-large (LECO_60_NUMBERS_AM_PM)
+  { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, fallback: 11 },   // 16 Leco 5x-large (LECO_60_BOLD_NUMBERS_AM_PM)
+];
+
+// Item dims as the layout needs them (WlItemDims); headH / headW are 0 without a header.
+export interface FlDims {
+  valueFont: number; valueW: number; inkH: number; iconW: number; iconH: number;
+  unitInline: boolean; valueDesc: boolean; unitDesc: boolean; headH: number; headW: number;
+}
+export interface FlItemIn { dims: FlDims; slotH?: number; }
+export interface FlPlacedItem {
+  visible: boolean; slotTop: number; slotH: number;
+  valueX: number; valueY: number; valueW: number; valueH: number;
+  iconX: number; iconY: number; iconW: number; iconH: number;
+  hasHead: boolean; headX: number; headY: number; headW: number; headH: number;
+}
+export interface FlAlarmIn { place: number; active: boolean; highlight?: boolean; }
+export interface FlAlarmOut { kind: number; from: number; }
+export interface FlActive { dims: FlDims; slotH: number; hidden: boolean; highlight: boolean; src: number; from: number; }
+
+// C integer division (truncates towards zero).
+export function flDiv(a: number, b: number): number {
+  return a < 0 ? -Math.floor(-a / b) : Math.floor(a / b);
+}
+
+export function flMetrics(font: number): any {
+  if (font < 0 || font >= FL_METRICS.length) { font = 0; }
+  return FL_METRICS[font];
+}
+
+// wl_center_offset: floor of (outer - inner) / 2, also negative when inner is the larger.
+export function flCenterOffset(outerH: number, innerH: number): number {
+  const d = outerH - innerH;
+  return d >= 0 ? Math.floor(d / 2) : -Math.floor((-d + 1) / 2);
+}
+
+export function flBoxTopForInk(font: number, inkTop: number): number {
+  return inkTop - flMetrics(font).digitTop;
+}
+
+export function flInlineUnitInkTop(valueFont: number, valueInkTop: number, unitFont: number): number {
+  const v = flMetrics(valueFont), u = flMetrics(unitFont);
+  const valueBoxTop = flBoxTopForInk(valueFont, valueInkTop);
+  const unitBoxTop = valueBoxTop + v.base - u.base;
+  return unitBoxTop + u.digitTop;
+}
+
+// wl_column_bounds -> { top, bottom }
+export function flColumnBounds(screenH: number, stripW: number): { top: number; bottom: number } {
+  let t = stripW + FL_EDGE_INSET;
+  if (t < FL_TICK_DEPTH + FL_TICK_SHADOW) { t = FL_TICK_DEPTH + FL_TICK_SHADOW; }
+  return { top: t, bottom: screenH - t };
+}
+
+export function flTextHasDescender(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
+    if (c === 'g' || c === 'j' || c === 'p' || c === 'q' || c === 'y' || c === ',' || c === ';' || c === '(' || c === ')') {
+      return true;
+    }
+  }
+  return false;
+}
+
+// True if no glyph of text rises above the x-height (text_is_short in the C).
+export function flTextIsShort(text: string): boolean {
+  const ok = 'acemnorsuvwxzgpqy .,-_=+:;~';
+  for (let i = 0; i < text.length; i++) {
+    if (ok.indexOf(text.charAt(i)) < 0) { return false; }
+  }
+  return true;
+}
+
+export function flHeaderHeight(font: number, text: string): number {
+  if (!text) { return 0; }
+  const m = flMetrics(font);
+  const bottom = flTextHasDescender(text) ? m.descBottom : m.base;
+  return bottom - m.capTop;
+}
+
+export function flHeaderBaseline(font: number): number {
+  const m = flMetrics(font);
+  return m.base - m.capTop;
+}
+
+function headRoom(d: FlDims): number {
+  return d.headH > 0 ? d.headH + FL_HEAD_GAP : 0;
+}
+
+function iconTopOnInk(d: FlDims): number {
+  let top = (d.unitInline && d.valueW > 0)
+    ? flInlineUnitInkTop(d.valueFont, 0, FL_UNIT_FONT)
+    : flCenterOffset(d.inkH, d.iconH);
+  if (d.headH > 0 && top < 0) { top = 0; }
+  return top;
+}
+
+function iconBottom(d: FlDims, iconTop: number): number {
+  let b = iconTop + d.iconH;
+  if (d.unitInline && d.unitDesc) {
+    const u = flMetrics(FL_UNIT_FONT);
+    const db = iconTop - u.digitTop + u.descBottom;
+    if (db > b) { b = db; }
+  }
+  return b;
+}
+
+// wl_item_extent -> { top, bottom } relative to the top of the value's ink (or the icon when there is none).
+export function flItemExtent(d: FlDims): { top: number; bottom: number } {
+  let t = 0, b = 0;
+  if (d.inkH > 0) {
+    b = d.inkH;
+    if (d.valueW > 0 && d.valueDesc) {
+      const m = flMetrics(d.valueFont);
+      const db = m.descBottom - m.digitTop;
+      if (db > b) { b = db; }
+    }
+    if (d.iconW > 0 && d.iconH > 0) {
+      const it = iconTopOnInk(d), ib = iconBottom(d, it);
+      if (it < t) { t = it; }
+      if (ib > b) { b = ib; }
+    }
+  } else if (d.iconH > 0) {
+    b = iconBottom(d, 0);
+  }
+  if (d.headH > 0 && -headRoom(d) < t) { t = -headRoom(d); }
+  return { top: t, bottom: b };
+}
+
+export function flItemHeight(d: FlDims): number {
+  const e = flItemExtent(d);
+  return e.bottom - e.top;
+}
+
+// wl_place_v -> { inkTop, iconTop, headTop } relative to the slot top.
+export function flPlaceV(d: FlDims, slotH: number): { inkTop: number; iconTop: number; headTop: number } {
+  const e = flItemExtent(d);
+  const room = headRoom(d);
+  let origin = room + (d.inkH > 0 ? flCenterOffset(slotH - room, d.inkH) : flCenterOffset(slotH - room, d.iconH));
+  if (origin + e.bottom > slotH) { origin = slotH - e.bottom; }
+  if (origin + e.top < 0) { origin = -e.top; }
+  return {
+    inkTop: origin,
+    iconTop: d.inkH > 0 ? origin + iconTopOnInk(d) : origin,
+    headTop: origin - room
+  };
+}
+
+// wl_column_layout: top y of each item (space-between over [top, bottom)).
+export function flColumnLayout(heights: number[], top: number, bottom: number, minGap: number): number[] {
+  const n = heights.length;
+  const ys: number[] = [];
+  if (n <= 0) { return ys; }
+  const inner = bottom - top;
+  let total = 0;
+  for (let i = 0; i < n; i++) { total += heights[i]; }
+  if (n === 1) { return [top + flDiv(inner - heights[0], 2)]; }
+  let y = top;
+  if (total + (n - 1) * minGap > inner) {
+    for (let i = 0; i < n; i++) { ys.push(y); y += heights[i] + minGap; }
+    return ys;
+  }
+  const slack = inner - total;
+  for (let i = 0; i < n; i++) {
+    ys.push(y);
+    y += heights[i] + Math.floor(slack * (i + 1) / (n - 1)) - Math.floor(slack * i / (n - 1));
+  }
+  return ys;
+}
+
+export function flColumnVisible(heights: number[], inner: number, minGap: number): number {
+  let y = 0, visible = 0;
+  for (let i = 0; i < heights.length; i++) {
+    if (y + heights[i] > inner) { break; }
+    visible++;
+    y += heights[i] + minGap;
+  }
+  return visible;
+}
+
+// wl_place_h -> { valueX, iconX }
+export function flPlaceH(pos: number, screenW: number, stripW: number, valueW: number, iconW: number): { valueX: number; iconX: number } {
+  const gap = (valueW > 0 && iconW > 0) ? FL_ICON_GAP : 0;
+  const edge = stripW + FL_EDGE_INSET;
+  if (pos === FL_LEFT) { return { valueX: edge, iconX: edge + valueW + gap }; }
+  if (pos === FL_RIGHT) {
+    const vx = screenW - edge - valueW;
+    return { valueX: vx, iconX: vx - gap - iconW };
+  }
+  const x0 = flDiv(screenW - (valueW + gap + iconW), 2);
+  return { valueX: x0, iconX: x0 + valueW + gap };
+}
+
+// wl_header_x
+export function flHeaderX(pos: number, screenW: number, stripW: number, headW: number, valueW: number, iconW: number,
+                          hp: { valueX: number; iconX: number }): number {
+  let x: number;
+  if (pos === FL_LEFT) {
+    x = hp.valueX;
+  } else if (pos === FL_RIGHT) {
+    x = hp.valueX + valueW - headW;
+  } else {
+    const right = iconW > 0 ? hp.iconX + iconW : hp.valueX + valueW;
+    x = hp.valueX + flCenterOffset(right - hp.valueX, headW);
+  }
+  const lo = stripW + FL_EDGE_INSET, hi = screenW - stripW - FL_EDGE_INSET;
+  if (x + headW > hi) { x = hi - headW; }
+  if (x < lo) { x = lo; }
+  return x;
+}
+
+// wl_split_fraction -> { ok, num, den }
+export function flSplitFraction(label: string): { ok: boolean; num: string; den: string } {
+  const i = label.indexOf('/');
+  if (i < 0) { return { ok: false, num: label, den: '' }; }
+  const num = label.substring(0, i), den = label.substring(i + 1);
+  if (den !== '' && num !== '') { return { ok: true, num: num, den: den }; }
+  return { ok: false, num: label, den: '' };
+}
+
+// wl_fraction_layout in unit font `font` -> { h, numBase, ruleY, denTop }
+export function flFractionLayout(font: number, num: string): { h: number; numBase: number; ruleY: number; denTop: number } {
+  const m = flMetrics(font);
+  const cap = m.capH > 0 ? m.capH : m.digitH;
+  let trim = flTextIsShort(num) ? m.xTop - m.capTop : 0;
+  if (trim < 0) { trim = 0; }
+  const numBase = cap - trim;
+  const ruleY = cap - trim + FL_FRACTION_GAP;
+  const denTop = ruleY + 1 + FL_FRACTION_GAP;
+  return { h: denTop + cap, numBase: numBase, ruleY: ruleY, denTop: denTop };
+}
+
+// The height a rotating slot reserves: the tallest of its members' dims (resolve_slot in widget_layer.c).
+export function flSlotHeight(members: FlDims[]): number {
+  let h = 0;
+  for (let i = 0; i < members.length; i++) {
+    const mh = flItemHeight(members[i]);
+    if (mh > h) { h = mh; }
+  }
+  return h;
+}
+
+// place() + place_column() of widget_layer.c. items = the column's slots in order (after alarm compaction); each
+// has the active member's dims and optionally slotH (default: the item's own height; for a rotating slot pass
+// flSlotHeight of all members). Returns one entry per item; `visible` is false for the items that do not fit
+// (the C draws only the first wl_column_visible, at least one). Boxes are in screen px; valueY is the ink top.
+export function flLayoutColumn(items: FlItemIn[], pos: number, screenW?: number, screenH?: number, stripW?: number): FlPlacedItem[] {
+  const sw = screenW === undefined ? FL_SCREEN_W : screenW;
+  const sh = screenH === undefined ? FL_SCREEN_H : screenH;
+  const st = stripW === undefined ? FL_STRIP_W : stripW;
+  const n = items.length;
+  const out: FlPlacedItem[] = [];
+  if (n === 0) { return out; }
+  const b = flColumnBounds(sh, st);
+  const heights: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const sl = items[i].slotH;
+    heights.push(sl === undefined ? flItemHeight(items[i].dims) : sl);
+  }
+  let shown = flColumnVisible(heights, b.bottom - b.top, FL_MIN_COLUMN_GAP);
+  if (shown === 0) { shown = 1; }
+  const ys = flColumnLayout(heights, b.top, b.bottom, FL_MIN_COLUMN_GAP);
+  for (let i = 0; i < n; i++) {
+    const d = items[i].dims, slotTop = ys[i], slotH = heights[i];
+    const hp = flPlaceH(pos, sw, st, d.valueW, d.iconW);
+    const vp = flPlaceV(d, slotH);
+    const hasHead = d.headH > 0;
+    out.push({
+      visible: i < shown, slotTop: slotTop, slotH: slotH,
+      valueX: hp.valueX, valueY: slotTop + vp.inkTop, valueW: d.valueW, valueH: d.inkH,
+      iconX: hp.iconX, iconY: slotTop + vp.iconTop, iconW: d.iconW, iconH: d.iconH,
+      hasHead: hasHead,
+      headX: hasHead ? flHeaderX(pos, sw, st, d.headW, d.valueW, d.iconW, hp) : 0,
+      headY: slotTop + vp.headTop, headW: d.headW, headH: d.headH
+    });
+  }
+  return out;
+}
+
+// AlarmPlace_resolve: the kind of each slot of a column and, for a replacer, the slot it draws. minuteOfDay
+// drives the rotation between several active replacers of one target.
+export function flAlarmPlaceResolve(ins: FlAlarmIn[], minuteOfDay: number): FlAlarmOut[] {
+  const n = ins.length > 16 ? 16 : ins.length;
+  const out: FlAlarmOut[] = [];
+  const target: number[] = [];
+  for (let i = 0; i < n; i++) {
+    let kind = FL_AP_OWN;
+    let tg = -1;
+    const p = ins[i].place, act = ins[i].active;
+    if (p === FL_PLACE_BLANK) {
+      kind = act ? FL_AP_OWN : FL_AP_BLANK;
+    } else if (p === FL_PLACE_HIDDEN) {
+      kind = act ? FL_AP_OWN : FL_AP_NONE;
+    } else if (p === FL_PLACE_REPLACE) {
+      if (!act) {
+        kind = FL_AP_NONE;
+      } else {
+        for (let j = i - 1; j >= 0; j--) {
+          if (ins[j].place === FL_PLACE_REPLACE) { continue; }
+          if (ins[j].place === FL_PLACE_HIDDEN && !ins[j].active) { continue; }
+          tg = j;
+          break;
+        }
+        kind = tg < 0 ? FL_AP_OWN : FL_AP_NONE;
+      }
+    }
+    target.push(tg);
+    out.push({ kind: kind, from: -1 });
+  }
+  const m = minuteOfDay < 0 ? 0 : minuteOfDay;
+  for (let t = 0; t < n; t++) {
+    let cnt = 0;
+    for (let i = t + 1; i < n; i++) { if (target[i] === t) { cnt++; } }
+    if (cnt === 0) { continue; }
+    let pick = m % cnt;
+    for (let i = t + 1; i < n; i++) {
+      if (target[i] !== t) { continue; }
+      if (pick-- === 0) { out[t].kind = FL_AP_REPLACER; out[t].from = i; break; }
+    }
+  }
+  return out;
+}
+
+// apply_alarms of widget_layer.c: resolve the placements and compact the column. col[i] = slot i's
+// { dims, slotH } (its widget as measured in its own right); ins[i] = its placement + whether its alarm is
+// active (+ highlight: the alarm has the highlight signal). Hidden-while-off, Replace-while-off and a shown
+// replacer's own slot are dropped; a Blank-while-off slot stays with hidden = true; a replaced slot holds its
+// replacer: remeasure(targetIdx, fromIdx) must return the replacer's dims measured in the TARGET's font (with
+// the replacer's own ident and header), and the slot is at least as high as the target was. Returns the
+// compacted column; src = the original slot index, from = the replacer's slot (or -1).
+export function flApplyAlarms(col: FlItemIn[], ins: FlAlarmIn[], minuteOfDay: number,
+                              remeasure: (target: number, from: number) => FlDims): FlActive[] {
+  const res = flAlarmPlaceResolve(ins, minuteOfDay);
+  const out: FlActive[] = [];
+  for (let i = 0; i < res.length; i++) {
+    const r = res[i];
+    if (r.kind === FL_AP_NONE) { continue; }
+    let dims = col[i].dims;
+    let slotH = col[i].slotH === undefined ? flItemHeight(dims) : (col[i].slotH as number);
+    let hidden = false, highlight = false;
+    if (r.kind === FL_AP_BLANK) {
+      hidden = true;
+    } else if (r.kind === FL_AP_OWN) {
+      highlight = !!ins[i].active && !!ins[i].highlight;
+    } else {
+      dims = remeasure(i, r.from);
+      const h = flItemHeight(dims);
+      if (h > slotH) { slotH = h; }
+      highlight = !!ins[r.from].highlight;
+    }
+    out.push({ dims: dims, slotH: slotH, hidden: hidden, highlight: highlight, src: i, from: r.from });
+  }
+  return out;
+}

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+// C/TS parity of the widget layout: tests/parity_widget_layout.c (built with the real src/c layout and alarm
+// placement code) and src/ts/face_layout.ts must agree on hand-written and seeded random fixtures.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const fl = require('../src/pkjs/face_layout');
+
+const ROOT = path.join(__dirname, '..');
+const probe = spawnSync('gcc', ['--version']);
+const HAVE_GCC = !probe.error && probe.status === 0;
+
+function runC(input) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aika-parity-'));
+  try {
+    const exe = path.join(dir, 'parity');
+    const b = spawnSync('gcc', ['-std=c11', '-Wall', '-I', 'src/c', '-o', exe, 'tests/parity_widget_layout.c',
+      'src/c/widget_layout_calc.c', 'src/c/alarm_place.c', 'src/c/alarm_calc.c'], { cwd: ROOT, encoding: 'utf8' });
+    assert.strictEqual(b.status, 0, b.stderr);
+    const r = spawnSync(exe, [], { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    assert.strictEqual(r.status, 0, r.stderr);
+    return r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// An item: the dims + header text + slot extra.
+function item(o) {
+  return Object.assign({ valueFont: 5, valueW: 40, inkH: 18, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
+    unitDesc: false, headFont: 0, headText: '-', headW: 0, slotExtra: 0 }, o);
+}
+function dimsOf(it) {
+  const hh = it.headText === '-' ? 0 : fl.flHeaderHeight(it.headFont, it.headText);
+  return { valueFont: it.valueFont, valueW: it.valueW, inkH: it.inkH, iconW: it.iconW, iconH: it.iconH,
+    unitInline: it.unitInline, valueDesc: it.valueDesc, unitDesc: it.unitDesc, headH: hh, headW: hh > 0 ? it.headW : 0 };
+}
+function colInput(pos, items, sw, sh, st) {
+  let s = ['col', pos, sw, sh, st, items.length].join(' ') + '\n';
+  for (const it of items) {
+    s += [it.valueFont, it.valueW, it.inkH, it.iconW, it.iconH, it.unitInline ? 1 : 0, it.valueDesc ? 1 : 0,
+      it.unitDesc ? 1 : 0, it.headFont, it.headText, it.headW, it.slotExtra].join(' ') + '\n';
+  }
+  return s;
+}
+function tsCol(pos, items, sw, sh, st) {
+  const placed = fl.flLayoutColumn(items.map((it) => {
+    const d = dimsOf(it);
+    return { dims: d, slotH: Math.max(fl.flItemHeight(d), it.slotExtra) };
+  }), pos, sw, sh, st);
+  const b = fl.flColumnBounds(sh, st);
+  return { placed, top: b.top, bottom: b.bottom, items: items.map(dimsOf) };
+}
+function compareCol(c, pos, items, sw, sh, st) {
+  const t = tsCol(pos, items, sw, sh, st);
+  assert.strictEqual(c.items.length, items.length);
+  assert.strictEqual(c.top, t.top);
+  assert.strictEqual(c.bottom, t.bottom);
+  const label = JSON.stringify({ pos, items });
+  c.items.forEach((ci, i) => {
+    const p = t.placed[i], d = t.items[i];
+    const e = fl.flItemExtent(d);
+    const got = { visible: p.visible, slotTop: p.slotTop, slotH: p.slotH, valueX: p.valueX, valueY: p.valueY,
+      iconX: p.iconX, iconY: p.iconY, headX: p.headX, headY: p.headY, headH: p.headH, extTop: e.top, extBottom: e.bottom };
+    assert.deepStrictEqual(got, ci, 'item ' + i + ' of ' + label);
+  });
+  assert.strictEqual(c.shown, t.placed.filter((p) => p.visible).length);
+}
+
+const POS = [fl.FL_LEFT, fl.FL_RIGHT, fl.FL_CENTER];
+const GOTHIC_MED = { valueFont: 5, inkH: 18 };
+
+const FIXTURES = [
+  [item({ valueW: 40 })],
+  [item({ valueW: 40 }), item({ valueW: 30 }), item({ valueW: 52 })],
+  [item({ iconW: 23, iconH: 23, valueW: 36 })],                                        // icon beside the value
+  [item({ iconW: 0, iconH: 23, valueW: 0, inkH: 0 })],                                 // icon only
+  [item({ iconW: 20, iconH: 9, unitInline: true, valueW: 44, valueDesc: true, unitDesc: true })],   // inline unit
+  [item({ iconW: 18, iconH: fl.flFractionLayout(0, 'BTC').h, valueW: 50 })],           // stacked fraction unit
+  [item({ headText: 'Battery', headW: 40, valueW: 30 }), item({ headText: 'Heart_rate', headW: 52, valueW: 26 })],
+  [item({ headText: 'Temp', headW: 28, iconW: 23, iconH: 23, valueW: 33, valueFont: 11, inkH: 30 })],
+  [item({ headText: 'c/kWh', headW: 30, iconW: 18, iconH: 25, valueW: 40 })],           // icon taller than the value + header
+  [item({ headText: 'This_is_far_too_wide', headW: 300, valueW: 40 })],                // header wider than the room
+  [item({ valueFont: 11, inkH: 30, valueW: 140 }), item({ valueFont: 11, inkH: 30, valueW: 120 }),
+    item({ valueFont: 11, inkH: 30, valueW: 120 }), item({ valueFont: 11, inkH: 30, valueW: 120 }),
+    item({ valueFont: 11, inkH: 30, valueW: 120 }), item({ valueFont: 11, inkH: 30, valueW: 120 }),
+    item({ valueFont: 11, inkH: 30, valueW: 120 }), item({ valueFont: 11, inkH: 30, valueW: 120 })],   // packed, overflows
+  [item({ valueW: 40, slotExtra: 60 }), item({ valueW: 30 })],                         // rotating slot taller than its active member
+  [item({ valueW: 40, inkH: 0, iconW: 0, iconH: 0 })],                                 // nothing drawn
+  [item({ valueFont: 3, inkH: 14, valueW: 30, valueDesc: true, headText: 'Wind', headW: 24, headFont: 1 })]
+];
+
+test('hand-written column fixtures match the C layout', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  let input = '';
+  const cases = [];
+  for (const f of FIXTURES) {
+    for (const pos of POS) { input += colInput(pos, f, 200, 228, 5); cases.push([pos, f, 200, 228, 5]); }
+  }
+  const out = runC(input);
+  assert.strictEqual(out.length, cases.length);
+  out.forEach((o, i) => compareCol(o, ...cases[i]));
+});
+
+test('random column fixtures match the C layout', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  let seed = 12345;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+  const heads = ['-', '-', 'Battery', 'Heart_rate', 'Temp', 'c/kWh', 'Wind', 'Steps'];
+  let input = '';
+  const cases = [];
+  for (let k = 0; k < 400; k++) {
+    const n = 1 + rnd(8);
+    const items = [];
+    for (let i = 0; i < n; i++) {
+      const font = rnd(17);
+      const m = fl.flMetrics(font);
+      const hasIcon = rnd(2) === 0;
+      items.push(item({
+        valueFont: font, valueW: rnd(5) === 0 ? 0 : 10 + rnd(100), inkH: rnd(8) === 0 ? 0 : m.digitH,
+        iconW: hasIcon ? 8 + rnd(20) : 0, iconH: hasIcon ? [9, 14, 23, 28][rnd(4)] : 0,
+        unitInline: rnd(3) === 0, valueDesc: rnd(3) === 0, unitDesc: rnd(3) === 0,
+        headFont: rnd(3), headText: heads[rnd(heads.length)], headW: 10 + rnd(120), slotExtra: rnd(4) === 0 ? rnd(80) : 0
+      }));
+    }
+    const pos = rnd(3);
+    const sh = [228, 180, 168][rnd(3)], sw = [200, 144, 180][rnd(3)], st = [4, 5][rnd(2)];
+    input += colInput(pos, items, sw, sh, st);
+    cases.push([pos, items, sw, sh, st]);
+  }
+  const out = runC(input);
+  assert.strictEqual(out.length, cases.length);
+  out.forEach((o, i) => compareCol(o, ...cases[i]));
+});
+
+test('fractions and header heights match the C code', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  const labels = ['BTC/USD', 'c/kWh', 'mm/h', 'USD', '/x', 'x/', 'EUR/USD', 'a/b/c', 'km/h'];
+  let input = labels.map((l) => 'frac ' + l + '\n').join('');
+  const texts = [];
+  for (let f = 0; f < 17; f++) { for (const t of ['Temp', 'Battery', 'Wind', 'ABC', 'x']) { texts.push([f, t]); } }
+  input += texts.map((x) => 'hdr ' + x[0] + ' ' + x[1] + '\n').join('');
+  const out = runC(input);
+  labels.forEach((l, i) => {
+    const s = fl.flSplitFraction(l);
+    const f = fl.flFractionLayout(0, s.num);
+    assert.deepStrictEqual(out[i], { cmd: 'frac', ok: s.ok, num: s.num, den: s.den, h: f.h, numBase: f.numBase,
+      ruleY: f.ruleY, denTop: f.denTop }, l);
+  });
+  texts.forEach((x, i) => {
+    assert.deepStrictEqual(out[labels.length + i],
+      { cmd: 'hdr', h: fl.flHeaderHeight(x[0], x[1]), baseline: fl.flHeaderBaseline(x[0]) }, x.join(' '));
+  });
+});
+
+test('alarm placement matches AlarmPlace_resolve on random columns', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  let seed = 777;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+  const places = [fl.FL_PLACE_ALWAYS, fl.FL_PLACE_BLANK, fl.FL_PLACE_HIDDEN, fl.FL_PLACE_REPLACE];
+  let input = '';
+  const cases = [];
+  for (let k = 0; k < 500; k++) {
+    const n = 1 + rnd(10), minute = rnd(1440);
+    const ins = [];
+    for (let i = 0; i < n; i++) { ins.push({ place: places[rnd(4)], active: rnd(2) === 0 }); }
+    input += 'alarm ' + n + ' ' + minute + '\n' + ins.map((x) => x.place + ' ' + (x.active ? 1 : 0) + '\n').join('');
+    cases.push([ins, minute]);
+  }
+  const out = runC(input);
+  out.forEach((o, i) => {
+    assert.deepStrictEqual(o.out, fl.flAlarmPlaceResolve(cases[i][0], cases[i][1]), JSON.stringify(cases[i]));
+  });
+});

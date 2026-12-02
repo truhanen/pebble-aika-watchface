@@ -99,8 +99,8 @@ int wl_item_height(const WlItemDims *d);
 // needed to keep the whole extent inside the slot. The icon is centred on the ink; an
 // inline unit shares the value's baseline. WITH a header (head_h > 0) the ink is centred in the slot below the
 // header's room (head_h + WL_HEAD_GAP, so in a slot of exactly the item's height the header's box starts at the
-// slot top and the ink at head_h + WL_HEAD_GAP), and the icon / unit is TOP-ALIGNED with the ink top (the unit no
-// longer shares the baseline). head_top is the header box's top (ink_top - head_h - WL_HEAD_GAP; = ink_top
+// slot top and the ink at head_h + WL_HEAD_GAP), and an icon / unit that would rise above the ink top (a fraction
+// unit, an icon taller than the value) is TOP-ALIGNED with it instead; a shorter one stays where it is without a header. head_top is the header box's top (ink_top - head_h - WL_HEAD_GAP; = ink_top
 // without a header, where it is not drawn).
 typedef struct { int16_t ink_top, icon_top, head_top; } WlVPlace;
 void wl_place_v(const WlItemDims *d, int slot_h, WlVPlace *out);

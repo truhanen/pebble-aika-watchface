@@ -278,7 +278,7 @@ static void test_descender_extent(void) {
   assert(vp.icon_top == 3);
 }
 
-// Headers: the line above a value (wl_header_*, WlItemDims.head_h / head_w, the unit top-aligned, wl_header_x).
+// Headers: the line above a value (wl_header_*, WlItemDims.head_h / head_w, a taller unit top-aligned, wl_header_x).
 static void test_header(void) {
   const WidgetFontMetrics *m0 = wl_metrics(0);
   // the height: capital tops to the baseline, down to the descender line when the text has one; 0 = no text
@@ -320,17 +320,25 @@ static void test_header(void) {
   wl_place_v(&ic, wl_item_height(&ic), &vp);
   assert(vp.icon_top == 0 && vp.ink_top == 3);
 
-  // an inline unit (bpm, 5 / Gothic 14) is top-aligned with the ink under a header, on the value's baseline without
+  // an inline unit (bpm, 5 / Gothic 14) shorter than the value stays on the value's baseline, header or not
   WlItemDims bpm = { 5, 30, 18, 25, 9, true, false, true, 9, 24 };
   const WidgetFontMetrics *u = wl_metrics(WL_UNIT_FONT);
   wl_item_extent(&bpm, &t, &b);
   assert(t == -(9 + WL_HEAD_GAP));
-  assert(b == 18);   // the unit (9 px + descender, from the ink top) ends above the value's bottom
   wl_place_v(&bpm, wl_item_height(&bpm), &vp);
-  assert(vp.icon_top == vp.ink_top && vp.ink_top == 11);
+  assert(vp.ink_top == 11 && vp.icon_top > vp.ink_top);
+  assert(vp.icon_top - u->digit_top + u->base == vp.ink_top - wl_metrics(5)->digit_top + wl_metrics(5)->base);
   bpm.head_h = 0;
   wl_place_v(&bpm, wl_item_height(&bpm), &vp);
   assert(vp.icon_top - u->digit_top + u->base == vp.ink_top - wl_metrics(5)->digit_top + wl_metrics(5)->base);
+  // a unit box taller than the value (a fraction, 24 px beside 18 px of ink): top-aligned under a header
+  WlItemDims fr = { 5, 30, 18, 20, 24, false, false, false, 9, 24 };
+  wl_place_v(&fr, wl_item_height(&fr), &vp);
+  assert(vp.icon_top == vp.ink_top && vp.ink_top == 11);
+  // a short non-inline box (12 px beside 18 px of ink) stays centred on the value under a header
+  WlItemDims sh = { 5, 30, 18, 20, 12, false, false, false, 9, 24 };
+  wl_place_v(&sh, wl_item_height(&sh), &vp);
+  assert(vp.icon_top == vp.ink_top + 3);
 
   // an icon-only item with a header: the icon sits head_h + gap below the header
   WlItemDims io = { 5, 0, 0, 23, 23, false, false, false, 9, 24 };

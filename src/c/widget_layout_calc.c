@@ -122,13 +122,15 @@ static int head_room(const WlItemDims *d) {
   return d->head_h > 0 ? d->head_h + WL_HEAD_GAP : 0;
 }
 
-// The icon / unit's top relative to the ink top (ink_h > 0). Under a header it is top-aligned with the ink.
+// The icon / unit's top relative to the ink top (ink_h > 0): an inline unit on the value's baseline, anything
+// else centred on the ink. Under a header a box that would rise above the ink (a fraction unit, an icon taller
+// than the value) is top-aligned with the ink instead, so it never reaches into the header's room.
 static int icon_top_on_ink(const WlItemDims *d) {
-  if (d->head_h > 0) { return 0; }
-  if (d->unit_inline && d->value_w > 0) {
-    return wl_inline_unit_ink_top(wl_metrics(d->value_font), 0, wl_metrics(WL_UNIT_FONT));
-  }
-  return wl_center_offset(d->ink_h, d->icon_h);
+  int top = (d->unit_inline && d->value_w > 0)
+              ? wl_inline_unit_ink_top(wl_metrics(d->value_font), 0, wl_metrics(WL_UNIT_FONT))
+              : wl_center_offset(d->ink_h, d->icon_h);
+  if (d->head_h > 0 && top < 0) { top = 0; }
+  return top;
 }
 
 // One past the lowest row of the icon / unit box, given its top: an inline unit with a

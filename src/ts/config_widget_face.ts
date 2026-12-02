@@ -11,7 +11,7 @@
        (face_render.ts holds the pure model: dims, alarm placement, which slots are drawn);
      - tapping a widget selects it; the panel below shows its summary row (the widgetList's own markup, via
        api.renderPanel; tapping it opens the dialog) with ▲ ▼ ✕ on the same line. Hidden / Replace widgets
-       are drawn (so tappable) with "Show as if alarms are on"; the ones that do not fit are drawn faded;
+       are drawn (so tappable) with "Show as if alarms are on"; the ones that do not fit are not drawn (as on the watch): a "+N" badge at the column's bottom edge selects them;
      - "+ Left / Center / Right" under the stage append an Empty slot and open the dialog.
    The foreground / background follow the Colors section (SettingColorTime / SettingColorBG). The component
    has no messageKey, so nothing of it reaches the save payload.
@@ -1251,7 +1251,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (it.rotating) {
       g += '<text x="' + (b.x + b.w + 1) + '" y="' + (b.y + 8) + '" font-size="8">&#128257;</text>';
     }
-    return '<g' + (it.visible ? '' : ' opacity=".3"') + '>' + g + '</g>';
+    return '<g>' + g + '</g>';
   }
 
   // The tap area of an item: its box, grown to the smallest comfortable size around its centre.
@@ -1277,6 +1277,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       out.cols[pos] = { api: api, slots: slots, ctx: ctx, col: frBuildColumn(slots, POS_NO[pos], ctx, !!state.simulate, minute) };
     }
     return out;
+  }
+
+  // Is slot `idx` of the built column one that does not fit (not drawn)?
+  function frIsOverflow(col: any, idx: number): boolean {
+    for (let k = 0; k < col.items.length; k++) { if (col.items[k].src === idx) { return !col.items[k].visible; } }
+    return false;
   }
 
   // The stage (an SVG string) for the built columns and the current selection.
@@ -1306,8 +1312,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     for (let i = 0; i < POSITIONS.length; i++) {
       const pos = POSITIONS[i];
       const c = m.cols[pos];
+      let over = 0, firstOver = -1;
       for (let k = 0; k < c.col.items.length; k++) {
         const it = c.col.items[k];
+        if (!it.visible) { over++; if (firstOver < 0) { firstOver = it.src; } continue; }   // as on the watch: not drawn
         s += itemSvg(it, m.fg, m.afg);
         const hb = hitBox(it.box);
         hits += '<rect class="wf-hit" data-pos="' + pos + '" data-idx="' + it.src + '" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w +
@@ -1316,6 +1324,18 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
           selBox += '<rect x="' + (it.box.x - 2) + '" y="' + (it.box.y - 1) + '" width="' + (it.box.w + 4) + '" height="' + (it.box.h + 2) +
             '" rx="3" fill="none" stroke="' + ACCENT + '" stroke-width="1.5"/>';
         }
+      }
+      if (over > 0) {   // the slots that do not fit the column: a "+N" badge at its bottom edge selects the first of them
+        const bw = 22, bh = 13;
+        const bx = pos === 'left' ? 7 : (pos === 'right' ? FL_SCREEN_W - 7 - bw : Math.floor((FL_SCREEN_W - bw) / 2));
+        const by = FL_SCREEN_H - 7 - bh;
+        const on = pos === selPos && frIsOverflow(c.col, selIdx);
+        s += '<g class="wf-over"><rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + bh + '" rx="4" fill="' + ACCENT + '"' +
+          (on ? ' stroke="' + m.fg + '" stroke-width="1.5"' : '') + '/><text x="' + (bx + bw / 2) + '" y="' + (by + 10) +
+          '" font-size="9" font-weight="bold" fill="#fff" text-anchor="middle" font-family="sans-serif">+' + over + '</text></g>';
+        const hb = hitBox({ x: bx, y: by, w: bw, h: bh });
+        hits += '<rect class="wf-hit wf-overhit" data-pos="' + pos + '" data-idx="' + firstOver + '" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w +
+          '" height="' + hb.h + '" fill="transparent"/>';
       }
     }
     s += selBox + hits;
@@ -1341,7 +1361,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const st = c.col.state[idx];
     const e = c.slots[idx];
     let note = '';
-    if (st.kind === 'overflow') { note = 'Does not fit the column: not drawn.'; }
+    if (st.kind === 'overflow') { note = 'Does not fit the column: the watch does not draw it (the +N badge on the face).'; }
     else if (st.kind === 'covered') { note = 'Its place shows the widget that replaces it.'; }
     else if (st.kind === 'off') {
       const pl = e && e.alarm ? e.alarm.place : '';

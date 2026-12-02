@@ -8,9 +8,11 @@
    from the caller (the config page measures them in the browser).
    tests/face_layout_parity.test.js compiles tests/parity_widget_layout.c and compares this port with the C code
    on many fixtures; tests/face_layout_metrics.test.js checks FL_METRICS against src/c/widget_font_metrics.h.
-   Written to be inlined into a Clay component later (see config_widget_list.ts): plain functions, `var`, no
-   spread / destructuring / classes; the functions only call each other and the constants below. */
+   The code between BEGIN / END face_layout is inlined into the widgetFace Clay component by
+   scripts/inline_widget_dialog.py (tests/face_inline_sync.test.js): plain functions, no spread / destructuring /
+   classes; the functions only call each other and the constants below. */
 
+// BEGIN face_layout
 export const FL_SCREEN_W = 200;      // Pebble Time 2 (emery)
 export const FL_SCREEN_H = 228;
 export const FL_STRIP_W = 5;         // CF_STRIP_W (clock_face_calc.h)
@@ -408,3 +410,4 @@ export function flApplyAlarms(col: FlItemIn[], ins: FlAlarmIn[], minuteOfDay: nu
   }
   return out;
 }
+// END face_layout

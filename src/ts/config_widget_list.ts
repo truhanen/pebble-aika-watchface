@@ -35,6 +35,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // Font the watch uses for FONT_DEFAULT in this list (5 side lists, 7 centre column).
   const cfgDefFont = parseInt(self.config && self.config.defaultFont, 10);
   const LEGACY_HIDE_FLAG = 0x20;  // old stored values: hide flag OR-ed into the id
+  // Face mode (`face: true`): the list draws no rows; the widgetFace component edits it through the
+  // registry api (window.__aikaWl[pos], see the end of initialize).
+  const faceMode = !!(self.config && self.config.face);
+  const facePos = (self.config && (self.config.pos === 'left' || self.config.pos === 'right')) ? self.config.pos : 'center';
+  const changeListeners: (() => void)[] = [];
 
   // BEGIN dialog
   const ROTATING = 255;
@@ -1299,6 +1304,109 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // END dialog
 
+  // BEGIN header_text
+  const HEADER_MAX_BYTES = 16;
+
+  function cpBytes(cp: number): number {
+    return cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4));
+  }
+
+  // The code points of a JS string (surrogate pairs joined).
+  function codePoints(s: string): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c >= 0xD800 && c < 0xDC00 && i + 1 < s.length) {
+        const d = s.charCodeAt(i + 1);
+        if (d >= 0xDC00 && d < 0xE000) { out.push(0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00)); i++; continue; }
+      }
+      out.push(c);
+    }
+    return out;
+  }
+
+  // UTF-8 bytes of the code points (whole characters only), at most `max` bytes.
+  function encodeCut(cps: number[], max: number): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < cps.length; i++) {
+      const cp = cps[i];
+      if (out.length + cpBytes(cp) > max) { break; }
+      if (cp < 0x80) { out.push(cp); }
+      else if (cp < 0x800) { out.push(0xC0 | (cp >> 6), 0x80 | (cp & 0x3F)); }
+      else if (cp < 0x10000) { out.push(0xE0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3F), 0x80 | (cp & 0x3F)); }
+      else { out.push(0xF0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3F), 0x80 | ((cp >> 6) & 0x3F), 0x80 | (cp & 0x3F)); }
+    }
+    return out;
+  }
+
+  // The UTF-8 bytes of `text` cut to at most HEADER_MAX_BYTES without splitting a character; a trailing space
+  // left by the cut is dropped.
+  function headerBytes(text: string): number[] {
+    const out = encodeCut(codePoints(String(text)), HEADER_MAX_BYTES);
+    while (out.length > 0 && out[out.length - 1] === 0x20) { out.pop(); }
+    return out;
+  }
+
+  // The text joined from the parts (already in order; empty ones skipped), cut as headerBytes does.
+  function composeHeader(texts: string[]): string {
+    const cps = codePoints(texts.filter((t) => t !== '').join(' '));
+    let bytes = 0, n = 0;
+    while (n < cps.length && bytes + cpBytes(cps[n]) <= HEADER_MAX_BYTES) { bytes += cpBytes(cps[n]); n++; }
+    let s = '';
+    for (let i = 0; i < n; i++) {
+      const cp = cps[i];
+      s += cp < 0x10000 ? String.fromCharCode(cp) : String.fromCharCode(0xD800 + ((cp - 0x10000) >> 10), 0xDC00 + ((cp - 0x10000) & 0x3FF));
+    }
+    return s.replace(/ +$/, '');
+  }
+
+  // The label of a native widget id ("BATTERY percentage"), or ''.
+  function nativeLabel(id: number): string {
+    for (let i = 0; i < STATIC_WIDGETS.length; i++) { if (STATIC_WIDGETS[i].id === id) { return STATIC_WIDGETS[i].label; } }
+    return '';
+  }
+
+  // The header text of a native widget row, '' when the id has no label or the parts yield nothing (Which / Reading
+  // do not exist for natives).
+  function nativeHeaderText(id: number, parts: string[]): string {
+    const label = nativeLabel(id);
+    const sp = label.indexOf(' ');
+    const word = sp === -1 ? label : label.substring(0, sp);
+    const rest = sp === -1 ? '' : label.substring(sp + 1);
+    const texts: string[] = [];
+    if (parts.indexOf('cat') !== -1 && sp !== -1) { texts.push(capital(word.toLowerCase())); }
+    if (parts.indexOf('name') !== -1) { texts.push(capital(sp === -1 ? word.toLowerCase() : rest)); }
+    return composeHeader(texts);
+  }
+
+  // The pieces of a plugin row's header around the live instance name: `pre` = the texts before Which (Category,
+  // Name), `post` = after it (Reading), `which` = the instance name from the sel.label snapshot ('' when none), or
+  // null when the parts do not include Which. composeHeader(pre + which + post) is the header text.
+  function pluginHeaderPieces(sel: any, parts: string[]): { pre: string[]; which: string | null; post: string[] } {
+    const pre: string[] = [], post: string[] = [];
+    if (parts.indexOf('cat') !== -1) { pre.push(capital(String(sel.category))); }
+    if (parts.indexOf('name') !== -1) { pre.push(capital(humanize(sel.item))); }
+    let which: string | null = null;
+    if (parts.indexOf('which') !== -1) {
+      which = '';
+      if (typeof sel.label === 'string') {
+        const at = sel.label.indexOf(' \u00b7 ');
+        if (at !== -1) { which = sel.label.substring(at + 3); }
+      }
+    }
+    if (parts.indexOf('reading') !== -1) {
+      post.push(capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
+    }
+    return { pre: pre, which: which, post: post };
+  }
+
+  // The header text of a plugin row's selection (the sel the allocation reads, with its label snapshot).
+  function pluginHeaderText(sel: any, parts: string[]): string {
+    const p = pluginHeaderPieces(sel, parts);
+    return composeHeader(p.pre.concat(p.which === null ? [] : [p.which], p.post));
+  }
+  // END header_text
+
   // Static widget options. KEEP IN SYNC with src/ts/widget_options.ts STATIC_WIDGETS
   // and src/c/widgets.h. Includes Empty(0) + Rotating(255) for the MAIN
   // select; member selects filter those two out (memberOptionsHtml).
@@ -1331,6 +1439,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 22, label: 'BATTERY days left' },
     { id: 38, label: 'MISC bluetooth' },
   ];
+
+  // The list the inlined header_text block reads (same ids and labels as widget_options.ts STATIC_WIDGETS).
+  const STATIC_WIDGETS = STATIC_OPTIONS;
 
   const INTERVAL_OPTIONS: { code: number; label: string }[] = [
     { code: 0, label: '5 s' },
@@ -1600,7 +1711,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return html + '</div>';
   }
 
+  // Face mode: tell the face to redraw (every change, rebuild and catalogue arrival ends in draw()).
+  function notifyFace(): void {
+    for (let i = 0; i < changeListeners.length; i++) {
+      try { changeListeners[i](); } catch (e) { /* a broken listener must not block the others */ }
+    }
+  }
+
   function draw(): void {
+    if (faceMode) { notifyFace(); return; }
     const list = root.querySelector('.wl-list') as HTMLElement;
     const opts = currentOptions();
     const cat = getCatalogue();
@@ -1674,12 +1793,22 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const rowEl = topRowOf(sumEl);
     const idx = rowEl ? rowIndexOf(rowEl) : -1;
     if (idx === -1 || !slots[idx]) { return; }
-    const memEl = sumEl.closest('.wl-mem') as HTMLElement;
-    let mi = -1;
-    if (memEl) {
-      const mems = (memEl.parentNode as HTMLElement).querySelectorAll('.wl-mem');
-      for (let k = 0; k < mems.length; k++) { if (mems[k] === memEl) { mi = k; break; } }
-    }
+    openAt(idx, memberIndexOf(sumEl));
+  }
+
+  // The index of the member row a summary / button sits in (-1: not in a member row).
+  function memberIndexOf(el: HTMLElement): number {
+    const memEl = el.closest('.wl-mem') as HTMLElement;
+    if (!memEl) { return -1; }
+    const mems = (memEl.parentNode as HTMLElement).querySelectorAll('.wl-mem');
+    for (let k = 0; k < mems.length; k++) { if (mems[k] === memEl) { return k; } }
+    return -1;
+  }
+
+  // Open the picker dialog for slot idx (member mi of a rotating group; -1 = the slot itself).
+  function openAt(idx: number, mi: number): void {
+    if (!slots[idx]) { return; }
+    if (mi >= 0 && !(slots[idx].rotating && slots[idx].members[mi])) { return; }
     let current: any;
     if (mi >= 0) { current = slots[idx].members[mi]; }
     else if (slots[idx].rotating) { current = { id: ROTATING, ident: 'icon', font: FONT_DEFAULT }; }
@@ -1716,6 +1845,57 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     self.trigger('change');
   }
 
+  // ---- list operations (the row buttons and the face registry both end here; each one redraws and
+  //      triggers the Clay change exactly once)
+
+  function addSlot(): number {
+    if (slots.length >= MAX) { return -1; }
+    slots.push({ id: 0, ident: 'icon', font: FONT_DEFAULT });
+    draw(); self.trigger('change');
+    return slots.length - 1;
+  }
+  function removeSlot(idx: number): void {
+    if (!slots[idx]) { return; }
+    slots.splice(idx, 1); draw(); self.trigger('change');
+  }
+  // Swap slot idx with its neighbour (delta -1 / +1); returns the new index (idx when it cannot move).
+  function moveSlot(idx: number, delta: number): number {
+    const to = idx + delta;
+    if (!slots[idx] || to < 0 || to >= slots.length || (delta !== -1 && delta !== 1)) { return idx; }
+    const t = slots[idx]; slots[idx] = slots[to]; slots[to] = t;
+    draw(); self.trigger('change');
+    return to;
+  }
+  function addMemberTo(idx: number): void {
+    const s = slots[idx];
+    if (s && s.rotating && s.members.length < MAX_MEMBERS) {
+      const m: any = { id: firstMemberId(), ident: 'icon', font: FONT_DEFAULT };
+      m.ident = defaultIdentOf(m);
+      s.members.push(m); draw(); self.trigger('change');
+    }
+  }
+  function removeMemberAt(idx: number, mi: number): void {
+    const s = slots[idx];
+    if (s && s.rotating && s.members.length >= 2 && mi >= 0 && mi < s.members.length) {
+      s.members.splice(mi, 1);
+      // A rotating group with a single member is identical to a plain widget, so
+      // collapse the row to a plain slot (mirrors slotsToValue / the C sanitizer)
+      // rather than leaving a lone member with a disabled delete button.
+      if (s.members.length === 1) {
+        slots[idx] = normEntry(s.members[0]);
+      }
+      draw(); self.trigger('change');
+    }
+  }
+  function setIntervalOf(idx: number, code: any): void {
+    if (slots[idx] && slots[idx].rotating) {
+      // NOTE: code 0 (5 s) is a VALID interval but falsy in JS: no `parseInt() || DEFAULT`.
+      const ivCode = parseInt(code, 10);
+      slots[idx].interval = (ivCode >= 0 && ivCode <= 5) ? ivCode : DEFAULT_INTERVAL;
+    }
+    self.trigger('change');
+  }
+
   root.addEventListener('click', function(ev: Event) {
     let target = ev.target as HTMLElement;
     if (!target) { return; }
@@ -1727,9 +1907,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!target) { return; }
 
     if (target.classList.contains('wl-add')) {
-      if (slots.length < MAX) {
-        slots.push({ id: 0, ident: 'icon', font: FONT_DEFAULT });
-        draw(); self.trigger('change');
+      if (addSlot() !== -1) {
         const sums = root.querySelectorAll('.wl-row .wl-main .wl-sum');
         if (sums.length) { openFor(sums[sums.length - 1] as HTMLElement); }
       }
@@ -1742,40 +1920,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (idx === -1) { return; }
 
     if (target.classList.contains('wl-del')) {
-      slots.splice(idx, 1); draw(); self.trigger('change');
+      removeSlot(idx);
     } else if (target.classList.contains('wl-up') && idx > 0) {
-      const t = slots[idx]; slots[idx] = slots[idx - 1]; slots[idx - 1] = t;
-      draw(); self.trigger('change');
+      moveSlot(idx, -1);
     } else if (target.classList.contains('wl-down') && idx < slots.length - 1) {
-      const t = slots[idx]; slots[idx] = slots[idx + 1]; slots[idx + 1] = t;
-      draw(); self.trigger('change');
+      moveSlot(idx, 1);
     } else if (target.classList.contains('wl-madd')) {
-      const s = slots[idx];
-      if (s && s.rotating && s.members.length < MAX_MEMBERS) {
-        const m: any = { id: firstMemberId(), ident: 'icon', font: FONT_DEFAULT };
-        m.ident = defaultIdentOf(m);
-        s.members.push(m); draw(); self.trigger('change');
-      }
+      addMemberTo(idx);
     } else if (target.classList.contains('wl-mdel')) {
-      const s = slots[idx];
-      if (s && s.rotating && s.members.length >= 2) {
-        // which member?
-        const memEl = target.closest('.wl-mem') as HTMLElement;   // .wl-mem
-        const memsWrap = memEl.parentNode as HTMLElement;      // .wl-mems
-        const mems = memsWrap.querySelectorAll('.wl-mem');
-        let mi = -1;
-        for (let k = 0; k < mems.length; k++) { if (mems[k] === memEl) { mi = k; break; } }
-        if (mi !== -1) {
-          s.members.splice(mi, 1);
-          // A rotating group with a single member is identical to a plain widget, so
-          // collapse the row to a plain slot (mirrors slotsToValue / the C sanitizer)
-          // rather than leaving a lone member with a disabled delete button.
-          if (s.members.length === 1) {
-            slots[idx] = normEntry(s.members[0]);
-          }
-          draw(); self.trigger('change');
-        }
-      }
+      removeMemberAt(idx, memberIndexOf(target));
     }
   });
 
@@ -1793,13 +1946,96 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!t || t.tagName !== 'SELECT' || !t.classList.contains('wl-int')) { return; }
     const row = topRowOf(t);
     const idx = row ? rowIndexOf(row) : -1;
-    if (idx !== -1 && slots[idx] && slots[idx].rotating) {
-      // NOTE: code 0 (5 s) is a VALID interval but falsy in JS: no `parseInt() || DEFAULT`.
-      const ivCode = parseInt(t.value, 10);
-      slots[idx].interval = isNaN(ivCode) ? DEFAULT_INTERVAL : ivCode;
-    }
-    self.trigger('change');
+    if (idx !== -1) { setIntervalOf(idx, t.value); }
+    else { self.trigger('change'); }
   });
+
+  // ---- face registry (face mode): the widgetFace component draws the widgets and calls these.
+  // `slots()` is a copy; every mutating call redraws, triggers the Clay change and notifies onChange().
+
+  // The text of the header of a plain row as the watch shows it (live "Which" name from the catalogue), '' = none.
+  function headerTextOf(e: any): string {
+    if (!e || e.id === 0 || e.id === ROTATING) { return ''; }
+    const h = cleanHeader(e.header, e.id === 'p');
+    if (!h) { return ''; }
+    if (e.id !== 'p') { return nativeHeaderText(e.id, h.parts); }
+    const sel = JSON.parse(JSON.stringify(e.sel));
+    sel.label = selLabel(sel, getCatalogue());
+    return pluginHeaderText(sel, h.parts);
+  }
+
+  // Render the one-slot panel (the tappable summary, and a rotating group's interval + members) into `el`
+  // and wire it: the same markup and classes as a row of the normal list (rowHtml minus the ▲ ▼ ✕ buttons).
+  function renderPanel(idx: number, el: HTMLElement): void {
+    const slot = slots[idx];
+    if (!slot) { el.innerHTML = ''; return; }
+    const opts = currentOptions();
+    const cat = getCatalogue();
+    const isRot = !!slot.rotating;
+    let html = '<div class="wl-row"><div class="wl-main">' +
+      (isRot ? summaryHtml('🔁 Rotating', null) : summaryHtml(entryLabel(slot, opts, cat), slot)) + '</div>';
+    if (isRot) {
+      const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
+      html += groupHtml(iv, Array.isArray(slot.members) ? slot.members : [], opts, cat);
+    }
+    el.innerHTML = html + '</div>';
+    const madd = el.querySelector('.wl-madd') as HTMLElement;
+    if (madd && slot.members && slot.members.length >= MAX_MEMBERS) { madd.style.display = 'none'; }
+    el.onclick = function(ev: Event) {
+      let target = ev.target as HTMLElement;
+      if (!target || !target.closest) { return; }
+      const sum = target.closest('.wl-sum') as HTMLElement;
+      if (sum) { openAt(idx, memberIndexOf(sum)); return; }
+      target = target.closest('button') as HTMLElement;
+      if (!target) { return; }
+      if (target.classList.contains('wl-madd')) { addMemberTo(idx); }
+      else if (target.classList.contains('wl-mdel')) { removeMemberAt(idx, memberIndexOf(target)); }
+    };
+    el.onkeydown = function(ev: Event) {
+      const k = (ev as KeyboardEvent).key;
+      const t = ev.target as HTMLElement;
+      if ((k === 'Enter' || k === ' ') && t && t.classList && t.classList.contains('wl-sum')) {
+        ev.preventDefault();
+        openAt(idx, memberIndexOf(t));
+      }
+    };
+    el.onchange = function(ev: Event) {
+      const t = ev.target as HTMLSelectElement;
+      if (t && t.tagName === 'SELECT' && t.classList.contains('wl-int')) { setIntervalOf(idx, t.value); }
+    };
+  }
+
+  const faceApi: any = {
+    pos: facePos,
+    defaultFont: cfgDefFont,
+    max: MAX,
+    maxMembers: MAX_MEMBERS,
+    slots: function(): any[] { return JSON.parse(JSON.stringify(slots)); },
+    catalogue: getCatalogue,
+    label: function(idx: number): string {
+      const e = slots[idx];
+      if (!e) { return ''; }
+      return e.rotating ? '🔁 Rotating' : entryLabel(e, currentOptions(), getCatalogue());
+    },
+    headerText: headerTextOf,
+    edit: function(idx: number, mi?: number): void { openAt(idx, mi === undefined ? -1 : mi); },
+    move: function(idx: number, delta: number): number { return moveSlot(idx, delta); },
+    remove: removeSlot,
+    add: addSlot,
+    addMember: addMemberTo,
+    removeMember: removeMemberAt,
+    setInterval: setIntervalOf,
+    renderPanel: renderPanel,
+    onChange: function(cb: () => void): void { changeListeners.push(cb); },
+  };
+  if (faceMode) {
+    root.style.display = 'none';
+    const win: any = root.ownerDocument.defaultView;
+    if (win) {
+      win.__aikaWl = win.__aikaWl || {};
+      win.__aikaWl[facePos] = faceApi;
+    }
+  }
 
   // After ALL components build (the catalogue item now exists), redraw with the real labels.
   if (clayConfig && clayConfig.on && clayConfig.EVENTS) {

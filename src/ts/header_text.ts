@@ -12,6 +12,7 @@
 import { STATIC_WIDGETS } from './widget_options';
 import { capital, humanize } from './config_widget_dialog';
 
+// BEGIN header_text
 export const HEADER_MAX_BYTES = 16;
 
 function cpBytes(cp: number): number {
@@ -112,3 +113,4 @@ export function pluginHeaderText(sel: any, parts: string[]): string {
   const p = pluginHeaderPieces(sel, parts);
   return composeHeader(p.pre.concat(p.which === null ? [] : [p.which], p.post));
 }
+// END header_text

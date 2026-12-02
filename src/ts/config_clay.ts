@@ -148,24 +148,30 @@ const config = [
       // doesn't put the item id on the element, so the summary is one label and the webview's
       // own disclosure marker shows open/closed (tests/config_widgets_help.test.js).
       { type: 'text', id: 'widgets-help', defaultValue:
-        'Widgets are placed in three lists (center column, left and right edge); tap a row to choose its widget.' +
+        'The face below shows where the widgets sit (center column, left and right edge); tap one to change it.' +
         '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">Help</summary>' +
-        'Widgets are placed in three lists: the <b>center column</b> and the <b>left</b> and ' +
-        '<b>right edge</b> of the screen. Each column is laid out top to bottom, spread ' +
+        'The face preview shows the widgets of the three lists: the <b>center column</b> and the <b>left</b> and ' +
+        '<b>right edge</b> of the screen, laid out as on the watch (the fonts are stand-ins, so widths are ' +
+        'approximate). It uses the phone\'s clock and the last values of the plugin widgets; steps, heart rate, ' +
+        'sleep and battery show typical <b>sample values</b>. Dashed outlines are empty widgets. ' +
+        '<b>Tap a widget</b> to select it: the panel under the face shows it and has <b>Edit</b>, ▲ / ▼ ' +
+        '(move), ✕ (remove) and ‹ / › to step through the column in list order (this also reaches ' +
+        'widgets that are not drawn, such as ones hidden until an alarm). <b>+ Left / Center / Right</b> add ' +
+        'a widget to that column. Each column is laid out top to bottom, spread ' +
         'evenly between the top and bottom of the screen (a single widget sits in the ' +
         'middle; add Empty widgets to push the others together or apart). In the center ' +
         'column each widget is centered, with its icon or unit to the right of the value ' +
         '(for example the ISO date in a small font right below the digital time). On an ' +
         'edge, a widget’s value sits at the screen edge and its icon sits next to it, ' +
         'toward the centre.<br><br>' +
-        'Each row is one widget. <b>Tap a row</b> to choose its widget: the picker lists the ' +
+        'Each widget is one slot of its column. <b>Edit</b> a widget to choose it: the picker lists the ' +
         'built-in widgets and, when your Pebble app supports plugins, the readings of the ' +
         'phone\'s plugins (for example “WEATHER Weather: location”, marked ›). Search ' +
         'filters the list by any word. For a plugin entry the picker then offers its ' +
         'instance (<b>Which</b>, e.g. a location), the <b>Reading</b> and, for a value, an ' +
         '<b>Icon</b> to show beside it. Also pick the <b>font</b> of the value ' +
         '(Default = M Gothic at the edges, XL Bitham in the center column), reorder with ' +
-        '▲ / ▼, remove with ✕, and add more with “+ Add widget”. At most 32 different ' +
+        '▲ / ▼, remove with ✕, and add more with “+”. At most 32 different ' +
         'plugin readings can be used across the three lists.<br><br>' +
         'The <b>Shown as</b> choice in the widget dialog picks what is shown with the value: ' +
         '<b>Value + icon</b> (battery, steps, heart rate, …), <b>Value + unit</b> ' +
@@ -212,16 +218,16 @@ const config = [
       // icon and temperature (plugin slots 0 / 1 = widget ids 144 / 145, see weatherRow and the phone's
       // default plugin_selections in plugin_defaults.ts), 0 Empty, 10 steps, 2 battery (icon only / % unit), 12 heart rate,
       // 30 date "Wkday dd". Must match the watch defaults in src/c/settings.c.
-      { type: 'text', defaultValue: '<b>Center column</b>' },
-      { type: 'widgetList', messageKey: 'WidgetListCenter', defaultFont: 7,
+      // The face preview (config_widget_face.ts) draws the three lists below, which render no rows of their own
+      // (`face: true`) and hand their editing to it; it has no messageKey, so nothing of it is saved.
+      { type: 'widgetFace' },
+      { type: 'widgetList', messageKey: 'WidgetListCenter', defaultFont: 7, face: true, pos: 'center',
         defaultValue: DEFAULT_LISTS.center },
-      { type: 'text', defaultValue: '<b>Left edge</b>' },
       // The last left row: Bluetooth, an alarm "= Off" shown in its own (otherwise blank) slot while disconnected
       // (the old disconnect icon); matches the watch's default alarm record (alarms.c).
-      { type: 'widgetList', messageKey: 'WidgetList', defaultFont: 5,
+      { type: 'widgetList', messageKey: 'WidgetList', defaultFont: 5, face: true, pos: 'left',
         defaultValue: DEFAULT_LISTS.left },
-      { type: 'text', defaultValue: '<b>Right edge</b>' },
-      { type: 'widgetList', messageKey: 'WidgetListRight', defaultFont: 5,
+      { type: 'widgetList', messageKey: 'WidgetListRight', defaultFont: 5, face: true, pos: 'right',
         defaultValue: DEFAULT_LISTS.right },
       { type: 'pluginCatalog', messageKey: 'PluginCatalog', defaultValue: '' },
     ],

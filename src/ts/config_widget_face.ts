@@ -1,0 +1,1385 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+/* Clay custom component "widgetFace": a face-shaped preview (Aika's 200x228 screen) of the three widget
+   lists, where the widgets are chosen, ordered, added and removed. The three `widgetList` components
+   (config_widget_list.ts, option `face: true`) keep the lists and the picker dialog and register an api on
+   window.__aikaWl[pos] ('left' | 'right' | 'center'); this component only draws and dispatches:
+     - the stage: one SVG, 200x228 watch px (scaled to the page width), the widgets placed by the ported
+       watch layout (face_layout.ts) with what they show (face_values.ts: the phone clock, the last plugin
+       values, samples for the watch-only readings), text widths measured with stand-in browser fonts
+       (face_render.ts holds the pure model: dims, alarm placement, which slots are drawn);
+     - tapping a widget selects it; the panel below shows its summary row (the widgetList's own markup, via
+       api.renderPanel), Edit / move / remove, and steps through the column in list order (reaches the
+       widgets that are not drawn: Hidden / Replace while their alarm is off, and the ones that do not fit);
+     - "+ Left / Center / Right" under the stage append an Empty slot and open the dialog.
+   The foreground / background follow the Colors section (SettingColorTime / SettingColorBG). The component
+   has no messageKey, so nothing of it reaches the save payload.
+   render() takes everything it draws from one `state` object ({simulate}: every alarm counts as active).
+   Like widgetList it is serialised by Clay with toSource(): EVERY function must be self-contained. The
+   BEGIN / END blocks below are copies of face_layout.ts, face_values.ts and face_render.ts made by
+   scripts/inline_widget_dialog.py (tests/face_inline_sync.test.js); edit those modules, not the copies. */
+
+function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void {
+  const self = this;
+  const root: HTMLElement = self.$element[0];
+  const doc: Document = root.ownerDocument;
+  const win: any = doc.defaultView;
+
+  // BEGIN face_layout
+  const FL_SCREEN_W = 200;      // Pebble Time 2 (emery)
+  const FL_SCREEN_H = 228;
+  const FL_STRIP_W = 5;         // CF_STRIP_W (clock_face_calc.h)
+  const FL_ICON_GAP = 3;        // WL_ICON_GAP
+  const FL_EDGE_INSET = 2;
+  const FL_MIN_COLUMN_GAP = 5;
+  const FL_FRACTION_GAP = 1;
+  const FL_HEAD_GAP = 2;
+  const FL_ICON_H = 23;
+  const FL_TICK_DEPTH = 5;
+  const FL_TICK_SHADOW = 2;
+  const FL_UNIT_FONT = 0;       // GOTHIC_14, the font of every inline unit
+  const FL_LEFT = 0;            // WlPosition
+  const FL_RIGHT = 1;
+  const FL_CENTER = 2;
+  // Alarm placements (alarm_calc.h ALARM_PLACE_*) and AlarmPlace kinds (alarm_place.h ApKind).
+  const FL_PLACE_ALWAYS = 0x00;
+  const FL_PLACE_BLANK = 0x04;
+  const FL_PLACE_HIDDEN = 0x10;
+  const FL_PLACE_REPLACE = 0x14;
+  const FL_AP_NONE = 0;
+  const FL_AP_BLANK = 1;
+  const FL_AP_OWN = 2;
+  const FL_AP_REPLACER = 3;
+
+  // Copy of WIDGET_FONT_METRICS in src/c/widget_font_metrics.h (without the glyph coverage strings); synced by
+  // tests/face_layout_metrics.test.js. Index = widget font number.
+  const FL_METRICS = [
+    { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, fallback: 1 },   // 0 Gothic 3x-small (GOTHIC_14)
+    { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, fallback: 0 },   // 1 Gothic 2x-small (GOTHIC_14_BOLD)
+    { digitTop: 7, digitH: 11, capTop: 7, capH: 11, base: 18, xTop: 10, descBottom: 21, fallback: 0 },   // 2 Gothic x-small (GOTHIC_18_BOLD)
+    { digitTop: 10, digitH: 14, capTop: 10, capH: 14, base: 24, xTop: 13, descBottom: 28, fallback: 4 },   // 3 Gothic small (GOTHIC_24_BOLD)
+    { digitTop: 6, digitH: 15, capTop: 6, capH: 15, base: 21, xTop: 10, descBottom: 25, fallback: 3 },   // 4 Roboto small (ROBOTO_CONDENSED_21)
+    { digitTop: 10, digitH: 18, capTop: 10, capH: 18, base: 28, xTop: 14, descBottom: 32, fallback: 8 },   // 5 Gothic medium (GOTHIC_28_BOLD)
+    { digitTop: 6, digitH: 14, capTop: 6, capH: 14, base: 20, xTop: 6, descBottom: 20, fallback: 3 },   // 6 Leco medium (LECO_20_BOLD_NUMBERS)
+    { digitTop: 9, digitH: 21, capTop: 9, capH: 21, base: 30, xTop: 14, descBottom: 35, fallback: 8 },   // 7 Bitham large (BITHAM_30_BLACK)
+    { digitTop: 8, digitH: 20, capTop: 8, capH: 20, base: 28, xTop: 13, descBottom: 35, fallback: 7 },   // 8 Droid serif large (DROID_SERIF_28_BOLD)
+    { digitTop: 8, digitH: 18, capTop: 8, capH: 18, base: 26, xTop: 8, descBottom: 26, fallback: 5 },   // 9 Leco large (LECO_26_BOLD_NUMBERS_AM_PM)
+    { digitTop: 10, digitH: 22, capTop: 9, capH: 23, base: 32, xTop: 9, descBottom: 32, fallback: 7 },   // 10 Leco x-large (LECO_32_BOLD_NUMBERS)
+    { digitTop: 12, digitH: 30, capTop: 13, capH: 29, base: 42, xTop: 19, descBottom: 49, fallback: 7 },   // 11 Bitham 2x-large (BITHAM_42_BOLD)
+    { digitTop: 11, digitH: 25, capTop: 11, capH: 25, base: 36, xTop: 11, descBottom: 36, fallback: 7 },   // 12 Leco 2x-large 36 (LECO_36_BOLD_NUMBERS)
+    { digitTop: 11, digitH: 27, capTop: 11, capH: 27, base: 38, xTop: 11, descBottom: 38, fallback: 11 },   // 13 Leco 2x-large 38 (LECO_38_BOLD_NUMBERS)
+    { digitTop: 13, digitH: 29, capTop: 13, capH: 29, base: 42, xTop: 13, descBottom: 42, fallback: 11 },   // 14 Leco 3x-large (LECO_42_NUMBERS)
+    { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, fallback: 11 },   // 15 Leco 4x-large (LECO_60_NUMBERS_AM_PM)
+    { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, fallback: 11 },   // 16 Leco 5x-large (LECO_60_BOLD_NUMBERS_AM_PM)
+  ];
+
+  // Item dims as the layout needs them (WlItemDims); headH / headW are 0 without a header.
+  interface FlDims {
+    valueFont: number; valueW: number; inkH: number; iconW: number; iconH: number;
+    unitInline: boolean; valueDesc: boolean; unitDesc: boolean; headH: number; headW: number;
+  }
+  interface FlItemIn { dims: FlDims; slotH?: number; }
+  interface FlPlacedItem {
+    visible: boolean; slotTop: number; slotH: number;
+    valueX: number; valueY: number; valueW: number; valueH: number;
+    iconX: number; iconY: number; iconW: number; iconH: number;
+    hasHead: boolean; headX: number; headY: number; headW: number; headH: number;
+  }
+  interface FlAlarmIn { place: number; active: boolean; highlight?: boolean; }
+  interface FlAlarmOut { kind: number; from: number; }
+  interface FlActive { dims: FlDims; slotH: number; hidden: boolean; highlight: boolean; src: number; from: number; }
+
+  // C integer division (truncates towards zero).
+  function flDiv(a: number, b: number): number {
+    return a < 0 ? -Math.floor(-a / b) : Math.floor(a / b);
+  }
+
+  function flMetrics(font: number): any {
+    if (font < 0 || font >= FL_METRICS.length) { font = 0; }
+    return FL_METRICS[font];
+  }
+
+  // wl_center_offset: floor of (outer - inner) / 2, also negative when inner is the larger.
+  function flCenterOffset(outerH: number, innerH: number): number {
+    const d = outerH - innerH;
+    return d >= 0 ? Math.floor(d / 2) : -Math.floor((-d + 1) / 2);
+  }
+
+  function flBoxTopForInk(font: number, inkTop: number): number {
+    return inkTop - flMetrics(font).digitTop;
+  }
+
+  function flInlineUnitInkTop(valueFont: number, valueInkTop: number, unitFont: number): number {
+    const v = flMetrics(valueFont), u = flMetrics(unitFont);
+    const valueBoxTop = flBoxTopForInk(valueFont, valueInkTop);
+    const unitBoxTop = valueBoxTop + v.base - u.base;
+    return unitBoxTop + u.digitTop;
+  }
+
+  // wl_column_bounds -> { top, bottom }
+  function flColumnBounds(screenH: number, stripW: number): { top: number; bottom: number } {
+    let t = stripW + FL_EDGE_INSET;
+    if (t < FL_TICK_DEPTH + FL_TICK_SHADOW) { t = FL_TICK_DEPTH + FL_TICK_SHADOW; }
+    return { top: t, bottom: screenH - t };
+  }
+
+  function flTextHasDescender(text: string): boolean {
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charAt(i);
+      if (c === 'g' || c === 'j' || c === 'p' || c === 'q' || c === 'y' || c === ',' || c === ';' || c === '(' || c === ')') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // True if no glyph of text rises above the x-height (text_is_short in the C).
+  function flTextIsShort(text: string): boolean {
+    const ok = 'acemnorsuvwxzgpqy .,-_=+:;~';
+    for (let i = 0; i < text.length; i++) {
+      if (ok.indexOf(text.charAt(i)) < 0) { return false; }
+    }
+    return true;
+  }
+
+  function flHeaderHeight(font: number, text: string): number {
+    if (!text) { return 0; }
+    const m = flMetrics(font);
+    const bottom = flTextHasDescender(text) ? m.descBottom : m.base;
+    return bottom - m.capTop;
+  }
+
+  function flHeaderBaseline(font: number): number {
+    const m = flMetrics(font);
+    return m.base - m.capTop;
+  }
+
+  function headRoom(d: FlDims): number {
+    return d.headH > 0 ? d.headH + FL_HEAD_GAP : 0;
+  }
+
+  function iconTopOnInk(d: FlDims): number {
+    let top = (d.unitInline && d.valueW > 0)
+      ? flInlineUnitInkTop(d.valueFont, 0, FL_UNIT_FONT)
+      : flCenterOffset(d.inkH, d.iconH);
+    if (d.headH > 0 && top < 0) { top = 0; }
+    return top;
+  }
+
+  function iconBottom(d: FlDims, iconTop: number): number {
+    let b = iconTop + d.iconH;
+    if (d.unitInline && d.unitDesc) {
+      const u = flMetrics(FL_UNIT_FONT);
+      const db = iconTop - u.digitTop + u.descBottom;
+      if (db > b) { b = db; }
+    }
+    return b;
+  }
+
+  // wl_item_extent -> { top, bottom } relative to the top of the value's ink (or the icon when there is none).
+  function flItemExtent(d: FlDims): { top: number; bottom: number } {
+    let t = 0, b = 0;
+    if (d.inkH > 0) {
+      b = d.inkH;
+      if (d.valueW > 0 && d.valueDesc) {
+        const m = flMetrics(d.valueFont);
+        const db = m.descBottom - m.digitTop;
+        if (db > b) { b = db; }
+      }
+      if (d.iconW > 0 && d.iconH > 0) {
+        const it = iconTopOnInk(d), ib = iconBottom(d, it);
+        if (it < t) { t = it; }
+        if (ib > b) { b = ib; }
+      }
+    } else if (d.iconH > 0) {
+      b = iconBottom(d, 0);
+    }
+    if (d.headH > 0 && -headRoom(d) < t) { t = -headRoom(d); }
+    return { top: t, bottom: b };
+  }
+
+  function flItemHeight(d: FlDims): number {
+    const e = flItemExtent(d);
+    return e.bottom - e.top;
+  }
+
+  // wl_place_v -> { inkTop, iconTop, headTop } relative to the slot top.
+  function flPlaceV(d: FlDims, slotH: number): { inkTop: number; iconTop: number; headTop: number } {
+    const e = flItemExtent(d);
+    const room = headRoom(d);
+    let origin = room + (d.inkH > 0 ? flCenterOffset(slotH - room, d.inkH) : flCenterOffset(slotH - room, d.iconH));
+    if (origin + e.bottom > slotH) { origin = slotH - e.bottom; }
+    if (origin + e.top < 0) { origin = -e.top; }
+    return {
+      inkTop: origin,
+      iconTop: d.inkH > 0 ? origin + iconTopOnInk(d) : origin,
+      headTop: origin - room
+    };
+  }
+
+  // wl_column_layout: top y of each item (space-between over [top, bottom)).
+  function flColumnLayout(heights: number[], top: number, bottom: number, minGap: number): number[] {
+    const n = heights.length;
+    const ys: number[] = [];
+    if (n <= 0) { return ys; }
+    const inner = bottom - top;
+    let total = 0;
+    for (let i = 0; i < n; i++) { total += heights[i]; }
+    if (n === 1) { return [top + flDiv(inner - heights[0], 2)]; }
+    let y = top;
+    if (total + (n - 1) * minGap > inner) {
+      for (let i = 0; i < n; i++) { ys.push(y); y += heights[i] + minGap; }
+      return ys;
+    }
+    const slack = inner - total;
+    for (let i = 0; i < n; i++) {
+      ys.push(y);
+      y += heights[i] + Math.floor(slack * (i + 1) / (n - 1)) - Math.floor(slack * i / (n - 1));
+    }
+    return ys;
+  }
+
+  function flColumnVisible(heights: number[], inner: number, minGap: number): number {
+    let y = 0, visible = 0;
+    for (let i = 0; i < heights.length; i++) {
+      if (y + heights[i] > inner) { break; }
+      visible++;
+      y += heights[i] + minGap;
+    }
+    return visible;
+  }
+
+  // wl_place_h -> { valueX, iconX }
+  function flPlaceH(pos: number, screenW: number, stripW: number, valueW: number, iconW: number): { valueX: number; iconX: number } {
+    const gap = (valueW > 0 && iconW > 0) ? FL_ICON_GAP : 0;
+    const edge = stripW + FL_EDGE_INSET;
+    if (pos === FL_LEFT) { return { valueX: edge, iconX: edge + valueW + gap }; }
+    if (pos === FL_RIGHT) {
+      const vx = screenW - edge - valueW;
+      return { valueX: vx, iconX: vx - gap - iconW };
+    }
+    const x0 = flDiv(screenW - (valueW + gap + iconW), 2);
+    return { valueX: x0, iconX: x0 + valueW + gap };
+  }
+
+  // wl_header_x
+  function flHeaderX(pos: number, screenW: number, stripW: number, headW: number, valueW: number, iconW: number,
+                            hp: { valueX: number; iconX: number }): number {
+    let x: number;
+    if (pos === FL_LEFT) {
+      x = hp.valueX;
+    } else if (pos === FL_RIGHT) {
+      x = hp.valueX + valueW - headW;
+    } else {
+      const right = iconW > 0 ? hp.iconX + iconW : hp.valueX + valueW;
+      x = hp.valueX + flCenterOffset(right - hp.valueX, headW);
+    }
+    const lo = stripW + FL_EDGE_INSET, hi = screenW - stripW - FL_EDGE_INSET;
+    if (x + headW > hi) { x = hi - headW; }
+    if (x < lo) { x = lo; }
+    return x;
+  }
+
+  // wl_split_fraction -> { ok, num, den }
+  function flSplitFraction(label: string): { ok: boolean; num: string; den: string } {
+    const i = label.indexOf('/');
+    if (i < 0) { return { ok: false, num: label, den: '' }; }
+    const num = label.substring(0, i), den = label.substring(i + 1);
+    if (den !== '' && num !== '') { return { ok: true, num: num, den: den }; }
+    return { ok: false, num: label, den: '' };
+  }
+
+  // wl_fraction_layout in unit font `font` -> { h, numBase, ruleY, denTop }
+  function flFractionLayout(font: number, num: string): { h: number; numBase: number; ruleY: number; denTop: number } {
+    const m = flMetrics(font);
+    const cap = m.capH > 0 ? m.capH : m.digitH;
+    let trim = flTextIsShort(num) ? m.xTop - m.capTop : 0;
+    if (trim < 0) { trim = 0; }
+    const numBase = cap - trim;
+    const ruleY = cap - trim + FL_FRACTION_GAP;
+    const denTop = ruleY + 1 + FL_FRACTION_GAP;
+    return { h: denTop + cap, numBase: numBase, ruleY: ruleY, denTop: denTop };
+  }
+
+  // The height a rotating slot reserves: the tallest of its members' dims (resolve_slot in widget_layer.c).
+  function flSlotHeight(members: FlDims[]): number {
+    let h = 0;
+    for (let i = 0; i < members.length; i++) {
+      const mh = flItemHeight(members[i]);
+      if (mh > h) { h = mh; }
+    }
+    return h;
+  }
+
+  // place() + place_column() of widget_layer.c. items = the column's slots in order (after alarm compaction); each
+  // has the active member's dims and optionally slotH (default: the item's own height; for a rotating slot pass
+  // flSlotHeight of all members). Returns one entry per item; `visible` is false for the items that do not fit
+  // (the C draws only the first wl_column_visible, at least one). Boxes are in screen px; valueY is the ink top.
+  function flLayoutColumn(items: FlItemIn[], pos: number, screenW?: number, screenH?: number, stripW?: number): FlPlacedItem[] {
+    const sw = screenW === undefined ? FL_SCREEN_W : screenW;
+    const sh = screenH === undefined ? FL_SCREEN_H : screenH;
+    const st = stripW === undefined ? FL_STRIP_W : stripW;
+    const n = items.length;
+    const out: FlPlacedItem[] = [];
+    if (n === 0) { return out; }
+    const b = flColumnBounds(sh, st);
+    const heights: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const sl = items[i].slotH;
+      heights.push(sl === undefined ? flItemHeight(items[i].dims) : sl);
+    }
+    let shown = flColumnVisible(heights, b.bottom - b.top, FL_MIN_COLUMN_GAP);
+    if (shown === 0) { shown = 1; }
+    const ys = flColumnLayout(heights, b.top, b.bottom, FL_MIN_COLUMN_GAP);
+    for (let i = 0; i < n; i++) {
+      const d = items[i].dims, slotTop = ys[i], slotH = heights[i];
+      const hp = flPlaceH(pos, sw, st, d.valueW, d.iconW);
+      const vp = flPlaceV(d, slotH);
+      const hasHead = d.headH > 0;
+      out.push({
+        visible: i < shown, slotTop: slotTop, slotH: slotH,
+        valueX: hp.valueX, valueY: slotTop + vp.inkTop, valueW: d.valueW, valueH: d.inkH,
+        iconX: hp.iconX, iconY: slotTop + vp.iconTop, iconW: d.iconW, iconH: d.iconH,
+        hasHead: hasHead,
+        headX: hasHead ? flHeaderX(pos, sw, st, d.headW, d.valueW, d.iconW, hp) : 0,
+        headY: slotTop + vp.headTop, headW: d.headW, headH: d.headH
+      });
+    }
+    return out;
+  }
+
+  // AlarmPlace_resolve: the kind of each slot of a column and, for a replacer, the slot it draws. minuteOfDay
+  // drives the rotation between several active replacers of one target.
+  function flAlarmPlaceResolve(ins: FlAlarmIn[], minuteOfDay: number): FlAlarmOut[] {
+    const n = ins.length > 16 ? 16 : ins.length;
+    const out: FlAlarmOut[] = [];
+    const target: number[] = [];
+    for (let i = 0; i < n; i++) {
+      let kind = FL_AP_OWN;
+      let tg = -1;
+      const p = ins[i].place, act = ins[i].active;
+      if (p === FL_PLACE_BLANK) {
+        kind = act ? FL_AP_OWN : FL_AP_BLANK;
+      } else if (p === FL_PLACE_HIDDEN) {
+        kind = act ? FL_AP_OWN : FL_AP_NONE;
+      } else if (p === FL_PLACE_REPLACE) {
+        if (!act) {
+          kind = FL_AP_NONE;
+        } else {
+          for (let j = i - 1; j >= 0; j--) {
+            if (ins[j].place === FL_PLACE_REPLACE) { continue; }
+            if (ins[j].place === FL_PLACE_HIDDEN && !ins[j].active) { continue; }
+            tg = j;
+            break;
+          }
+          kind = tg < 0 ? FL_AP_OWN : FL_AP_NONE;
+        }
+      }
+      target.push(tg);
+      out.push({ kind: kind, from: -1 });
+    }
+    const m = minuteOfDay < 0 ? 0 : minuteOfDay;
+    for (let t = 0; t < n; t++) {
+      let cnt = 0;
+      for (let i = t + 1; i < n; i++) { if (target[i] === t) { cnt++; } }
+      if (cnt === 0) { continue; }
+      let pick = m % cnt;
+      for (let i = t + 1; i < n; i++) {
+        if (target[i] !== t) { continue; }
+        if (pick-- === 0) { out[t].kind = FL_AP_REPLACER; out[t].from = i; break; }
+      }
+    }
+    return out;
+  }
+
+  // apply_alarms of widget_layer.c: resolve the placements and compact the column. col[i] = slot i's
+  // { dims, slotH } (its widget as measured in its own right); ins[i] = its placement + whether its alarm is
+  // active (+ highlight: the alarm has the highlight signal). Hidden-while-off, Replace-while-off and a shown
+  // replacer's own slot are dropped; a Blank-while-off slot stays with hidden = true; a replaced slot holds its
+  // replacer: remeasure(targetIdx, fromIdx) must return the replacer's dims measured in the TARGET's font (with
+  // the replacer's own ident and header), and the slot is at least as high as the target was. Returns the
+  // compacted column; src = the original slot index, from = the replacer's slot (or -1).
+  function flApplyAlarms(col: FlItemIn[], ins: FlAlarmIn[], minuteOfDay: number,
+                                remeasure: (target: number, from: number) => FlDims): FlActive[] {
+    const res = flAlarmPlaceResolve(ins, minuteOfDay);
+    const out: FlActive[] = [];
+    for (let i = 0; i < res.length; i++) {
+      const r = res[i];
+      if (r.kind === FL_AP_NONE) { continue; }
+      let dims = col[i].dims;
+      let slotH = col[i].slotH === undefined ? flItemHeight(dims) : (col[i].slotH as number);
+      let hidden = false, highlight = false;
+      if (r.kind === FL_AP_BLANK) {
+        hidden = true;
+      } else if (r.kind === FL_AP_OWN) {
+        highlight = !!ins[i].active && !!ins[i].highlight;
+      } else {
+        dims = remeasure(i, r.from);
+        const h = flItemHeight(dims);
+        if (h > slotH) { slotH = h; }
+        highlight = !!ins[r.from].highlight;
+      }
+      out.push({ dims: dims, slotH: slotH, hidden: hidden, highlight: highlight, src: i, from: r.from });
+    }
+    return out;
+  }
+  // END face_layout
+
+  // BEGIN face_values
+  interface FaceFraction { num: string; den: string; }
+  interface FaceValue {
+    value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
+    unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
+    icon: string | null;         // 'battery' | 'steps' | 'heart' | 'sleep' | 'deep_sleep' | 'sleep_bar' | 'bt' | 'plugin' | null
+    fraction?: FaceFraction;     // the unit drawn as a stacked fraction ("c/kWh")
+    sample: boolean;             // a typical sample, not a real reading (watch-only data)
+    iconOnly: boolean;           // the icon alone: no value, no unit
+    mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
+    iconPx?: number;             // plugin icon: 23 or 46
+    bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
+    empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
+  }
+
+  const DAY_NAMES: string[][] = [
+    ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+    ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'],
+    ['SO', 'MO', 'DI', 'MI', 'DO', 'FR', 'SA'],
+    ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'],
+    ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'],
+    ['ZO', 'MA', 'DI', 'WO', 'DO', 'VR', 'ZA'],
+    ['PAZ', 'PTS', 'SAL', 'ÇAR', 'PER', 'CUM', 'CTS'],
+    ['NE', 'PO', 'ÚT', 'ST', 'ČT', 'PÁ', 'SO'],
+    ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'],
+    ['ΚΥΡ', 'ΔΕΥ', 'ΤΡΙ', 'ΤΕΤ', 'ΠΕΜ', 'ΠΑΡ', 'ΣΑΒ'],
+    ['SÖN', 'MÅN', 'TIS', 'ONS', 'TOR', 'FRE', 'LÖR'],
+    ['NDZ', 'PON', 'WTO', 'ŚRO', 'CZW', 'PIĄ', 'SOB'],
+    ['NE', 'PO', 'UT', 'ST', 'ŠT', 'PI', 'SO'],
+    ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+    ['DUM', 'LUN', 'MAR', 'MIE', 'JOI', 'VIN', 'SÂM'],
+    ['DG', 'DL', 'DT', 'DC', 'DJ', 'DV', 'DS'],
+    ['SØN', 'MAN', 'TIR', 'ONS', 'TOR', 'FRE', 'LØR'],
+    ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'],
+    ['P', 'E', 'T', 'K', 'N', 'R', 'L'],
+    ['IG', 'AL', 'AR', 'AZ', 'OG', 'OL', 'LR'],
+    ['SU', 'MA', 'TI', 'KE', 'TO', 'PE', 'LA'],
+    ['SØN', 'MAN', 'TIR', 'ONS', 'TOR', 'FRE', 'LØR'],
+    ['SEK', 'PIR', 'ANT', 'TRE', 'KET', 'PEN', 'ŠEŠ'],
+    ['NED', 'PON', 'TOR', 'SRE', 'ČET', 'PET', 'SOB'],
+    ['VAS', 'HÉT', 'KED', 'SZE', 'CSÜ', 'PÉN', 'SZO'],
+    ['NED', 'PON', 'UTO', 'SRE', 'ČET', 'PET', 'SUB'],
+    ['DOM', 'LUA', 'MÁI', 'CÉA', 'DÉA', 'AOI', 'SAT'],
+    ['SVĒ', 'PIR', 'OTR', 'TRE', 'CET', 'PIE', 'SES'],
+    ['NE', 'PO', 'UT', 'SR', 'ČE', 'PE', 'SU'],
+    ['日', '一', '二', '三', '四', '五', '六'],
+    ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'],
+    ['НД', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'],
+    ['SUL', 'LLN', 'MAW', 'MER', 'IAU', 'GWE', 'SAD'],
+    ['DOM', 'LUN', 'MAR', 'MER', 'XOV', 'VEN', 'SAB'],
+    ['日', '月', '火', '水', '木', '金', '土'],
+    ['일', '월', '화', '수', '목', '금', '토'],
+    ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש']
+  ];
+  const MONTH_NAMES: string[][] = [
+    ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'],
+    ['JAN', 'FÉV', 'MAR', 'AVR', 'MAI', 'JUI', 'JUL', 'AOÛ', 'SEP', 'OCT', 'NOV', 'DÉC'],
+    ['JAN', 'FEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEZ'],
+    ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'],
+    ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'],
+    ['JAN', 'FEB', 'MRT', 'APR', 'MEI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+    ['OCA', 'ŞUB', 'MAR', 'NİS', 'MAY', 'HAZ', 'TEM', 'AĞU', 'EYL', 'EKİ', 'KAS', 'ARA'],
+    ['LED', 'ÚNO', 'BŘE', 'DUB', 'KVĚ', 'ČRV', 'ČVC', 'SRP', 'ZÁŘ', 'ŘÍJ', 'LIS', 'PRO'],
+    ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'],
+    ['ΙΑΝ', 'ΦΕΒ', 'ΜΑΡ', 'ΑΠΡ', 'ΜΑΪ', 'ΙΟΝ', 'ΙΟΛ', 'ΑΥΓ', 'ΣΕΠ', 'ΟΚΤ', 'ΝΟΕ', 'ΔΕΚ'],
+    ['JAN', 'FEB', 'MAR', 'APR', 'MAJ', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+    ['STY', 'LUT', 'MAR', 'KWI', 'MAJ', 'CZE', 'LIP', 'SIE', 'WRZ', 'PAŹ', 'LIS', 'GRU'],
+    ['JAN', 'FEB', 'MAR', 'APR', 'MÁJ', 'JÚN', 'JÚL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+    ['Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'T10', 'T11', 'T12'],
+    ['IAN', 'FEB', 'MAR', 'APR', 'MAI', 'IUN', 'IUL', 'AUG', 'SEP', 'OCT', 'NOI', 'DEC'],
+    ['GEN', 'FEB', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OCT', 'NOV', 'DES'],
+    ['JAN', 'FEB', 'MAR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DES'],
+    ['ЯНВ', 'ФЕВ', 'МАР', 'АПР', 'МАЙ', 'ИЮН', 'ИЮЛ', 'АВГ', 'СЕН', 'ОКТ', 'НОЯ', 'ДЕК'],
+    ['JAN', 'VEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DET'],
+    ['URT', 'OTS', 'MAR', 'API', 'MAI', 'EKA', 'UZT', 'ABU', 'IRA', 'URR', 'AZA', 'ABE'],
+    ['TAM', 'HEL', 'MAA', 'HUH', 'TOU', 'KES', 'HEI', 'ELO', 'SYY', 'LOK', 'MAR', 'JOU'],
+    ['JAN', 'FEB', 'MAR', 'APR', 'MAJ', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+    ['SAU', 'VAS', 'KOV', 'BAL', 'GEG', 'BIR', 'LIE', 'RUG', 'RGS', 'SPA', 'LAP', 'GRU'],
+    ['JAN', 'FEB', 'MAR', 'APR', 'MAJ', 'JUN', 'JUL', 'AVG', 'SEP', 'OKT', 'NOV', 'DEC'],
+    ['JAN', 'FEB', 'MÁR', 'ÁPR', 'MÁJ', 'JÚN', 'JÚL', 'AUG', 'SZE', 'OKT', 'NOV', 'DEC'],
+    ['SIJ', 'VEL', 'OŽU', 'TRA', 'SVI', 'LIP', 'SRP', 'KOL', 'RUJ', 'LIS', 'STU', 'PRO'],
+    ['EAN', 'FEA', 'MÁR', 'AIB', 'BEA', 'MEI', 'IÚI', 'LÚN', 'MFÓ', 'DFÓ', 'SAM', 'NOL'],
+    ['JAN', 'FEB', 'MAR', 'APR', 'MAI', 'JŪN', 'JŪL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+    ['JAN', 'FEB', 'MAR', 'APR', 'MAJ', 'JUN', 'JUL', 'AVG', 'SEP', 'OKT', 'NOV', 'DEC'],
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'],
+    ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'],
+    ['СІЧ', 'ЛЮТ', 'БЕР', 'КВІ', 'ТРА', 'ЧЕР', 'ЛИП', 'СЕР', 'ВЕР', 'ЖОВ', 'ЛИС', 'ГРУ'],
+    ['ION', 'CHW', 'MAW', 'EBR', 'MAI', 'MEH', 'GOR', 'AWS', 'MED', 'HYD', 'TCH', 'RHA'],
+    ['XAN', 'FEB', 'MAR', 'ABR', 'MAI', 'XUÑ', 'XUL', 'AGO', 'SET', 'OUT', 'NOV', 'NAD'],
+    ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+    ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
+    ['ינו', 'פבר', 'מרץ', 'אפר', 'מאי', 'יונ', 'יול', 'אוג', 'ספט', 'אוק', 'נוב', 'דצמ']
+  ];
+  const WEEK_WORDS: string[] = ['Wk', 'Sem', 'W', 'Sem', 'Sett', 'Wk', 'Hf', 'Týd', 'Sem', 'εβδ', 'V', 'Tydz', 'Týž', 'Tuần', 'Săpt', 'Setm', 'Uke', 'нед', 'Näd', 'Ast', 'Vk', 'Uge', 'Sav', 'Ted', 'Hét', 'Tj', 'Scht', 'Ned', 'Ned', '周', 'Ming', 'Тиж', 'Wnos', 'Sem', '週', '주', 'שב'];
+
+  const FV_FONT_DEFAULT = 31;
+  const FV_LARGE_ICON_FONTS: number[] = [7, 10, 11, 12, 13, 14, 15, 16];   // = LARGE_ICON_FONTS (config_widget_dialog.ts)
+
+  // Native widget ids that have an icon / a unit string (= IDENT_ICON_IDS / IDENT_UNIT_IDS in widget_options.ts)
+  // and the icon each one draws.
+  const FV_ICON_OF: { [id: string]: string } = {
+    '2': 'battery', '22': 'battery', '10': 'steps', '21': 'steps', '12': 'heart', '9': 'sleep', '24': 'sleep',
+    '20': 'deep_sleep', '25': 'sleep_bar', '38': 'bt'
+  };
+  const FV_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
+
+  // Samples of the watch-only readings
+  const FV_SAMPLE_STEPS = 6543;
+  const FV_SAMPLE_DISTANCE_TENTHS = 48;          // 4.8 km
+  const FV_SAMPLE_HEART = 72;
+  const FV_SAMPLE_SLEEP_S = 25920;               // 7.2 h
+  const FV_SAMPLE_DEEP_S = 5760;                 // 1.6 h
+  const FV_SAMPLE_BATTERY = 80;
+  const FV_SAMPLE_DAYS_TENTHS = 60;              // 6.0 days
+
+  function fvPad2(n: number): string { return n < 10 ? '0' + n : '' + n; }
+
+  // text_case.c to_lower (the same ranges, quirks included)
+  function fvToLower(cp: number): number {
+    if (cp >= 0x41 && cp <= 0x5A) { return cp + 0x20; }
+    if (cp >= 0xC0 && cp <= 0xDE && cp !== 0xD7) { return cp + 0x20; }
+    if (cp >= 0x100 && cp <= 0x17F) {
+      if ((cp & 1) === 0) {
+        if (cp === 0x130) { return 0x69; }
+        if (cp === 0x178) { return 0xFF; }
+        return cp + 1;
+      }
+    }
+    if (cp >= 0x391 && cp <= 0x3A9 && cp !== 0x3A2) { return cp + 0x20; }
+    if (cp >= 0x410 && cp <= 0x42F) { return cp + 0x20; }
+    if (cp >= 0x400 && cp <= 0x40F) { return cp + 0x50; }
+    return cp;
+  }
+
+  // text_initial_caps: the first letter keeps its case, every following one is lowercased.
+  function fvInitialCaps(s: string): string {
+    let out = '';
+    for (let i = 0; i < s.length; i++) {
+      out += i === 0 ? s.charAt(0) : String.fromCharCode(fvToLower(s.charCodeAt(i)));
+    }
+    return out;
+  }
+
+  // ISO 8601 week number (strftime %V) of the date's local day.
+  function fvIsoWeek(d: Date): number {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dow = t.getUTCDay() === 0 ? 7 : t.getUTCDay();
+    t.setUTCDate(t.getUTCDate() + 4 - dow);                       // the Thursday of this week
+    const y0 = Date.UTC(t.getUTCFullYear(), 0, 1);
+    return Math.floor(((t.getTime() - y0) / 86400000 + 1 - 1) / 7) + 1;
+  }
+
+  // Swatch .beats (util.c time_get_beats): Biel mean time = UTC + 1 h.
+  function fvBeats(d: Date): number {
+    const s = d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds();
+    const bmt = (s + 3600) % 86400;
+    return Math.floor((bmt * 1000 + 43200) / 86400);
+  }
+
+  // widget_layout_calc.c wl_split_fraction: "num/den" with both parts non-empty.
+  function fvSplitFraction(label: string): FaceFraction | null {
+    const i = label.indexOf('/');
+    if (i < 0) { return null; }
+    const num = label.substring(0, i), den = label.substring(i + 1);
+    return (num !== '' && den !== '') ? { num: num, den: den } : null;
+  }
+
+  // widget_list.c WidgetList_resolveIdent: 'icon' | 'unit' | 'none' | 'iconly' -> what is drawn.
+  function fvResolve(req: string, hasIcon: boolean, hasUnit: boolean): string {
+    if (req === 'none') { return 'none'; }
+    if (req === 'iconly') { return hasIcon ? 'iconly' : 'none'; }
+    if (req === 'unit') { return hasUnit ? 'unit' : (hasIcon ? 'icon' : 'none'); }
+    return hasIcon ? 'icon' : (hasUnit ? 'unit' : 'none');
+  }
+
+  function fvDecimal(tenths: number, sep: string): string {
+    return Math.floor(tenths / 10) + sep + (tenths % 10);
+  }
+  function fvSleepTenths(seconds: number): number { return Math.floor(seconds * 10 / 3600); }
+
+  // A 12 h / 24 h time "H:MM" (leading zero by setting).
+  function fvClock(h24: number, minute: number, hour12: boolean, leadingZero: boolean): { text: string; pm: boolean } {
+    let h = h24;
+    if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
+    return { text: ((leadingZero && h < 10) ? '0' : '') + h + ':' + fvPad2(minute), pm: h24 >= 12 };
+  }
+
+  function fvIsTrue(v: any): boolean { return v === true || v === 1 || v === '1' || v === 'true'; }
+
+  // The result for a drawn row: units / icons chosen by the resolved identifier.
+  function fvBuild(value: string, unitText: string, iconKey: string | null, hasUnit: boolean, ident: string, sample: boolean): FaceValue {
+    const mode = fvResolve(ident, iconKey !== null, hasUnit);
+    const out: FaceValue = { value: value, unit: '', icon: null, sample: sample, iconOnly: false, mode: 'none' };
+    if (mode === 'iconly') {
+      out.value = '';
+      out.icon = iconKey;
+      out.iconOnly = true;
+      out.mode = 'icon';
+    } else if (mode === 'icon') {
+      out.icon = iconKey;
+      out.mode = 'icon';
+    } else if (mode === 'unit') {
+      out.mode = 'unit';
+      const fr = fvSplitFraction(unitText);
+      if (fr) { out.fraction = fr; } else { out.unit = unitText; }
+    }
+    return out;
+  }
+
+  function fvDate(id: number, now: Date, lang: number): string {
+    const d = now.getDate(), m = now.getMonth() + 1, y = now.getFullYear();
+    const l = (lang >= 0 && lang < DAY_NAMES.length) ? lang : 0;
+    const wd = fvInitialCaps(DAY_NAMES[l][now.getDay() % 7]);
+    const mon = fvInitialCaps(MONTH_NAMES[l][now.getMonth() % 12]);
+    switch (id) {
+      case 26: return d + '.' + m + '.';
+      case 27: return fvPad2(d) + '.' + fvPad2(m) + '.';
+      case 28: return fvPad2(d) + '.' + fvPad2(m);
+      case 29: return d + '.' + m + '.' + y;
+      case 30: return wd + ' ' + fvPad2(d);
+      case 45: return wd + ' ' + d;
+      case 31: return wd + ' ' + d + '.' + m + '.';
+      case 32: return wd;
+      case 33: return fvPad2(d) + ' ' + mon;
+      default: return y + '-' + fvPad2(m) + '-' + fvPad2(d);
+    }
+  }
+
+  // The catalogue key of a plugin row: config_widget_dialog.ts selKey(placedSel(row, defaultFont)),
+  // the key the phone bakes `cat.lv` under. The label is not part of it; the icon size is (46 only).
+  function fvSelHasIcon(sel: any): boolean {
+    return !!sel && (sel.shape === 'i' || sel.shape === 'icon' || !!sel.iconProperty);
+  }
+  // Is the row's plugin icon the large (46 px) one: an icon selection in an XL or bigger font.
+  function fvPluginBig(row: any, opts: any): boolean {
+    const def = (opts && typeof opts.defaultFont === 'number') ? opts.defaultFont : -1;
+    const f = parseInt(row.font, 10);
+    const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
+    const eff = font === FV_FONT_DEFAULT ? def : font;
+    return fvSelHasIcon(row.sel) && FV_LARGE_ICON_FONTS.indexOf(eff) !== -1;
+  }
+  function fvPluginKey(row: any, opts: any): string {
+    const sel = row.sel;
+    const big = fvPluginBig(row, opts);
+    const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's') ? sel.shape : 'n';
+    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
+      sh, sel.iconProperty || '',
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
+      sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
+      big ? '46' : ''].join('|');
+  }
+
+  // c/widgets.c format_plugin_time: "T<epoch>" -> H:MM ("+" on a later day than `now`), or null.
+  function fvPluginTime(value: string, now: Date, hour12: boolean): string | null {
+    if (!/^T[0-9]+$/.test(value)) { return null; }
+    const t = new Date(parseInt(value.substring(1), 10) * 1000);
+    const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
+      > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
+    let h = t.getHours();
+    if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
+    return h + ':' + fvPad2(t.getMinutes()) + (later ? '+' : '');
+  }
+
+  function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
+    const sel = row.sel;
+    const ident = row.ident || 'icon';
+    if (!sel || typeof sel !== 'object') { return fvBuild('--', '', null, true, ident, false); }
+    const hasIcon = fvSelHasIcon(sel);
+    const px = fvPluginBig(row, opts) ? 46 : 23;
+    const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts);
+    const rec = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv[key] : undefined;
+    const iconSlot = sel.shape === 'i' || sel.shape === 'icon';
+    let value = '--', unit = '';
+    if (rec && typeof rec.value === 'string' && rec.value !== '') {
+      value = rec.value;
+      unit = typeof rec.unit === 'string' ? rec.unit : '';
+      const tm = fvPluginTime(value, now, !!(opts && opts.hour12));
+      if (tm !== null) { value = tm; }
+      else if (sel.shape === 'b') {
+        if (value === '1' || value === 'true') { value = 'On'; } else if (value === '0' || value === 'false') { value = 'Off'; }
+      }
+    }
+    if (value === '--') { unit = ''; }
+    let out: FaceValue;
+    if (iconSlot) {      // an icon reading: the bitmap alone, nothing to switch (the watch's ICON slot)
+      out = { value: '', unit: '', icon: 'plugin', sample: false, iconOnly: true, mode: 'icon' };
+    } else {
+      out = fvBuild(value, unit, hasIcon ? 'plugin' : null, true, ident, false);
+    }
+    if (out.icon === 'plugin') { out.iconPx = px; }
+    return out;
+  }
+
+  function faceSelKey(row: any, opts: any): string { return fvPluginKey(row, opts); }
+
+  // What the row shows on the face; see the header comment. `now` is the phone's clock.
+  function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
+    const o = opts || {};
+    if (row && row.rotating) {
+      const m = (row.members && row.members.length) ? row.members[0] : null;
+      if (!m) { return { value: '', unit: '', icon: null, sample: false, iconOnly: false, mode: 'none', empty: true }; }
+      return faceValue(m, now, o, cat);
+    }
+    const empty: FaceValue = { value: '', unit: '', icon: null, sample: false, iconOnly: false, mode: 'none', empty: true };
+    if (!row || typeof row !== 'object') { return empty; }
+    if (row.id === 'p') { return fvPluginValue(row, now, o, cat); }
+    const id = typeof row.id === 'number' ? row.id : parseInt(row.id, 10);
+    const ident = row.ident === 'unit' || row.ident === 'none' || row.ident === 'iconly' ? row.ident : (row.hide ? 'none' : 'icon');
+    const sep = o.decimalSeparator === ',' ? ',' : '.';
+    const hour12 = !!o.hour12;
+    const lz = fvIsTrue(o.leadingZero);
+    const lang = parseInt(o.lang, 10) || 0;
+    const iconKey = FV_ICON_OF['' + id] || null;
+    const hasUnit = FV_UNIT_IDS.indexOf(id) !== -1;
+    let value = '', unit = '', sample = false, bar: number | undefined;
+    switch (id) {
+      case 35: {
+        const c = fvClock(now.getHours(), now.getMinutes(), hour12, lz);
+        value = c.text;
+        unit = hour12 ? (c.pm ? 'PM' : 'AM') : '';
+        break;
+      }
+      case 3: {
+        let h = now.getUTCHours() + (parseInt(o.altTzOffset, 10) || 0);
+        h = ((h % 24) + 24) % 24;
+        const c = fvClock(h, now.getMinutes(), hour12, lz);
+        value = c.text + (hour12 ? (c.pm ? 'p' : 'a') : '');
+        unit = typeof o.altName === 'string' ? o.altName : 'ALT';
+        break;
+      }
+      case 5: value = ':' + fvPad2(now.getSeconds()); break;
+      case 11: value = '@' + fvBeats(now); break;
+      case 6: {
+        value = fvPad2(fvIsoWeek(now));
+        unit = WEEK_WORDS[(lang >= 0 && lang < WEEK_WORDS.length) ? lang : 0];
+        break;
+      }
+      case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45:
+        value = fvDate(id, now, lang);
+        break;
+      case 10: {
+        const s = FV_SAMPLE_STEPS;
+        value = s < 1000 ? '' + s : (s < 10000 ? Math.floor(s / 1000) + sep + (Math.floor(s / 100) % 10) + 'k' : Math.floor(s / 1000) + 'k');
+        unit = 'steps'; sample = true;
+        break;
+      }
+      case 21: {
+        const t = FV_SAMPLE_DISTANCE_TENTHS;
+        value = t < 100 ? fvDecimal(t, sep) : '' + Math.floor(t / 10);
+        unit = 'km'; sample = true;
+        break;
+      }
+      case 12: value = '' + FV_SAMPLE_HEART; unit = 'bpm'; sample = true; break;
+      case 9: value = fvDecimal(fvSleepTenths(FV_SAMPLE_SLEEP_S), sep); unit = 'h'; sample = true; break;
+      case 20: value = fvDecimal(fvSleepTenths(FV_SAMPLE_DEEP_S), sep); unit = 'h'; sample = true; break;
+      case 24:
+        value = fvDecimal(fvSleepTenths(FV_SAMPLE_SLEEP_S), sep) + '/' + fvDecimal(fvSleepTenths(FV_SAMPLE_DEEP_S), sep);
+        unit = 'h'; sample = true;
+        break;
+      case 25:
+        value = fvDecimal(fvSleepTenths(FV_SAMPLE_SLEEP_S), sep); unit = 'h'; sample = true;
+        bar = FV_SAMPLE_DEEP_S / FV_SAMPLE_SLEEP_S;
+        break;
+      case 2: value = '' + FV_SAMPLE_BATTERY; unit = '%'; sample = true; break;
+      case 22: value = fvDecimal(FV_SAMPLE_DAYS_TENTHS, sep); unit = 'd'; sample = true; break;
+      case 38: value = 'On'; sample = true; break;
+      default: return empty;
+    }
+    const out = fvBuild(value, unit, iconKey, hasUnit, ident, sample);
+    if (bar !== undefined && out.icon === 'sleep_bar') { out.bar = bar; }
+    return out;
+  }
+  // END face_values
+
+  // BEGIN face_render
+  interface FrCtx {
+    now: Date;
+    opts: any;                                         // faceValue options (hour12, lang, ...)
+    cat: any;                                          // the plugin catalogue (cat.lv = last values)
+    defaultFont: number;                               // the list's default font (resolves font 31)
+    measure: (text: string, font: number) => number;   // the width in watch px of text in a watch font
+    headerText: (e: any) => string;                    // the header text of a plain row ('' = none)
+  }
+  interface FrBox { x: number; y: number; w: number; h: number; }
+  interface FrItem {
+    src: number;          // the slot the item sits in (the target slot for a replacer)
+    from: number;         // the slot of the row drawn there when it is a replacer, else -1
+    visible: boolean;     // false: does not fit the column (drawn faded)
+    hidden: boolean;      // a Blank slot while its alarm is off: an outline only
+    highlight: boolean;   // the alarm highlight is on (simulation)
+    rotating: boolean;    // a rotating group (its first member is drawn)
+    empty: boolean;       // draws nothing: an outline only
+    fv: FaceValue;
+    font: number;         // the value font (31 resolved)
+    headText: string;
+    headFont: number;
+    placed: FlPlacedItem;
+    box: FrBox;           // the slot rectangle: the tap area (the outline of an empty / blank slot)
+  }
+  // kind: 'drawn' | 'overflow' (does not fit) | 'off' (Hidden / Replace while the alarm is off) | 'covered' (its
+  // slot shows the replacer `by`).
+  interface FrState { kind: string; by: number; }
+  interface FrColumn { items: FrItem[]; state: FrState[]; }
+
+  const FR_DEFAULT_FONT = 5;
+  const FR_MIN_OUTLINE_W = 36;       // the outline of an empty slot: wide enough to tap
+  const FR_SANS = '"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif';
+  const FR_COND = '"Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif';
+  const FR_HEAVY = '"Arial Black","Helvetica Neue",Arial,sans-serif';
+  const FR_SERIF = '"Times New Roman",Times,"Liberation Serif",serif';
+  // Stand-in browser fonts per widget font number: [family, weight, digit height / font size].
+  const FR_FACES: any[] = [
+    [FR_SANS, 400, 0.716], [FR_SANS, 700, 0.716], [FR_SANS, 700, 0.716], [FR_SANS, 700, 0.716],
+    [FR_COND, 400, 0.711], [FR_SANS, 700, 0.716], [FR_SANS, 700, 0.716], [FR_HEAVY, 900, 0.716],
+    [FR_SERIF, 700, 0.676], [FR_SANS, 700, 0.716], [FR_SANS, 700, 0.716], [FR_HEAVY, 900, 0.716],
+    [FR_SANS, 700, 0.716], [FR_SANS, 700, 0.716], [FR_SANS, 400, 0.716], [FR_SANS, 400, 0.716],
+    [FR_SANS, 700, 0.716]
+  ];
+  // Icon boxes (w, h) of the native icons; the PDC icons' widths are approximate.
+  const FR_ICON_SIZES: any = {
+    battery: [14, 23], bt: [14, 23], sleep_bar: [12, 23], steps: [17, 23], heart: [20, 23], sleep: [18, 23], deep_sleep: [18, 23]
+  };
+
+  // '#rrggbb' of a Pebble colour integer (0xRRGGBB, as the Clay colour item holds it).
+  function frColor(n: number): string {
+    const v = (n >= 0 && n <= 0xFFFFFF) ? n : 0;
+    return '#' + ('000000' + v.toString(16)).slice(-6);
+  }
+
+  function frFontNo(font: number): number {
+    return (font >= 0 && font < FL_METRICS.length) ? font : 0;
+  }
+  // Stand-in font size (px) of a watch font: the digit ink height of the real font / the stand-in's digit ratio.
+  function frFontPx(font: number): number {
+    const f = frFontNo(font);
+    return Math.round(FL_METRICS[f].digitH / FR_FACES[f][2] * 10) / 10;
+  }
+  function frFontFamily(font: number): string { return FR_FACES[frFontNo(font)][0]; }
+  function frFontWeight(font: number): number { return FR_FACES[frFontNo(font)][1]; }
+  // CSS font shorthand of the stand-in (for a canvas measureText).
+  function frCssFont(font: number): string {
+    return frFontWeight(font) + ' ' + frFontPx(font) + 'px ' + frFontFamily(font);
+  }
+
+  // The font a row is drawn in: its own, or the list's default for FONT_DEFAULT (31).
+  function frEffectiveFont(e: any, ctx: FrCtx): number {
+    const f = parseInt(e && e.font, 10);
+    if (!isNaN(f) && f >= 0 && f <= 16) { return f; }
+    return (ctx.defaultFont >= 0 && ctx.defaultFont <= 16) ? ctx.defaultFont : FR_DEFAULT_FONT;
+  }
+
+  // One plain row measured as widgets.c measure() + dims_of() do. fontOverride >= 0 measures it in that font (a
+  // replacer in the slot of the widget above); withHeader false = no header (members of a rotating group).
+  function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean):
+      { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number } {
+    const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx);
+    const o: any = {};
+    for (const k in ctx.opts) { if (Object.prototype.hasOwnProperty.call(ctx.opts, k)) { o[k] = ctx.opts[k]; } }
+    o.defaultFont = ctx.defaultFont;
+    const fv = faceValue(e, ctx.now, o, ctx.cat);
+    const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
+      unitDesc: false, headH: 0, headW: 0 };
+    if (!fv.iconOnly) {
+      if (fv.value !== '' || fv.empty) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+      if (fv.value !== '') {
+        d.valueW = ctx.measure(fv.value, font);
+        d.valueDesc = flTextHasDescender(fv.value);
+      }
+    }
+    if (fv.fraction) {
+      const nw = ctx.measure(fv.fraction.num, FL_UNIT_FONT), dw = ctx.measure(fv.fraction.den, FL_UNIT_FONT);
+      d.iconW = nw > dw ? nw : dw;
+      d.iconH = flFractionLayout(FL_UNIT_FONT, fv.fraction.num).h;
+    } else if (fv.unit !== '') {
+      d.iconW = ctx.measure(fv.unit, FL_UNIT_FONT);
+      d.iconH = FL_METRICS[FL_UNIT_FONT].digitH;
+      d.unitInline = true;
+      d.unitDesc = flTextHasDescender(fv.unit);
+    } else if (fv.icon) {
+      if (fv.icon === 'plugin') {
+        const px = fv.iconPx ? fv.iconPx : 23;
+        d.iconW = px; d.iconH = px;
+      } else {
+        const sz = FR_ICON_SIZES[fv.icon] || [23, 23];
+        d.iconW = sz[0]; d.iconH = sz[1];
+      }
+    }
+    let headText = '', headFont = 0;
+    if (withHeader && !fv.empty && e && e.header && typeof e.header.font === 'number') {
+      headText = ctx.headerText(e);
+      headFont = e.header.font;
+    }
+    if (headText !== '') {
+      d.headH = flHeaderHeight(headFont, headText);
+      d.headW = d.headH > 0 ? ctx.measure(headText, headFont) : 0;
+    }
+    return { dims: d, fv: fv, font: font, headText: d.headH > 0 ? headText : '', headFont: headFont };
+  }
+
+  function frPlaceOf(e: any): number {
+    const p = e && e.alarm ? e.alarm.place : '';
+    return p === 'blank' ? FL_PLACE_BLANK : (p === 'hidden' ? FL_PLACE_HIDDEN : (p === 'replace' ? FL_PLACE_REPLACE : FL_PLACE_ALWAYS));
+  }
+
+  // The rectangle of a placed item: its slot's height, the x extent of everything it draws (an empty / blank slot:
+  // at least FR_MIN_OUTLINE_W wide, at the column's edge).
+  function frBoxOf(p: FlPlacedItem, pos: number, outline: boolean): FrBox {
+    let x0 = 10000, x1 = -10000;
+    if (p.valueW > 0) { x0 = p.valueX; x1 = p.valueX + p.valueW; }
+    if (p.iconW > 0) {
+      if (p.iconX < x0) { x0 = p.iconX; }
+      if (p.iconX + p.iconW > x1) { x1 = p.iconX + p.iconW; }
+    }
+    if (p.hasHead) {
+      if (p.headX < x0) { x0 = p.headX; }
+      if (p.headX + p.headW > x1) { x1 = p.headX + p.headW; }
+    }
+    if (x1 < x0) { x0 = p.valueX; x1 = p.valueX; }
+    let w = x1 - x0;
+    if (outline && w < FR_MIN_OUTLINE_W) {
+      const edge = FL_STRIP_W + FL_EDGE_INSET;
+      if (pos === FL_RIGHT) { x0 = FL_SCREEN_W - edge - FR_MIN_OUTLINE_W; }
+      else if (pos === FL_LEFT) { x0 = edge; }
+      else { x0 = Math.floor((FL_SCREEN_W - FR_MIN_OUTLINE_W) / 2); }
+      w = FR_MIN_OUTLINE_W;
+    }
+    return { x: x0, y: p.slotTop, w: w, h: p.slotH };
+  }
+
+  // Build one column. slots = the list's slots (api.slots()); pos = FL_LEFT / FL_RIGHT / FL_CENTER; simulate = every
+  // alarm counts as active; minute = the minute of the day (the rotation between several replacers).
+  function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: boolean, minute: number): FrColumn {
+    const n = slots.length;
+    const col: FlItemIn[] = [];
+    const ins: FlAlarmIn[] = [];
+    const meas: any[] = [];
+    for (let i = 0; i < n; i++) {
+      const s = slots[i];
+      if (s && s.rotating && s.members && s.members.length) {
+        const ms: any[] = [];
+        const dims: FlDims[] = [];
+        for (let m = 0; m < s.members.length; m++) {
+          const r = frMeasureRow(s.members[m], ctx, -1, false);
+          ms.push(r); dims.push(r.dims);
+        }
+        meas.push(ms[0]);
+        col.push({ dims: ms[0].dims, slotH: flSlotHeight(dims) });
+        ins.push({ place: FL_PLACE_ALWAYS, active: false });
+      } else {
+        const r = frMeasureRow(s, ctx, -1, true);
+        meas.push(r);
+        col.push({ dims: r.dims });
+        const has = !!(s && s.alarm);
+        ins.push({ place: has ? frPlaceOf(s) : FL_PLACE_ALWAYS, active: simulate && has, highlight: !!(has && s.alarm.highlight) });
+      }
+    }
+    const act = flApplyAlarms(col, ins, minute, function(target: number, from: number): FlDims {
+      let e = slots[from];
+      if (e && e.rotating && e.members && e.members.length) { e = e.members[0]; }
+      return frMeasureRow(e, ctx, meas[target].font, true).dims;
+    });
+    const placed = flLayoutColumn(act.map(function(a) { return { dims: a.dims, slotH: a.slotH }; }), pos);
+    const items: FrItem[] = [];
+    const state: FrState[] = [];
+    for (let i = 0; i < n; i++) { state.push({ kind: 'off', by: -1 }); }
+    for (let k = 0; k < act.length; k++) {
+      const a = act[k];
+      const slot = slots[a.src];
+      let r = meas[a.src];
+      if (a.from >= 0) {
+        let e = slots[a.from];
+        if (e && e.rotating && e.members && e.members.length) { e = e.members[0]; }
+        r = frMeasureRow(e, ctx, meas[a.src].font, true);
+      }
+      const p = placed[k];
+      const empty = !!r.fv.empty;
+      items.push({ src: a.src, from: a.from, visible: p.visible, hidden: a.hidden, highlight: a.highlight,
+        rotating: !!(slot && slot.rotating), empty: empty, fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont,
+        placed: p, box: frBoxOf(p, pos, empty || a.hidden) });
+      const kind = p.visible ? 'drawn' : 'overflow';
+      if (a.from >= 0) {
+        state[a.from] = { kind: kind, by: -1 };
+        state[a.src] = { kind: 'covered', by: a.from };
+      } else {
+        state[a.src] = { kind: kind, by: -1 };
+      }
+    }
+    return { items: items, state: state };
+  }
+
+  // Step through a list of n slots from idx by delta (-1 / +1), without wrapping; idx when it cannot move; -1 when
+  // the list is empty.
+  function frStep(n: number, idx: number, delta: number): number {
+    if (n <= 0) { return -1; }
+    if (idx < 0 || idx >= n) { return delta < 0 ? n - 1 : 0; }
+    const t = idx + delta;
+    return (t < 0 || t >= n) ? idx : t;
+  }
+  // The slot to select after slot idx was removed from a list that now has n slots: the one that took its place,
+  // else the last; -1 when none are left.
+  function frAfterRemove(n: number, idx: number): number {
+    if (n <= 0) { return -1; }
+    return idx < n ? idx : n - 1;
+  }
+  // END face_render
+
+  const STAGE_H = FL_SCREEN_H + 28;    // the watch screen + a strip for the "+" buttons
+  const ACCENT = '#ff4700';
+  const MIN_TAP_PX = 32;               // the smallest tap target, in CSS px
+  const POSITIONS: string[] = ['left', 'center', 'right'];
+  const POS_NO: any = { left: FL_LEFT, center: FL_CENTER, right: FL_RIGHT };
+  const POS_LABEL: any = { left: 'Left', center: 'Center', right: 'Right' };
+  const COLOR_KEYS: string[] = ['SettingColorTime', 'SettingColorBG', 'SettingShowLeadingZero', 'SettingDecimalSep',
+    'SettingLanguageID', 'SettingAltClockOffset', 'SettingAltClockName'];
+
+  let started = false;
+  let selPos = '';
+  let selIdx = -1;
+  const state: any = { simulate: false };   // what the render reads besides the lists and the settings
+  let scale = 1.5;
+  let canvasCtx: any = null;
+  const widths: any = {};
+
+  function esc(s: any): string {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function registry(pos: string): any { return (win && win.__aikaWl) ? win.__aikaWl[pos] : null; }
+  function allRegistered(): boolean {
+    for (let i = 0; i < POSITIONS.length; i++) { if (!registry(POSITIONS[i])) { return false; } }
+    return true;
+  }
+  function clayItem(key: string): any {
+    try { return clayConfig.getItemByMessageKey(key); } catch (e) { return null; }
+  }
+  function setting(key: string, def: any): any {
+    const it = clayItem(key);
+    if (!it || typeof it.get !== 'function') { return def; }
+    try {
+      const v = it.get();
+      return (v === undefined || v === null || v === '') ? def : v;
+    } catch (e) { return def; }
+  }
+
+  // Text width in watch px of `text` in the stand-in of watch font `font` (a canvas; window.__aikaFaceMeasure
+  // replaces it, for tests and previews without a canvas).
+  function measureText(text: string, font: number): number {
+    const key = font + '|' + text;
+    if (widths[key] !== undefined) { return widths[key]; }
+    let w = -1;
+    try {
+      if (win && typeof win.__aikaFaceMeasure === 'function') {
+        w = win.__aikaFaceMeasure(text, font);
+      } else {
+        if (!canvasCtx) { canvasCtx = doc.createElement('canvas').getContext('2d'); }
+        if (canvasCtx) { canvasCtx.font = frCssFont(font); w = canvasCtx.measureText(text).width; }
+      }
+    } catch (e) { w = -1; }
+    if (!(w >= 0)) { w = text.length * frFontPx(font) * 0.56; }
+    w = Math.round(w);
+    widths[key] = w;
+    return w;
+  }
+
+  function readOpts(): any {
+    let h12 = false;
+    try { h12 = !!new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12; } catch (e) { h12 = false; }
+    const name = setting('SettingAltClockName', 'ALT');
+    return {
+      hour12: h12,
+      lang: parseInt(setting('SettingLanguageID', 0), 10) || 0,
+      decimalSeparator: setting('SettingDecimalSep', '.'),
+      leadingZero: setting('SettingShowLeadingZero', '0'),
+      altTzOffset: parseInt(setting('SettingAltClockOffset', 0), 10) || 0,
+      altName: String(name),
+    };
+  }
+
+  // ---- drawing
+
+  function textSvg(text: string, x: number, baseline: number, font: number, fill: string): string {
+    return '<text x="' + x + '" y="' + baseline + '" font-family=\'' + frFontFamily(font).replace(/"/g, '&quot;') + '\' font-weight="' + frFontWeight(font) +
+      '" font-size="' + frFontPx(font) + '" fill="' + fill + '" style="font-variant-numeric:tabular-nums;white-space:pre">' + esc(text) + '</text>';
+  }
+
+  // The 23 px icons as simple shapes in the foreground colour, at (x, y) in a w x h box.
+  function iconSvg(fv: any, x: number, y: number, w: number, h: number, fg: string): string {
+    const k = fv.icon;
+    let g = '';
+    if (k === 'battery') {
+      g = '<rect x="4" y="0" width="6" height="3" fill="' + fg + '"/><rect x="1" y="4" width="12" height="18" rx="2" fill="none" stroke="' + fg +
+        '" stroke-width="2"/><rect x="4" y="11" width="6" height="8" fill="' + fg + '"/>';
+    } else if (k === 'bt') {
+      g = '<polyline points="0,6 12,16 6,22 6,0 12,6 0,16" fill="none" stroke="' + fg + '" stroke-width="2"/>';
+    } else if (k === 'sleep_bar') {
+      const bar = (typeof fv.bar === 'number') ? fv.bar : 0.2;
+      const fh = Math.round(21 * bar);
+      g = '<rect x="0.5" y="0.5" width="11" height="22" fill="none" stroke="' + fg + '"/><rect x="1" y="' + (22 - fh) + '" width="10" height="' + fh + '" fill="' + fg + '"/>';
+    } else if (k === 'steps') {
+      g = '<ellipse cx="8" cy="15" rx="5" ry="7" fill="' + fg + '"/><circle cx="4" cy="4" r="1.8" fill="' + fg + '"/><circle cx="8" cy="2.5" r="1.8" fill="' + fg +
+        '"/><circle cx="12" cy="4" r="1.8" fill="' + fg + '"/>';
+    } else if (k === 'heart') {
+      g = '<path d="M10 21 C-2 12 2 3 7 3 C9 3 10 4.5 10 6 C10 4.5 11 3 13 3 C18 3 22 12 10 21 Z" fill="' + fg + '"/>';
+    } else if (k === 'sleep' || k === 'deep_sleep') {
+      g = '<path d="M11 2 A9.5 9.5 0 1 0 17 19 A8 8 0 0 1 11 2 Z" fill="' + fg + '"/>' +
+        (k === 'deep_sleep' ? '<text x="12" y="12" font-size="9" font-weight="700" fill="' + fg + '">z</text>' : '');
+    } else {   // a plugin icon (the bitmaps are not cached on the phone): a neutral placeholder
+      g = '<rect x="1.5" y="1.5" width="' + (w - 3) + '" height="' + (h - 3) + '" rx="4" fill="none" stroke="' + fg + '" stroke-width="1.5" opacity=".6"/>' +
+        '<path d="M' + (w / 2) + ' ' + (h / 2 - 5) + ' l5 5 l-5 5 l-5 -5 Z" fill="none" stroke="' + fg + '" stroke-width="1.5" opacity=".6"/>';
+    }
+    return '<g transform="translate(' + x + ',' + y + ')">' + g + '</g>';
+  }
+
+  function itemSvg(it: any, fg: string): string {
+    const p = it.placed;
+    const b = it.box;
+    if (it.empty || it.hidden) {
+      return '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="3" fill="none" stroke="' + fg +
+        '" stroke-opacity=".4" stroke-dasharray="3 2"/>';
+    }
+    let g = '';
+    const fv = it.fv;
+    if (p.hasHead && it.headText !== '') {
+      g += textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont), it.headFont, fg);
+    }
+    if (fv.value !== '') {
+      g += textSvg(fv.value, p.valueX, p.valueY + FL_METRICS[it.font].digitH, it.font, fg);
+    }
+    if (p.iconW > 0) {
+      if (fv.fraction) {
+        const fr = flFractionLayout(FL_UNIT_FONT, fv.fraction.num);
+        const nw = measureText(fv.fraction.num, FL_UNIT_FONT), dw = measureText(fv.fraction.den, FL_UNIT_FONT);
+        g += textSvg(fv.fraction.num, p.iconX + Math.floor((p.iconW - nw) / 2), p.iconY + fr.numBase, FL_UNIT_FONT, fg);
+        g += textSvg(fv.fraction.den, p.iconX + Math.floor((p.iconW - dw) / 2), p.iconY + fr.h, FL_UNIT_FONT, fg);
+        g += '<rect x="' + p.iconX + '" y="' + (p.iconY + fr.ruleY) + '" width="' + p.iconW + '" height="1" fill="' + fg + '"/>';
+      } else if (fv.unit !== '') {
+        g += textSvg(fv.unit, p.iconX, p.iconY + FL_METRICS[FL_UNIT_FONT].digitH, FL_UNIT_FONT, fg);
+      } else if (fv.icon) {
+        g += iconSvg(fv, p.iconX, p.iconY, p.iconW, p.iconH, fg);
+      }
+    }
+    if (it.rotating) {
+      g += '<text x="' + (b.x + b.w + 1) + '" y="' + (b.y + 8) + '" font-size="8">&#128257;</text>';
+    }
+    return '<g' + (it.visible ? '' : ' opacity=".3"') + '>' + g + '</g>';
+  }
+
+  // The tap area of an item: its box, grown to the smallest comfortable size around its centre.
+  function hitBox(b: any): any {
+    const minPx = Math.ceil(MIN_TAP_PX / scale);
+    const w = b.w < minPx ? minPx : b.w, h = b.h < minPx ? minPx : b.h;
+    return { x: b.x - Math.floor((w - b.w) / 2), y: b.y - Math.floor((h - b.h) / 2), w: w, h: h };
+  }
+
+  // Everything the render needs, per column: the api, its slots and the built column.
+  function buildAll(): any {
+    const opts = readOpts();
+    const now = new Date();
+    const minute = now.getHours() * 60 + now.getMinutes();
+    const out: any = { cols: {}, fg: frColor(setting('SettingColorTime', 0x000000)), bg: frColor(setting('SettingColorBG', 0xFFFFFF)), opts: opts, now: now };
+    for (let i = 0; i < POSITIONS.length; i++) {
+      const pos = POSITIONS[i];
+      const api = registry(pos);
+      const ctx: any = { now: now, opts: opts, cat: api.catalogue(), defaultFont: api.defaultFont, measure: measureText,
+        headerText: api.headerText };
+      const slots = api.slots();
+      out.cols[pos] = { api: api, slots: slots, ctx: ctx, col: frBuildColumn(slots, POS_NO[pos], ctx, !!state.simulate, minute) };
+    }
+    return out;
+  }
+
+  // The stage (an SVG string) for the built columns and the current selection.
+  function stageSvg(m: any): string {
+    let s = '<svg class="wf-svg" viewBox="0 0 ' + FL_SCREEN_W + ' ' + STAGE_H + '" width="' + Math.round(FL_SCREEN_W * scale) + '" height="' +
+      Math.round(STAGE_H * scale) + '" xmlns="http://www.w3.org/2000/svg">';
+    s += '<rect x="0" y="0" width="' + FL_SCREEN_W + '" height="' + FL_SCREEN_H + '" rx="6" fill="' + m.bg + '" stroke="#888" stroke-width="1"/>';
+    let hits = '';
+    let selBox = '';
+    for (let i = 0; i < POSITIONS.length; i++) {
+      const pos = POSITIONS[i];
+      const c = m.cols[pos];
+      for (let k = 0; k < c.col.items.length; k++) {
+        const it = c.col.items[k];
+        s += itemSvg(it, m.fg);
+        const hb = hitBox(it.box);
+        hits += '<rect class="wf-hit" data-pos="' + pos + '" data-idx="' + it.src + '" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w +
+          '" height="' + hb.h + '" fill="transparent"/>';
+        if (pos === selPos && it.src === selIdx) {
+          selBox += '<rect x="' + (it.box.x - 2) + '" y="' + (it.box.y - 1) + '" width="' + (it.box.w + 4) + '" height="' + (it.box.h + 2) +
+            '" rx="3" fill="none" stroke="' + ACCENT + '" stroke-width="1.5"/>';
+        }
+      }
+    }
+    s += selBox + hits;
+    // the "+" buttons under the screen
+    for (let i = 0; i < POSITIONS.length; i++) {
+      const pos = POSITIONS[i];
+      const full = m.cols[pos].slots.length >= m.cols[pos].api.max;
+      const cx = 34 + i * 66;
+      s += '<g class="wf-add" data-pos="' + pos + '"' + (full ? ' opacity=".35"' : '') + ' style="cursor:pointer"><rect x="' + (cx - 30) + '" y="' + (FL_SCREEN_H + 4) +
+        '" width="60" height="22" rx="5" fill="#767676"/><text x="' + cx + '" y="' + (FL_SCREEN_H + 19) + '" font-size="10" fill="#fff" text-anchor="middle" font-family="sans-serif">+ ' +
+        POS_LABEL[pos] + '</text></g>';
+    }
+    return s + '</svg>';
+  }
+
+  // ---- selection and the panel
+
+  function validSel(m: any): boolean {
+    return selPos !== '' && !!m.cols[selPos] && selIdx >= 0 && selIdx < m.cols[selPos].slots.length;
+  }
+
+  function stateNote(c: any, idx: number): string {
+    const st = c.col.state[idx];
+    const e = c.slots[idx];
+    let note = '';
+    if (st.kind === 'overflow') { note = 'Does not fit the column: not drawn.'; }
+    else if (st.kind === 'covered') { note = 'Its place shows the widget that replaces it.'; }
+    else if (st.kind === 'off') {
+      const pl = e && e.alarm ? e.alarm.place : '';
+      note = pl === 'replace' ? 'Replaces the widget above only while its alarm is on: not drawn now.' : 'Hidden until its alarm is on: not drawn now.';
+    }
+    return note;
+  }
+
+  function renderPanel(m: any): void {
+    const panel = root.querySelector('.wf-panel') as HTMLElement;
+    if (!validSel(m)) {
+      panel.innerHTML = '<div class="wf-hint">Tap a widget on the face to change it, move it or remove it. ' +
+        'Dashed outlines are empty slots.</div>';
+      return;
+    }
+    const c = m.cols[selPos];
+    const n = c.slots.length;
+    const e = c.slots[selIdx];
+    const fv = faceValue(e, m.now, m.opts, c.ctx.cat);
+    let sample = false;
+    if (e && e.rotating) {
+      for (let k = 0; k < e.members.length; k++) { if (faceValue(e.members[k], m.now, m.opts, c.ctx.cat).sample) { sample = true; } }
+    } else { sample = fv.sample; }
+    const note = stateNote(c, selIdx);
+    panel.innerHTML = '<div class="wf-title">' + POS_LABEL[selPos].toUpperCase() + ' &middot; ' + (selIdx + 1) + ' / ' + n + ' &middot; ' +
+      esc(c.api.label(selIdx)) + (sample ? ' <span class="wf-note">sample value</span>' : '') + '</div>' +
+      (note !== '' ? '<div class="wf-note">' + esc(note) + '</div>' : '') +
+      '<div class="wf-sumhost"></div>' +
+      '<div class="wf-btns">' +
+      '<button type="button" data-act="prev" title="Previous widget in the list"' + (selIdx === 0 ? ' disabled' : '') + '>&#8249;</button>' +
+      '<button type="button" data-act="edit" title="Change the widget">Edit</button>' +
+      '<button type="button" data-act="up" title="Move up"' + (selIdx === 0 ? ' disabled' : '') + '>&#9650;</button>' +
+      '<button type="button" data-act="down" title="Move down"' + (selIdx === n - 1 ? ' disabled' : '') + '>&#9660;</button>' +
+      '<button type="button" data-act="del" title="Remove">&#10005;</button>' +
+      '<button type="button" data-act="next" title="Next widget in the list"' + (selIdx === n - 1 ? ' disabled' : '') + '>&#8250;</button>' +
+      '</div>';
+    c.api.renderPanel(selIdx, panel.querySelector('.wf-sumhost') as HTMLElement);
+  }
+
+  // Redraw the stage and the panel from the lists, the settings and `state`.
+  function render(): void {
+    if (!started || !allRegistered()) { return; }
+    const w = root.clientWidth;
+    if (w > 0) { scale = Math.max(1, Math.min(2, Math.floor(w / FL_SCREEN_W * 100) / 100)); }
+    const m = buildAll();
+    if (!validSel(m)) { selPos = ''; selIdx = -1; }
+    (root.querySelector('.wf-stage') as HTMLElement).innerHTML = stageSvg(m);
+    renderPanel(m);
+  }
+
+  function select(pos: string, idx: number): void {
+    selPos = pos; selIdx = idx;
+    render();
+  }
+
+  function act(name: string): void {
+    const api = registry(selPos);
+    if (!api || selIdx < 0) { return; }
+    const n = api.slots().length;
+    if (name === 'edit') { api.edit(selIdx); }
+    else if (name === 'prev' || name === 'next') { selIdx = frStep(n, selIdx, name === 'prev' ? -1 : 1); render(); }
+    else if (name === 'up' || name === 'down') { selIdx = api.move(selIdx, name === 'up' ? -1 : 1); render(); }
+    else if (name === 'del') {
+      const gone = selIdx;
+      selIdx = frAfterRemove(n - 1, gone);   // set first: the redraw the removal triggers must find a valid selection
+      if (selIdx < 0) { selPos = ''; }
+      api.remove(gone);
+      render();
+    }
+  }
+
+  root.addEventListener('click', function(ev: Event) {
+    const t = ev.target as HTMLElement;
+    if (!t || !t.closest) { return; }
+    const hit = t.closest('.wf-hit') as HTMLElement;
+    if (hit) { select(hit.getAttribute('data-pos') as string, parseInt(hit.getAttribute('data-idx') as string, 10)); return; }
+    const add = t.closest('.wf-add') as HTMLElement;
+    if (add) {
+      const pos = add.getAttribute('data-pos') as string;
+      const api = registry(pos);
+      if (!api) { return; }
+      const ni = api.add();
+      if (ni >= 0) { selPos = pos; selIdx = ni; render(); api.edit(ni); }
+      return;
+    }
+    const btn = t.closest('button[data-act]') as HTMLElement;
+    if (btn && !(btn as HTMLButtonElement).disabled) { act(btn.getAttribute('data-act') as string); }
+  });
+
+  // ---- start: all three lists must have registered (they initialise after this component)
+  function start(): void {
+    if (started || !allRegistered()) { return; }
+    started = true;
+    for (let i = 0; i < POSITIONS.length; i++) { registry(POSITIONS[i]).onChange(render); }
+    for (let i = 0; i < COLOR_KEYS.length; i++) {
+      const it = clayItem(COLOR_KEYS[i]);
+      if (it && typeof it.on === 'function') { it.on('change', render); }
+    }
+    if (win && win.addEventListener) { win.addEventListener('resize', render); }
+    if (win && win.setInterval) { win.setInterval(render, 30000); }   // the clock moves on
+    if (win && win.ResizeObserver) {   // the section opens: the width appears (and changes with the window)
+      let lastW = root.clientWidth;
+      new win.ResizeObserver(function() {
+        if (Math.abs(root.clientWidth - lastW) > 1) { lastW = root.clientWidth; render(); }
+      }).observe(root);
+    }
+    render();
+  }
+  self._wfRender = render;
+  self._wfState = state;
+  if (clayConfig && clayConfig.on && clayConfig.EVENTS) { clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, start); }
+  start();
+}
+
+const widgetFaceComponent = {
+  name: 'widgetFace',
+  template: '<div class="wf-root"><div class="wf-stage"></div><div class="wf-panel"></div></div>',
+  // Clay's base theme styles `button { min-width: 12rem; margin: 0 auto }`: the panel buttons override it.
+  style:
+    '.wf-root{margin:0 0 10px 0}' +
+    '.wf-stage{text-align:center;line-height:0}' +
+    '.wf-svg{max-width:100%;height:auto}' +
+    '.wf-hit,.wf-add{cursor:pointer}' +
+    '.wf-panel{margin:8px 0 0 0}' +
+    '.wf-title{font-weight:bold;font-size:.8rem;margin:0 0 4px 0}' +
+    '.wf-note{color:#ffd24d;font-size:.72rem;font-weight:normal}' +
+    '.wf-hint{color:#bbb;font-size:.8rem}' +
+    '.wf-sumhost{margin:4px 0 6px 0}' +
+    '.wf-btns{display:flex;gap:4px}' +
+    '.wf-btns button{flex:1 1 0;min-width:0;width:auto;height:2.4rem;margin:0;padding:0;font-size:.85rem;line-height:1;border-radius:.3rem}' +
+    '.wf-btns button[disabled]{opacity:.35}',
+  manipulator: {
+    // Nothing to store: no messageKey, so Clay never serialises it.
+    get: function(this: any): any { return ''; },
+    set: function(this: any, _value: any) { return this; },
+  },
+  defaults: {},
+  initialize: widgetFaceInitialize,
+};
+
+export = widgetFaceComponent;

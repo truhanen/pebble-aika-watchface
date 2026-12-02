@@ -43,7 +43,7 @@ function makeElement() {
 // it: give hide/show only to non-custom items, and derive `.shown` from the `hide`
 // class on $element (the real visibility mechanism), not a separate flag.
 const CUSTOM_TYPES = {
-  widgetList: 1, cryptoList: 1, currencyList: 1,
+  widgetList: 1, widgetFace: 1, cryptoList: 1, currencyList: 1,
   pluginCatalog: 1
 };
 
@@ -395,10 +395,14 @@ test('Widgets section: three widgetLists in order (centre first), with the expec
     ['iconly', 'none', 'icon', 'icon', 'icon', 'icon', 'icon', 'iconly']);
   assert.deepStrictEqual(lists[2].defaultValue.map((e) => e.ident),
     ['iconly', 'unit', 'icon', 'icon', 'icon', 'icon', 'icon', 'icon']);
-  const labels = items.filter((it) => it.type === 'text' && /^<b>(Center|Left|Right) /.test(it.defaultValue))
-    .map((it) => it.defaultValue);
-  assert.deepStrictEqual(labels,
-    ['<b>Center column</b>', '<b>Left edge</b>', '<b>Right edge</b>']);
+  // the lists render no rows: the face preview before them edits them (face: true + pos)
+  assert.deepStrictEqual(lists.map((l) => [l.face, l.pos]), [[true, 'center'], [true, 'left'], [true, 'right']]);
+  const face = items.filter((it) => it.type === 'widgetFace');
+  assert.strictEqual(face.length, 1);
+  assert.strictEqual(face[0].messageKey, undefined, 'the face has no messageKey: nothing of it is saved');
+  assert.ok(items.indexOf(face[0]) < items.indexOf(lists[0]), 'the face precedes the lists');
+  const labels = items.filter((it) => it.type === 'text' && /^<b>(Center|Left|Right) /.test(it.defaultValue));
+  assert.deepStrictEqual(labels, [], 'the three list captions are gone');
 });
 
 test('no removed settings or sidebar wording remain in the config', () => {

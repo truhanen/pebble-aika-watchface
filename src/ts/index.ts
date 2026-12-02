@@ -18,6 +18,7 @@ import Clay from 'pebble-clay';
 import clayConfig from './config_clay';
 import clayConfigCustom from './config_clay_custom';
 import widgetListComponent from './config_widget_list';
+import widgetFaceComponent from './config_widget_face';
 import { isWatchPollRequest, isColdPollRequest } from './poll_request';
 import { toAppMessageValue } from './app_message_value';
 import { STRAIGHT_THROUGH_KEYS, COLOR_KEYS, restoreRetiredKeys, colorInt, alarmColorDict } from './config_send_keys';
@@ -26,6 +27,7 @@ import { defaultWidgetLists } from './plugin_defaults';
 
 const clay = new Clay(clayConfig, clayConfigCustom, { autoHandleEvents: false });
 clay.registerComponent(widgetListComponent);
+clay.registerComponent(widgetFaceComponent);
 clay.registerComponent(cryptoListComponent);
 clay.registerComponent(currencyListComponent);
 clay.registerComponent(pluginCatalogComponent);

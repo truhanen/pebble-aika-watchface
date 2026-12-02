@@ -11,8 +11,8 @@
    Restricted style, because the code between BEGIN / END face_values is meant to be inlined
    into a Clay component (Clay serialises components with toSource(), see the header of
    config_widget_list.ts): no imports, no spread / destructuring, no TS downlevel helpers,
-   plain functions and consts, every name prefixed fv / FV. Only `export` keywords and the
-   interfaces (erased by tsc) sit outside the region's plain code.
+   plain functions and consts, every name prefixed fv / FV. The region is copied by scripts/inline_widget_dialog.py with the `export` keywords dropped
+   (tests/face_inline_sync.test.js).
 
    Row (as stored by the widgetList component): { id, ident, font, sel?, header?, alarm? };
    a rotating group { rotating: true, members } shows its first member.
@@ -25,6 +25,7 @@
    cat: the plugin catalogue, whose `lv` (last values; `v` is the catalogue's version number) is { selKey: { value, unit } } (baked by index.ts from the
    last PluginData sent to the watch, src/ts/plugin_last_values.ts). */
 
+// BEGIN face_values
 export interface FaceFraction { num: string; den: string; }
 export interface FaceValue {
   value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
@@ -39,7 +40,6 @@ export interface FaceValue {
   empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
 }
 
-// BEGIN face_values
 const DAY_NAMES: string[][] = [
   ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
   ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'],

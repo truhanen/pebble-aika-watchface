@@ -54,7 +54,6 @@ void Alarms_set(const uint8_t *bytes, int len) {
   if (len > 0) { memcpy(s_raw, bytes, len); }
   s_raw_len = len;
   s_ready = false;
-  APP_LOG(APP_LOG_LEVEL_INFO, "alarms: received %d bytes (%d records)", len, len / ALARM_RECORD_BYTES);
   if (len > 0) { persist_write_data(ALARMS_PERSIST_KEY, s_raw, len); } else { persist_delete(ALARMS_PERSIST_KEY); }
 }
 
@@ -87,13 +86,6 @@ void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int 
   }
   s_count = n;
   s_ready = true;
-  // One line per sanitize that changed something (config saves, list changes): what the watch will act on.
-  APP_LOG(APP_LOG_LEVEL_INFO, "alarms: %d active record(s) of %d bytes", n, s_raw_len);
-  for (int i = 0; i < n; i++) {
-    APP_LOG(APP_LOG_LEVEL_INFO, "alarms: list %d slot %d id %d op %d signals 0x%02x threshold %ld",
-            (int)s_rec[i].list, (int)s_rec[i].slot, (int)s_id[i], (int)s_rec[i].op, (unsigned)s_rec[i].signals,
-            (long)s_rec[i].threshold_milli);
-  }
 }
 
 void Alarms_evaluate(void) {

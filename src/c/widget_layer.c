@@ -238,10 +238,8 @@ static void place_column(const Active *col, int n, int pos, GRect bounds) {
   wl_column_bounds(bounds.size.h, CF_STRIP_W, &top, &bottom);
   int16_t h[MAX_WIDGET_SLOTS + 1], ys[MAX_WIDGET_SLOTS + 1];
   column_heights(col, n, h);
-  int shown = wl_column_visible(h, n, bottom - top, WL_MIN_COLUMN_GAP);
-  if (n > 0 && shown == 0) { shown = 1; }
-  wl_column_layout(h, n, top, bottom, WL_MIN_COLUMN_GAP, ys);
-  for (int i = 0; i < shown; i++) {
+  wl_column_layout(h, n, top, bottom, ys);
+  for (int i = 0; i < n; i++) {
     place(&col[i], pos, bounds.size.w, ys[i], col[i].slot_h);
   }
 }

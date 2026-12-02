@@ -336,7 +336,7 @@ test('face: a rotating group shows its first member with a badge; the panel has 
   } finally { m.close(); }
 });
 
-test('face: a header, an overflow and a fraction unit', () => {
+test('face: a header, many slots that overlap and a fraction unit', () => {
   const sel = { plugin: 'u', category: 'electricity', item: 'spot_price', property: 'price', shape: 'n', label: 'ELECTR price' };
   const prow = { id: 'p', sel, ident: 'unit', font: 31, header: { parts: ['cat'], font: 0 } };
   const cat = { v: 2, c: [], lv: {} };
@@ -349,15 +349,13 @@ test('face: a header, an overflow and a fraction unit', () => {
     assert.ok(texts.indexOf('Electricity') !== -1, 'header ' + texts.join('|'));
     assert.ok(texts.indexOf('7.4') !== -1);
     assert.ok(texts.indexOf('c') !== -1 && texts.indexOf('kWh') !== -1, 'the fraction: num over den');
-    // the slots that do not fit are not drawn (as on the watch): one "+N" badge selects the first of them
-    const over = m.root.querySelectorAll('.wf-overhit[data-pos="center"]');
-    assert.strictEqual(over.length, 1);
-    const n = 10 - m.hits().filter((h) => h.getAttribute('data-pos') === 'center' && !h.classList.contains('wf-overhit')).length;
-    assert.ok(n > 0);
-    assert.ok(Array.from(m.svg().querySelectorAll('.wf-over text')).some((t) => t.textContent === '+' + n));
-    fire(m, over[0]);
-    assert.ok(/Does not fit/.test(m.panel().textContent));
-    assert.strictEqual(m.title(), 'CENTER · ' + (10 - n + 1) + ' / 10');
+    // every slot is drawn and tappable, as on the watch (the ones that do not fit overlap); no "+N" badge, no note
+    const cen = m.hits().filter((h) => h.getAttribute('data-pos') === 'center');
+    assert.strictEqual(cen.length, 10);
+    assert.strictEqual(m.root.querySelectorAll('.wf-over, .wf-overhit').length, 0);
+    fire(m, cen[9]);
+    assert.ok(!/Does not fit/.test(m.panel().textContent));
+    assert.strictEqual(m.title(), 'CENTER · 10 / 10');
     m.hits().forEach((h) => { assert.ok(parseFloat(h.getAttribute('y')) < 228, 'nothing below the screen'); });
   } finally { m.close(); }
 });

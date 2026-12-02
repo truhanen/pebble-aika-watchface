@@ -37,9 +37,7 @@ static void cmd_col(void) {
   }
   int top, bottom;
   wl_column_bounds(sh, st, &top, &bottom);
-  int shown = n > 0 ? wl_column_visible(h, n, bottom - top, WL_MIN_COLUMN_GAP) : 0;
-  if (n > 0 && shown == 0) { shown = 1; }
-  wl_column_layout(h, n, top, bottom, WL_MIN_COLUMN_GAP, ys);
+  wl_column_layout(h, n, top, bottom, ys);
   printf("{\"cmd\":\"col\",\"items\":[");
   for (int i = 0; i < n; i++) {
     WlHPlace hp;
@@ -49,12 +47,12 @@ static void cmd_col(void) {
     int hx = d[i].head_h > 0 ? wl_header_x((WlPosition)pos, sw, st, d[i].head_w, d[i].value_w, d[i].icon_w, &hp) : 0;
     int et, eb;
     wl_item_extent(&d[i], &et, &eb);
-    printf("%s{\"visible\":%s,\"slotTop\":%d,\"slotH\":%d,\"valueX\":%d,\"valueY\":%d,\"iconX\":%d,\"iconY\":%d,"
+    printf("%s{\"slotTop\":%d,\"slotH\":%d,\"valueX\":%d,\"valueY\":%d,\"iconX\":%d,\"iconY\":%d,"
            "\"headX\":%d,\"headY\":%d,\"headH\":%d,\"extTop\":%d,\"extBottom\":%d}",
-           i ? "," : "", i < shown ? "true" : "false", ys[i], slot_h[i], hp.value_x, ys[i] + vp.ink_top, hp.icon_x,
+           i ? "," : "", ys[i], slot_h[i], hp.value_x, ys[i] + vp.ink_top, hp.icon_x,
            ys[i] + vp.icon_top, hx, ys[i] + vp.head_top, d[i].head_h, et, eb);
   }
-  printf("],\"top\":%d,\"bottom\":%d,\"shown\":%d}\n", top, bottom, shown);
+  printf("],\"top\":%d,\"bottom\":%d}\n", top, bottom);
 }
 
 static void cmd_frac(void) {

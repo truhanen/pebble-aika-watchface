@@ -191,18 +191,7 @@ void wl_place_v(const WlItemDims *d, int slot_h, WlVPlace *out) {
   out->head_top = (int16_t)(origin - room);
 }
 
-int wl_column_visible(const int16_t *heights, int n, int inner, int min_gap) {
-  int y = 0, visible = 0;
-  for (int i = 0; i < n; i++) {
-    if (y + heights[i] > inner) { break; }
-    visible++;
-    y += heights[i] + min_gap;
-  }
-  return visible;
-}
-
-void wl_column_layout(const int16_t *heights, int n, int top, int bottom, int min_gap,
-                      int16_t *ys) {
+void wl_column_layout(const int16_t *heights, int n, int top, int bottom, int16_t *ys) {
   if (n <= 0) { return; }
   int inner = bottom - top, total = 0;
   for (int i = 0; i < n; i++) { total += heights[i]; }
@@ -210,16 +199,10 @@ void wl_column_layout(const int16_t *heights, int n, int top, int bottom, int mi
     ys[0] = (int16_t)(top + (inner - heights[0]) / 2);
     return;
   }
-  if (total + (n - 1) * min_gap > inner) {
-    int y = top;
-    for (int i = 0; i < n; i++) {
-      ys[i] = (int16_t)y;
-      y += heights[i] + min_gap;
-    }
-    return;
-  }
   // Spread the slack so the gaps differ by at most 1 px and the last item ends
-  // exactly at bottom (a single floored gap left the remainder below it).
+  // exactly at bottom (a single floored gap left the remainder below it). With
+  // negative slack (the items are taller than the column) the gaps are negative:
+  // the items overlap, none is dropped. C division truncates toward zero.
   int slack = inner - total, y = top;
   for (int i = 0; i < n; i++) {
     ys[i] = (int16_t)y;

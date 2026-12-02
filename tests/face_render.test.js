@@ -91,7 +91,7 @@ test('a plain column is placed exactly as flLayoutColumn places the same dims', 
   const col = fr.frBuildColumn(slots, fl.FL_LEFT, ctx(), false, 0);
   const direct = fl.flLayoutColumn(slots.map((s) => ({ dims: dimsOf(s) })), fl.FL_LEFT);
   assert.strictEqual(col.items.length, 3);
-  col.items.forEach((it, i) => { assert.deepStrictEqual(it.placed, direct[i]); assert.strictEqual(it.src, i); assert.strictEqual(it.visible, true); });
+  col.items.forEach((it, i) => { assert.deepStrictEqual(it.placed, direct[i]); assert.strictEqual(it.src, i); });
   assert.deepStrictEqual(col.state.map((s) => s.kind), ['drawn', 'drawn', 'drawn']);
   assert.strictEqual(col.items[2].empty, true);
   assert.strictEqual(col.items[0].empty, false);
@@ -155,14 +155,17 @@ test('several replacers of one slot rotate by the minute', () => {
   assert.strictEqual(at(2), 1);
 });
 
-test('items beyond the column are overflow: kept in the model, faded, state overflow', () => {
+test('items beyond the column are all drawn: space-between, overlapping, first at the top, last at the bottom', () => {
   const slots = [];
-  for (let i = 0; i < 8; i++) { slots.push(row(35, 'none', 11)); }   // 8 x 30 px digits do not fit 214 px
+  for (let i = 0; i < 12; i++) { slots.push(row(35, 'none', 11)); }   // 12 x 30 px digits do not fit 214 px
   const col = fr.frBuildColumn(slots, fl.FL_CENTER, ctx(), false, 0);
-  const shown = col.items.filter((i) => i.visible).length;
-  assert.ok(shown > 0 && shown < 8, 'shown ' + shown);
-  assert.strictEqual(col.items.length, 8);
-  assert.deepStrictEqual(col.state.map((s) => s.kind), col.items.map((i) => (i.visible ? 'drawn' : 'overflow')));
+  assert.strictEqual(col.items.length, 12);
+  assert.deepStrictEqual(col.state.map((s) => s.kind), col.items.map(() => 'drawn'));
+  const b = fl.flColumnBounds(fl.FL_SCREEN_H, fl.FL_STRIP_W);
+  const p = col.items.map((i) => i.placed);
+  assert.strictEqual(p[0].slotTop, b.top);
+  assert.strictEqual(p[11].slotTop + p[11].slotH, b.bottom);
+  assert.ok(p[1].slotTop < p[0].slotTop + p[0].slotH, 'overlap');
 });
 
 test('an empty list builds an empty column', () => {

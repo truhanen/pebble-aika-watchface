@@ -122,30 +122,42 @@ static void test_icon_fit(void) {
 static void test_columns(void) {
   int16_t h[4] = { 18, 18, 18, 18 }, ys[4];
   // space-between: first at top, last ends at bottom
-  wl_column_layout(h, 4, 6, 222, 5, ys);
+  wl_column_layout(h, 4, 6, 222, ys);
   assert(ys[0] == 6 && ys[3] + 18 == 222);
   int gap0 = ys[1] - ys[0] - 18, gap2 = ys[3] - ys[2] - 18;
   assert(gap0 == gap2 && gap0 == (216 - 72) / 3);
   // uneven slack: the default edge column (icon, value, five Empty, icon+value).
   // 62 px of slack over 7 gaps: gaps of 8-9 px, none of the remainder left below.
   int16_t d[8] = { 23, 18, 18, 18, 18, 18, 18, 23 }, dys[8];
-  wl_column_layout(d, 8, 6, 222, 5, dys);
+  wl_column_layout(d, 8, 6, 222, dys);
   assert(dys[0] == 6 && dys[7] + 23 == 222);
   for (int i = 0; i < 7; i++) {
     int g = dys[i + 1] - dys[i] - d[i];
     assert(g == 8 || g == 9);
   }
   // single widget is centred
-  wl_column_layout(h, 1, 6, 222, 5, ys);
+  wl_column_layout(h, 1, 6, 222, ys);
   assert(ys[0] == 6 + (216 - 18) / 2);
-  // no room: min gap from the top, and visible count honours it
+  // no room: still space-between, the items overlap (negative gaps), none dropped
   int16_t big[3] = { 90, 90, 90 };
-  wl_column_layout(big, 3, 6, 222, 5, ys);
-  assert(ys[0] == 6 && ys[1] == 101 && ys[2] == 196);
-  assert(wl_column_visible(big, 3, 216, 5) == 2);
-  assert(wl_column_visible(h, 4, 216, 5) == 4);
-  assert(wl_column_visible(h, 4, 17, 5) == 0);
-  wl_column_layout(h, 0, 6, 222, 5, ys);                      // n == 0 is a no-op
+  wl_column_layout(big, 3, 6, 222, ys);                        // slack -54: gaps -27
+  assert(ys[0] == 6 && ys[1] == 69 && ys[2] == 132 && ys[2] + 90 == 222);
+  int16_t odd[4] = { 90, 91, 90, 90 };                          // slack 216 - 361 = -145 over 3 gaps (truncation)
+  int16_t oys[4];
+  wl_column_layout(odd, 4, 6, 222, oys);
+  assert(oys[0] == 6 && oys[3] + odd[3] == 222);
+  int gmin = 1000, gmax = -1000;
+  for (int i = 0; i < 3; i++) {
+    int g = oys[i + 1] - oys[i] - odd[i];
+    assert(g < 0);
+    if (g < gmin) { gmin = g; }
+    if (g > gmax) { gmax = g; }
+  }
+  assert(gmax - gmin <= 1);
+  int16_t tall[1] = { 300 };                                    // a single item taller than the column stays centred
+  wl_column_layout(tall, 1, 6, 222, ys);
+  assert(ys[0] == 6 + (216 - 300) / 2);
+  wl_column_layout(h, 0, 6, 222, ys);                      // n == 0 is a no-op
 }
 
 static void test_horizontal(void) {
@@ -245,7 +257,7 @@ static void test_descender_extent(void) {
   assert(top >= WL_TICK_DEPTH + WL_TICK_SHADOW && 228 - bottom >= WL_TICK_DEPTH + WL_TICK_SHADOW);
   WlItemDims first = bpm_dims(), last = bpm_dims();
   int16_t h[2] = { (int16_t)wl_item_height(&first), (int16_t)wl_item_height(&last) }, ys[2];
-  wl_column_layout(h, 2, top, bottom, WL_MIN_COLUMN_GAP, ys);
+  wl_column_layout(h, 2, top, bottom, ys);
   WlVPlace vp;
   wl_place_v(&last, h[1], &vp);
   int et, eb;

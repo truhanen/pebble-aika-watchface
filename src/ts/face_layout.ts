@@ -18,7 +18,6 @@ export const FL_SCREEN_H = 228;
 export const FL_STRIP_W = 5;         // CF_STRIP_W (clock_face_calc.h)
 export const FL_ICON_GAP = 3;        // WL_ICON_GAP
 export const FL_EDGE_INSET = 2;
-export const FL_MIN_COLUMN_GAP = 5;
 export const FL_FRACTION_GAP = 1;
 export const FL_HEAD_GAP = 2;
 export const FL_ICON_H = 23;
@@ -67,7 +66,7 @@ export interface FlDims {
 }
 export interface FlItemIn { dims: FlDims; slotH?: number; }
 export interface FlPlacedItem {
-  visible: boolean; slotTop: number; slotH: number;
+  slotTop: number; slotH: number;
   valueX: number; valueY: number; valueW: number; valueH: number;
   iconX: number; iconY: number; iconW: number; iconH: number;
   hasHead: boolean; headX: number; headY: number; headW: number; headH: number;
@@ -205,7 +204,7 @@ export function flPlaceV(d: FlDims, slotH: number): { inkTop: number; iconTop: n
 }
 
 // wl_column_layout: top y of each item (space-between over [top, bottom)).
-export function flColumnLayout(heights: number[], top: number, bottom: number, minGap: number): number[] {
+export function flColumnLayout(heights: number[], top: number, bottom: number): number[] {
   const n = heights.length;
   const ys: number[] = [];
   if (n <= 0) { return ys; }
@@ -214,26 +213,12 @@ export function flColumnLayout(heights: number[], top: number, bottom: number, m
   for (let i = 0; i < n; i++) { total += heights[i]; }
   if (n === 1) { return [top + flDiv(inner - heights[0], 2)]; }
   let y = top;
-  if (total + (n - 1) * minGap > inner) {
-    for (let i = 0; i < n; i++) { ys.push(y); y += heights[i] + minGap; }
-    return ys;
-  }
   const slack = inner - total;
   for (let i = 0; i < n; i++) {
     ys.push(y);
-    y += heights[i] + Math.floor(slack * (i + 1) / (n - 1)) - Math.floor(slack * i / (n - 1));
+    y += heights[i] + flDiv(slack * (i + 1), n - 1) - flDiv(slack * i, n - 1);
   }
   return ys;
-}
-
-export function flColumnVisible(heights: number[], inner: number, minGap: number): number {
-  let y = 0, visible = 0;
-  for (let i = 0; i < heights.length; i++) {
-    if (y + heights[i] > inner) { break; }
-    visible++;
-    y += heights[i] + minGap;
-  }
-  return visible;
 }
 
 // wl_place_h -> { valueX, iconX }
@@ -300,8 +285,7 @@ export function flSlotHeight(members: FlDims[]): number {
 
 // place() + place_column() of widget_layer.c. items = the column's slots in order (after alarm compaction); each
 // has the active member's dims and optionally slotH (default: the item's own height; for a rotating slot pass
-// flSlotHeight of all members). Returns one entry per item; `visible` is false for the items that do not fit
-// (the C draws only the first wl_column_visible, at least one). Boxes are in screen px; valueY is the ink top.
+// flSlotHeight of all members). Returns one entry per item (all are drawn; the ones that do not fit overlap). Boxes are in screen px; valueY is the ink top.
 export function flLayoutColumn(items: FlItemIn[], pos: number, screenW?: number, screenH?: number, stripW?: number): FlPlacedItem[] {
   const sw = screenW === undefined ? FL_SCREEN_W : screenW;
   const sh = screenH === undefined ? FL_SCREEN_H : screenH;
@@ -315,16 +299,14 @@ export function flLayoutColumn(items: FlItemIn[], pos: number, screenW?: number,
     const sl = items[i].slotH;
     heights.push(sl === undefined ? flItemHeight(items[i].dims) : sl);
   }
-  let shown = flColumnVisible(heights, b.bottom - b.top, FL_MIN_COLUMN_GAP);
-  if (shown === 0) { shown = 1; }
-  const ys = flColumnLayout(heights, b.top, b.bottom, FL_MIN_COLUMN_GAP);
+  const ys = flColumnLayout(heights, b.top, b.bottom);
   for (let i = 0; i < n; i++) {
     const d = items[i].dims, slotTop = ys[i], slotH = heights[i];
     const hp = flPlaceH(pos, sw, st, d.valueW, d.iconW);
     const vp = flPlaceV(d, slotH);
     const hasHead = d.headH > 0;
     out.push({
-      visible: i < shown, slotTop: slotTop, slotH: slotH,
+      slotTop: slotTop, slotH: slotH,
       valueX: hp.valueX, valueY: slotTop + vp.inkTop, valueW: d.valueW, valueH: d.inkH,
       iconX: hp.iconX, iconY: slotTop + vp.iconTop, iconW: d.iconW, iconH: d.iconH,
       hasHead: hasHead,

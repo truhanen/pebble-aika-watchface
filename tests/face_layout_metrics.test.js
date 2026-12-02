@@ -31,7 +31,6 @@ test('layout constants equal the C defines', () => {
   const def = (name) => Number(new RegExp('#define ' + name + '\\s+(\\d+)').exec(h)[1]);
   assert.strictEqual(fl.FL_ICON_GAP, def('WL_ICON_GAP'));
   assert.strictEqual(fl.FL_EDGE_INSET, def('WL_EDGE_INSET'));
-  assert.strictEqual(fl.FL_MIN_COLUMN_GAP, def('WL_MIN_COLUMN_GAP'));
   assert.strictEqual(fl.FL_FRACTION_GAP, def('WL_FRACTION_GAP'));
   assert.strictEqual(fl.FL_HEAD_GAP, def('WL_HEAD_GAP'));
   assert.strictEqual(fl.FL_ICON_H, def('WL_ICON_H'));

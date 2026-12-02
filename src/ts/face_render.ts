@@ -33,7 +33,6 @@ export interface FrBox { x: number; y: number; w: number; h: number; }
 export interface FrItem {
   src: number;          // the slot the item sits in (the target slot for a replacer)
   from: number;         // the slot of the row drawn there when it is a replacer, else -1
-  visible: boolean;     // false: does not fit the column (drawn faded)
   hidden: boolean;      // a Blank slot while its alarm is off: an outline only
   highlight: boolean;   // the alarm highlight is on (simulation)
   rotating: boolean;    // a rotating group (its first member is drawn)
@@ -45,7 +44,7 @@ export interface FrItem {
   placed: FlPlacedItem;
   box: FrBox;           // the slot rectangle: the tap area (the outline of an empty / blank slot)
 }
-// kind: 'drawn' | 'overflow' (does not fit) | 'off' (Hidden / Replace while the alarm is off) | 'covered' (its
+// kind: 'drawn' | 'off' (Hidden / Replace while the alarm is off) | 'covered' (its
 // slot shows the replacer `by`).
 export interface FrState { kind: string; by: number; }
 export interface FrColumn { items: FrItem[]; state: FrState[]; }
@@ -226,10 +225,10 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
     }
     const p = placed[k];
     const empty = !!r.fv.empty;
-    items.push({ src: a.src, from: a.from, visible: p.visible, hidden: a.hidden, highlight: a.highlight,
+    items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight,
       rotating: !!(slot && slot.rotating), empty: empty, fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont,
       placed: p, box: frBoxOf(p, pos, empty || a.hidden) });
-    const kind = p.visible ? 'drawn' : 'overflow';
+    const kind = 'drawn';
     if (a.from >= 0) {
       state[a.from] = { kind: kind, by: -1 };
       state[a.src] = { kind: 'covered', by: a.from };

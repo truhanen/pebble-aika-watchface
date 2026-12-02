@@ -65,11 +65,10 @@ function compareCol(c, pos, items, sw, sh, st) {
   c.items.forEach((ci, i) => {
     const p = t.placed[i], d = t.items[i];
     const e = fl.flItemExtent(d);
-    const got = { visible: p.visible, slotTop: p.slotTop, slotH: p.slotH, valueX: p.valueX, valueY: p.valueY,
+    const got = { slotTop: p.slotTop, slotH: p.slotH, valueX: p.valueX, valueY: p.valueY,
       iconX: p.iconX, iconY: p.iconY, headX: p.headX, headY: p.headY, headH: p.headH, extTop: e.top, extBottom: e.bottom };
     assert.deepStrictEqual(got, ci, 'item ' + i + ' of ' + label);
   });
-  assert.strictEqual(c.shown, t.placed.filter((p) => p.visible).length);
 }
 
 const POS = [fl.FL_LEFT, fl.FL_RIGHT, fl.FL_CENTER];
@@ -90,6 +89,9 @@ const FIXTURES = [
     item({ valueFont: 11, inkH: 30, valueW: 120 }), item({ valueFont: 11, inkH: 30, valueW: 120 }),
     item({ valueFont: 11, inkH: 30, valueW: 120 }), item({ valueFont: 11, inkH: 30, valueW: 120 }),
     item({ valueFont: 11, inkH: 30, valueW: 120 }), item({ valueFont: 11, inkH: 30, valueW: 120 })],   // packed, overflows
+  Array.from({ length: 12 }, () => item({ valueFont: 11, inkH: 30, valueW: 100 })),          // heavy overflow: overlapping
+  Array.from({ length: 11 }, (_, i) => item({ valueFont: 11, inkH: 30 + (i % 3), valueW: 90, headText: i % 2 ? 'Wind' : '-', headW: 24 })),   // odd negative slack
+  [item({ valueFont: 11, inkH: 30, valueW: 90, slotExtra: 300 })],                    // one slot taller than the column
   [item({ valueW: 40, slotExtra: 60 }), item({ valueW: 30 })],                         // rotating slot taller than its active member
   [item({ valueW: 40, inkH: 0, iconW: 0, iconH: 0 })],                                 // nothing drawn
   [item({ valueFont: 3, inkH: 14, valueW: 30, valueDesc: true, headText: 'Wind', headW: 24, headFont: 1 })]

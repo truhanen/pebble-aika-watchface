@@ -12,8 +12,6 @@
 #define WL_ICON_GAP 3
 // Distance from the edge strip to the widgets drawn next to it.
 #define WL_EDGE_INSET 2
-// Smallest vertical gap between two widgets of an edge column.
-#define WL_MIN_COLUMN_GAP 5
 // Gap between the parts of a stacked fraction unit and its rule.
 #define WL_FRACTION_GAP 1
 // Gap between a widget's header line (the text above its value) and the top of the value's ink.
@@ -107,12 +105,10 @@ void wl_place_v(const WlItemDims *d, int slot_h, WlVPlace *out);
 
 // --- edge columns ---
 // Top y of each of n items of the given heights, distributed "space-between" over
-// [top, bottom): the first at top, the last ending at bottom; a single item is
-// centred; with no room to spare the items are min_gap apart from the top.
-void wl_column_layout(const int16_t *heights, int n, int top, int bottom, int min_gap,
-                      int16_t *ys);
-// How many of the items (from the first) fit in `inner` px with min_gap between them.
-int wl_column_visible(const int16_t *heights, int n, int inner, int min_gap);
+// [top, bottom): the first at top, the last ending at bottom, the gaps differing by at
+// most 1 px; a single item is centred. Always: when the items are taller than the
+// column the gaps are negative (they overlap) and none is dropped.
+void wl_column_layout(const int16_t *heights, int n, int top, int bottom, int16_t *ys);
 
 // --- horizontal placement ---
 typedef struct { int16_t value_x, icon_x; } WlHPlace;

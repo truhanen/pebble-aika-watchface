@@ -158,7 +158,7 @@ void Plugin_init() {
     }
   }
   for (int i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a corrupt blob must not leave unterminated text
-    if (Plugin_slots[i].kind > PLUGIN_KIND_ICON) { Plugin_slots[i].kind = PLUGIN_KIND_NUMBER; }
+    if (Plugin_slots[i].kind > PLUGIN_KIND_TIME) { Plugin_slots[i].kind = PLUGIN_KIND_NUMBER; }   // a timestamp slot stays one across a restart
     if (Plugin_slots[i].hasIcon > 1) { Plugin_slots[i].hasIcon = 1; }
     if (Plugin_slots[i].has_raw > 1) { Plugin_slots[i].has_raw = 1; }
     Plugin_slots[i].value[PLUGIN_VALUE_LEN - 1] = '\0';

@@ -19,15 +19,15 @@ const open = (value, opts) => { const m = mount(value || [w(0)], Object.assign({
 
 // ----------------------------------------------------------------------- entry list
 
-test('list: EMPTY, Rotating, then the natives in today\'s order with their existing labels', () => {
+test('list: EMPTY, Rotating, then one entry per native category (a lone native keeps its label)', () => {
   const { d } = open();
   const items = d.items();
   assert.deepStrictEqual(items.slice(0, 2), ['EMPTY', '🔁 Rotating']);
-  const natives = STATIC_WIDGETS.map((o) => o.label);
-  // the native labels appear in order (plugin entries are interleaved, never reorder them)
+  const natives = ['TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY', 'MISC bluetooth'];
+  // the native entries appear in order (plugin entries are interleaved, never reorder them)
   const filtered = items.filter((l) => natives.indexOf(l) !== -1);
   assert.deepStrictEqual(filtered, natives);
-  assert.ok(items.indexOf('TIME digital') !== -1, 'no plugin name on native entries');
+  assert.ok(items.indexOf('TIME digital') === -1, 'the variants are in the Reading dropdown');
 });
 
 test('list: one plugin entry per (plugin, category, item) with a n / i / t property, labelled CATEGORY Plugin: item', () => {
@@ -69,14 +69,16 @@ test('list: plugin entries show a ›, the current choice a ●', () => {
   assert.ok(el.classList.contains('wd-cur'));
   assert.strictEqual(el.querySelector('.wd-mark').textContent, '●');
   assert.strictEqual(el.querySelector('.wd-more').textContent, '›');
-  assert.strictEqual(d.item('TIME digital').querySelector('.wd-more'), null);
-  assert.strictEqual(d.item('TIME digital').querySelector('.wd-mark').textContent, '');
+  assert.strictEqual(d.item('MISC bluetooth').querySelector('.wd-more'), null);
+  assert.strictEqual(d.item('TIME').querySelector('.wd-more').textContent, '›', 'a category entry has a Reading dropdown');
+  assert.strictEqual(d.item('MISC bluetooth').querySelector('.wd-mark').textContent, '');
   assert.strictEqual(d.overlay.querySelectorAll('.wd-cur').length, 1);
 });
 
 test('list: a native row marks its native entry', () => {
   const { d } = open([w(10)]);
-  assert.deepStrictEqual(d.current(), ['HEALTH steps']);
+  assert.deepStrictEqual(d.current(), ['HEALTH']);
+  assert.deepStrictEqual(d.on('nreading'), ['steps']);
 });
 
 test('list: flat rows, no category headers', () => {
@@ -89,7 +91,13 @@ test('list: flat rows, no category headers', () => {
 test('search filters on any word, case-insensitively', () => {
   const { d } = open();
   d.search('steps');
-  assert.deepStrictEqual(d.items(), ['HEALTH steps']);
+  assert.deepStrictEqual(d.items(), ['HEALTH'], 'a category entry matches its readings');
+  d.search('week');
+  assert.deepStrictEqual(d.items(), ['DATE']);
+  d.search('BEATS');
+  assert.deepStrictEqual(d.items(), ['TIME']);
+  d.search('date wkday');
+  assert.deepStrictEqual(d.items(), ['DATE']);
   d.search('weather LOCATION');
   assert.deepStrictEqual(d.items(), ['WEATHER Weather: location']);
   d.search('  phone  ');
@@ -100,7 +108,7 @@ test('search filters on any word, case-insensitively', () => {
   assert.deepStrictEqual(d.items(), []);
   assert.ok(/No match/.test(d.overlay.querySelector('.wd-list').textContent));
   d.search('');
-  assert.ok(d.items().length > 28);
+  assert.ok(d.items().length > 11);
 });
 
 test('a plugin entry can be picked from a search result', () => {
@@ -117,7 +125,7 @@ test('a plugin entry can be picked from a search result', () => {
 
 test('native entries show only Font and Shown as; Empty only Font; Rotating none', () => {
   const { d } = open([w(10)]);
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop']);   // steps: alarmable (the Alarm block closes the dialog)
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop']);   // steps: alarmable (the Alarm block closes the dialog)
   d.pick('EMPTY');
   assert.deepStrictEqual(d.rowKeys(), ['font']);
   d.pick('MISC bluetooth');
@@ -125,7 +133,7 @@ test('native entries show only Font and Shown as; Empty only Font; Rotating none
   d.pick('🔁 Rotating');
   assert.deepStrictEqual(d.rowKeys(), []);
   d.pick('DATE d.m.');
-  assert.deepStrictEqual(d.rowKeys(), ['font', 'header'], 'dates have no identifier');
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'font', 'header'], 'dates have no identifier');
 });
 
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
@@ -322,7 +330,7 @@ test('without a catalogue there are no plugin entries', () => {
     const m = mount([w(0)], { catalogue: cat });
     const items = m.open(0).items();
     assert.ok(!items.some((l) => /›|Weather:|Phone:/.test(l)));
-    assert.strictEqual(items.length, STATIC_WIDGETS.length + 1, 'the natives and the statistic preset');
+    assert.strictEqual(items.length, 2 + 6 + 1, 'EMPTY, Rotating, the native categories and the statistic preset');
     assert.strictEqual(items[items.length - 1], 'STAT hi rain 12 h');
   });
 });
@@ -714,4 +722,150 @@ test('dropdown: Escape collapses; Enter on an option picks it', () => {
   key(d.ddOptions('reading')[2], 'Enter');   // Low
   assert.deepStrictEqual(d.on('reading'), ['Low']);
   assert.deepStrictEqual(d.ddOpenKeys(), []);
+});
+
+// ------------------------------------------------------- native categories (one entry, Reading dropdown)
+
+const natives = () => STATIC_WIDGETS.map((o) => ({ id: o.id, label: o.label }));
+const nat = (id, extra) => Object.assign({ id, ident: 'icon', font: 31 }, extra || {});
+
+test('buildEntries: natives of a category collapse into one entry with their readings as members', () => {
+  const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
+  const labels = es.filter((e) => e.kind === 'native').map((e) => e.label);
+  assert.deepStrictEqual(labels, ['EMPTY', '🔁 Rotating', 'TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY', 'MISC bluetooth']);
+  const date = es.find((e) => e.key === 'gDATE');
+  assert.strictEqual(date.id, 30, 'the first member');
+  assert.strictEqual(date.members.length, 11);
+  assert.deepStrictEqual(date.members[0], { id: 30, label: 'wkday dd' });
+  assert.deepStrictEqual(date.members[10], { id: 6, label: 'week number' });
+  assert.deepStrictEqual(es.find((e) => e.key === 'gTIME').members.map((m) => m.label), ['digital', 'alt time zone', 'seconds', 'swatch beats']);
+  assert.strictEqual(es.find((e) => e.key === 'gSLEEP').members.length, 4);
+  assert.strictEqual(es.find((e) => e.key === 'gBATTERY').members.length, 2);
+  assert.strictEqual(es.find((e) => e.key === 'gHEALTH').members.length, 3);
+  const blue = es.find((e) => e.id === 38);
+  assert.strictEqual(blue.members, undefined, 'a lone native stays a plain entry');
+  assert.strictEqual(blue.label, 'MISC bluetooth');
+  assert.strictEqual(es.find((e) => e.id === 0).members, undefined);
+  assert.strictEqual(es.find((e) => e.id === 255).members, undefined);
+});
+
+test('buildEntries: plugin entries still follow the last entry of their category word', () => {
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.c.push({ c: 'battery', p: [{ u: 'bat', n: 'Bat', i: [{ i: 'pack', s: [['level', 'n']] }] }] });
+  cat.c.push({ c: 'date', p: [{ u: 'dt', n: 'Dt', i: [{ i: 'x', s: [['v', 'n']] }] }] });
+  const labels = dlg.buildEntries(natives(), cat, true).map((e) => e.label);
+  assert.strictEqual(labels[labels.indexOf('DATE') + 1], 'DATE Dt: x');
+  assert.strictEqual(labels[labels.indexOf('BATTERY') + 1], 'BATTERY Bat: pack');
+});
+
+test('buildEntries: the rotating member picker (top = false) groups too, without Empty / Rotating', () => {
+  const es = dlg.buildEntries(natives(), null, false);
+  assert.deepStrictEqual(es.filter((e) => e.kind === 'native').map((e) => e.label), ['TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY', 'MISC bluetooth']);
+  assert.strictEqual(es[0].members.length, 4);
+});
+
+test('buildEntries: a category that has one native left after the filter is not grouped', () => {
+  const es = dlg.buildEntries([{ id: 35, label: 'TIME digital' }, { id: 30, label: 'DATE wkday dd' }, { id: 45, label: 'DATE wkday d' }], null, true);
+  assert.strictEqual(es[0].label, 'TIME digital');
+  assert.strictEqual(es[0].members, undefined);
+  assert.strictEqual(es[1].label, 'DATE');
+});
+
+test('filterEntries: a category entry matches by its readings; the others by label', () => {
+  const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
+  const f = (q) => dlg.filterEntries(es, q).map((e) => e.label);
+  assert.deepStrictEqual(f('week'), ['DATE']);
+  assert.deepStrictEqual(f('beats'), ['TIME']);
+  assert.deepStrictEqual(f('heart'), ['HEALTH']);
+  assert.deepStrictEqual(f('days left'), ['BATTERY']);
+  assert.deepStrictEqual(f('sleep deep'), ['SLEEP']);
+  assert.deepStrictEqual(f('bluetooth'), ['MISC bluetooth']);
+  assert.deepStrictEqual(f('digital time'), ['TIME']);
+});
+
+test('entryMatches: the category entry matches a row on any of its members', () => {
+  const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
+  const date = es.find((e) => e.key === 'gDATE');
+  [30, 45, 26, 6].forEach((id) => assert.ok(dlg.entryMatches(date, nat(id)), 'DATE ' + id));
+  assert.ok(!dlg.entryMatches(date, nat(35)));
+  assert.ok(!dlg.entryMatches(date, plug(TEMP)));
+  assert.ok(dlg.entryMatches(es.find((e) => e.key === 'gTIME'), nat(11)));
+  assert.ok(dlg.entryMatches(es.find((e) => e.id === 38), nat(38)));
+});
+
+test('rowForEntry: a category entry starts on its first member; font and header carry, ident is the default', () => {
+  const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
+  const header = { parts: ['cat'], font: 3 };
+  const r = dlg.rowForEntry(es.find((e) => e.key === 'gDATE'), nat(10, { font: 5, ident: 'unit', header }), SAMPLE_CATALOGUE);
+  assert.strictEqual(r.id, 30);
+  assert.strictEqual(r.font, 5);
+  assert.strictEqual(r.ident, 'icon');
+  assert.deepStrictEqual(r.header, dlg.rowForEntry(es.find((e) => e.key === 'gDATE'), nat(10, { header }), SAMPLE_CATALOGUE).header);
+  assert.strictEqual(dlg.rowForEntry(es.find((e) => e.key === 'gTIME'), nat(0), null).id, 35);
+  assert.strictEqual(dlg.rowForEntry(es.find((e) => e.key === 'gBATTERY'), nat(0), null).id, 2);
+});
+
+test('Reading detail row of a native: the members, the current marked; absent for a lone native, Empty and plugins', () => {
+  const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
+  const rows = dlg.detailRows(nat(45), SAMPLE_CATALOGUE, 5, '', es);
+  const rd = rows.find((r) => r.key === 'nreading');
+  assert.strictEqual(rd.kind, 'dropdown');
+  assert.strictEqual(rd.label, 'Reading');
+  assert.strictEqual(rd.group, 'reading');
+  assert.strictEqual(rd.options.length, 11);
+  assert.deepStrictEqual(rd.options.filter((o) => o.on).map((o) => o.label), ['wkday d']);
+  assert.strictEqual(rd.options[0].value, '30');
+  assert.strictEqual(rows[0].key, 'nreading', 'first in the sheet');
+  [nat(38), nat(0), plug(TEMP)].forEach((row) => {
+    assert.ok(!dlg.detailRows(row, SAMPLE_CATALOGUE, 5, '', es).some((r) => r.key === 'nreading'));
+  });
+  assert.ok(!dlg.detailRows(nat(45), SAMPLE_CATALOGUE, 5, '').some((r) => r.key === 'nreading'), 'no entries: no row');
+});
+
+test('applyDetail nreading: switches the member; font and header stay, ident resolves, the alarm follows its kind', () => {
+  const header = { parts: ['name'], font: 2 };
+  // BATTERY percentage -> days left: both numeric, alarm kept; ident kept (both offer icon / unit)
+  const alarm = { op: 'lt', value: 20, vibe: true };
+  let r = dlg.applyDetail(nat(2, { font: 7, ident: 'unit', header, alarm }), 'nreading', '22', SAMPLE_CATALOGUE);
+  assert.strictEqual(r.id, 22);
+  assert.strictEqual(r.font, 7);
+  assert.strictEqual(r.ident, 'unit');
+  assert.deepStrictEqual(r.header, header);
+  assert.deepStrictEqual(r.alarm, alarm);
+  // HEALTH steps -> (same group) heart rate: alarmable too
+  r = dlg.applyDetail(nat(10, { alarm }), 'nreading', '12', SAMPLE_CATALOGUE);
+  assert.strictEqual(r.id, 12);
+  assert.ok(r.alarm);
+  // TIME digital (unit offered, no icon) -> swatch beats (no ident modes): ident falls back; no alarm kept
+  r = dlg.applyDetail(nat(35, { ident: 'unit', alarm }), 'nreading', '11', SAMPLE_CATALOGUE);
+  assert.strictEqual(r.id, 11);
+  assert.strictEqual(r.ident, 'icon');
+  assert.strictEqual(r.alarm, undefined, 'not alarmable');
+  // an ident the new id does not offer resolves to its first mode: digital time has only unit / none
+  r = dlg.applyDetail(nat(3, { ident: 'icon' }), 'nreading', '35', SAMPLE_CATALOGUE);
+  assert.strictEqual(r.ident, 'unit');
+  // the input row is not touched
+  const before = nat(2, { alarm });
+  dlg.applyDetail(before, 'nreading', '22', SAMPLE_CATALOGUE);
+  assert.strictEqual(before.id, 2);
+  // the rest of the rows follows the new id
+  const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
+  const keys = (row) => dlg.detailRows(row, SAMPLE_CATALOGUE, 5, '', es).map((x) => x.key);
+  assert.deepStrictEqual(keys(dlg.applyDetail(nat(10), 'nreading', '6', SAMPLE_CATALOGUE)), ['nreading', 'ident', 'font', 'header']);
+});
+
+test('the dialog: picking a category and then a reading stores the concrete native id', () => {
+  const { m, d } = open([nat(10, { font: 5 })]);
+  d.pick('DATE');
+  assert.deepStrictEqual(d.on('nreading'), ['wkday dd']);
+  d.tap('nreading', 'week number');
+  assert.deepStrictEqual(d.current(), ['DATE']);
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0], { id: 6, ident: 'unit', font: 5 });
+});
+
+test('the dialog: tapping the already selected category keeps the chosen reading', () => {
+  const { d } = open([nat(26)]);
+  d.pick('DATE');
+  assert.deepStrictEqual(d.on('nreading'), ['d.m.']);
 });

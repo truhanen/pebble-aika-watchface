@@ -149,5 +149,8 @@ test('the component native option list equals buildOptions', () => {
   host.querySelector('.wl-sum').click();
   const items = Array.from(dom.window.document.querySelectorAll('.wd-item'));
   const got = items.map((e) => e.querySelector('.wd-lbl').textContent);
-  assert.deepStrictEqual(got, buildOptions().map((o) => o.label).concat(['STAT hi rain 12 h']));   // + the statistic preset
+  // the natives of one category are one entry (their variants are the Reading dropdown)
+  const labels = [];
+  buildOptions().forEach((o) => { const w = o.label.split(' ')[0]; const n = buildOptions().filter((x) => x.label.split(' ')[0] === w).length; const l = (n > 1 && o.id !== 0 && o.id !== 255) ? w : o.label; if (labels.indexOf(l) === -1) { labels.push(l); } });
+  assert.deepStrictEqual(got, labels.concat(['STAT hi rain 12 h']));   // + the statistic preset
 });

@@ -90,9 +90,9 @@ test('dialog: Header chips (Category / Name for a native; all four for a plugin 
   const { m, d } = open([w(2)]);
   assert.deepStrictEqual(d.chips('header'), ['Category', 'Name']);
   assert.deepStrictEqual(d.on('header'), []);
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop'], 'no Header font while no part is chosen');
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop'], 'no Header font while no part is chosen');
   d.tap('header', 'Name');
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'hfont', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'hfont', 'aop']);
   assert.deepStrictEqual(d.on('hfont'), ['3XS Gothic'], 'default 0');
   assert.deepStrictEqual(d.chips('hfont').length, 17);
   assert.strictEqual(d.chips('hfont')[0], '3XS Gothic');
@@ -106,7 +106,7 @@ test('dialog: Header chips (Category / Name for a native; all four for a plugin 
   assert.deepStrictEqual(d2.on('header'), ['Category', 'Name']);
   assert.deepStrictEqual(d2.on('hfont'), ['M Gothic']);
   d2.tap('header', 'Category'); d2.tap('header', 'Name');
-  assert.deepStrictEqual(d2.rowKeys(), ['ident', 'font', 'header', 'aop'], 'no part: the font row goes');
+  assert.deepStrictEqual(d2.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop'], 'no part: the font row goes');
   d2.done().click();
   assert.strictEqual(m.value()[0].header, undefined);
   assert.strictEqual(m.root.querySelector('.wl-hdr').textContent, '');

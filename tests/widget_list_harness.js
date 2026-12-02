@@ -79,9 +79,27 @@ function dialogOf(doc) {
     itemEls: () => q('.wd-item'),
     item: (label) => q('.wd-item').filter((e) => e.querySelector('.wd-lbl').textContent === label)[0],
     current: () => q('.wd-cur').map((e) => e.querySelector('.wd-lbl').textContent),
+    // An entry by its list label; a native variant by its full label ("DATE week number"): its category
+    // entry, then the option of the Reading dropdown (the dialog lists a category once).
     pick: (label) => {
       const el = q('.wd-item').filter((e) => e.querySelector('.wd-lbl').textContent === label)[0];
-      if (!el) { throw new Error('no entry ' + label + ' in ' + JSON.stringify(q('.wd-item').map((e) => e.textContent))); }
+      if (!el) {
+        const sp = label.indexOf(' ');
+        const grp = sp === -1 ? null : q('.wd-item').filter((e) => e.querySelector('.wd-lbl').textContent === label.substring(0, sp))[0];
+        if (grp) {
+          grp.click();
+          const field = overlay.querySelector('.wd-drow[data-row="nreading"] .wd-dd');
+          const rest = label.substring(sp + 1);
+          if (field && field.querySelector('.wd-dd-cur').textContent !== rest) {
+            field.click();
+            const opt = q('.wd-drow[data-row="nreading"] .wd-opt').filter((e) => e.querySelector('.wd-lbl').textContent === rest)[0];
+            if (!opt) { throw new Error('no reading ' + rest + ' under ' + label.substring(0, sp)); }
+            opt.click();
+          }
+          return;
+        }
+        throw new Error('no entry ' + label + ' in ' + JSON.stringify(q('.wd-item').map((e) => e.textContent)));
+      }
       el.click();
     },
     search: (text) => {

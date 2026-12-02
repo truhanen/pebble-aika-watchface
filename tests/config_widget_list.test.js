@@ -196,7 +196,8 @@ test('rotating group: header summary, interval select, members open the dialog w
   const d = m.openMember(0, 1);
   const items = d.items();
   assert.ok(items.indexOf('EMPTY') === -1 && items.indexOf('🔁 Rotating') === -1);
-  assert.deepStrictEqual(d.current(), ['DATE week number']);
+  assert.deepStrictEqual(d.current(), ['DATE']);
+  assert.deepStrictEqual(d.on('nreading'), ['week number']);
   d.pick('HEALTH steps'); d.done().click();
   assert.deepStrictEqual(m.value()[0].members[1], { id: 10, ident: 'icon', font: 31 });
 });
@@ -272,8 +273,10 @@ test('the dialog no longer offers the retired icons (36, 37) nor any native weat
   assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 37), undefined);
   assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 36), undefined);
   const items = mount([w(9)]).open(0).items();
-  assert.ok(items.indexOf('BATTERY percentage') !== -1);
-  assert.ok(!items.some((l) => /icon$/.test(l) && /BATTERY/.test(l)));
+  assert.ok(items.indexOf('BATTERY') !== -1);
+  const d = mount([w(9)]).open(0);
+  d.pick('BATTERY');
+  assert.deepStrictEqual(d.chips('nreading'), ['percentage', 'days left']);
   assert.ok(!items.some((l) => /^WEATHER (condition|forecast|UV|max rain)/.test(l)));
 });
 

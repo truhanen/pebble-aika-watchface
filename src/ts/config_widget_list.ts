@@ -537,14 +537,31 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // Natives ([{id, label}], today's order incl. EMPTY / Rotating when allowed) with one plugin
   // entry per (plugin, category, item) that has a numeric, icon or timestamp property, each
   // inserted after the last entry of its category word; categories without natives go after
-  // them, A-Z. Entries: {kind:'native', key, id, label} | {kind:'plugin', key, label, plugin,
-  // pluginName, category, item, it}.
+  // them, A-Z. Entries: {kind:'native', key, id, label} | {kind:'native', key:'g'+WORD, id (the first
+  // member), label: WORD, members:[{id, label}]} (natives sharing a category word, 2 or more: one entry,
+  // the variant picked in a Reading dropdown; sits where the first member was) | {kind:'plugin', key, label,
+  // plugin, pluginName, category, item, it}.
   function buildEntries(natives: any[], cat: any, top: boolean): any[] {
     const out: any[] = [];
+    const kept: any[] = [];
+    const count: any = {};
     for (let i = 0; i < natives.length; i++) {
       const n = natives[i];
       if (!top && (n.id === 0 || n.id === ROTATING)) { continue; }
-      out.push({ kind: 'native', key: 'n' + n.id, id: n.id, label: n.label });
+      kept.push(n);
+      if (n.id !== 0 && n.id !== ROTATING) { const w = n.label.split(' ')[0]; count[w] = (count[w] || 0) + 1; }
+    }
+    for (let i = 0; i < kept.length; i++) {
+      const n = kept[i];
+      const w = n.label.split(' ')[0];
+      if (n.id === 0 || n.id === ROTATING || count[w] < 2) {
+        out.push({ kind: 'native', key: 'n' + n.id, id: n.id, label: n.label });
+        continue;
+      }
+      let g: any = null;
+      for (let j = 0; j < out.length; j++) { if (out[j].key === 'g' + w) { g = out[j]; } }
+      if (!g) { g = { kind: 'native', key: 'g' + w, id: n.id, label: w, members: [] }; out.push(g); }
+      g.members.push({ id: n.id, label: n.label.substring(w.length + 1) });
     }
     const extra: any[] = [];
     const cs = (cat && Array.isArray(cat.c)) ? cat.c : [];
@@ -575,22 +592,29 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.push({ kind: 'preset', key: 'preset|stat', label: statLabel(PRESET_SEL) });
     return out;
   }
-  // Entries whose label contains every word of the query, case-insensitive.
+  // Entries whose label (a native group: label and member readings) contains every word of the query, case-insensitive.
   function filterEntries(entries: any[], query: string): any[] {
     const words = String(query).toLowerCase().split(/\s+/).filter(function(x) { return x !== ''; });
     if (words.length === 0) { return entries; }
     return entries.filter(function(e) {
-      const l = e.label.toLowerCase();
+      let l = e.label.toLowerCase();
+      if (e.members) { for (let m = 0; m < e.members.length; m++) { l += ' ' + e.members[m].label.toLowerCase(); } }
       for (let i = 0; i < words.length; i++) { if (l.indexOf(words[i]) === -1) { return false; } }
       return true;
     });
   }
   // Is the dialog entry the row's current choice?
   function entryMatches(entry: any, row: any): boolean {
-    if (entry.kind === 'native') { return row.id === entry.id; }
+    if (entry.kind === 'native') { return entry.members ? memberOf(entry, row.id) !== -1 : row.id === entry.id; }
     if (entry.kind === 'preset') { return row.id === 'p' && row.sel.shape === 's' && !row.sel.plugin; }
     return row.id === 'p' && !(row.sel.shape === 's' && !row.sel.plugin) && row.sel.category === entry.category && row.sel.item === entry.item &&
       (!row.sel.plugin || row.sel.plugin === entry.plugin);
+  }
+  // Index of native id `id` among the entry's members, -1 when none.
+  function memberOf(entry: any, id: any): number {
+    if (!entry.members) { return -1; }
+    for (let i = 0; i < entry.members.length; i++) { if (entry.members[i].id === id) { return i; } }
+    return -1;
   }
   function copyRow(row: any): any {
     const out: any = { id: row.id, ident: row.ident, font: row.font };
@@ -720,6 +744,20 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       out.push(chipRow('icon', 'Icon', 'reading', ic));
     }
     return out.concat(fmtRows(sel));
+  }
+  // The Reading dropdown of a native row whose id belongs to a group entry: one option per member.
+  function nativeReadingRow(row: any, entries: any): any {
+    if (!row || row.id === 'p' || !Array.isArray(entries)) { return null; }
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].kind === 'native' && memberOf(entries[i], row.id) !== -1) {
+        const opts: any[] = [];
+        for (let m = 0; m < entries[i].members.length; m++) {
+          opts.push(chip(String(entries[i].members[m].id), entries[i].members[m].label, entries[i].members[m].id === row.id));
+        }
+        return dropdownRow('nreading', 'Reading', 'reading', opts);
+      }
+    }
+    return null;
   }
   function fontRow(row: any, defaultFont: number): any {
     if (!hasFontRow(row)) { return null; }
@@ -926,8 +964,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (r.alarm) { r.alarm.value = parseAlarmValue(text); }
     return r;
   }
-  function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string): any[] {
+  function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[]): any[] {
     let out = pluginDetailRows(row, cat);
+    const nr = nativeReadingRow(row, entries);
+    if (nr) { out.push(nr); }
     const id = identRow(row);
     if (id) { out.push(id); }
     const f = fontRow(row, defaultFont);
@@ -940,6 +980,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const r = copyRow(row);
     if (key === 'font') { r.font = normFont(value); return r; }
     if (key === 'ident') { r.ident = value; return r; }
+    if (key === 'nreading') {   // another member of a native group: font and header stay, the rest follows the new id
+      const id = parseInt(value, 10);
+      if (r.id === 'p' || isNaN(id)) { return r; }
+      r.id = id;
+      r.ident = resolveIdentOf(r, r.ident);
+      if (r.alarm && (alarmKind(r) === '' || alarmKind(r) !== alarmKind(row))) { delete r.alarm; }   // not alarmable any more / another kind
+      return r;
+    }
     if (key === 'header' || key === 'hfont') { applyHeader(r, key, value); return r; }
     if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep') { applyAlarm(r, key, value); return r; }
     const sel = r.sel;
@@ -1100,7 +1148,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         html += '<div class="wd-item' + (cur ? ' wd-cur' : '') + '" role="option" data-key="' + esc(e.key) + '"' +
           (cur ? ' aria-selected="true"' : '') + '><span class="wd-mark">' + (cur ? '●' : '') + '</span>' +
           '<span class="wd-lbl">' + esc(e.label) + '</span>' +
-          (e.kind === 'plugin' ? '<span class="wd-more">›</span>' : '') + '</div>';
+          (e.kind === 'plugin' || e.members ? '<span class="wd-more">›</span>' : '') + '</div>';
       }
       if (shown.length === 0) { html = '<div class="wd-none">No match</div>'; }
       listEl.innerHTML = html;
@@ -1108,7 +1156,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     function renderDetail(): void {
       if (!row.alarm) { alarmText = ''; }
       else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
-      const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined);
+      const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries);
       let html = '';
       let lastGroup = '';
       if (openDd !== '') {

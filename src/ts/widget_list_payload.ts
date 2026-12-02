@@ -110,7 +110,14 @@ function entryFromObject(o: any): Entry | null {
   const h = id === 0 ? null : cleanHeader(o.header, isPluginId(id));
   if (h) {
     const text = isPluginId(id) ? (o.header && typeof o.header.text === 'string' ? composeHeader([o.header.text]) : '') : nativeHeaderText(id, h.parts);
-    if (text !== '') { h.text = text; e.header = h; }
+    if (text !== '') {
+      h.text = text;
+      const d = isPluginId(id) && o.header ? o.header.dyn : null;   // Which follows the live instance name (header_live.ts)
+      if (d && Array.isArray(d.pre) && Array.isArray(d.post) && typeof d.which === 'string') {
+        h.dyn = { pre: d.pre.map(String), post: d.post.map(String), which: d.which };
+      }
+      e.header = h;
+    }
   }
   return e;
 }
@@ -253,8 +260,9 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
 // The WidgetHeaders bytes (docs/widget_contract.md; src/c/header_list.c): per header a record list (0 centre, 1 left,
 // 2 right), slot index in the SANITIZED payload of that list (packedSlots, as the alarms), font 0..16, len 1..16,
 // len UTF-8 bytes. Plain rows only (a rotating group carries no header). `lists` as widgetAlarmsToPayload.
-export function widgetHeadersToPayload(lists: any[]): number[] {
-  const out: number[] = [];
+export interface HeaderRecord { list: number; slot: number; font: number; text: string; plugin?: number; dyn?: { pre: string[]; post: string[]; which: string }; }
+export function widgetHeaderRecords(lists: any[]): HeaderRecord[] {
+  const out: HeaderRecord[] = [];
   for (let l = 0; l < 3 && l < lists.length; l++) {
     const slots = packedSlots(lists[l]);
     for (let s = 0; s < slots.length; s++) {
@@ -264,11 +272,27 @@ export function widgetHeadersToPayload(lists: any[]): number[] {
       if (!h) { continue; }
       const bytes = headerBytes(h.text);
       if (bytes.length === 0 || bytes.length > HEADER_MAX_BYTES) { continue; }
-      out.push(l, s, h.font, bytes.length);
-      for (let i = 0; i < bytes.length; i++) { out.push(bytes[i]); }
+      const r: HeaderRecord = { list: l, slot: s, font: h.font, text: h.text };
+      if (h.dyn) { r.plugin = slot.members[0].id - PLUGIN_WID_BASE; r.dyn = h.dyn; }
+      out.push(r);
     }
   }
   return out;
+}
+
+export function headerRecordsToPayload(recs: { list: number; slot: number; font: number; text: string }[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < recs.length; i++) {
+    const bytes = headerBytes(recs[i].text);
+    if (bytes.length === 0 || bytes.length > HEADER_MAX_BYTES) { continue; }
+    out.push(recs[i].list, recs[i].slot, recs[i].font, bytes.length);
+    for (let k = 0; k < bytes.length; k++) { out.push(bytes[k]); }
+  }
+  return out;
+}
+
+export function widgetHeadersToPayload(lists: any[]): number[] {
+  return headerRecordsToPayload(widgetHeaderRecords(lists));
 }
 
 // Plain widget ids (flags stripped, group markers removed) of a list, for the

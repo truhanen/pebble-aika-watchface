@@ -149,7 +149,7 @@ test('payload: records list, slot, font, len, utf8; slot = the packed slot index
 test('payload: a plugin row keeps its header through the slot allocation; Which comes from the label snapshot', () => {
   const lists = [[], [plug(TEMP, { parts: ['cat', 'which'], font: 1 }), w(10)], []];
   const alloc = allocatePluginSlots(lists, []);
-  assert.deepStrictEqual(alloc.lists[1][0].header, { parts: ['cat', 'which'], font: 1, text: 'Weather Helsinki' });
+  assert.deepStrictEqual(alloc.lists[1][0].header, { parts: ['cat', 'which'], font: 1, text: 'Weather Helsinki', dyn: { pre: ['Weather'], post: [], which: 'Helsinki' } });
   assert.deepStrictEqual(widgetHeadersToPayload(alloc.lists), SLOT_HDR(1, 0, 1, 'Weather Helsinki'));
 });
 

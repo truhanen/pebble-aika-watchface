@@ -175,6 +175,14 @@ export function pickInstance(envelope: any, instanceId?: string): PebblePluginIn
   return null;
 }
 
+// The live name of the instance a selection reads (properties.name.shortText.text), or '' when the instance or its
+// name is missing. Picked like the widget value (pickInstance).
+export function instanceName(envelope: any, instanceId?: string): string {
+  const inst: any = pickInstance(envelope, instanceId);
+  const n = inst && inst.properties ? inst.properties.name : undefined;
+  return (n && n.shortText && typeof n.shortText.text === 'string') ? n.shortText.text : '';
+}
+
 // Short value text: ~3 significant digits, no float noise, sign kept, no trailing
 // zeros ("18.3", "-4", "1013", "0.06"). Non-finite / non-number -> "--".
 export function formatNumber(n: any): string {

@@ -10,7 +10,8 @@
 import { allocatePluginSlots, legacyNames } from './plugin_slots_alloc';
 import { migrateLegacyList } from './config_widget_dialog';
 import { parseSelections, serializeSelections, anyPluginWidget } from './plugins_parse';
-import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeadersToPayload } from './widget_list_payload';
+import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeaderRecords, headerRecordsToPayload } from './widget_list_payload';
+import { specsFromRecords, storeHeaders } from './header_live';
 import { buildPluginConfig, serializePluginConfig, PLUGIN_CONFIG_KEY } from './plugin_config';
 
 export interface KeyValueStore {
@@ -58,7 +59,11 @@ export function applyWidgetLists(settings: any, store: KeyValueStore): WidgetLis
   const alarms = widgetAlarmsToPayload(alloc.lists);
   if (alarms.length > 0) { dict.WidgetAlarms = alarms; }
   // Likewise the headers (WidgetHeaders): no key = no headers.
-  const headers = widgetHeadersToPayload(alloc.lists);
+  const headerRecs = widgetHeaderRecords(alloc.lists);
+  const headers = headerRecordsToPayload(headerRecs);
   if (headers.length > 0) { dict.WidgetHeaders = headers; }
+  // The specs (header_live.ts) let a plugin poll rebuild the headers with the live instance names; header_last_sent is
+  // what the watch is being sent now.
+  storeHeaders(store, specsFromRecords(headerRecs), headers);
   return { dict: dict, dropped: alloc.dropped };
 }

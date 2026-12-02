@@ -86,17 +86,29 @@ export function nativeHeaderText(id: number, parts: string[]): string {
   return composeHeader(texts);
 }
 
-// The header text of a plugin row's selection (the sel the allocation reads, with its label snapshot).
-export function pluginHeaderText(sel: any, parts: string[]): string {
-  const texts: string[] = [];
-  if (parts.indexOf('cat') !== -1) { texts.push(capital(String(sel.category))); }
-  if (parts.indexOf('name') !== -1) { texts.push(capital(humanize(sel.item))); }
-  if (parts.indexOf('which') !== -1 && typeof sel.label === 'string') {
-    const at = sel.label.indexOf(' · ');
-    if (at !== -1) { texts.push(sel.label.substring(at + 3)); }
+// The pieces of a plugin row's header around the live instance name: `pre` = the texts before Which (Category,
+// Name), `post` = after it (Reading), `which` = the instance name from the sel.label snapshot ('' when none), or
+// null when the parts do not include Which. composeHeader(pre + which + post) is the header text.
+export function pluginHeaderPieces(sel: any, parts: string[]): { pre: string[]; which: string | null; post: string[] } {
+  const pre: string[] = [], post: string[] = [];
+  if (parts.indexOf('cat') !== -1) { pre.push(capital(String(sel.category))); }
+  if (parts.indexOf('name') !== -1) { pre.push(capital(humanize(sel.item))); }
+  let which: string | null = null;
+  if (parts.indexOf('which') !== -1) {
+    which = '';
+    if (typeof sel.label === 'string') {
+      const at = sel.label.indexOf(' \u00b7 ');
+      if (at !== -1) { which = sel.label.substring(at + 3); }
+    }
   }
   if (parts.indexOf('reading') !== -1) {
-    texts.push(capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
+    post.push(capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
   }
-  return composeHeader(texts);
+  return { pre: pre, which: which, post: post };
+}
+
+// The header text of a plugin row's selection (the sel the allocation reads, with its label snapshot).
+export function pluginHeaderText(sel: any, parts: string[]): string {
+  const p = pluginHeaderPieces(sel, parts);
+  return composeHeader(p.pre.concat(p.which === null ? [] : [p.which], p.post));
 }

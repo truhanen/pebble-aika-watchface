@@ -14,9 +14,10 @@
    is sent as one PluginData string, only when it changed (or on a cold request).
    Pure logic lives in plugins_parse.ts (unit-tested). */
 
+import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots, withNameProperty, liveHeaderUpdate } from './header_live';
 import { AIKA_PLUGIN } from './config_widget_dialog';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
-  buildPluginMessage, allNoData, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+  buildPluginMessage, allNoData, instanceName, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
@@ -34,18 +35,18 @@ export function readSelections(): (PluginSelection | null)[] {
 // save its coins / pairs / parameters changed, so the data the phone app cached is stale. Other
 // plugins' data is not Aika's to force.
 function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], fresh: boolean,
-                    done: (results: PluginResult[]) => void): void {
+                    done: (results: PluginResult[], names: Record<string, string>) => void): void {
   let finished = false;
   let sub: PebbleSourceSubscription | undefined;
   let timer: any;
-  const finish = (results: PluginResult[]) => {
+  const finish = (results: PluginResult[], names: Record<string, string>) => {
     if (finished) { return; }
     finished = true;
     clearTimeout(timer);
     if (sub) { try { sub.unsubscribe(); } catch (e) { /* already gone */ } }
-    done(results);
+    done(results, names);
   };
-  const failAll = () => finish(g.slots.map((slot) => noData(slot)));
+  const failAll = () => finish(g.slots.map((slot) => noData(slot)), {});
   timer = setTimeout(failAll, GROUP_TIMEOUT_MS);
   try {
     sub = Pebble.subscribeToSource!({
@@ -53,7 +54,10 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], fresh: 
       maxStalenessMs: (fresh && g.plugin === AIKA_PLUGIN) ? 0 : undefined,
       iconPixelSize: g.icons ? { w: g.iconPx, h: g.iconPx } : undefined,
       onData: (env) => {
-        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)));
+        // the live instance names, for the headers that follow them (header_live.ts)
+        const names: Record<string, string> = {};
+        g.slots.forEach((slot) => { names[String(slot)] = instanceName(env, (sels[slot] as PluginSelection).instanceId); });
+        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)), names);
       },
       onError: (err) => { console.log('plugins: source error ' + JSON.stringify(err)); failAll(); },
     });
@@ -68,7 +72,8 @@ export function updatePlugins(forceUpdate?: boolean, fresh?: boolean): void {
   if (window.localStorage.getItem('disable_plugins') !== 'no') { return; }
   if (typeof Pebble.subscribeToSource !== 'function') { return; }   // old phone app
   const sels = readSelections();
-  const groups = groupSelections(sels);
+  // groups whose slots feed a header's Which also ask for the reserved `name` property
+  const groups = withNameProperty(groupSelections(sels), dynamicSlots(parseHeaderSpecs(window.localStorage.getItem(HEADER_SPECS_KEY))));
   if (groups.length === 0) {
     // No selections: still push all '--' records (once, via LAST_SENT_KEY) so stale values
     // clear and the watch's cold-poll loop (Plugin_find == NULL) ends.
@@ -90,10 +95,12 @@ export function updatePlugins(forceUpdate?: boolean, fresh?: boolean): void {
   window.localStorage.setItem(LAST_FETCH_KEY, String(now));
 
   let results: PluginResult[] = [];
+  let names: Record<string, string> = {};
   let pending = groups.length;
   groups.forEach((g) => {
-    fetchGroup(g, sels, !!fresh, (r) => {
+    fetchGroup(g, sels, !!fresh, (r, n) => {
       results = results.concat(r);
+      Object.keys(n).forEach((k) => { names[k] = n[k]; });
       if (--pending > 0) { return; }
       const packed = packPluginData(results);
       // A failed fetch must not hold off the retry for MIN_FETCH_INTERVAL_S.
@@ -104,7 +111,9 @@ export function updatePlugins(forceUpdate?: boolean, fresh?: boolean): void {
       window.localStorage.setItem(ICONS_SENT_KEY, JSON.stringify(sentIcons));
       const icons = iconMessages(results, sentIcons, !!forceUpdate);
       const dataChanged = !!forceUpdate || window.localStorage.getItem(LAST_SENT_KEY) !== packed;
-      if (!dataChanged && icons.length === 0) {
+      // Headers whose Which is an instance name: rebuilt with the live names, sent on their own when they changed.
+      const headers = liveHeaderUpdate(window.localStorage, names);
+      if (!dataChanged && icons.length === 0 && !headers) {
         console.log('plugins: nothing changed, not sending');
         return;
       }
@@ -124,6 +133,12 @@ export function updatePlugins(forceUpdate?: boolean, fresh?: boolean): void {
           console.log('plugins: sent icon for slot ' + m.slot);
         } });
       });
+      if (headers) {
+        queue.push({ msg: { WidgetHeaders: headers.bytes }, ok: () => {
+          window.localStorage.setItem(HEADER_LAST_SENT_KEY, headers.hex);
+          console.log('plugins: sent headers');
+        } });
+      }
       const sendNext = (k: number) => {
         if (k >= queue.length) { return; }
         Pebble.sendAppMessage(queue[k].msg, () => { queue[k].ok(); sendNext(k + 1); },

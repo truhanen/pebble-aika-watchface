@@ -214,7 +214,9 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   } else if (widgetList_tuple || rightWidgetList_tuple || centerWidgetList_tuple) {
     Alarms_set(NULL, 0);
   }
-  // The header records (WidgetHeaders) likewise: lists without the key mean no headers.
+  // The header records (WidgetHeaders) likewise: lists without the key mean no headers. A message with ONLY WidgetHeaders
+  // (the phone's live-instance-name update) replaces just the headers; the alarms and lists stay, and the redraw
+  // callback below re-sanitizes them against the current lists.
   if (headers_tuple != NULL && headers_tuple->type == TUPLE_BYTE_ARRAY) {
     Headers_set(headers_tuple->value->data, headers_tuple->length);
   } else if (widgetList_tuple || rightWidgetList_tuple || centerWidgetList_tuple) {

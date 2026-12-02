@@ -174,7 +174,10 @@ function pushWidgetLists(settings: any) {
   const dict: Record<string, any> = Object.assign({}, r.dict, alarmColorDict(settings));
   Pebble.sendAppMessage(dict, () => {
     plugins.updatePlugins(true);
-  }, () => { console.log('Failed to send the migrated widget lists!'); });
+  }, () => {
+    console.log('Failed to send the migrated widget lists!');
+    window.localStorage.removeItem('header_last_sent');   // not delivered: let the next plugin poll resend the headers
+  });
 }
 
 // Bake the plugin catalogue (Pebble.enumeratePlugins(), supported shapes only, plus the
@@ -279,5 +282,8 @@ Pebble.addEventListener('webviewclosed', (e) => {
     // The plugin data may be stale (new coins, other parameters): after a save read Aika's own
     // plugin's sources fresh. The one-shot subscriptions of plugins.ts ask for maxStalenessMs 0.
     plugins.updatePlugins(true, true);
-  }, () => { console.log('Failed to send config data!'); });
+  }, () => {
+    console.log('Failed to send config data!');
+    window.localStorage.removeItem('header_last_sent');   // not delivered: let the next plugin poll resend the headers
+  });
 });

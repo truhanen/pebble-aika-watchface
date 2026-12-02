@@ -181,3 +181,73 @@ test('selection stepping and the selection after a removal', () => {
   assert.strictEqual(fr.frAfterRemove(4, 4), 3);
   assert.strictEqual(fr.frAfterRemove(0, 0), -1);
 });
+
+// ------------------------------------------------------------------ alarm simulation
+
+const alm = (extra) => Object.assign({ op: 'lt', value: 20 }, extra || {});
+const colOf = (slots, simulate, pos) => fr.frBuildColumn(slots, pos === undefined ? fl.FL_LEFT : pos, ctx(), simulate, 14 * 60);
+
+test('simulation: every alarm row counts as active (Blank / Hidden shown in place, a replacer takes its target slot)', () => {
+  const slots = [row(2, 'icon'), row(3, 'icon', 31, { alarm: alm({ place: 'blank', highlight: true }) }),
+    row(10, 'icon', 31, { alarm: alm({ place: 'hidden', border: true }) }), row(12, 'icon', 31, { alarm: alm({ place: 'replace', vibe: true }) })];
+  const off = colOf(slots, false);
+  assert.deepStrictEqual(off.items.map((i) => [i.src, i.hidden, i.highlight]), [[0, false, false], [1, true, false]]);
+  assert.deepStrictEqual(off.state.map((s) => s.kind), ['drawn', 'drawn', 'off', 'off']);
+  const on = colOf(slots, true);
+  const kinds = on.items.map((i) => [i.src, i.from, i.hidden, i.highlight]);
+  assert.strictEqual(on.items.length, 3);           // slot 2 shown, slot 3 replaces slot 2 (the slot above)
+  assert.deepStrictEqual(kinds[0], [0, -1, false, false]);
+  assert.deepStrictEqual(kinds[1], [1, -1, false, true]);   // Blank shown, highlighted
+  assert.strictEqual(on.items[2].src, 2);
+  assert.strictEqual(on.state[3].kind === 'drawn' || on.state[3].kind === 'covered', true);
+});
+
+test('simulation: a replacer is drawn in the slot above; highlight follows the replacer', () => {
+  const slots = [row(2, 'icon'), row(12, 'icon', 31, { alarm: alm({ place: 'replace', highlight: true }) })];
+  const on = colOf(slots, true);
+  assert.strictEqual(on.items.length, 1);
+  assert.strictEqual(on.items[0].src, 0); assert.strictEqual(on.items[0].from, 1); assert.strictEqual(on.items[0].highlight, true);
+  assert.strictEqual(on.state[0].kind, 'covered');
+});
+
+test('frHighlightBox: the value box padded by 3, icon box for an icon-only widget, clamped to the face', () => {
+  const slots = [row(2, 'unit', 31, { alarm: alm({ highlight: true }) }), row(2, 'iconly', 31, { alarm: alm({ highlight: true }) }), row(2, 'icon')];
+  const c = colOf(slots, true);
+  const a = c.items[0], p = a.placed;
+  const b = fr.frHighlightBox(a);
+  const y0 = Math.max(5, p.valueY - 3);
+  assert.deepStrictEqual(b, { x: Math.max(5, p.valueX - 3), y: y0, w: b.w, h: p.valueY + p.valueH + 3 - y0 });
+  assert.strictEqual(b.w, p.valueW + 6 - Math.max(0, 5 - (p.valueX - 3)));
+  const ic = c.items[1], ib = fr.frHighlightBox(ic);
+  assert.strictEqual(ib.h, ic.placed.iconH + 6);
+  assert.strictEqual(fr.frHighlightBox(c.items[2]), null);       // no highlight
+  assert.strictEqual(fr.frHighlightBox(colOf(slots, false).items[0]), null);   // not simulating
+  // clamped inside the strip
+  const edge = { highlight: true, empty: false, hidden: false, fv: { value: 'x' }, placed: { valueX: 0, valueY: 0, valueW: 300, valueH: 400, iconW: 0 } };
+  assert.deepStrictEqual(fr.frHighlightBox(edge), { x: 5, y: 5, w: 190, h: 218 });
+});
+
+test('frBorderOn: only while simulating and when an alarm row has the border signal', () => {
+  const a = [row(2, 'icon', 31, { alarm: alm({ border: true }) })], b = [row(2, 'icon', 31, { alarm: alm({ vibe: true }) })];
+  assert.strictEqual(fr.frBorderOn([b, a], true), true);
+  assert.strictEqual(fr.frBorderOn([b, a], false), false);
+  assert.strictEqual(fr.frBorderOn([b, []], true), false);
+  assert.strictEqual(fr.frBorderOn([[{ rotating: true, members: [] }], []], true), false);
+});
+
+test('frBandRects: the 6 px band round the frame (cf_band_rects)', () => {
+  const rs = fr.frBandRects(200, 228, 10, 6);
+  let px = 0;
+  rs.forEach((r) => { px += r.w * r.h; });
+  const inner = 188 * 216;
+  // the full band less its rounded corners
+  assert.ok(px > 200 * 228 - inner - 4 * 100 && px < 200 * 228 - inner, String(px));
+  const cover = (x, y) => rs.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  assert.ok(cover(0, 100) && cover(5, 100) && !cover(6, 100), 'left edge');
+  assert.ok(cover(199, 100) && cover(100, 227) && cover(100, 0) && !cover(100, 6) && !cover(100, 221), 'other edges');
+  let cnt = 0;
+  for (let y = 0; y < 228; y++) { for (let x = 0; x < 200; x++) { if (cover(x, y) !== fr.frInBand(200, 228, 10, x, y, 6)) { cnt++; } } }
+  assert.strictEqual(cnt, 0, 'rects == cf_in_band pixels');
+  assert.strictEqual(fr.frInBand(200, 228, 10, 100, 100, 6), false);
+  assert.strictEqual(fr.frInBand(200, 228, 10, 0, 0, 6), false);   // the rounded corner
+});

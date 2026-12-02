@@ -831,6 +831,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   interface FrColumn { items: FrItem[]; state: FrState[]; }
 
   const FR_DEFAULT_FONT = 5;
+  const FR_HL_PAD = 3;               // HIGHLIGHT_PAD / HIGHLIGHT_RADIUS (widget_layer.c)
+  const FR_HL_RADIUS = 3;
+  const FR_BAND_DEPTH = 6;    // WARN_BORDER_DEPTH (clock_face.c)
+  const FR_CORNER_R = 10;     // CF_CORNER_R
   const FR_MIN_OUTLINE_W = 36;       // the outline of an empty slot: wide enough to tap
   const FR_SANS = '"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif';
   const FR_COND = '"Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif';
@@ -1016,6 +1020,81 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { items: items, state: state };
   }
 
+  // The highlight rectangle of an item (widget_layer.c highlight_rect): the value box, or the icon box of an icon-only
+  // widget, padded by FR_HL_PAD and kept inside the face without the tick strip. null when the item has no highlight
+  // on or draws nothing.
+  function frHighlightBox(it: FrItem): FrBox | null {
+    if (!it.highlight || it.empty || it.hidden) { return null; }
+    const p = it.placed;
+    let x = 0, y = 0, w = 0, h = 0;
+    if (it.fv.value !== '' && p.valueW > 0) { x = p.valueX; y = p.valueY; w = p.valueW; h = p.valueH; }
+    else if (p.iconW > 0) { x = p.iconX; y = p.iconY; w = p.iconW; h = p.iconH; }
+    else { return null; }
+    let x0 = x - FR_HL_PAD, y0 = y - FR_HL_PAD, x1 = x + w + FR_HL_PAD, y1 = y + h + FR_HL_PAD;
+    if (x0 < FL_STRIP_W) { x0 = FL_STRIP_W; }
+    if (y0 < FL_STRIP_W) { y0 = FL_STRIP_W; }
+    if (x1 > FL_SCREEN_W - FL_STRIP_W) { x1 = FL_SCREEN_W - FL_STRIP_W; }
+    if (y1 > FL_SCREEN_H - FL_STRIP_W) { y1 = FL_SCREEN_H - FL_STRIP_W; }
+    return { x: x0, y: y0, w: x1 > x0 ? x1 - x0 : 0, h: y1 > y0 ? y1 - y0 : 0 };
+  }
+
+  // Whether the alarm border shows: simulating, and any (plain) row of the given lists has an alarm with the border
+  // signal. lists = the slot arrays of the three columns.
+  function frBorderOn(lists: any[][], simulate: boolean): boolean {
+    if (!simulate) { return false; }
+    for (let l = 0; l < lists.length; l++) {
+      for (let i = 0; i < lists[l].length; i++) {
+        const s = lists[l][i];
+        if (s && !s.rotating && s.alarm && s.alarm.border) { return true; }
+      }
+    }
+    return false;
+  }
+
+  // Port of cf_in_band (clock_face_calc.c): is the pixel in the band of `depth` px along the edge of a w x h frame
+  // with corner radius r?
+  function frInBand(w: number, h: number, r: number, x: number, y: number, depth: number): boolean {
+    if (x < 0 || y < 0 || x >= w || y >= h) { return false; }
+    let dx2 = 0, dy2 = 0;
+    if (x < r) { dx2 = 2 * x + 1 - 2 * r; } else if (x >= w - r) { dx2 = 2 * x + 1 - 2 * (w - r); }
+    if (y < r) { dy2 = 2 * y + 1 - 2 * r; } else if (y >= h - r) { dy2 = 2 * y + 1 - 2 * (h - r); }
+    if (dx2 !== 0 && dy2 !== 0) {
+      const d = dx2 * dx2 + dy2 * dy2, lo = 2 * r - 2 * depth;
+      return d <= 4 * r * r && !(lo > 0 && d <= lo * lo);
+    }
+    let m = x;
+    if (w - 1 - x < m) { m = w - 1 - x; }
+    if (y < m) { m = y; }
+    if (h - 1 - y < m) { m = h - 1 - y; }
+    return m < depth;
+  }
+
+  // Port of cf_band_rects: the band as rectangles (runs of equal rows merged), the alarm border of clock_face.c.
+  function frBandRects(w: number, h: number, r: number, depth: number): FrBox[] {
+    const out: FrBox[] = [];
+    let prev: number[] = [];
+    let prevFirst = 0;
+    for (let y = 0; y < h; y++) {
+      const runs: number[] = [];
+      for (let x = 0; x < w; x++) {
+        if (frInBand(w, h, r, x, y, depth)) {
+          if (runs.length > 0 && runs[runs.length - 1] === x) { runs[runs.length - 1] = x + 1; }
+          else if (runs.length < 4) { runs.push(x); runs.push(x + 1); }
+        }
+      }
+      let same = runs.length > 0 && runs.length === prev.length;
+      for (let i = 0; same && i < runs.length; i++) { same = runs[i] === prev[i]; }
+      if (same) {
+        for (let i = 0; i < runs.length / 2; i++) { out[prevFirst + i].h++; }
+        continue;
+      }
+      prevFirst = out.length;
+      for (let i = 0; i < runs.length / 2; i++) { out.push({ x: runs[2 * i], y: y, w: runs[2 * i + 1] - runs[2 * i], h: 1 }); }
+      prev = runs;
+    }
+    return out;
+  }
+
   // Step through a list of n slots from idx by delta (-1 / +1), without wrapping; idx when it cannot move; -1 when
   // the list is empty.
   function frStep(n: number, idx: number, delta: number): number {
@@ -1039,7 +1118,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const POS_NO: any = { left: FL_LEFT, center: FL_CENTER, right: FL_RIGHT };
   const POS_LABEL: any = { left: 'Left', center: 'Center', right: 'Right' };
   const COLOR_KEYS: string[] = ['SettingColorTime', 'SettingColorBG', 'SettingShowLeadingZero', 'SettingDecimalSep',
-    'SettingLanguageID', 'SettingAltClockOffset', 'SettingAltClockName'];
+    'SettingLanguageID', 'SettingAltClockOffset', 'SettingAltClockName', 'SettingAlarmFgColor', 'SettingAlarmBgColor'];
 
   let started = false;
   let selPos = '';
@@ -1138,7 +1217,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return '<g transform="translate(' + x + ',' + y + ')">' + g + '</g>';
   }
 
-  function itemSvg(it: any, fg: string): string {
+  // afg = the alarm foreground: the value of a highlighted widget (its icon, for an icon-only one) is drawn in it.
+  function itemSvg(it: any, fg: string, afg: string): string {
     const p = it.placed;
     const b = it.box;
     if (it.empty || it.hidden) {
@@ -1150,8 +1230,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (p.hasHead && it.headText !== '') {
       g += textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont), it.headFont, fg);
     }
+    const hl = !!it.highlight;
     if (fv.value !== '') {
-      g += textSvg(fv.value, p.valueX, p.valueY + FL_METRICS[it.font].digitH, it.font, fg);
+      g += textSvg(fv.value, p.valueX, p.valueY + FL_METRICS[it.font].digitH, it.font, hl ? afg : fg);
     }
     if (p.iconW > 0) {
       if (fv.fraction) {
@@ -1163,7 +1244,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       } else if (fv.unit !== '') {
         g += textSvg(fv.unit, p.iconX, p.iconY + FL_METRICS[FL_UNIT_FONT].digitH, FL_UNIT_FONT, fg);
       } else if (fv.icon) {
-        g += iconSvg(fv, p.iconX, p.iconY, p.iconW, p.iconH, fg);
+        g += iconSvg(fv, p.iconX, p.iconY, p.iconW, p.iconH, (hl && fv.value === '') ? afg : fg);
       }
     }
     if (it.rotating) {
@@ -1184,7 +1265,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const opts = readOpts();
     const now = new Date();
     const minute = now.getHours() * 60 + now.getMinutes();
-    const out: any = { cols: {}, fg: frColor(setting('SettingColorTime', 0x000000)), bg: frColor(setting('SettingColorBG', 0xFFFFFF)), opts: opts, now: now };
+    const out: any = { cols: {}, afg: frColor(setting('SettingAlarmFgColor', 0xFFFFFF)), abg: frColor(setting('SettingAlarmBgColor', 0xFF0000)),
+      fg: frColor(setting('SettingColorTime', 0x000000)), bg: frColor(setting('SettingColorBG', 0xFFFFFF)), opts: opts, now: now };
     for (let i = 0; i < POSITIONS.length; i++) {
       const pos = POSITIONS[i];
       const api = registry(pos);
@@ -1203,12 +1285,29 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     s += '<rect x="0" y="0" width="' + FL_SCREEN_W + '" height="' + FL_SCREEN_H + '" rx="6" fill="' + m.bg + '" stroke="#888" stroke-width="1"/>';
     let hits = '';
     let selBox = '';
+    const lists: any[] = [];
+    for (let i = 0; i < POSITIONS.length; i++) { lists.push(m.cols[POSITIONS[i]].slots); }
+    if (frBorderOn(lists, !!state.simulate)) {   // the alarm border: the band round the screen edge
+      const rs = frBandRects(FL_SCREEN_W, FL_SCREEN_H, FR_CORNER_R, FR_BAND_DEPTH);
+      let d = '';
+      for (let r = 0; r < rs.length; r++) { d += 'M' + rs[r].x + ' ' + rs[r].y + 'h' + rs[r].w + 'v' + rs[r].h + 'h-' + rs[r].w + 'z'; }
+      s += '<path d="' + d + '" fill="' + m.abg + '"/>';
+    }
+    for (let i = 0; i < POSITIONS.length; i++) {   // the highlight rectangles first, so no neighbour's ink is painted over
+      const c = m.cols[POSITIONS[i]];
+      for (let k = 0; k < c.col.items.length; k++) {
+        const hb = frHighlightBox(c.col.items[k]);
+        if (hb && hb.w > 0 && hb.h > 0) {
+          s += '<rect class="wf-hl" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w + '" height="' + hb.h + '" rx="' + FR_HL_RADIUS + '" fill="' + m.abg + '"/>';
+        }
+      }
+    }
     for (let i = 0; i < POSITIONS.length; i++) {
       const pos = POSITIONS[i];
       const c = m.cols[pos];
       for (let k = 0; k < c.col.items.length; k++) {
         const it = c.col.items[k];
-        s += itemSvg(it, m.fg);
+        s += itemSvg(it, m.fg, m.afg);
         const hb = hitBox(it.box);
         hits += '<rect class="wf-hit" data-pos="' + pos + '" data-idx="' + it.src + '" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w +
           '" height="' + hb.h + '" fill="transparent"/>';
@@ -1288,6 +1387,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (w > 0) { scale = Math.max(1, Math.min(2, Math.floor(w / FL_SCREEN_W * 100) / 100)); }
     const m = buildAll();
     if (!validSel(m)) { selPos = ''; selIdx = -1; }
+    (root.querySelector('.wf-sim input') as HTMLInputElement).checked = !!state.simulate;
     (root.querySelector('.wf-stage') as HTMLElement).innerHTML = stageSvg(m);
     renderPanel(m);
   }
@@ -1312,6 +1412,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       render();
     }
   }
+
+  root.addEventListener('change', function(ev: Event) {
+    const t = ev.target as HTMLInputElement;
+    if (t && t.closest && t.closest('.wf-sim')) { state.simulate = !!t.checked; render(); }
+  });
 
   root.addEventListener('click', function(ev: Event) {
     const t = ev.target as HTMLElement;
@@ -1358,13 +1463,16 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
 const widgetFaceComponent = {
   name: 'widgetFace',
-  template: '<div class="wf-root"><div class="wf-stage"></div><div class="wf-panel"></div></div>',
+  template: '<div class="wf-root"><div class="wf-stage"></div>' +
+    '<label class="wf-sim"><input type="checkbox"> Show as if alarms are on</label><div class="wf-panel"></div></div>',
   // Clay's base theme styles `button { min-width: 12rem; margin: 0 auto }`: the panel buttons override it.
   style:
     '.wf-root{margin:0 0 10px 0}' +
     '.wf-stage{text-align:center;line-height:0}' +
     '.wf-svg{max-width:100%;height:auto}' +
     '.wf-hit,.wf-add{cursor:pointer}' +
+    '.wf-sim{display:block;margin:6px 0 0 0;font-size:.8rem;cursor:pointer}' +
+    '.wf-sim input{margin:0 6px 0 0;vertical-align:middle}' +
     '.wf-panel{margin:8px 0 0 0}' +
     '.wf-title{font-weight:bold;font-size:.8rem;margin:0 0 4px 0}' +
     '.wf-note{color:#ffd24d;font-size:.72rem;font-weight:normal}' +

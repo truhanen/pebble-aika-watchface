@@ -380,3 +380,33 @@ test('face: the state object drives the render (simulate alarms re-flows the col
     assert.strictEqual(n(), 2);
   } finally { m.close(); }
 });
+
+test('face: the alarm simulation toggle (off by default; highlight + border in the alarm colours)', () => {
+  const al = { op: 'lt', value: 10, highlight: true, border: true };
+  const left = [nat(35, 'none'), nat(2, 'none', { alarm: Object.assign({ place: 'hidden' }, al) })];
+  const m = fh.mount({ lists: { left, right: [], center: [] }, settings: { SettingAlarmBgColor: 0x00AA00, SettingAlarmFgColor: 0xFFFF00 } });
+  try {
+    const box = () => m.root.querySelector('.wf-sim input');
+    const n = () => m.hits().filter((h) => h.getAttribute('data-pos') === 'left').length;
+    assert.ok(box(), 'the toggle is there');
+    assert.ok(/Show as if alarms are on/.test(m.root.querySelector('.wf-sim').textContent));
+    assert.strictEqual(box().checked, false);
+    assert.strictEqual(n(), 1);
+    assert.strictEqual(m.root.querySelectorAll('.wf-hl').length, 0);
+    assert.ok(!/#00aa00/.test(m.svg().outerHTML));
+    box().checked = true;
+    box().dispatchEvent(new m.win.Event('change', { bubbles: true }));
+    assert.strictEqual(n(), 2);
+    assert.strictEqual(m.root.querySelectorAll('.wf-hl').length, 1);
+    assert.ok(/fill="#00aa00"/.test(m.root.querySelector('.wf-hl').outerHTML));
+    assert.ok(m.svg().querySelector('path[fill="#00aa00"]'), 'the border band');
+    assert.ok(/fill="#ffff00"[^>]*>[^<]*<\/text>/.test(m.svg().outerHTML), 'value in the alarm foreground');
+    // the colour follows the setting
+    m.sItems.SettingAlarmBgColor.set(0x0000FF);
+    assert.ok(m.root.querySelector('.wf-hl').outerHTML.indexOf('#0000ff') > 0);
+    box().checked = false;
+    box().dispatchEvent(new m.win.Event('change', { bubbles: true }));
+    assert.strictEqual(n(), 1);
+    assert.strictEqual(m.root.querySelectorAll('.wf-hl').length, 0);
+  } finally { m.close(); }
+});

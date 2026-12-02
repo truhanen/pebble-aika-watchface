@@ -14,7 +14,7 @@
    blocks: it may use their names and its own (prefix fr / FR) only. Plain functions, no spread / destructuring. */
 
 import { FL_LEFT, FL_RIGHT, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLANK, FL_PLACE_HIDDEN, FL_PLACE_REPLACE,
-  FL_EDGE_INSET, FL_STRIP_W, FL_SCREEN_W, FL_UNIT_FONT,
+  FL_EDGE_INSET, FL_STRIP_W, FL_SCREEN_W, FL_SCREEN_H, FL_UNIT_FONT,
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn,
   flApplyAlarms, flFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
   flTextHasDescender } from './face_layout';
@@ -51,6 +51,10 @@ export interface FrState { kind: string; by: number; }
 export interface FrColumn { items: FrItem[]; state: FrState[]; }
 
 const FR_DEFAULT_FONT = 5;
+const FR_HL_PAD = 3;               // HIGHLIGHT_PAD / HIGHLIGHT_RADIUS (widget_layer.c)
+export const FR_HL_RADIUS = 3;
+export const FR_BAND_DEPTH = 6;    // WARN_BORDER_DEPTH (clock_face.c)
+export const FR_CORNER_R = 10;     // CF_CORNER_R
 const FR_MIN_OUTLINE_W = 36;       // the outline of an empty slot: wide enough to tap
 const FR_SANS = '"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif';
 const FR_COND = '"Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif';
@@ -234,6 +238,81 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
     }
   }
   return { items: items, state: state };
+}
+
+// The highlight rectangle of an item (widget_layer.c highlight_rect): the value box, or the icon box of an icon-only
+// widget, padded by FR_HL_PAD and kept inside the face without the tick strip. null when the item has no highlight
+// on or draws nothing.
+export function frHighlightBox(it: FrItem): FrBox | null {
+  if (!it.highlight || it.empty || it.hidden) { return null; }
+  const p = it.placed;
+  let x = 0, y = 0, w = 0, h = 0;
+  if (it.fv.value !== '' && p.valueW > 0) { x = p.valueX; y = p.valueY; w = p.valueW; h = p.valueH; }
+  else if (p.iconW > 0) { x = p.iconX; y = p.iconY; w = p.iconW; h = p.iconH; }
+  else { return null; }
+  let x0 = x - FR_HL_PAD, y0 = y - FR_HL_PAD, x1 = x + w + FR_HL_PAD, y1 = y + h + FR_HL_PAD;
+  if (x0 < FL_STRIP_W) { x0 = FL_STRIP_W; }
+  if (y0 < FL_STRIP_W) { y0 = FL_STRIP_W; }
+  if (x1 > FL_SCREEN_W - FL_STRIP_W) { x1 = FL_SCREEN_W - FL_STRIP_W; }
+  if (y1 > FL_SCREEN_H - FL_STRIP_W) { y1 = FL_SCREEN_H - FL_STRIP_W; }
+  return { x: x0, y: y0, w: x1 > x0 ? x1 - x0 : 0, h: y1 > y0 ? y1 - y0 : 0 };
+}
+
+// Whether the alarm border shows: simulating, and any (plain) row of the given lists has an alarm with the border
+// signal. lists = the slot arrays of the three columns.
+export function frBorderOn(lists: any[][], simulate: boolean): boolean {
+  if (!simulate) { return false; }
+  for (let l = 0; l < lists.length; l++) {
+    for (let i = 0; i < lists[l].length; i++) {
+      const s = lists[l][i];
+      if (s && !s.rotating && s.alarm && s.alarm.border) { return true; }
+    }
+  }
+  return false;
+}
+
+// Port of cf_in_band (clock_face_calc.c): is the pixel in the band of `depth` px along the edge of a w x h frame
+// with corner radius r?
+export function frInBand(w: number, h: number, r: number, x: number, y: number, depth: number): boolean {
+  if (x < 0 || y < 0 || x >= w || y >= h) { return false; }
+  let dx2 = 0, dy2 = 0;
+  if (x < r) { dx2 = 2 * x + 1 - 2 * r; } else if (x >= w - r) { dx2 = 2 * x + 1 - 2 * (w - r); }
+  if (y < r) { dy2 = 2 * y + 1 - 2 * r; } else if (y >= h - r) { dy2 = 2 * y + 1 - 2 * (h - r); }
+  if (dx2 !== 0 && dy2 !== 0) {
+    const d = dx2 * dx2 + dy2 * dy2, lo = 2 * r - 2 * depth;
+    return d <= 4 * r * r && !(lo > 0 && d <= lo * lo);
+  }
+  let m = x;
+  if (w - 1 - x < m) { m = w - 1 - x; }
+  if (y < m) { m = y; }
+  if (h - 1 - y < m) { m = h - 1 - y; }
+  return m < depth;
+}
+
+// Port of cf_band_rects: the band as rectangles (runs of equal rows merged), the alarm border of clock_face.c.
+export function frBandRects(w: number, h: number, r: number, depth: number): FrBox[] {
+  const out: FrBox[] = [];
+  let prev: number[] = [];
+  let prevFirst = 0;
+  for (let y = 0; y < h; y++) {
+    const runs: number[] = [];
+    for (let x = 0; x < w; x++) {
+      if (frInBand(w, h, r, x, y, depth)) {
+        if (runs.length > 0 && runs[runs.length - 1] === x) { runs[runs.length - 1] = x + 1; }
+        else if (runs.length < 4) { runs.push(x); runs.push(x + 1); }
+      }
+    }
+    let same = runs.length > 0 && runs.length === prev.length;
+    for (let i = 0; same && i < runs.length; i++) { same = runs[i] === prev[i]; }
+    if (same) {
+      for (let i = 0; i < runs.length / 2; i++) { out[prevFirst + i].h++; }
+      continue;
+    }
+    prevFirst = out.length;
+    for (let i = 0; i < runs.length / 2; i++) { out.push({ x: runs[2 * i], y: y, w: runs[2 * i + 1] - runs[2 * i], h: 1 }); }
+    prev = runs;
+  }
+  return out;
 }
 
 // Step through a list of n slots from idx by delta (-1 / +1), without wrapping; idx when it cannot move; -1 when

@@ -157,7 +157,8 @@ const config = [
         '<b>Tap a widget</b> to select it: the panel under the face shows it and has <b>Edit</b>, ▲ / ▼ ' +
         '(move), ✕ (remove) and ‹ / › to step through the column in list order (this also reaches ' +
         'widgets that are not drawn, such as ones hidden until an alarm). <b>+ Left / Center / Right</b> add ' +
-        'a widget to that column. Each column is laid out top to bottom, spread ' +
+        'a widget to that column. <b>Show as if alarms are on</b> under the face pretends every alarm is active: ' +
+        'Blank and Hidden widgets appear, replacers take their slots, highlights and the border are drawn. Each column is laid out top to bottom, spread ' +
         'evenly between the top and bottom of the screen (a single widget sits in the ' +
         'middle; add Empty widgets to push the others together or apart). In the center ' +
         'column each widget is centered, with its icon or unit to the right of the value ' +

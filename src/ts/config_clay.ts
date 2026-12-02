@@ -184,9 +184,11 @@ const config = [
         'value, or On / Off for an On/Off reading. While the condition holds the alarm gives ' +
         'the <b>signals</b> you chose: a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
         'pulse when it starts (not in Quiet Time), and <b>Highlight</b> of the widget in the ' +
-        'alarm colours (set under Colors). With <b>Show: Only on alarm</b> the widget keeps its ' +
-        'place and the space it needs, but is blank until the alarm is on, so nothing ever moves ' +
-        'when the alarm toggles. A row with an alarm shows ⚠ and its condition at the ' +
+        'alarm colours (set under Colors). <b>Placement</b> chooses where the widget is shown: <b>Always</b>; ' +
+        '<b>Blank until alarm</b> (it keeps its place and space, blank until the alarm is on, so nothing moves); ' +
+        '<b>Hidden until alarm</b> (no space until the alarm is on, then the column re-flows); or ' +
+        '<b>Replaces above on alarm</b> (shown in the slot of the widget above while the alarm is on; ' +
+        'several replacers rotate each minute). A row with an alarm shows ⚠ and its condition at the ' +
         'end of its label. Rotating groups and their members have no alarms.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
         '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">⚡ Battery note</summary>' +

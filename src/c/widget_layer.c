@@ -10,6 +10,7 @@
 #include "test_hooks.h"
 #include "alarms.h"
 #include "alarm_calc.h"
+#include "alarm_place.h"
 #include "theme.h"
 
 // One slot as shown right now: the active member, its size, and the height the slot
@@ -20,7 +21,7 @@ typedef struct {
   int16_t slot_h;
   WlItemDims dims;   // of the active member
   bool highlight;    // the widget drawn here has an active alarm with the highlight signal
-  bool hidden;       // "Only on alarm" and the alarm is off: the slot stays, nothing is drawn
+  bool hidden;       // Blank placement and the alarm is off: the slot stays, nothing is drawn
 } Active;
 
 // An item with its final boxes.
@@ -32,6 +33,7 @@ typedef struct {
   bool hidden;       // reserves its slot, draws nothing
 } Placed;
 
+_Static_assert(MAX_WIDGET_SLOTS <= AP_MAX_SLOTS, "alarm_place.h holds one column");
 #define MAX_PLACED (2 * MAX_WIDGET_SLOTS + 2)
 
 static WidgetSlot s_slots[WIDGET_POS_COUNT][MAX_WIDGET_SLOTS];
@@ -91,9 +93,10 @@ static int font_for(int pos, uint8_t flags) {
   return pos == WIDGET_POS_CENTER ? WIDGET_FONT_DEFAULT_CENTER : WIDGET_FONT_DEFAULT_SIDE;
 }
 
-static void measure_member(int pos, const WidgetSlot *slot, int member, WidgetCtx *ctx, WidgetSize *size) {
+// font_override >= 0 measures the member in that font (a replacer in the slot of the widget above).
+static void measure_member(int pos, const WidgetSlot *slot, int member, int font_override, WidgetCtx *ctx, WidgetSize *size) {
   ctx->id = slot->members[member];
-  ctx->font = (uint8_t)font_for(pos, slot->flags[member]);
+  ctx->font = (uint8_t)(font_override >= 0 ? font_override : font_for(pos, slot->flags[member]));
   ctx->ident = (uint8_t)WidgetList_flagIdent(slot->flags[member]);
   Widgets_get(ctx->id)->measure(ctx, size);
 }
@@ -106,7 +109,7 @@ static void resolve_slot(int pos, const WidgetSlot *slot, int sod, Active *a) {
   for (int m = 0; m < slot->count; m++) {
     WidgetCtx c;
     WidgetSize s;
-    measure_member(pos, slot, m, &c, &s);
+    measure_member(pos, slot, m, -1, &c, &s);
     if (m == active) { a->ctx = c; a->size = s; a->dims = dims_of(&c, &s); }
     if (widget_height(&c, &s) > a->slot_h) { a->slot_h = (int16_t)widget_height(&c, &s); }
   }
@@ -128,16 +131,51 @@ static void column_heights(const Active *col, int n, int16_t *h) {
   for (int i = 0; i < n; i++) { h[i] = col[i].slot_h; }
 }
 
-// The alarm state of every slot of one column: the highlight signal, and "Only on alarm" while
-// off = hidden. A hidden slot keeps its measured size and position (the column never reflows).
-static void apply_alarms(int pos, Active *col, int n) {
+// The minute of the day the placement rotation runs on (TestTime in a TEST_HOOKS build).
+static int minute_of_day(void) {
+  time_t t = time(NULL);
+  struct tm lt = *localtime(&t);
+  TestHooks_applyTime(&lt);
+  return lt.tm_hour * 60 + lt.tm_min;
+}
+
+// The alarm state and placement of one column (alarm_place.h): the slots are compacted in place, so
+// Hidden-while-off and Replace-while-off slots (and a shown replacer's own slot) take no space, a
+// Blank slot keeps its measured size (hidden = draws nothing), and the slot of a replaced widget now
+// holds its replacer, measured in the TARGET's font with the replacer's own ident. Such a slot is as high
+// as the taller of the target and the replacer (so a rotation never shrinks it below the target's height).
+// Returns the new slot count.
+static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, int minute) {
+  ApIn in[MAX_WIDGET_SLOTS];
+  uint8_t sig[MAX_WIDGET_SLOTS];
+  ApOut out[MAX_WIDGET_SLOTS];
   for (int i = 0; i < n; i++) {
-    uint8_t sig = 0;
     bool act = false;
-    if (!Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, &sig, &act)) { continue; }
-    col[i].highlight = act && (sig & ALARM_SIG_HIGHLIGHT);
-    col[i].hidden = AlarmCalc_hidden(sig, act);
+    sig[i] = 0;
+    if (!Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, &sig[i], &act)) { sig[i] = 0; act = false; }
+    in[i].place = AlarmCalc_place(sig[i]);
+    in[i].active = act;
   }
+  AlarmPlace_resolve(in, n, minute, out);
+  int m = 0;   // m <= i always: writing col[m] never clobbers a slot still to be read
+  for (int i = 0; i < n; i++) {
+    if (out[i].kind == AP_NONE) { continue; }
+    Active a = col[i];
+    if (out[i].kind == AP_BLANK) {
+      a.hidden = true;
+    } else if (out[i].kind == AP_OWN) {
+      a.highlight = in[i].active && (sig[i] & ALARM_SIG_HIGHLIGHT);
+    } else {   // AP_REPLACER
+      int r = out[i].from;
+      measure_member(pos, &slots[r], 0, a.ctx.font, &a.ctx, &a.size);
+      a.dims = dims_of(&a.ctx, &a.size);
+      int h = widget_height(&a.ctx, &a.size);
+      if (h > a.slot_h) { a.slot_h = (int16_t)h; }
+      a.highlight = (sig[r] & ALARM_SIG_HIGHLIGHT) != 0;   // a replacer is only shown while active
+    }
+    col[m++] = a;
+  }
+  return m;
 }
 
 // Place an item whose slot is slot_h high from slot_top (wl_place_v keeps everything it
@@ -198,7 +236,8 @@ void WidgetLayer_prepare(GRect bounds) {
     n[c] = s_slot_count[c];
     for (int i = 0; i < n[c]; i++) { resolve_slot(c, &s_slots[c][i], sod, &col[c][i]); }
   }
-  for (int c = 0; c < WIDGET_POS_COUNT; c++) { apply_alarms(c, col[c], n[c]); }
+  int minute = minute_of_day();
+  for (int c = 0; c < WIDGET_POS_COUNT; c++) { n[c] = apply_alarms(c, s_slots[c], col[c], n[c], minute); }
   place_column(col[0], n[0], WIDGET_POS_LEFT, bounds);
   place_column(col[1], n[1], WIDGET_POS_RIGHT, bounds);
 

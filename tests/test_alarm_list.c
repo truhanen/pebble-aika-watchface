@@ -26,9 +26,9 @@ int main(void) {
   assert(out[0].signals == 3 && out[0].threshold_milli == 10000);
 
   // negative and extreme thresholds
-  rec(b, 0, 0, ALARM_OP_GT, ALARM_SIG_SHOW_ON_ALARM, -12345);
+  rec(b, 0, 0, ALARM_OP_GT, ALARM_PLACE_BLANK, -12345);
   assert(AlarmList_parse(b, 7, out, 48) == 1 && out[0].threshold_milli == -12345);
-  rec(b, 2, 15, ALARM_OP_GE, ALARM_SIG_REPLACE, INT32_MIN);
+  rec(b, 2, 15, ALARM_OP_GE, ALARM_PLACE_REPLACE, INT32_MIN);
   assert(AlarmList_parse(b, 7, out, 48) == 1 && out[0].threshold_milli == INT32_MIN && out[0].slot == 15);
   rec(b, 2, 15, ALARM_OP_EQ, ALARM_SIG_HIGHLIGHT, INT32_MAX);
   assert(AlarmList_parse(b, 7, out, 48) == 1 && out[0].threshold_milli == INT32_MAX && out[0].op == ALARM_OP_EQ);
@@ -112,20 +112,18 @@ int main(void) {
     AlarmRec t[1] = { { 1, 0, 0, 1, 1 } };
     assert(AlarmList_sanitize(t, 1, lists, counts, NULL) == 0);
   }
-  // sanitize: the retired REPLACE (16, widget above) becomes REPLACE_EMPTY (4)
+  // sanitize keeps every placement bit as sent (no mapping of 16 any more)
   {
     uint8_t left[] = { 2, 0 };
     WidgetSlot l[2], c[1], rr[1];
     int nl = WidgetList_parse(left, 2, l, 2);
     const WidgetSlot *lists[3] = { c, l, rr };
     int counts[3] = { 0, nl, 0 };
-    AlarmRec r[1] = { { 1, 0, 0, ALARM_SIG_REPLACE | ALARM_SIG_SHOW_ON_ALARM | ALARM_SIG_BORDER, 1 } };
-    assert(AlarmList_sanitize(r, 1, lists, counts, alarmable) == 1);
-    assert(r[0].signals == (ALARM_SIG_SHOW_ON_ALARM | ALARM_SIG_BORDER));
-    AlarmRec w[1] = { { 1, 0, 0, ALARM_SIG_REPLACE, 1 } };
-    assert(AlarmList_sanitize(w, 1, lists, counts, alarmable) == 1 && w[0].signals == ALARM_SIG_SHOW_ON_ALARM);
-    AlarmRec e[1] = { { 1, 0, 0, ALARM_SIG_SHOW_ON_ALARM, 1 } };
-    assert(AlarmList_sanitize(e, 1, lists, counts, alarmable) == 1 && e[0].signals == ALARM_SIG_SHOW_ON_ALARM);
+    const uint8_t sigs[] = { ALARM_PLACE_BLANK | ALARM_SIG_BORDER, ALARM_PLACE_HIDDEN, ALARM_PLACE_REPLACE | ALARM_SIG_VIBE };
+    for (int i = 0; i < 3; i++) {
+      AlarmRec r[1] = { { 1, 0, 0, sigs[i], 1 } };
+      assert(AlarmList_sanitize(r, 1, lists, counts, alarmable) == 1 && r[0].signals == sigs[i]);
+    }
   }
   printf("test_alarm_list: OK\n");
   return 0;

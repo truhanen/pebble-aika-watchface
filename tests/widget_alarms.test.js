@@ -33,8 +33,8 @@ test('alarmKind: the native ids and the plugin shapes n / s / b are alarmable, t
 
 test('cleanAlarm: needs an operator, a number (booleans 0 / 1) and a signal; unknown fields drop', () => {
   assert.deepStrictEqual(dlg.cleanAlarm({ op: 'le', value: 10, vibe: true, junk: 1 }, 'n'), { op: 'le', value: 10, vibe: true });
-  assert.deepStrictEqual(dlg.cleanAlarm({ op: 'gt', value: 2.5, show: 'alarm', border: true, highlight: true }, 'n'),
-    { op: 'gt', value: 2.5, border: true, highlight: true, show: 'alarm' });
+  assert.deepStrictEqual(dlg.cleanAlarm({ op: 'gt', value: 2.5, place: 'blank', border: true, highlight: true }, 'n'),
+    { op: 'gt', value: 2.5, border: true, highlight: true, place: 'blank' });
   assert.strictEqual(dlg.cleanAlarm({ op: 'le', value: 10 }, 'n'), null, 'no signal');
   assert.strictEqual(dlg.cleanAlarm({ op: 'le', value: 10, replace: 'both' }, 'n'), null, 'a bad retired replace value = no signal');
   assert.strictEqual(dlg.cleanAlarm({ op: '<', value: 10, vibe: true }, 'n'), null);
@@ -54,7 +54,7 @@ test('parseAlarmValue: decimals with a point or comma, a minus; nothing else', (
 test('alarmSummary: "⚠≤10", booleans "⚠=Off"; none without an alarm', () => {
   assert.strictEqual(dlg.alarmSummary(w(2, 31, { op: 'le', value: 10, vibe: true })), '⚠≤10');
   assert.strictEqual(dlg.alarmSummary(w(22, 31, { op: 'lt', value: 1.5, border: true })), '⚠<1.5');
-  assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 0, show: 'alarm' })), '⚠=Off');
+  assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 0, place: 'blank' })), '⚠=Off');
   assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 1, vibe: true })), '⚠=On');
   assert.strictEqual(dlg.alarmSummary(w(2)), '');
   assert.strictEqual(dlg.alarmSummary(w(30, 31, { op: 'le', value: 10, vibe: true })), '', 'a date is not alarmable');
@@ -72,28 +72,28 @@ test('dialog: a battery row: condition chips, number + unit, signals, Show; Done
   assert.strictEqual(d.overlay.querySelector('.wd-unit').textContent, '%');
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val').getAttribute('inputmode'), 'decimal');
   assert.deepStrictEqual(d.chips('asig'), ['Border', 'Vibrate', 'Highlight']);
-  assert.deepStrictEqual(d.chips('arep'), ['Always', 'Only on alarm']);
+  assert.deepStrictEqual(d.chips('arep'), ['Always', 'Blank until alarm', 'Hidden until alarm', 'Replaces above on alarm']);
   assert.deepStrictEqual(d.on('arep'), ['Always']);
   assert.ok(d.doneDisabled() && /number/.test(d.note()), 'no number yet');
   typeValue(d, '10');
   assert.ok(d.doneDisabled() && /signal/.test(d.note()), 'a number but no signal');
   d.tap('asig', 'Vibrate');
   assert.ok(!d.doneDisabled());
-  d.tap('arep', 'Only on alarm');
-  assert.deepStrictEqual(d.on('arep'), ['Only on alarm']);
+  d.tap('arep', 'Blank until alarm');
+  assert.deepStrictEqual(d.on('arep'), ['Blank until alarm']);
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val').value, '10', 'the typed text survives a chip tap');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].alarm, { op: 'le', value: 10, vibe: true, show: 'alarm' });
+  assert.deepStrictEqual(m.value()[0].alarm, { op: 'le', value: 10, vibe: true, place: 'blank' });
   assert.ok(/⚠≤10/.test(m.label(0)), m.label(0));
   assert.ok(m.root.querySelector('.wl-alm'));
 });
 
 test('dialog: reopening shows the saved alarm; condition none removes it; Show is single-choice, signals multi', () => {
-  const { m, d } = open([w(2, 31, { op: 'ge', value: 80, border: true, highlight: true, show: 'alarm' })]);
+  const { m, d } = open([w(2, 31, { op: 'ge', value: 80, border: true, highlight: true, place: 'blank' })]);
   assert.deepStrictEqual(d.on('aop'), ['≥']);
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val').value, '80');
   assert.deepStrictEqual(d.on('asig'), ['Border', 'Highlight']);
-  assert.deepStrictEqual(d.on('arep'), ['Only on alarm']);
+  assert.deepStrictEqual(d.on('arep'), ['Blank until alarm']);
   d.tap('arep', 'Always');
   assert.deepStrictEqual(d.on('arep'), ['Always']);
   d.tap('asig', 'Border');
@@ -132,9 +132,9 @@ test('dialog: a boolean (Bluetooth 38) gets On / Off chips instead of the number
   assert.deepStrictEqual(d.chips('abool'), ['Off', 'On']);
   assert.deepStrictEqual(d.on('abool'), ['Off'], 'Off (0) is the default');
   d.tap('asig', 'Vibrate');
-  d.tap('arep', 'Only on alarm');
+  d.tap('arep', 'Blank until alarm');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].alarm, { op: 'eq', value: 0, vibe: true, show: 'alarm' });
+  assert.deepStrictEqual(m.value()[0].alarm, { op: 'eq', value: 0, vibe: true, place: 'blank' });
   assert.ok(/⚠=Off/.test(m.label(0)));
   const d2 = m.open(0);
   d2.tap('abool', 'On');
@@ -199,13 +199,13 @@ test('dialog: plugin rows: n and s readings and booleans are alarmable, icons an
 test('component value: members and non-alarmable rows carry no alarm, whatever was stored', () => {
   const a = { op: 'le', value: 10, vibe: true };
   const m = mount([w(2, 31, a), w(30, 31, a), { rotating: true, interval: 3, members: [w(2, 31, a), w(10, 31, a)] },
-    w(38, 31, { op: 'eq', value: 0, show: 'alarm' }), w(2, 31, { op: 'le', value: 10 })], { catalogue: SAMPLE_CATALOGUE });
+    w(38, 31, { op: 'eq', value: 0, place: 'blank' }), w(2, 31, { op: 'le', value: 10 })], { catalogue: SAMPLE_CATALOGUE });
   const v = m.value();
   assert.deepStrictEqual(v[0].alarm, a);
   assert.strictEqual(v[1].alarm, undefined);
   assert.strictEqual(v[2].members[0].alarm, undefined);
   assert.strictEqual(v[2].members[1].alarm, undefined);
-  assert.deepStrictEqual(v[3].alarm, { op: 'eq', value: 0, show: 'alarm' });
+  assert.deepStrictEqual(v[3].alarm, { op: 'eq', value: 0, place: 'blank' });
   assert.strictEqual(v[4].alarm, undefined, 'an alarm without a signal is dropped');
 });
 
@@ -238,9 +238,9 @@ function records(bytes) {
 }
 
 test('widgetAlarmsToPayload: 7-byte records, op / signal bits, milli-units little-endian', () => {
-  const b = widgetAlarmsToPayload([[w(2, 31, { op: 'le', value: 10, border: true, vibe: true, highlight: true, show: 'alarm' })], [], []]);
+  const b = widgetAlarmsToPayload([[w(2, 31, { op: 'le', value: 10, border: true, vibe: true, highlight: true, place: 'blank' })], [], []]);
   assert.deepStrictEqual(b, [0, 0, (1 << 5) | 1 | 2 | 4 | 8, 0x10, 0x27, 0, 0]);   // 10000 = 0x2710
-  const e = widgetAlarmsToPayload([[], [w(22, 31, { op: 'lt', value: 1.5, show: 'alarm' })], [w(38, 31, { op: 'eq', value: 0, vibe: true })]]);
+  const e = widgetAlarmsToPayload([[], [w(22, 31, { op: 'lt', value: 1.5, place: 'blank' })], [w(38, 31, { op: 'eq', value: 0, vibe: true })]]);
   assert.deepStrictEqual(records(e), [{ list: 1, slot: 0, op: 0, sig: 4, milli: 1500 }, { list: 2, slot: 0, op: 2, sig: 2, milli: 0 }]);
   const neg = records(widgetAlarmsToPayload([[w(12, 31, { op: 'gt', value: -2.5, border: true })], [], []]));
   assert.deepStrictEqual(neg, [{ list: 0, slot: 0, op: 4, sig: 1, milli: -2500 }]);
@@ -298,7 +298,7 @@ test('applyWidgetLists: WidgetAlarms follows the allocation (plugin rows keep th
   const settings = {
     WidgetListCenter: [w(2, 31, { op: 'le', value: 10, vibe: true })],
     WidgetList: [w(0), { id: 'p', sel, ident: 'unit', font: 31, alarm: { op: 'lt', value: -10, border: true } },
-      { id: 'p', sel: icon, ident: 'iconly', font: 31, alarm: { op: 'lt', value: 1, border: true } }, w(38, 31, { op: 'eq', value: 0, show: 'alarm' })],
+      { id: 'p', sel: icon, ident: 'iconly', font: 31, alarm: { op: 'lt', value: 1, border: true } }, w(38, 31, { op: 'eq', value: 0, place: 'blank' })],
     WidgetListRight: [],
   };
   const r = applyWidgetLists(settings, memStore());
@@ -309,29 +309,53 @@ test('applyWidgetLists: WidgetAlarms follows the allocation (plugin rows keep th
   assert.strictEqual(none.dict.WidgetAlarms, undefined);
 });
 
-test('a stored replace: "widget" / "empty" (the retired Replace) migrates to show: "alarm", idempotently; the payload never sets bit 16', () => {
+test('cleanAlarm: place blank / hidden / replace kept; show: "alarm" and the retired replace field migrate to place "blank", idempotently', () => {
+  ['blank', 'hidden', 'replace'].forEach((p) => {
+    assert.deepStrictEqual(dlg.cleanAlarm({ op: 'eq', value: 0, place: p }, 'b'), { op: 'eq', value: 0, place: p });
+  });
+  assert.deepStrictEqual(dlg.cleanAlarm({ op: 'eq', value: 0, vibe: true, place: 'sideways' }, 'b'), { op: 'eq', value: 0, vibe: true }, 'unknown = Always');
   const emp = dlg.cleanAlarm({ op: 'eq', value: 0, replace: 'empty', vibe: true }, 'b');
-  assert.deepStrictEqual(emp, { op: 'eq', value: 0, vibe: true, show: 'alarm' });
+  assert.deepStrictEqual(emp, { op: 'eq', value: 0, vibe: true, place: 'blank' });
   assert.deepStrictEqual(dlg.cleanAlarm(emp, 'b'), emp, 'idempotent');
-  assert.ok(!('replace' in emp));
-  assert.deepStrictEqual(dlg.cleanAlarm({ op: 'eq', value: 0, vibe: true, show: 'always' }, 'b'), { op: 'eq', value: 0, vibe: true }, 'only show: "alarm" counts');
-  const once = dlg.cleanAlarm({ op: 'eq', value: 0, replace: 'widget' }, 'b');
-  assert.deepStrictEqual(once, { op: 'eq', value: 0, show: 'alarm' });
-  assert.deepStrictEqual(dlg.cleanAlarm(once, 'b'), once);
-  const b = widgetAlarmsToPayload([[w(2, 31, { op: 'le', value: 10, replace: 'widget' })], [], []]);
-  assert.strictEqual(b[2] & 16, 0);
-  assert.strictEqual(b[2] & 4, 4);
+  assert.ok(!('replace' in emp) && !('show' in emp));
+  const sh = dlg.cleanAlarm({ op: 'eq', value: 0, show: 'alarm' }, 'b');
+  assert.deepStrictEqual(sh, { op: 'eq', value: 0, place: 'blank' });
+  assert.deepStrictEqual(dlg.cleanAlarm(sh, 'b'), sh);
+  assert.deepStrictEqual(dlg.cleanAlarm({ op: 'eq', value: 0, replace: 'widget' }, 'b'), { op: 'eq', value: 0, place: 'blank' });
+  assert.deepStrictEqual(dlg.cleanAlarm({ op: 'eq', value: 0, vibe: true, show: 'always' }, 'b'), { op: 'eq', value: 0, vibe: true });
+  assert.strictEqual(dlg.cleanAlarm({ op: 'le', value: 10, replace: 'both' }, 'n'), null);
 });
 
-test('dialog: Show "Only on alarm" keeps the slot: the hint says so; Always clears the field (and a stale replace)', () => {
-  const rows = dlg.alarmRows(w(38, 31, { op: 'eq', value: 0, show: 'alarm' }), '');
-  const arep = rows.filter((r) => r.key === 'arep')[0];
-  assert.strictEqual(arep.hint, 'Keeps its place; blank until the alarm is on.');
-  const always = dlg.alarmRows(w(38, 31, { op: 'eq', value: 0, vibe: true }), '').filter((r) => r.key === 'arep')[0];
-  assert.strictEqual(always.hint, '');
+test('payload: the placement is bits 2 and 4 of the signals byte (Always 0, Blank 4, Hidden 16, Replace 20); old show / replace rows read as Blank', () => {
+  const sig = (a) => widgetAlarmsToPayload([[w(2, 31, Object.assign({ op: 'le', value: 10, vibe: true }, a))], [], []])[2] & 31;
+  assert.strictEqual(sig({}), 2);
+  assert.strictEqual(sig({ place: 'blank' }), 2 | 4);
+  assert.strictEqual(sig({ place: 'hidden' }), 2 | 16);
+  assert.strictEqual(sig({ place: 'replace' }), 2 | 20);
+  assert.strictEqual(sig({ place: 'replace', border: true, highlight: true }), 1 | 2 | 8 | 20);
+  assert.strictEqual(sig({ show: 'alarm' }), 2 | 4);
+  assert.strictEqual(sig({ replace: 'widget' }), 2 | 4, 'never bit 16 alone');
+});
+
+test('dialog: the Placement row has four chips and a hint per choice (none for Always); picking one stores place, Always clears it', () => {
+  const hint = (place) => dlg.alarmRows(w(38, 31, Object.assign({ op: 'eq', value: 0, vibe: true }, place ? { place } : {})), '').filter((r) => r.key === 'arep')[0];
+  const row = hint('blank');
+  assert.strictEqual(row.label, 'Placement');
+  assert.deepStrictEqual(row.chips.map((c) => c.label), ['Always', 'Blank until alarm', 'Hidden until alarm', 'Replaces above on alarm']);
+  assert.strictEqual(hint('blank').hint, 'Keeps its place; blank until the alarm is on.');
+  assert.strictEqual(hint('hidden').hint, 'Takes no space until the alarm is on; the column re-flows.');
+  assert.strictEqual(hint('replace').hint, 'Shown in the slot of the widget above while the alarm is on; several rotate each minute.');
+  assert.strictEqual(hint('').hint, '');
   const { m, d } = open([w(38, 31, { op: 'eq', value: 0, vibe: true, replace: 'empty' })]);
-  assert.deepStrictEqual(d.on('arep'), ['Only on alarm'], 'a stored replace shows as Only on alarm');
+  assert.deepStrictEqual(d.on('arep'), ['Blank until alarm'], 'a stored replace shows as Blank until alarm');
+  d.tap('arep', 'Replaces above on alarm');
+  assert.deepStrictEqual(d.on('arep'), ['Replaces above on alarm']);
+  d.tap('arep', 'Hidden until alarm');
   d.tap('arep', 'Always');
   d.done().click();
   assert.deepStrictEqual(m.value()[0].alarm, { op: 'eq', value: 0, vibe: true });
+  const r2 = open([w(38, 31, { op: 'eq', value: 0, vibe: true })]);
+  r2.d.tap('arep', 'Hidden until alarm');
+  r2.d.done().click();
+  assert.deepStrictEqual(r2.m.value()[0].alarm, { op: 'eq', value: 0, vibe: true, place: 'hidden' });
 });

@@ -46,14 +46,15 @@ int main(void) {
   // an unknown op is never active
   assert(!AlarmCalc_active(5, 0, true, 0));
   assert(!AlarmCalc_active(255, 0, true, 0));
-  // signal bits are distinct, within the 5-bit field
-  assert((ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_SHOW_ON_ALARM | ALARM_SIG_HIGHLIGHT | ALARM_SIG_REPLACE) == ALARM_SIG_MASK);
-  // "Only on alarm": hidden exactly while its alarm is inactive; other signals never hide
-  assert(AlarmCalc_hidden(ALARM_SIG_SHOW_ON_ALARM, false));
-  assert(!AlarmCalc_hidden(ALARM_SIG_SHOW_ON_ALARM, true));
-  assert(!AlarmCalc_hidden(ALARM_SIG_BORDER | ALARM_SIG_HIGHLIGHT, false));
-  assert(AlarmCalc_hidden(ALARM_SIG_SHOW_ON_ALARM | ALARM_SIG_BORDER, false));
-  assert(!AlarmCalc_hidden(0, false));
+  // signal bits are distinct, within the 5-bit field; the placement is bits 2 and 4
+  assert((ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_HIGHLIGHT | ALARM_PLACE_MASK) == ALARM_SIG_MASK);
+  assert(ALARM_PLACE_BLANK == 4 && ALARM_PLACE_HIDDEN == 16 && ALARM_PLACE_REPLACE == 20);
+  assert((ALARM_PLACE_BLANK | ALARM_PLACE_HIDDEN) == ALARM_PLACE_REPLACE);
+  assert(AlarmCalc_place(0) == ALARM_PLACE_ALWAYS);
+  assert(AlarmCalc_place(ALARM_SIG_BORDER | ALARM_SIG_HIGHLIGHT) == ALARM_PLACE_ALWAYS);
+  assert(AlarmCalc_place(0x1F) == ALARM_PLACE_REPLACE);
+  assert(AlarmCalc_place(ALARM_PLACE_BLANK | ALARM_SIG_VIBE) == ALARM_PLACE_BLANK);
+  assert(AlarmCalc_place(ALARM_PLACE_HIDDEN | ALARM_SIG_BORDER) == ALARM_PLACE_HIDDEN);
   printf("test_alarm_calc: OK\n");
   return 0;
 }

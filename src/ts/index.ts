@@ -150,6 +150,12 @@ function migrateStoredConfig(): any {
       window.localStorage.setItem('alarms_migrated', '1');
       changed = true;
     }
+    // The alarm placement moved to bits 2 + 4 of the signals byte (bit 16 used to mean Blank): push the lists
+    // + alarms once more, so any old bit-16 records on the watch are overwritten. Only for a saved config.
+    if (window.localStorage.getItem('alarm_place_pushed') !== '1') {
+      if (['WidgetListCenter', 'WidgetList', 'WidgetListRight'].some((k) => Array.isArray(stored[k]))) { changed = true; }
+      window.localStorage.setItem('alarm_place_pushed', '1');
+    }
     if (changed) {
       window.localStorage.setItem('clay-settings', JSON.stringify(stored));
       return stored;

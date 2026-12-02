@@ -214,7 +214,8 @@ export function widgetListToPayload(list: any): number[] {
 // row: list (0 centre, 1 left, 2 right), slot index in the SANITIZED payload of that list, (op << 5) |
 // signals, int32 threshold in milli-units, little-endian. `lists` = the three lists in that order
 // (after the plugin slot allocation, as for widgetListToPayload). Rotating groups carry no alarm.
-const SIG_BORDER = 1, SIG_VIBE = 2, SIG_SHOW_ON_ALARM = 4, SIG_HIGHLIGHT = 8;   // bit 16 (the retired Widget above target) is never sent
+// Placement = bits 2 and 4: none Always, 4 Blank, 16 Hidden, 20 Replace.
+const SIG_BORDER = 1, SIG_VIBE = 2, SIG_HIGHLIGHT = 8, PLACE_BITS: any = { blank: 4, hidden: 16, replace: 20 };
 const MAX_ALARM_RECORDS = 48;
 export function widgetAlarmsToPayload(lists: any[]): number[] {
   const out: number[] = [];
@@ -229,7 +230,9 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
       if (a.border) { sig |= SIG_BORDER; }
       if (a.vibe) { sig |= SIG_VIBE; }
       if (a.highlight) { sig |= SIG_HIGHLIGHT; }
-      if (a.show === 'alarm') { sig |= SIG_SHOW_ON_ALARM; }
+      // a row saved before `place` existed: show: 'alarm' / replace: 'empty' read as Blank
+      const place = a.place || ((a.show === 'alarm' || a.replace === 'widget' || a.replace === 'empty') ? 'blank' : '');
+      if (PLACE_BITS[place]) { sig |= PLACE_BITS[place]; }
       let milli = Math.round(a.value * 1000);
       if (milli > 2147483647) { milli = 2147483647; } else if (milli < -2147483648) { milli = -2147483648; }
       const u = milli >>> 0;

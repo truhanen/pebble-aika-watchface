@@ -75,7 +75,7 @@ function insertRow(list: any[], row: any, at: number | undefined): number {
 }
 
 function alarmRow(id: number, ident: string, alarm: any): any {
-  alarm.show = 'alarm';   // Only on alarm: the row reserves its slot permanently, blank until the alarm is on
+  alarm.place = 'blank';   // Blank until alarm: the row reserves its slot permanently, blank until the alarm is on
   return { id: id, ident: ident, font: 31, alarm: alarm };
 }
 

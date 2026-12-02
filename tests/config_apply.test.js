@@ -162,9 +162,25 @@ test('ready on a fresh install or an up-to-date config sends nothing', () => {
   const freshAgain = loadIndex(fresh.ls);
   freshAgain.handlers.ready({ ready: true });
   assert.strictEqual(freshAgain.sent.length, 0);
-  const current = loadIndex({ alarms_migrated: '1', 'clay-settings': JSON.stringify({ WidgetList: [old(10, 'icon')] }) });
+  const current = loadIndex({ alarms_migrated: '1', alarm_place_pushed: '1', 'clay-settings': JSON.stringify({ WidgetList: [old(10, 'icon')] }) });
   current.handlers.ready({ ready: true });
   assert.strictEqual(current.sent.length, 0);
+});
+
+test('ready re-pushes the lists + alarms once after the placement bits changed (flag alarm_place_pushed), not without a saved config', () => {
+  const clay = { WidgetList: [old(10, 'icon'), { id: 38, ident: 'iconly', font: 31, alarm: { op: 'eq', value: 0, place: 'hidden' } }] };
+  const p = loadIndex({ alarms_migrated: '1', 'clay-settings': JSON.stringify(clay) });
+  p.handlers.ready({ ready: true });
+  assert.strictEqual(p.sent.length, 1);
+  assert.deepStrictEqual(p.sent[0].msg.WidgetAlarms, [1, 1, (2 << 5) | 16, 0, 0, 0, 0]);
+  assert.strictEqual(p.ls.alarm_place_pushed, '1');
+  const again = loadIndex(p.ls);
+  again.handlers.ready({ ready: true });
+  assert.strictEqual(again.sent.length, 0);
+  const none = loadIndex({ alarms_migrated: '1' });
+  none.handlers.ready({ ready: true });
+  assert.strictEqual(none.sent.length, 0);
+  assert.strictEqual(none.ls.alarm_place_pushed, '1');
 });
 
 test('plugins.updatePlugins(…, fresh): Aika\'s own selections subscribe with maxStalenessMs 0, other plugins and a normal poll do not', () => {

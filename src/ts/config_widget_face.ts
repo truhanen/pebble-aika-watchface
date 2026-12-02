@@ -5,13 +5,13 @@
    lists, where the widgets are chosen, ordered, added and removed. The three `widgetList` components
    (config_widget_list.ts, option `face: true`) keep the lists and the picker dialog and register an api on
    window.__aikaWl[pos] ('left' | 'right' | 'center'); this component only draws and dispatches:
-     - the stage: one SVG, 200x228 watch px (scaled to the page width), the widgets placed by the ported
+     - the stage: one SVG, 200x228 watch px (scaled to the page width, at most 1.25x), the widgets placed by the ported
        watch layout (face_layout.ts) with what they show (face_values.ts: the phone clock, the last plugin
        values, samples for the watch-only readings), text widths measured with stand-in browser fonts
        (face_render.ts holds the pure model: dims, alarm placement, which slots are drawn);
      - tapping a widget selects it; the panel below shows its summary row (the widgetList's own markup, via
-       api.renderPanel), Edit / move / remove, and steps through the column in list order (reaches the
-       widgets that are not drawn: Hidden / Replace while their alarm is off, and the ones that do not fit);
+       api.renderPanel; tapping it opens the dialog) with ▲ ▼ ✕ on the same line. Hidden / Replace widgets
+       are drawn (so tappable) with "Show as if alarms are on"; the ones that do not fit are drawn faded;
      - "+ Left / Center / Right" under the stage append an Empty slot and open the dialog.
    The foreground / background follow the Colors section (SettingColorTime / SettingColorBG). The component
    has no messageKey, so nothing of it reaches the save payload.
@@ -1124,7 +1124,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   let selPos = '';
   let selIdx = -1;
   const state: any = { simulate: false };   // what the render reads besides the lists and the settings
-  let scale = 1.5;
+  const MAX_SCALE = 1.25;   // about 250 css px wide: room around the face on a phone (it filled the width at 1.5+)
+  let scale = MAX_SCALE;
   let canvasCtx: any = null;
   const widths: any = {};
 
@@ -1368,23 +1369,19 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     panel.innerHTML = '<div class="wf-title">' + POS_LABEL[selPos].toUpperCase() + ' &middot; ' + (selIdx + 1) + ' / ' + n + ' &middot; ' +
       esc(c.api.label(selIdx)) + (sample ? ' <span class="wf-note">sample value</span>' : '') + '</div>' +
       (note !== '' ? '<div class="wf-note">' + esc(note) + '</div>' : '') +
-      '<div class="wf-sumhost"></div>' +
-      '<div class="wf-btns">' +
-      '<button type="button" data-act="prev" title="Previous widget in the list"' + (selIdx === 0 ? ' disabled' : '') + '>&#8249;</button>' +
-      '<button type="button" data-act="edit" title="Change the widget">Edit</button>' +
-      '<button type="button" data-act="up" title="Move up"' + (selIdx === 0 ? ' disabled' : '') + '>&#9650;</button>' +
-      '<button type="button" data-act="down" title="Move down"' + (selIdx === n - 1 ? ' disabled' : '') + '>&#9660;</button>' +
-      '<button type="button" data-act="del" title="Remove">&#10005;</button>' +
-      '<button type="button" data-act="next" title="Next widget in the list"' + (selIdx === n - 1 ? ' disabled' : '') + '>&#8250;</button>' +
-      '</div>';
-    c.api.renderPanel(selIdx, panel.querySelector('.wf-sumhost') as HTMLElement);
+      '<div class="wf-sumhost"></div>';
+    const buttons =
+      '<button type="button" class="wl-up" data-act="up" title="Move up"' + (selIdx === 0 ? ' disabled' : '') + '>&#9650;</button>' +
+      '<button type="button" class="wl-down" data-act="down" title="Move down"' + (selIdx === n - 1 ? ' disabled' : '') + '>&#9660;</button>' +
+      '<button type="button" class="wl-del" data-act="del" title="Remove">&#10005;</button>';
+    c.api.renderPanel(selIdx, panel.querySelector('.wf-sumhost') as HTMLElement, buttons);
   }
 
   // Redraw the stage and the panel from the lists, the settings and `state`.
   function render(): void {
     if (!started || !allRegistered()) { return; }
     const w = root.clientWidth;
-    if (w > 0) { scale = Math.max(1, Math.min(2, Math.floor(w / FL_SCREEN_W * 100) / 100)); }
+    if (w > 0) { scale = Math.max(1, Math.min(MAX_SCALE, Math.floor(w / FL_SCREEN_W * 100) / 100)); }
     const m = buildAll();
     if (!validSel(m)) { selPos = ''; selIdx = -1; }
     (root.querySelector('.wf-sim input') as HTMLInputElement).checked = !!state.simulate;
@@ -1401,9 +1398,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const api = registry(selPos);
     if (!api || selIdx < 0) { return; }
     const n = api.slots().length;
-    if (name === 'edit') { api.edit(selIdx); }
-    else if (name === 'prev' || name === 'next') { selIdx = frStep(n, selIdx, name === 'prev' ? -1 : 1); render(); }
-    else if (name === 'up' || name === 'down') { selIdx = api.move(selIdx, name === 'up' ? -1 : 1); render(); }
+    if (name === 'up' || name === 'down') { selIdx = api.move(selIdx, name === 'up' ? -1 : 1); render(); }
     else if (name === 'del') {
       const gone = selIdx;
       selIdx = frAfterRemove(n - 1, gone);   // set first: the redraw the removal triggers must find a valid selection
@@ -1478,9 +1473,9 @@ const widgetFaceComponent = {
     '.wf-note{color:#ffd24d;font-size:.72rem;font-weight:normal}' +
     '.wf-hint{color:#bbb;font-size:.8rem}' +
     '.wf-sumhost{margin:4px 0 6px 0}' +
-    '.wf-btns{display:flex;gap:4px}' +
-    '.wf-btns button{flex:1 1 0;min-width:0;width:auto;height:2.4rem;margin:0;padding:0;font-size:.85rem;line-height:1;border-radius:.3rem}' +
-    '.wf-btns button[disabled]{opacity:.35}',
+    // the summary shows only the widget's name here: no font / identifier / header letters
+    '.wf-sumhost .wl-fnt,.wf-sumhost .wl-idt,.wf-sumhost .wl-hdr{display:none}' +
+    '.wf-sumhost button[disabled]{opacity:.35}',
   manipulator: {
     // Nothing to store: no messageKey, so Clay never serialises it.
     get: function(this: any): any { return ''; },

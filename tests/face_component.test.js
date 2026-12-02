@@ -236,22 +236,23 @@ test('face: tapping a widget selects it; the panel shows its position, label and
     assert.strictEqual(m.title(), 'LEFT · 7 / 8 · HEALTH steps sample value');
     assert.ok(m.panel().querySelector('.wl-sum'), 'the list row markup');
     assert.ok(m.svg().querySelector('rect[stroke="#ff4700"]'), 'outline of the selection');
-    assert.ok(m.btn('prev') && m.btn('next') && m.btn('edit') && m.btn('up') && m.btn('down') && m.btn('del'));
+    assert.ok(m.btn('up') && m.btn('down') && m.btn('del'));
+    assert.ok(!m.btn('prev') && !m.btn('next') && !m.btn('edit'), 'no Edit / ‹ / ›');
+    assert.ok(m.panel().querySelector('.wl-main .wl-sum + button[data-act="up"]'), '▲ ▼ ✕ on the summary line');
     fire(m, m.hit('center', 0));
     assert.strictEqual(m.title(), 'CENTER · 1 / 2 · DATE wkday dd');
     assert.ok(!/sample/.test(m.title()), 'a date is no sample');
     fire(m, m.hit('right', 7));
     assert.ok(/^RIGHT · 8 \/ 8 · HEALTH heart rate/.test(m.title()));
-    assert.strictEqual(m.btn('next').disabled, true);
     assert.strictEqual(m.btn('down').disabled, true);
   } finally { m.close(); }
 });
 
-test('face: Edit opens the dialog for the selected slot and the face redraws after Done', () => {
+test('face: tapping the summary opens the dialog for the selected slot and the face redraws after Done', () => {
   const m = fh.mount();
   try {
     fire(m, m.hit('right', 7));
-    fire(m, m.btn('edit'));
+    fire(m, m.panel().querySelector('.wl-sum'));
     const d = lh.dialogOf(m.doc);
     assert.ok(d);
     d.pick('BATTERY days left');
@@ -284,20 +285,16 @@ test('face: up / down move the widget and keep it selected; remove selects its n
   } finally { m.close(); }
 });
 
-test('face: ‹ › step through the list order, also over widgets that are not drawn', () => {
+test('face: a Hidden widget is not drawn until "Show as if alarms are on"; then it can be selected', () => {
   const alarm = { op: 'lt', value: 10, highlight: true };
   const left = [nat(35, 'none'), nat(2, 'none', { alarm: Object.assign({ place: 'hidden' }, alarm) }), nat(10, 'none')];
   const m = fh.mount({ lists: { left, right: [], center: [] } });
   try {
     assert.strictEqual(m.hits().filter((h) => h.getAttribute('data-pos') === 'left').length, 2, 'the hidden one is not drawn');
-    fire(m, m.hit('left', 0));
-    fire(m, m.btn('next'));
+    m.self._wfState.simulate = true; m.self._wfRender();
+    assert.strictEqual(m.hits().filter((h) => h.getAttribute('data-pos') === 'left').length, 3);
+    fire(m, m.hit('left', 1));
     assert.ok(/LEFT · 2 \/ 3 · BATTERY/.test(m.title()), m.title());
-    assert.ok(/Hidden until its alarm is on/.test(m.panel().textContent));
-    fire(m, m.btn('next'));
-    assert.ok(/LEFT · 3 \/ 3/.test(m.title()));
-    fire(m, m.btn('prev')); fire(m, m.btn('prev'));
-    assert.ok(/LEFT · 1 \/ 3/.test(m.title()));
   } finally { m.close(); }
 });
 

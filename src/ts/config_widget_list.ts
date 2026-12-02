@@ -1965,15 +1965,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // Render the one-slot panel (the tappable summary, and a rotating group's interval + members) into `el`
-  // and wire it: the same markup and classes as a row of the normal list (rowHtml minus the ▲ ▼ ✕ buttons).
-  function renderPanel(idx: number, el: HTMLElement): void {
+  // and wire it: the same markup and classes as a row of the normal list. `buttons` (the face's ▲ ▼ ✕, optional) is
+  // put on the summary's line; their clicks bubble up to the caller.
+  function renderPanel(idx: number, el: HTMLElement, buttons?: string): void {
     const slot = slots[idx];
     if (!slot) { el.innerHTML = ''; return; }
     const opts = currentOptions();
     const cat = getCatalogue();
     const isRot = !!slot.rotating;
     let html = '<div class="wl-row"><div class="wl-main">' +
-      (isRot ? summaryHtml('🔁 Rotating', null) : summaryHtml(entryLabel(slot, opts, cat), slot)) + '</div>';
+      (isRot ? summaryHtml('🔁 Rotating', null) : summaryHtml(entryLabel(slot, opts, cat), slot)) + (typeof buttons === 'string' ? buttons : '') + '</div>';
     if (isRot) {
       const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
       html += groupHtml(iv, Array.isArray(slot.members) ? slot.members : [], opts, cat);

@@ -70,7 +70,7 @@ function mount(opts) {
   (handlers.afterBuild || []).forEach((fn) => fn());
   const by = (pos) => lists.filter((l) => l.pos === pos)[0];
   return {
-    dom, win, doc, face, lists, by, settings, sItems, clayConfig, handlers,
+    dom, win, doc, face, self: face.self, lists, by, settings, sItems, clayConfig, handlers,
     root: face.root,
     value: (pos) => listComp.manipulator.get.call(by(pos).self),
     changes: (pos) => by(pos).changes,

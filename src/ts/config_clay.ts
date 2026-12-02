@@ -154,9 +154,9 @@ const config = [
         '<b>right edge</b> of the screen, laid out as on the watch (the fonts are stand-ins, so widths are ' +
         'approximate). It uses the phone\'s clock and the last values of the plugin widgets; steps, heart rate, ' +
         'sleep and battery show typical <b>sample values</b>. Dashed outlines are empty widgets. ' +
-        '<b>Tap a widget</b> to select it: the panel under the face shows it and has <b>Edit</b>, ▲ / ▼ ' +
-        '(move), ✕ (remove) and ‹ / › to step through the column in list order (this also reaches ' +
-        'widgets that are not drawn, such as ones hidden until an alarm). <b>+ Left / Center / Right</b> add ' +
+        '<b>Tap a widget</b> to select it: the panel under the face shows it with ▲ / ▼ (move) and ✕ (remove); ' +
+        'tap its name to change it. Widgets hidden until an alarm can be selected with <b>Show as if alarms ' +
+        'are on</b>. <b>+ Left / Center / Right</b> add ' +
         'a widget to that column. <b>Show as if alarms are on</b> under the face pretends every alarm is active: ' +
         'Blank and Hidden widgets appear, replacers take their slots, highlights and the border are drawn. Each column is laid out top to bottom, spread ' +
         'evenly between the top and bottom of the screen (a single widget sits in the ' +

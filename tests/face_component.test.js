@@ -233,17 +233,20 @@ test('face: tapping a widget selects it; the panel shows its position, label and
   const m = fh.mount();
   try {
     fire(m, m.hit('left', 6));
-    assert.strictEqual(m.title(), 'LEFT · 7 / 8 · HEALTH steps sample value');
+    assert.strictEqual(m.title(), 'LEFT · 7 / 8 sample value');
+    assert.strictEqual(m.sum(), 'HEALTH steps');
     assert.ok(m.panel().querySelector('.wl-sum'), 'the list row markup');
     assert.ok(m.svg().querySelector('rect[stroke="#ff4700"]'), 'outline of the selection');
     assert.ok(m.btn('up') && m.btn('down') && m.btn('del'));
     assert.ok(!m.btn('prev') && !m.btn('next') && !m.btn('edit'), 'no Edit / ‹ / ›');
     assert.ok(m.panel().querySelector('.wl-main .wl-sum + button[data-act="up"]'), '▲ ▼ ✕ on the summary line');
     fire(m, m.hit('center', 0));
-    assert.strictEqual(m.title(), 'CENTER · 1 / 2 · DATE wkday dd');
+    assert.strictEqual(m.title(), 'CENTER · 1 / 2');
+    assert.strictEqual(m.sum(), 'DATE wkday dd');
+    assert.strictEqual(m.panel().querySelector('.wl-main .wl-fnt').textContent, 'XL Bitham', 'the font as the selector writes it (a default one too)');
     assert.ok(!/sample/.test(m.title()), 'a date is no sample');
     fire(m, m.hit('right', 7));
-    assert.ok(/^RIGHT · 8 \/ 8 · HEALTH heart rate/.test(m.title()));
+    assert.ok(/^RIGHT · 8 \/ 8/.test(m.title()) && /^HEALTH heart rate/.test(m.sum()));
     assert.strictEqual(m.btn('down').disabled, true);
   } finally { m.close(); }
 });
@@ -259,7 +262,7 @@ test('face: tapping the summary opens the dialog for the selected slot and the f
     d.done().click();
     assert.strictEqual(m.value('right')[7].id, 22);
     assert.strictEqual(m.changes('right'), 1);
-    assert.ok(/BATTERY days left/.test(m.title()), m.title());
+    assert.ok(/BATTERY days left/.test(m.sum()), m.sum());
   } finally { m.close(); }
 });
 
@@ -269,7 +272,7 @@ test('face: up / down move the widget and keep it selected; remove selects its n
     fire(m, m.hit('left', 1));
     fire(m, m.btn('up'));
     assert.deepStrictEqual(m.value('left').map((e) => e.id), [2, 10, 12]);
-    assert.ok(/LEFT · 1 \/ 3 · BATTERY/.test(m.title()), m.title());
+    assert.ok(/LEFT · 1 \/ 3/.test(m.title()) && /BATTERY/.test(m.sum()), m.title());
     assert.strictEqual(m.btn('up').disabled, true);
     fire(m, m.btn('down'));
     fire(m, m.btn('down'));
@@ -277,7 +280,7 @@ test('face: up / down move the widget and keep it selected; remove selects its n
     assert.ok(/LEFT · 3 \/ 3/.test(m.title()));
     fire(m, m.btn('del'));
     assert.deepStrictEqual(m.value('left').map((e) => e.id), [10, 12]);
-    assert.ok(/LEFT · 2 \/ 2 · HEALTH heart/.test(m.title()), m.title());
+    assert.ok(/LEFT · 2 \/ 2/.test(m.title()) && /HEALTH heart/.test(m.sum()), m.title());
     assert.strictEqual(m.changes('left'), 4);
     fire(m, m.btn('del')); fire(m, m.btn('del'));
     assert.strictEqual(m.title(), '', 'nothing left to select');
@@ -294,7 +297,7 @@ test('face: a Hidden widget is not drawn until "Show as if alarms are on"; then 
     m.self._wfState.simulate = true; m.self._wfRender();
     assert.strictEqual(m.hits().filter((h) => h.getAttribute('data-pos') === 'left').length, 3);
     fire(m, m.hit('left', 1));
-    assert.ok(/LEFT · 2 \/ 3 · BATTERY/.test(m.title()), m.title());
+    assert.ok(/LEFT · 2 \/ 3/.test(m.title()) && /BATTERY/.test(m.sum()), m.title());
   } finally { m.close(); }
 });
 
@@ -303,7 +306,7 @@ test('face: "+ Left" appends an Empty slot, selects it and opens the dialog', ()
   try {
     fire(m, m.add('left'));
     assert.deepStrictEqual(m.value('left').map((e) => e.id), [10, 0]);
-    assert.ok(/LEFT · 2 \/ 2 · EMPTY/.test(m.title()), m.title());
+    assert.ok(/LEFT · 2 \/ 2/.test(m.title()) && /EMPTY/.test(m.sum()), m.title());
     assert.ok(lh.dialogOf(m.doc), 'the dialog is open');
     lh.dialogOf(m.doc).pick('BATTERY percentage');
     lh.dialogOf(m.doc).done().click();
@@ -320,7 +323,7 @@ test('face: a rotating group shows its first member with a badge; the panel has 
   try {
     assert.ok(m.svg().innerHTML.indexOf('&#128257;') !== -1 || m.svg().innerHTML.indexOf('🔁') !== -1, 'badge');
     fire(m, m.hit('left', 0));
-    assert.ok(/LEFT · 1 \/ 1 · 🔁 Rotating/.test(m.title()));
+    assert.ok(/LEFT · 1 \/ 1/.test(m.title()) && /🔁 Rotating/.test(m.sum()));
     const sel = m.panel().querySelector('.wl-int');
     assert.ok(sel);
     sel.value = '4';
@@ -329,7 +332,7 @@ test('face: a rotating group shows its first member with a badge; the panel has 
     assert.strictEqual(m.panel().querySelectorAll('.wl-mem').length, 2);
     m.panel().querySelectorAll('.wl-mdel')[0].click();
     assert.strictEqual(m.value('left')[0].id, 10, 'collapsed to a plain widget');
-    assert.ok(/LEFT · 1 \/ 1 · HEALTH steps/.test(m.title()), m.title());
+    assert.ok(/LEFT · 1 \/ 1/.test(m.title()) && /HEALTH steps/.test(m.sum()), m.title());
   } finally { m.close(); }
 });
 

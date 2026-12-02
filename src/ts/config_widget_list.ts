@@ -1980,6 +1980,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       html += groupHtml(iv, Array.isArray(slot.members) ? slot.members : [], opts, cat);
     }
     el.innerHTML = html + '</div>';
+    // the face shows the font by its full name (size + family): it shapes the layout most
+    const fnts = el.querySelectorAll('.wl-fnt[title]');
+    for (let i = 0; i < fnts.length; i++) {
+      const t = fnts[i].getAttribute('title') || '';
+      if (t.indexOf('Font: ') === 0) { fnts[i].textContent = t.substring(6); }   // as the Font selector writes it: "M Gothic"; a default font too
+    }
     const madd = el.querySelector('.wl-madd') as HTMLElement;
     if (madd && slot.members && slot.members.length >= MAX_MEMBERS) { madd.style.display = 'none'; }
     el.onclick = function(ev: Event) {

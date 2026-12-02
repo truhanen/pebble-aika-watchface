@@ -1366,8 +1366,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       for (let k = 0; k < e.members.length; k++) { if (faceValue(e.members[k], m.now, m.opts, c.ctx.cat).sample) { sample = true; } }
     } else { sample = fv.sample; }
     const note = stateNote(c, selIdx);
-    panel.innerHTML = '<div class="wf-title">' + POS_LABEL[selPos].toUpperCase() + ' &middot; ' + (selIdx + 1) + ' / ' + n + ' &middot; ' +
-      esc(c.api.label(selIdx)) + (sample ? ' <span class="wf-note">sample value</span>' : '') + '</div>' +
+    panel.innerHTML = '<div class="wf-title">' + POS_LABEL[selPos].toUpperCase() + ' &middot; ' + (selIdx + 1) + ' / ' + n +
+      (sample ? ' <span class="wf-note">sample value</span>' : '') + '</div>' +
       (note !== '' ? '<div class="wf-note">' + esc(note) + '</div>' : '') +
       '<div class="wf-sumhost"></div>';
     const buttons =
@@ -1473,8 +1473,9 @@ const widgetFaceComponent = {
     '.wf-note{color:#ffd24d;font-size:.72rem;font-weight:normal}' +
     '.wf-hint{color:#bbb;font-size:.8rem}' +
     '.wf-sumhost{margin:4px 0 6px 0}' +
-    // the summary shows only the widget's name here: no font / identifier / header letters
-    '.wf-sumhost .wl-fnt,.wf-sumhost .wl-idt,.wf-sumhost .wl-hdr{display:none}' +
+    // the summary shows the widget's name and its font (full name); no identifier / header letters
+    '.wf-sumhost .wl-idt,.wf-sumhost .wl-hdr{display:none}' +
+    '.wf-sumhost .wl-fnt{font-size:.75rem}' +
     '.wf-sumhost button[disabled]{opacity:.35}',
   manipulator: {
     // Nothing to store: no messageKey, so Clay never serialises it.

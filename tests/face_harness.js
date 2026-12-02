@@ -78,6 +78,7 @@ function mount(opts) {
     hit: (pos, idx) => face.root.querySelector('.wf-hit[data-pos="' + pos + '"][data-idx="' + idx + '"]'),
     panel: () => face.root.querySelector('.wf-panel'),
     title: () => { const t = face.root.querySelector('.wf-title'); return t ? t.textContent : ''; },
+    sum: () => { const l = face.root.querySelector('.wf-sumhost .wl-main .wl-lbl'); return l ? l.textContent : ''; },
     btn: (act) => face.root.querySelector('button[data-act="' + act + '"]'),
     add: (pos) => face.root.querySelector('.wf-add[data-pos="' + pos + '"]'),
     svg: () => face.root.querySelector('svg'),

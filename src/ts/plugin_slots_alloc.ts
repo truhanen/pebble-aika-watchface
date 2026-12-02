@@ -13,7 +13,8 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, selHasIcon, iconPxFor, normFont, ICON_PX_LARGE, migrateLegacyList, fmtFromLegacy, cleanAlarm, alarmKind, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { cleanSel, selKey, collectSels, selHasIcon, iconPxFor, normFont, ICON_PX_LARGE, migrateLegacyList, fmtFromLegacy, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { pluginHeaderText } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 import { normalizeRows as normalizeCoinRows, labelFor as coinLabel } from './crypto_parse';
 import { normalizeRows as normalizeCurrencyRows, labelFor as pairLabel } from './currency_parse';
@@ -56,6 +57,10 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   const out: any = { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };
   const alarm = sel ? cleanAlarm(e.alarm, alarmKind({ id: 'p', sel: sel })) : null;   // numeric, statistic or On / Off readings only
   if (alarm) { out.alarm = alarm; }
+  // The header, composed here while the selection (and its label snapshot) is still known: {parts, font, text}.
+  const header = cleanHeader(e.header, true);
+  const text = header ? pluginHeaderText(e.sel, header.parts) : '';
+  if (header && text !== '') { header.text = text; out.header = header; }
   return out;
 }
 

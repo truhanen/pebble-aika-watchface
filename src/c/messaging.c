@@ -8,6 +8,7 @@
 #include "widget_list.h"
 #include "test_hooks.h"
 #include "alarms.h"
+#include "headers.h"
 
 void (*message_processed_callback)(void);
 
@@ -105,6 +106,7 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *decimalSeparator_tuple = dict_find(iterator, MESSAGE_KEY_SettingDecimalSep);
 
   Tuple *alarms_tuple = dict_find(iterator, MESSAGE_KEY_WidgetAlarms);
+  Tuple *headers_tuple = dict_find(iterator, MESSAGE_KEY_WidgetHeaders);
 
   if(timeColor_tuple != NULL) {
     settings.timeColor = GColorFromHEX(timeColor_tuple->value->int32);
@@ -211,6 +213,12 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     Alarms_set(alarms_tuple->value->data, alarms_tuple->length);
   } else if (widgetList_tuple || rightWidgetList_tuple || centerWidgetList_tuple) {
     Alarms_set(NULL, 0);
+  }
+  // The header records (WidgetHeaders) likewise: lists without the key mean no headers.
+  if (headers_tuple != NULL && headers_tuple->type == TUPLE_BYTE_ARRAY) {
+    Headers_set(headers_tuple->value->data, headers_tuple->length);
+  } else if (widgetList_tuple || rightWidgetList_tuple || centerWidgetList_tuple) {
+    Headers_set(NULL, 0);
   }
 
   if(altclockName_tuple != NULL) {

@@ -12,6 +12,7 @@
 #include "night_window_calc.h"
 #include "theme.h"
 #include "alarms.h"
+#include "headers.h"
 #include "test_hooks.h"
 
 // windows and layers
@@ -397,6 +398,7 @@ static void init() {
   // init settings
   Settings_init();
   Alarms_init();   // the persisted alarm records; seeded silently at the first draw
+  Headers_init();  // the persisted widget header records
 
   // Resolve the palette so the very first paint (before redrawScreen ever runs) is
   // already correct.

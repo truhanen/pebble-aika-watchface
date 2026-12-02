@@ -278,7 +278,101 @@ static void test_descender_extent(void) {
   assert(vp.icon_top == 3);
 }
 
+// Headers: the line above a value (wl_header_*, WlItemDims.head_h / head_w, the unit top-aligned, wl_header_x).
+static void test_header(void) {
+  const WidgetFontMetrics *m0 = wl_metrics(0);
+  // the height: capital tops to the baseline, down to the descender line when the text has one; 0 = no text
+  assert(wl_header_height(0, "") == 0 && wl_header_height(0, NULL) == 0);
+  assert(wl_header_height(0, "Battery") == m0->desc_bottom - m0->cap_top);   // y descends
+  assert(wl_header_height(0, "Heart") == m0->base - m0->cap_top);
+  assert(wl_header_height(0, "Heart") == 9 && wl_header_height(0, "Steps") == 11);
+  assert(wl_header_baseline(0) == m0->base - m0->cap_top);
+  assert(wl_header_height(5, "Heart") == wl_metrics(5)->base - wl_metrics(5)->cap_top);
+
+  // an item with a header: the extent grows by head_h + gap above the ink; no header: untouched
+  WlItemDims plain = { 5, 30, 18, 0, 0, false, false, false, 0, 0 };
+  WlItemDims hd = plain;
+  hd.head_h = 9; hd.head_w = 24;
+  int t, b;
+  wl_item_extent(&plain, &t, &b);
+  assert(t == 0 && b == 18);
+  wl_item_extent(&hd, &t, &b);
+  assert(t == -(9 + WL_HEAD_GAP) && b == 18);
+  assert(wl_item_height(&hd) == 18 + 9 + WL_HEAD_GAP);
+  WlVPlace vp;
+  wl_place_v(&hd, wl_item_height(&hd), &vp);
+  assert(vp.head_top == 0 && vp.ink_top == 9 + WL_HEAD_GAP);            // header at the slot top, ink below it
+  wl_place_v(&plain, 18, &vp);
+  assert(vp.ink_top == 0 && vp.head_top == 0);                           // unchanged without a header
+  // a taller slot (a rotating group's tallest member): the ink is centred below the header's room, the header stays on it
+  wl_place_v(&hd, wl_item_height(&hd) + 6, &vp);
+  assert(vp.ink_top == 9 + WL_HEAD_GAP + 3 && vp.head_top == 3);
+
+  // an icon (23 px) beside the value: top-aligned with the ink top, not centred; the extent follows
+  WlItemDims ic = { 5, 30, 18, 23, 23, false, false, false, 9, 24 };
+  wl_item_extent(&ic, &t, &b);
+  assert(t == -(9 + WL_HEAD_GAP) && b == 23);                            // icon from 0 to 23 under the header
+  assert(wl_item_height(&ic) == 23 + 9 + WL_HEAD_GAP);
+  wl_place_v(&ic, wl_item_height(&ic), &vp);
+  assert(vp.head_top == 0 && vp.ink_top == 11 && vp.icon_top == vp.ink_top);
+  // the same item without the header: the icon is centred on the ink (3 px above it)
+  ic.head_h = 0; ic.head_w = 0;
+  wl_place_v(&ic, wl_item_height(&ic), &vp);
+  assert(vp.icon_top == 0 && vp.ink_top == 3);
+
+  // an inline unit (bpm, 5 / Gothic 14) is top-aligned with the ink under a header, on the value's baseline without
+  WlItemDims bpm = { 5, 30, 18, 25, 9, true, false, true, 9, 24 };
+  const WidgetFontMetrics *u = wl_metrics(WL_UNIT_FONT);
+  wl_item_extent(&bpm, &t, &b);
+  assert(t == -(9 + WL_HEAD_GAP));
+  assert(b == 18);   // the unit (9 px + descender, from the ink top) ends above the value's bottom
+  wl_place_v(&bpm, wl_item_height(&bpm), &vp);
+  assert(vp.icon_top == vp.ink_top && vp.ink_top == 11);
+  bpm.head_h = 0;
+  wl_place_v(&bpm, wl_item_height(&bpm), &vp);
+  assert(vp.icon_top - u->digit_top + u->base == vp.ink_top - wl_metrics(5)->digit_top + wl_metrics(5)->base);
+
+  // an icon-only item with a header: the icon sits head_h + gap below the header
+  WlItemDims io = { 5, 0, 0, 23, 23, false, false, false, 9, 24 };
+  wl_item_extent(&io, &t, &b);
+  assert(t == -11 && b == 23);
+  wl_place_v(&io, wl_item_height(&io), &vp);
+  assert(vp.head_top == 0 && vp.icon_top == 11 && vp.ink_top == 11);
+
+  // the header's x: left = the value's x, right = the value's right edge, centre = over the value + icon group
+  const int SW = 228, ST = 7;
+  WlHPlace hp;
+  wl_place_h(WL_LEFT, SW, ST, 30, 12, &hp);
+  assert(wl_header_x(WL_LEFT, SW, ST, 24, 30, 12, &hp) == hp.value_x);
+  wl_place_h(WL_RIGHT, SW, ST, 30, 12, &hp);
+  assert(wl_header_x(WL_RIGHT, SW, ST, 24, 30, 12, &hp) == hp.value_x + 30 - 24);
+  assert(wl_header_x(WL_RIGHT, SW, ST, 24, 30, 12, &hp) + 24 == SW - ST - WL_EDGE_INSET);
+  wl_place_h(WL_CENTER, SW, ST, 40, 20, &hp);                              // the group is 40 + 3 + 20 = 63 wide
+  assert(wl_header_x(WL_CENTER, SW, ST, 33, 40, 20, &hp) == hp.value_x + 15);
+  assert(wl_header_x(WL_CENTER, SW, ST, 63, 40, 20, &hp) == hp.value_x);
+  wl_place_h(WL_CENTER, SW, ST, 40, 0, &hp);                               // no icon: over the value alone
+  assert(wl_header_x(WL_CENTER, SW, ST, 30, 40, 0, &hp) == hp.value_x + 5);
+  // a header wider than the group is centred symmetrically (floor on the left)
+  wl_place_h(WL_CENTER, SW, ST, 40, 0, &hp);
+  assert(wl_header_x(WL_CENTER, SW, ST, 47, 40, 0, &hp) == hp.value_x - 4);
+  // clamped inside the face without the strip: a long header on the right edge cannot cross the left clamp,
+  // and one at the left edge cannot cross the right clamp
+  wl_place_h(WL_RIGHT, SW, ST, 10, 0, &hp);
+  assert(wl_header_x(WL_RIGHT, SW, ST, 40, 10, 0, &hp) == hp.value_x + 10 - 40);   // fits: not moved
+  wl_place_h(WL_LEFT, SW, ST, 10, 0, &hp);
+  assert(wl_header_x(WL_LEFT, SW, ST, 300, 10, 0, &hp) == ST + WL_EDGE_INSET);     // too wide: the left end wins
+  wl_place_h(WL_CENTER, 100, ST, 30, 0, &hp);
+  assert(wl_header_x(WL_CENTER, 100, ST, 90, 30, 0, &hp) == ST + WL_EDGE_INSET);  // 90 > 100 - 2*9: left end
+  wl_place_h(WL_LEFT, 100, ST, 60, 0, &hp);                                       // the face is 9..91: an 82 px header just fits
+  assert(wl_header_x(WL_LEFT, 100, ST, 82, 60, 0, &hp) == 100 - ST - WL_EDGE_INSET - 82);
+  wl_place_h(WL_CENTER, 100, ST, 20, 0, &hp);                                     // off-centre in the face: pushed back from the right
+  assert(wl_header_x(WL_CENTER, 100, ST, 30, 20, 0, &hp) == hp.value_x - 5);
+  hp.value_x = 80;                                                                // a hand-made placement near the right clamp
+  assert(wl_header_x(WL_LEFT, 100, ST, 30, 20, 0, &hp) == 100 - ST - WL_EDGE_INSET - 30);
+}
+
 int main(void) {
+  test_header();
   test_descender_extent();
   test_metrics_table();
   test_cp_and_coverage();

@@ -272,6 +272,7 @@ Pebble.addEventListener('webviewclosed', (e) => {
   dict.SettingWidgetList = applied.dict.SettingWidgetList;
   dict.SettingRightWidgetList = applied.dict.SettingRightWidgetList;
   if (applied.dict.WidgetAlarms) { dict.WidgetAlarms = applied.dict.WidgetAlarms; }   // absent = no alarms
+  if (applied.dict.WidgetHeaders) { dict.WidgetHeaders = applied.dict.WidgetHeaders; }   // absent = no headers
 
   console.log('Preparing message: ' + JSON.stringify(dict));
   Pebble.sendAppMessage(dict, () => {

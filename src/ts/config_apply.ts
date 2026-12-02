@@ -10,7 +10,7 @@
 import { allocatePluginSlots, legacyNames } from './plugin_slots_alloc';
 import { migrateLegacyList } from './config_widget_dialog';
 import { parseSelections, serializeSelections, anyPluginWidget } from './plugins_parse';
-import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload } from './widget_list_payload';
+import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeadersToPayload } from './widget_list_payload';
 import { buildPluginConfig, serializePluginConfig, PLUGIN_CONFIG_KEY } from './plugin_config';
 
 export interface KeyValueStore {
@@ -19,7 +19,7 @@ export interface KeyValueStore {
 }
 
 export interface WidgetListsResult {
-  dict: Record<string, number[]>;   // SettingCenterWidgetList / SettingWidgetList / SettingRightWidgetList, and WidgetAlarms when any row has an alarm
+  dict: Record<string, number[]>;   // SettingCenterWidgetList / SettingWidgetList / SettingRightWidgetList, WidgetAlarms when any row has an alarm and WidgetHeaders when any has a header
   dropped: number;                  // distinct selections that did not fit the 32 plugin slots
 }
 
@@ -57,5 +57,8 @@ export function applyWidgetLists(settings: any, store: KeyValueStore): WidgetLis
   // alloc.lists). No key = no alarms: the watch clears them when it gets lists without it.
   const alarms = widgetAlarmsToPayload(alloc.lists);
   if (alarms.length > 0) { dict.WidgetAlarms = alarms; }
+  // Likewise the headers (WidgetHeaders): no key = no headers.
+  const headers = widgetHeadersToPayload(alloc.lists);
+  if (headers.length > 0) { dict.WidgetHeaders = headers; }
   return { dict: dict, dropped: alloc.dropped };
 }

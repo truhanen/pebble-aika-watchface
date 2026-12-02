@@ -582,6 +582,7 @@ function copyRow(row: any): any {
   const out: any = { id: row.id, ident: row.ident, font: row.font };
   if (row.id === 'p') { out.sel = JSON.parse(JSON.stringify(row.sel)); }
   if (row.alarm) { out.alarm = JSON.parse(JSON.stringify(row.alarm)); }
+  if (row.header) { out.header = JSON.parse(JSON.stringify(row.header)); }
   return out;
 }
 // The row after picking an entry: a plugin entry starts on its first instance and first
@@ -590,6 +591,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
   if (entry.kind === 'native') {
     const r: any = { id: entry.id, ident: 'icon', font: normFont(prev.font) };
     r.ident = defaultIdentOf(r);
+    carryHeader(r, prev);
     return r;
   }
   if (entry.kind === 'preset') {
@@ -597,6 +599,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
     const pr: any = { id: 'p', sel: ps, ident: 'icon', font: normFont(prev.font) };
     pr.ident = defaultIdentOf(pr);
     ps.label = selLabel(ps, cat);
+    carryHeader(pr, prev);
     return pr;
   }
   const props = itemProps(entry.it);
@@ -609,6 +612,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
   const r: any = { id: 'p', sel: sel, ident: 'icon', font: normFont(prev.font) };
   r.ident = defaultIdentOf(r);
   sel.label = selLabel(sel, cat);
+  carryHeader(r, prev);
   return r;
 }
 
@@ -725,6 +729,73 @@ export function identRow(row: any): any {
   for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur)); }
   return chipRow('ident', 'Shown as', 'style', chips);
 }
+// ---- headers (one optional line of text above a plain row's value; sent as WidgetHeaders, widget_list_payload.ts)
+
+// The parts of a header, in the order they are composed (header_text.ts): the category word, the widget name,
+// the instance ("Which") and the reading. Which and Reading exist for plugin rows only.
+export const HEADER_PARTS: string[] = ['cat', 'name', 'which', 'reading'];
+export const HEADER_LABEL: any = { cat: 'Category', name: 'Name', which: 'Which', reading: 'Reading' };
+// A clean header {parts: [...], font: 0..16} (parts unique, in HEADER_PARTS order, only those the row offers), or null
+// when no part is left. The font defaults to 0 (3XS Gothic); 31 (position default) is not a header font.
+export function cleanHeader(raw: any, plugin: boolean): any {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.parts)) { return null; }
+  const parts: string[] = [];
+  for (let i = 0; i < HEADER_PARTS.length; i++) {
+    const k = HEADER_PARTS[i];
+    if (raw.parts.indexOf(k) !== -1 && (plugin || (k !== 'which' && k !== 'reading'))) { parts.push(k); }
+  }
+  if (parts.length === 0) { return null; }
+  const f = parseInt(raw.font, 10);
+  return { parts: parts, font: (!isNaN(f) && f >= 0 && f <= MAX_FONT) ? f : 0 };
+}
+// A row that keeps the header of the row it replaces (cleaned for the new kind of row).
+function carryHeader(r: any, prev: any): void {
+  const h = (r.id === 0 || r.id === ROTATING) ? null : cleanHeader(prev ? prev.header : null, r.id === 'p');
+  if (h) { r.header = h; }
+}
+// The compact marker of a row summary: "H" with a header, else ''.
+export function headerSummary(e: any): string {
+  return (e && e.id !== 0 && e.id !== ROTATING && cleanHeader(e.header, e.id === 'p')) ? 'H' : '';
+}
+// The Header rows of the Style group: the parts as multi-select chips and, once any is chosen, the header font
+// as a dropdown. Not for Empty / rotating rows.
+export function headerRows(row: any): any[] {
+  const out: any[] = [];
+  if (!row || row.id === 0 || row.id === ROTATING) { return out; }
+  const plugin = row.id === 'p';
+  const h = cleanHeader(row.header, plugin);
+  const chips: any[] = [];
+  for (let i = 0; i < HEADER_PARTS.length; i++) {
+    const k = HEADER_PARTS[i];
+    if (!plugin && (k === 'which' || k === 'reading')) { continue; }
+    chips.push(chip(k, HEADER_LABEL[k], !!h && h.parts.indexOf(k) !== -1));
+  }
+  out.push(chipRow('header', 'Header', 'style', chips));
+  if (h) {
+    const opts: any[] = [];
+    for (let k = 0; k < FONT_PICKER_ORDER.length; k++) {
+      const i = FONT_PICKER_ORDER[k];
+      opts.push(chip(String(i), FONT_OPTIONS[i], h.font === i));
+    }
+    out.push(dropdownRow('hfont', 'Header font', 'style', opts));
+  }
+  return out;
+}
+// The row after a tap on the Header chips (toggles a part) or the Header font dropdown.
+function applyHeader(r: any, key: string, value: string): void {
+  const plugin = r.id === 'p';
+  if (key === 'hfont') {
+    const h = cleanHeader(r.header, plugin);
+    if (h) { h.font = cleanHeader({ parts: h.parts, font: value }, plugin).font; r.header = h; }
+    return;
+  }
+  const cur = cleanHeader(r.header, plugin) || { parts: [], font: 0 };
+  const at = cur.parts.indexOf(value);
+  if (at === -1) { cur.parts.push(value); } else { cur.parts.splice(at, 1); }
+  const h = cleanHeader(cur, plugin);
+  if (h) { r.header = h; } else { delete r.header; }
+}
+
 // ---- alarms (one per plain row, on an alarmable reading; sent as WidgetAlarms, widget_list_payload.ts)
 
 // Native widgets with an alarm. KEEP IN SYNC with Widgets_isAlarmable / Widgets_alarmValue in src/c/widgets.c.
@@ -847,7 +918,7 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
   if (id) { out.push(id); }
   const f = fontRow(row, defaultFont);
   if (f) { out.push(f); }
-  if (typeof alarmText === 'string') { out = out.concat(alarmRows(row, alarmText)); }
+  if (typeof alarmText === 'string') { out = out.concat(headerRows(row)).concat(alarmRows(row, alarmText)); }   // plain rows only
   return sortByGroup(out);
 }
 // The row after tapping a chip of a detail row.
@@ -855,6 +926,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
   const r = copyRow(row);
   if (key === 'font') { r.font = normFont(value); return r; }
   if (key === 'ident') { r.ident = value; return r; }
+  if (key === 'header' || key === 'hfont') { applyHeader(r, key, value); return r; }
   if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep') { applyAlarm(r, key, value); return r; }
   const sel = r.sel;
   if (!sel) { return r; }
@@ -978,6 +1050,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   if (row.id === 'p') { row.sel.label = row.sel.label || selLabel(row.sel, cat); }
   const plain = !!p.top;   // alarms: plain rows only (not the members of a rotating group)
   if (!plain || alarmKind(row) === '') { delete row.alarm; }
+  if (!plain || row.id === 0) { delete row.header; }
   let alarmText = row.alarm ? String(row.alarm.value) : '';
   let query = '';
   let openDd = '';   // key of the open dropdown row ('' = none); at most one

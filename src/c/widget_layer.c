@@ -11,6 +11,7 @@
 #include "alarms.h"
 #include "alarm_calc.h"
 #include "alarm_place.h"
+#include "headers.h"
 #include "theme.h"
 
 // One slot as shown right now: the active member, its size, and the height the slot
@@ -22,6 +23,7 @@ typedef struct {
   WlItemDims dims;   // of the active member
   bool highlight;    // the widget drawn here has an active alarm with the highlight signal
   bool hidden;       // Blank placement and the alarm is off: the slot stays, nothing is drawn
+  const HeaderRec *head;   // the header above the value (headers.h), NULL = none; its size is in dims
 } Active;
 
 // An item with its final boxes.
@@ -31,6 +33,8 @@ typedef struct {
   bool has_icon, has_value;
   bool highlight;    // alarm colours on a rounded rectangle
   bool hidden;       // reserves its slot, draws nothing
+  const HeaderRec *head;   // drawn at head_box (below the hands, in the foreground colour)
+  GRect head_box;
 } Placed;
 
 _Static_assert(MAX_WIDGET_SLOTS <= AP_MAX_SLOTS, "alarm_place.h holds one column");
@@ -69,17 +73,23 @@ void WidgetLayer_reload(void) {
     counts[alarm_list_of(pos)] = s_slot_count[pos];
   }
   Alarms_sanitize(lists, counts);
+  Headers_sanitize(lists, counts);   // same list numbering
 }
 
-static WlItemDims dims_of(const WidgetCtx *c, const WidgetSize *s) {
+// head = the widget's header (NULL = none): its height and width in its own font go into the dims.
+static WlItemDims dims_of(const WidgetCtx *c, const WidgetSize *s, const HeaderRec *head) {
   WlItemDims d = { c->font, s->value_w, s->ink_h, s->icon_w, s->icon_h, s->unit_inline,
-                   s->value_desc, s->unit_desc };
+                   s->value_desc, s->unit_desc, 0, 0 };
+  if (head) {
+    d.head_h = wl_header_height(head->font, head->text);
+    d.head_w = d.head_h > 0 ? WidgetText_width(head->text, head->font) : 0;
+  }
   return d;
 }
 
-// Height a widget reserves: everything it draws, descenders included.
-static int widget_height(const WidgetCtx *c, const WidgetSize *s) {
-  WlItemDims d = dims_of(c, s);
+// Height a widget reserves: everything it draws, descenders and the header included.
+static int widget_height(const WidgetCtx *c, const WidgetSize *s, const HeaderRec *head) {
+  WlItemDims d = dims_of(c, s, head);
   return wl_item_height(&d);
 }
 
@@ -101,17 +111,20 @@ static void measure_member(int pos, const WidgetSlot *slot, int member, int font
   Widgets_get(ctx->id)->measure(ctx, size);
 }
 
-static void resolve_slot(int pos, const WidgetSlot *slot, int sod, Active *a) {
+// idx = the slot's index in its list (the header records are keyed by it; a rotating group has none).
+static void resolve_slot(int pos, int idx, const WidgetSlot *slot, int sod, Active *a) {
   int active = WidgetSlot_activeIndex(slot, sod);
   a->slot_h = 0;
   a->highlight = false;
   a->hidden = false;
+  a->head = slot->count == 1 ? Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)idx) : NULL;
   for (int m = 0; m < slot->count; m++) {
     WidgetCtx c;
     WidgetSize s;
     measure_member(pos, slot, m, -1, &c, &s);
-    if (m == active) { a->ctx = c; a->size = s; a->dims = dims_of(&c, &s); }
-    if (widget_height(&c, &s) > a->slot_h) { a->slot_h = (int16_t)widget_height(&c, &s); }
+    if (m == active) { a->ctx = c; a->size = s; a->dims = dims_of(&c, &s, a->head); }
+    int h = widget_height(&c, &s, a->head);
+    if (h > a->slot_h) { a->slot_h = (int16_t)h; }
   }
 }
 
@@ -142,7 +155,8 @@ static int minute_of_day(void) {
 // The alarm state and placement of one column (alarm_place.h): the slots are compacted in place, so
 // Hidden-while-off and Replace-while-off slots (and a shown replacer's own slot) take no space, a
 // Blank slot keeps its measured size (hidden = draws nothing), and the slot of a replaced widget now
-// holds its replacer, measured in the TARGET's font with the replacer's own ident. Such a slot is as high
+// holds its replacer, measured in the TARGET's font with the replacer's own ident and its OWN header (re-measured:
+// the target's header is not shown over it; a replacer without one has none). Such a slot is as high
 // as the taller of the target and the replacer (so a rotation never shrinks it below the target's height).
 // Returns the new slot count.
 static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, int minute) {
@@ -168,8 +182,9 @@ static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, in
     } else {   // AP_REPLACER
       int r = out[i].from;
       measure_member(pos, &slots[r], 0, a.ctx.font, &a.ctx, &a.size);
-      a.dims = dims_of(&a.ctx, &a.size);
-      int h = widget_height(&a.ctx, &a.size);
+      a.head = Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)r);
+      a.dims = dims_of(&a.ctx, &a.size, a.head);
+      int h = widget_height(&a.ctx, &a.size, a.head);
       if (h > a.slot_h) { a.slot_h = (int16_t)h; }
       a.highlight = (sig[r] & ALARM_SIG_HIGHLIGHT) != 0;   // a replacer is only shown while active
     }
@@ -194,6 +209,11 @@ static void place(const Active *a, int pos, int screen_w, int slot_top, int slot
   p->has_icon = a->size.icon_w > 0;
   p->value_box = GRect(hp.value_x, slot_top + vp.ink_top, a->size.value_w, a->size.ink_h);
   p->icon_box = GRect(hp.icon_x, slot_top + vp.icon_top, a->size.icon_w, a->size.icon_h);
+  p->head = a->dims.head_h > 0 ? a->head : NULL;
+  if (p->head) {
+    p->head_box = GRect(wl_header_x((WlPosition)pos, screen_w, CF_STRIP_W, a->dims.head_w, a->size.value_w, a->size.icon_w, &hp),
+                        slot_top + vp.head_top, a->dims.head_w, a->dims.head_h);
+  }
   // The slot rect (everything the widget draws, see wl_place_v) is what other shadows must not touch.
   SsItem *it = &s_scene.item[s_placed_count - 1];
   int x0 = 1000, x1 = -1000;
@@ -201,6 +221,10 @@ static void place(const Active *a, int pos, int screen_w, int slot_top, int slot
   if (p->has_icon) {
     if (p->icon_box.origin.x < x0) { x0 = p->icon_box.origin.x; }
     if (p->icon_box.origin.x + p->icon_box.size.w > x1) { x1 = p->icon_box.origin.x + p->icon_box.size.w; }
+  }
+  if (p->head) {   // the header is ink too
+    if (p->head_box.origin.x < x0) { x0 = p->head_box.origin.x; }
+    if (p->head_box.origin.x + p->head_box.size.w > x1) { x1 = p->head_box.origin.x + p->head_box.size.w; }
   }
   it->used = !p->hidden && (p->has_value || p->has_icon);   // a hidden item has no ink for a neighbour's shadow to avoid
   it->has_icon = p->has_icon;
@@ -234,7 +258,7 @@ void WidgetLayer_prepare(GRect bounds) {
   int n[WIDGET_POS_COUNT];
   for (int c = 0; c < WIDGET_POS_COUNT; c++) {
     n[c] = s_slot_count[c];
-    for (int i = 0; i < n[c]; i++) { resolve_slot(c, &s_slots[c][i], sod, &col[c][i]); }
+    for (int i = 0; i < n[c]; i++) { resolve_slot(c, i, &s_slots[c][i], sod, &col[c][i]); }
   }
   int minute = minute_of_day();
   for (int c = 0; c < WIDGET_POS_COUNT; c++) { n[c] = apply_alarms(c, s_slots[c], col[c], n[c], minute); }
@@ -245,6 +269,15 @@ void WidgetLayer_prepare(GRect bounds) {
 }
 
 void WidgetLayer_drawIcons(GContext *ctx) {
+  // the headers, in the foreground colour and unshadowed (the alarm colours are for the value only)
+  graphics_context_set_text_color(ctx, theme.timeColor);
+  for (int i = 0; i < s_placed_count; i++) {
+    const Placed *p = &s_placed[i];
+    if (!p->hidden && p->head) {
+      WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
+                                p->head_box.origin.y + wl_header_baseline(p->head->font));
+    }
+  }
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
     // the highlight covers only the value, so an icon / unit beside it stays below the hands as usual

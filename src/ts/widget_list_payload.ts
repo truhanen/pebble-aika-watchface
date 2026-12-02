@@ -23,7 +23,8 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
-import { ALARM_OPS, ALARM_NATIVE_IDS, cleanAlarm } from './config_widget_dialog';
+import { ALARM_OPS, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader } from './config_widget_dialog';
+import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
 const MAX_WIDGET_TYPE = 45;         // DATE_WKDAY_D. Retired inside the range: 4 (date), 7, 8, 13, 37, 39..44 (the 1.x weather
@@ -54,7 +55,7 @@ const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; }
+interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; }
 interface Slot { members: Entry[]; interval: number; group: boolean; }
 
 function isPluginId(id: number): boolean {
@@ -104,6 +105,13 @@ function entryFromObject(o: any): Entry | null {
   // plugin rows before the allocation); the watch's Widgets_isAlarmable agrees.
   const a = (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id)) ? cleanAlarm(o.alarm, id === 38 ? 'b' : 'n') : null;
   if (a) { e.alarm = a; }
+  // The header: {parts, font, text}; a plugin row's text was composed by the slot allocation (its selection is gone
+  // by now), a native's from its label. No text = no header.
+  const h = id === 0 ? null : cleanHeader(o.header, isPluginId(id));
+  if (h) {
+    const text = isPluginId(id) ? (o.header && typeof o.header.text === 'string' ? composeHeader([o.header.text]) : '') : nativeHeaderText(id, h.parts);
+    if (text !== '') { h.text = text; e.header = h; }
+  }
   return e;
 }
 
@@ -237,6 +245,27 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
       if (milli > 2147483647) { milli = 2147483647; } else if (milli < -2147483648) { milli = -2147483648; }
       const u = milli >>> 0;
       out.push(l, s, (ALARM_OPS.indexOf(a.op) << 5) | sig, u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF);
+    }
+  }
+  return out;
+}
+
+// The WidgetHeaders bytes (docs/widget_contract.md; src/c/header_list.c): per header a record list (0 centre, 1 left,
+// 2 right), slot index in the SANITIZED payload of that list (packedSlots, as the alarms), font 0..16, len 1..16,
+// len UTF-8 bytes. Plain rows only (a rotating group carries no header). `lists` as widgetAlarmsToPayload.
+export function widgetHeadersToPayload(lists: any[]): number[] {
+  const out: number[] = [];
+  for (let l = 0; l < 3 && l < lists.length; l++) {
+    const slots = packedSlots(lists[l]);
+    for (let s = 0; s < slots.length; s++) {
+      const slot = slots[s];
+      if (slot.group && slot.members.length >= 2) { continue; }
+      const h = slot.members[0].header;
+      if (!h) { continue; }
+      const bytes = headerBytes(h.text);
+      if (bytes.length === 0 || bytes.length > HEADER_MAX_BYTES) { continue; }
+      out.push(l, s, h.font, bytes.length);
+      for (let i = 0; i < bytes.length; i++) { out.push(bytes[i]); }
     }
   }
   return out;

@@ -105,8 +105,26 @@ static bool text_is_short(const char *text) {
   return true;
 }
 
-// The icon / unit's top relative to the ink top (ink_h > 0).
+int wl_header_height(int font, const char *text) {
+  if (!text || !text[0]) { return 0; }
+  const WidgetFontMetrics *m = wl_metrics(font);
+  int bottom = wl_text_has_descender(text) ? m->desc_bottom : m->base;
+  return bottom - m->cap_top;
+}
+
+int wl_header_baseline(int font) {
+  const WidgetFontMetrics *m = wl_metrics(font);
+  return m->base - m->cap_top;
+}
+
+// The room a header takes above the ink / icon.
+static int head_room(const WlItemDims *d) {
+  return d->head_h > 0 ? d->head_h + WL_HEAD_GAP : 0;
+}
+
+// The icon / unit's top relative to the ink top (ink_h > 0). Under a header it is top-aligned with the ink.
 static int icon_top_on_ink(const WlItemDims *d) {
+  if (d->head_h > 0) { return 0; }
   if (d->unit_inline && d->value_w > 0) {
     return wl_inline_unit_ink_top(wl_metrics(d->value_font), 0, wl_metrics(WL_UNIT_FONT));
   }
@@ -142,6 +160,7 @@ void wl_item_extent(const WlItemDims *d, int *top, int *bottom) {
   } else if (d->icon_h > 0) {
     b = icon_bottom(d, 0);
   }
+  if (d->head_h > 0 && -head_room(d) < t) { t = -head_room(d); }
   *top = t;
   *bottom = b;
 }
@@ -155,8 +174,9 @@ int wl_item_height(const WlItemDims *d) {
 void wl_place_v(const WlItemDims *d, int slot_h, WlVPlace *out) {
   int t, b;
   wl_item_extent(d, &t, &b);
-  int origin = d->ink_h > 0 ? wl_center_offset(slot_h, d->ink_h)
-                            : wl_center_offset(slot_h, d->icon_h);
+  int room = head_room(d);
+  int origin = room + (d->ink_h > 0 ? wl_center_offset(slot_h - room, d->ink_h)
+                                    : wl_center_offset(slot_h - room, d->icon_h));
   if (origin + b > slot_h) { origin = slot_h - b; }   // nothing below the slot...
   if (origin + t < 0) { origin = -t; }                // ...or above it
   if (d->ink_h > 0) {
@@ -166,6 +186,7 @@ void wl_place_v(const WlItemDims *d, int slot_h, WlVPlace *out) {
     out->ink_top = (int16_t)origin;
     out->icon_top = (int16_t)origin;
   }
+  out->head_top = (int16_t)(origin - room);
 }
 
 int wl_column_visible(const int16_t *heights, int n, int inner, int min_gap) {
@@ -224,6 +245,24 @@ void wl_place_h(WlPosition pos, int screen_w, int strip_w, int value_w, int icon
       break;
     }
   }
+}
+
+int wl_header_x(WlPosition pos, int screen_w, int strip_w, int head_w, int value_w, int icon_w,
+                const WlHPlace *hp) {
+  int x;
+  switch (pos) {
+    case WL_LEFT: x = hp->value_x; break;
+    case WL_RIGHT: x = hp->value_x + value_w - head_w; break;
+    default: {   // WL_CENTER: the value + icon group, the value first
+      int right = icon_w > 0 ? hp->icon_x + icon_w : hp->value_x + value_w;
+      x = hp->value_x + wl_center_offset(right - hp->value_x, head_w);
+      break;
+    }
+  }
+  int lo = strip_w + WL_EDGE_INSET, hi = screen_w - strip_w - WL_EDGE_INSET;
+  if (x + head_w > hi) { x = hi - head_w; }
+  if (x < lo) { x = lo; }
+  return x;
 }
 
 int wl_center_offset(int outer_h, int inner_h) {

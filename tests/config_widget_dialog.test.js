@@ -117,25 +117,25 @@ test('a plugin entry can be picked from a search result', () => {
 
 test('native entries show only Font and Shown as; Empty only Font; Rotating none', () => {
   const { d } = open([w(10)]);
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'aop']);   // steps: alarmable (the Alarm block closes the dialog)
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop']);   // steps: alarmable (the Alarm block closes the dialog)
   d.pick('EMPTY');
   assert.deepStrictEqual(d.rowKeys(), ['font']);
   d.pick('MISC bluetooth');
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'aop']);   // a boolean: Value + icon / Value / Icon
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop']);   // a boolean: Value + icon / Value / Icon
   d.pick('🔁 Rotating');
   assert.deepStrictEqual(d.rowKeys(), []);
   d.pick('DATE d.m.');
-  assert.deepStrictEqual(d.rowKeys(), ['font'], 'dates have no identifier');
+  assert.deepStrictEqual(d.rowKeys(), ['font', 'header'], 'dates have no identifier');
 });
 
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'dp', 'trim', 'ident', 'font', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.rowKeys(), ['reading', 'dp', 'trim', 'ident', 'font', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['reading', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }, { i: 'c', n: '' }];
   const o = open([w(0)], { catalogue: cat });
@@ -333,7 +333,7 @@ test('a saved plugin row without the catalogue: stored label, "plugin not availa
   const d = m.open(0);
   assert.deepStrictEqual(d.current(), []);
   assert.ok(/WEATHER Temperature · Jyväskylä: plugin not available/.test(d.note()));
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'aop'], 'no plugin chips without the catalogue');
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop'], 'no plugin chips without the catalogue');
   assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
   assert.ok(!d.doneDisabled());
   d.tap('font', 'L Leco'); d.tap('ident', 'Value');
@@ -412,7 +412,7 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
   d.tap('reading', 'Hourly temperature series');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'fn', 'window', 'dp', 'trim', 'ident', 'font', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'fn', 'window', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum']);
   assert.deepStrictEqual(d.on('fn'), ['hi']);
   assert.deepStrictEqual(d.chips('window'), ['1 h', '3 h', '6 h', '12 h', '24 h', '48 h']);
@@ -453,7 +453,7 @@ test('the preset entry "STAT hi rain 12 h" is the last list entry, always presen
   assert.ok(!/›/.test(d.item('STAT hi rain 12 h').textContent), 'no plugin detail marker');
   d.pick('STAT hi rain 12 h');
   assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h']);
-  assert.deepStrictEqual(d.rowKeys(), ['dp', 'trim', 'ident', 'font', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['dp', 'trim', 'ident', 'font', 'header', 'aop']);
   d.done().click();
   const r = m.value()[0];
   assert.deepStrictEqual(r.sel, { category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
@@ -621,7 +621,7 @@ test('limit: an icon reading at 23 and at 46 px are two of the 32; Done is disab
 test('groups: headings only for the groups present, in the order Reading, Statistic, Number, Style, Alarm', () => {
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['Reading', 'Number', 'Style', 'Alarm']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'dp', 'trim', 'ident', 'font', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   d.tap('reading', 'Hourly temperature series');
   assert.deepStrictEqual(d.groups(), ['Reading', 'Statistic', 'Number', 'Style', 'Alarm']);
   d.tap('reading', 'Condition icon');
@@ -634,10 +634,10 @@ test('groups: headings only for the groups present, in the order Reading, Statis
 test('groups: every row carries its group, and a heading precedes the first row of each group only', () => {
   const rows = dlg.detailRows(plug(Object.assign({}, TEMP, { shape: 's', property: 'hourly_temperature', stat: { fn: 'hi', hours: 12 } })), SAMPLE_CATALOGUE, 5, '');
   assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['reading:which', 'reading:reading', 'reading:icon',
-    'statistic:fn', 'statistic:window', 'number:dp', 'number:trim', 'style:ident', 'style:font', 'alarm:aop']);
+    'statistic:fn', 'statistic:window', 'number:dp', 'number:trim', 'style:ident', 'style:font', 'style:header', 'alarm:aop']);
   const { d } = open([plug(TEMP)]);
   const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (e.className === 'wd-grp' ? '#' + e.textContent : e.getAttribute('data-row')));
-  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'second', 'icon', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', '#Alarm', 'aop']);
+  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'second', 'icon', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {

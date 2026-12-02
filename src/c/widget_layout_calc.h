@@ -16,6 +16,8 @@
 #define WL_MIN_COLUMN_GAP 5
 // Gap between the parts of a stacked fraction unit and its rule.
 #define WL_FRACTION_GAP 1
+// Gap between a widget's header line (the text above its value) and the top of the value's ink.
+#define WL_HEAD_GAP 2
 
 // Every graphical icon (not the text units) is this high, ink included, so that the
 // left and right columns line up whichever widgets they hold. It is the height of the
@@ -73,11 +75,21 @@ typedef struct {
   bool unit_inline;     // the icon box is a one-line unit on the value's baseline
   bool value_desc;      // the value text has a descender
   bool unit_desc;       // the unit text has a descender
+  int head_h, head_w;   // header line above the value (wl_header_height; 0 = none) and its advance width
 } WlItemDims;
 
+// The header line (docs/widget_contract.md): small text in header font `font` above the value. Its box runs from the
+// capital tops (the font's cap_top) down to the baseline (base), plus the descenders (desc_bottom) when the
+// text has one (wl_text_has_descender) so they never reach the value; 0 for an empty text. The metrics are those of
+// the primary font; a fallback glyph (a character the font lacks) is not measured.
+int wl_header_height(int font, const char *text);
+// Row of the header's baseline relative to the top of its box (the capital tops).
+int wl_header_baseline(int font);
+
 // Vertical extent [top, bottom) of everything the item draws (value glyphs with
-// descenders, inline unit with its descender, fraction, icon), relative to the top of
-// the value's digit ink (or of the icon, when the item has no value ink).
+// descenders, inline unit with its descender, fraction, icon, and the header with its gap, which sits ABOVE
+// the ink: top = -(head_h + WL_HEAD_GAP)), relative to the top of the value's digit ink (or of the icon, when
+// the item has no value ink).
 void wl_item_extent(const WlItemDims *d, int *top, int *bottom);
 // Height of the extent: the height a column reserves for the item.
 int wl_item_height(const WlItemDims *d);
@@ -85,8 +97,12 @@ int wl_item_height(const WlItemDims *d);
 // Y of the value's ink and of the icon / unit relative to slot_top, for an item in a
 // slot slot_h high: the ink (or icon-only item) is centred, then moved only as far as
 // needed to keep the whole extent inside the slot. The icon is centred on the ink; an
-// inline unit shares the value's baseline.
-typedef struct { int16_t ink_top, icon_top; } WlVPlace;
+// inline unit shares the value's baseline. WITH a header (head_h > 0) the ink is centred in the slot below the
+// header's room (head_h + WL_HEAD_GAP, so in a slot of exactly the item's height the header's box starts at the
+// slot top and the ink at head_h + WL_HEAD_GAP), and the icon / unit is TOP-ALIGNED with the ink top (the unit no
+// longer shares the baseline). head_top is the header box's top (ink_top - head_h - WL_HEAD_GAP; = ink_top
+// without a header, where it is not drawn).
+typedef struct { int16_t ink_top, icon_top, head_top; } WlVPlace;
 void wl_place_v(const WlItemDims *d, int slot_h, WlVPlace *out);
 
 // --- edge columns ---
@@ -106,6 +122,12 @@ typedef struct { int16_t value_x, icon_x; } WlHPlace;
 // icon_w == 0 or value_w == 0 drops the gap.
 void wl_place_h(WlPosition pos, int screen_w, int strip_w, int value_w, int icon_w,
                 WlHPlace *out);
+// x of a header of advance width head_w over a widget placed by wl_place_h (hp): left edge: left-aligned with the
+// value; right edge: right-aligned with the value's right edge; centre: centred over the value + icon group. Then
+// clamped inside [strip_w + WL_EDGE_INSET, screen_w - strip_w - WL_EDGE_INSET] (the left end wins when it does
+// not fit).
+int wl_header_x(WlPosition pos, int screen_w, int strip_w, int head_w, int value_w, int icon_w,
+                const WlHPlace *hp);
 
 // Offset of an item of height inner_h centred in outer_h (floor; negative when the
 // item is the larger one).

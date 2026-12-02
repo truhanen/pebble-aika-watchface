@@ -3,6 +3,7 @@
 
 import * as plugins from './plugins';
 import { parseSelections } from './plugins_parse';
+import { bakeLastValues } from './plugin_last_values';
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
 import { migrateClaySettings, migrateBluetoothRune, legacyNames } from './plugin_slots_alloc';
 import { applyWidgetLists, writePluginConfig } from './config_apply';
@@ -198,6 +199,8 @@ function seedPluginCatalog(done: () => void) {
       const withLegacy: any = full;
       const sels = parseSelections(window.localStorage.getItem('plugin_selections'));
       if (sels.length > 0) { withLegacy.l = sels; }
+      const lastValues = bakeLastValues(window.localStorage.getItem('plugins_last_sent'), window.localStorage.getItem('plugin_selections'));
+      if (lastValues) { withLegacy.lv = lastValues; }   // (`v` is the catalogue version) the config-page preview's plugin values (face_values.ts)
       withLegacy.nm = legacyNames(stored);   // names of the 1.x coins / pairs, for the row label snapshots
       stored.PluginCatalog = JSON.stringify(withLegacy);
       window.localStorage.setItem('clay-settings', JSON.stringify(stored));

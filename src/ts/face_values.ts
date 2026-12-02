@@ -1,0 +1,400 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+/* Pure "what does this widget row show on the face" model for the config-page preview
+   (the widgetFace component). Mirrors src/c/widgets.c: the value / unit / icon of every
+   native widget and the plugin-slot formatting, following the identifier mode (icon / unit /
+   none / iconly) exactly as the watch resolves it (WidgetList_resolveIdent). Weekday / month names
+   are the watch's own tables (src/c/languages.c, tests/face_values.test.js keeps them in sync)
+   with the watch's case rule (text_case.c text_initial_caps).
+
+   Restricted style, because the code between BEGIN / END face_values is meant to be inlined
+   into a Clay component (Clay serialises components with toSource(), see the header of
+   config_widget_list.ts): no imports, no spread / destructuring, no TS downlevel helpers,
+   plain functions and consts, every name prefixed fv / FV. Only `export` keywords and the
+   interfaces (erased by tsc) sit outside the region's plain code.
+
+   Row (as stored by the widgetList component): { id, ident, font, sel?, header?, alarm? };
+   a rotating group { rotating: true, members } shows its first member.
+   opts: { hour12: boolean (the phone's clock style), lang: number (SettingLanguageID, 0..36),
+           decimalSeparator: '.' | ',', leadingZero: boolean | '1' (SettingShowLeadingZero),
+           altTzOffset: number (SettingAltClockOffset, whole hours from UTC), altName: string
+           (SettingAltClockName), defaultFont: number (the row's list default font, resolves font 31;
+           -1 = unknown; only needed for the plugin icon size), keyOf?: (row) => string (override of
+           the catalogue key of a plugin row) }
+   cat: the plugin catalogue, whose `lv` (last values; `v` is the catalogue's version number) is { selKey: { value, unit } } (baked by index.ts from the
+   last PluginData sent to the watch, src/ts/plugin_last_values.ts). */
+
+export interface FaceFraction { num: string; den: string; }
+export interface FaceValue {
+  value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
+  unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
+  icon: string | null;         // 'battery' | 'steps' | 'heart' | 'sleep' | 'deep_sleep' | 'sleep_bar' | 'bt' | 'plugin' | null
+  fraction?: FaceFraction;     // the unit drawn as a stacked fraction ("c/kWh")
+  sample: boolean;             // a typical sample, not a real reading (watch-only data)
+  iconOnly: boolean;           // the icon alone: no value, no unit
+  mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
+  iconPx?: number;             // plugin icon: 23 or 46
+  bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
+  empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
+}
+
+// BEGIN face_values
+const DAY_NAMES: string[][] = [
+  ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+  ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'],
+  ['SO', 'MO', 'DI', 'MI', 'DO', 'FR', 'SA'],
+  ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'],
+  ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'],
+  ['ZO', 'MA', 'DI', 'WO', 'DO', 'VR', 'ZA'],
+  ['PAZ', 'PTS', 'SAL', 'ÇAR', 'PER', 'CUM', 'CTS'],
+  ['NE', 'PO', 'ÚT', 'ST', 'ČT', 'PÁ', 'SO'],
+  ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'],
+  ['ΚΥΡ', 'ΔΕΥ', 'ΤΡΙ', 'ΤΕΤ', 'ΠΕΜ', 'ΠΑΡ', 'ΣΑΒ'],
+  ['SÖN', 'MÅN', 'TIS', 'ONS', 'TOR', 'FRE', 'LÖR'],
+  ['NDZ', 'PON', 'WTO', 'ŚRO', 'CZW', 'PIĄ', 'SOB'],
+  ['NE', 'PO', 'UT', 'ST', 'ŠT', 'PI', 'SO'],
+  ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+  ['DUM', 'LUN', 'MAR', 'MIE', 'JOI', 'VIN', 'SÂM'],
+  ['DG', 'DL', 'DT', 'DC', 'DJ', 'DV', 'DS'],
+  ['SØN', 'MAN', 'TIR', 'ONS', 'TOR', 'FRE', 'LØR'],
+  ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'],
+  ['P', 'E', 'T', 'K', 'N', 'R', 'L'],
+  ['IG', 'AL', 'AR', 'AZ', 'OG', 'OL', 'LR'],
+  ['SU', 'MA', 'TI', 'KE', 'TO', 'PE', 'LA'],
+  ['SØN', 'MAN', 'TIR', 'ONS', 'TOR', 'FRE', 'LØR'],
+  ['SEK', 'PIR', 'ANT', 'TRE', 'KET', 'PEN', 'ŠEŠ'],
+  ['NED', 'PON', 'TOR', 'SRE', 'ČET', 'PET', 'SOB'],
+  ['VAS', 'HÉT', 'KED', 'SZE', 'CSÜ', 'PÉN', 'SZO'],
+  ['NED', 'PON', 'UTO', 'SRE', 'ČET', 'PET', 'SUB'],
+  ['DOM', 'LUA', 'MÁI', 'CÉA', 'DÉA', 'AOI', 'SAT'],
+  ['SVĒ', 'PIR', 'OTR', 'TRE', 'CET', 'PIE', 'SES'],
+  ['NE', 'PO', 'UT', 'SR', 'ČE', 'PE', 'SU'],
+  ['日', '一', '二', '三', '四', '五', '六'],
+  ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'],
+  ['НД', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'],
+  ['SUL', 'LLN', 'MAW', 'MER', 'IAU', 'GWE', 'SAD'],
+  ['DOM', 'LUN', 'MAR', 'MER', 'XOV', 'VEN', 'SAB'],
+  ['日', '月', '火', '水', '木', '金', '土'],
+  ['일', '월', '화', '수', '목', '금', '토'],
+  ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש']
+];
+const MONTH_NAMES: string[][] = [
+  ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'],
+  ['JAN', 'FÉV', 'MAR', 'AVR', 'MAI', 'JUI', 'JUL', 'AOÛ', 'SEP', 'OCT', 'NOV', 'DÉC'],
+  ['JAN', 'FEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEZ'],
+  ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'],
+  ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'],
+  ['JAN', 'FEB', 'MRT', 'APR', 'MEI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+  ['OCA', 'ŞUB', 'MAR', 'NİS', 'MAY', 'HAZ', 'TEM', 'AĞU', 'EYL', 'EKİ', 'KAS', 'ARA'],
+  ['LED', 'ÚNO', 'BŘE', 'DUB', 'KVĚ', 'ČRV', 'ČVC', 'SRP', 'ZÁŘ', 'ŘÍJ', 'LIS', 'PRO'],
+  ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'],
+  ['ΙΑΝ', 'ΦΕΒ', 'ΜΑΡ', 'ΑΠΡ', 'ΜΑΪ', 'ΙΟΝ', 'ΙΟΛ', 'ΑΥΓ', 'ΣΕΠ', 'ΟΚΤ', 'ΝΟΕ', 'ΔΕΚ'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MAJ', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+  ['STY', 'LUT', 'MAR', 'KWI', 'MAJ', 'CZE', 'LIP', 'SIE', 'WRZ', 'PAŹ', 'LIS', 'GRU'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MÁJ', 'JÚN', 'JÚL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+  ['Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'T10', 'T11', 'T12'],
+  ['IAN', 'FEB', 'MAR', 'APR', 'MAI', 'IUN', 'IUL', 'AUG', 'SEP', 'OCT', 'NOI', 'DEC'],
+  ['GEN', 'FEB', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OCT', 'NOV', 'DES'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DES'],
+  ['ЯНВ', 'ФЕВ', 'МАР', 'АПР', 'МАЙ', 'ИЮН', 'ИЮЛ', 'АВГ', 'СЕН', 'ОКТ', 'НОЯ', 'ДЕК'],
+  ['JAN', 'VEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DET'],
+  ['URT', 'OTS', 'MAR', 'API', 'MAI', 'EKA', 'UZT', 'ABU', 'IRA', 'URR', 'AZA', 'ABE'],
+  ['TAM', 'HEL', 'MAA', 'HUH', 'TOU', 'KES', 'HEI', 'ELO', 'SYY', 'LOK', 'MAR', 'JOU'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MAJ', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+  ['SAU', 'VAS', 'KOV', 'BAL', 'GEG', 'BIR', 'LIE', 'RUG', 'RGS', 'SPA', 'LAP', 'GRU'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MAJ', 'JUN', 'JUL', 'AVG', 'SEP', 'OKT', 'NOV', 'DEC'],
+  ['JAN', 'FEB', 'MÁR', 'ÁPR', 'MÁJ', 'JÚN', 'JÚL', 'AUG', 'SZE', 'OKT', 'NOV', 'DEC'],
+  ['SIJ', 'VEL', 'OŽU', 'TRA', 'SVI', 'LIP', 'SRP', 'KOL', 'RUJ', 'LIS', 'STU', 'PRO'],
+  ['EAN', 'FEA', 'MÁR', 'AIB', 'BEA', 'MEI', 'IÚI', 'LÚN', 'MFÓ', 'DFÓ', 'SAM', 'NOL'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MAI', 'JŪN', 'JŪL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEC'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MAJ', 'JUN', 'JUL', 'AVG', 'SEP', 'OKT', 'NOV', 'DEC'],
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'],
+  ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'],
+  ['СІЧ', 'ЛЮТ', 'БЕР', 'КВІ', 'ТРА', 'ЧЕР', 'ЛИП', 'СЕР', 'ВЕР', 'ЖОВ', 'ЛИС', 'ГРУ'],
+  ['ION', 'CHW', 'MAW', 'EBR', 'MAI', 'MEH', 'GOR', 'AWS', 'MED', 'HYD', 'TCH', 'RHA'],
+  ['XAN', 'FEB', 'MAR', 'ABR', 'MAI', 'XUÑ', 'XUL', 'AGO', 'SET', 'OUT', 'NOV', 'NAD'],
+  ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+  ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
+  ['ינו', 'פבר', 'מרץ', 'אפר', 'מאי', 'יונ', 'יול', 'אוג', 'ספט', 'אוק', 'נוב', 'דצמ']
+];
+const WEEK_WORDS: string[] = ['Wk', 'Sem', 'W', 'Sem', 'Sett', 'Wk', 'Hf', 'Týd', 'Sem', 'εβδ', 'V', 'Tydz', 'Týž', 'Tuần', 'Săpt', 'Setm', 'Uke', 'нед', 'Näd', 'Ast', 'Vk', 'Uge', 'Sav', 'Ted', 'Hét', 'Tj', 'Scht', 'Ned', 'Ned', '周', 'Ming', 'Тиж', 'Wnos', 'Sem', '週', '주', 'שב'];
+
+const FV_FONT_DEFAULT = 31;
+const FV_LARGE_ICON_FONTS: number[] = [7, 10, 11, 12, 13, 14, 15, 16];   // = LARGE_ICON_FONTS (config_widget_dialog.ts)
+
+// Native widget ids that have an icon / a unit string (= IDENT_ICON_IDS / IDENT_UNIT_IDS in widget_options.ts)
+// and the icon each one draws.
+const FV_ICON_OF: { [id: string]: string } = {
+  '2': 'battery', '22': 'battery', '10': 'steps', '21': 'steps', '12': 'heart', '9': 'sleep', '24': 'sleep',
+  '20': 'deep_sleep', '25': 'sleep_bar', '38': 'bt'
+};
+const FV_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
+
+// Samples of the watch-only readings
+const FV_SAMPLE_STEPS = 6543;
+const FV_SAMPLE_DISTANCE_TENTHS = 48;          // 4.8 km
+const FV_SAMPLE_HEART = 72;
+const FV_SAMPLE_SLEEP_S = 25920;               // 7.2 h
+const FV_SAMPLE_DEEP_S = 5760;                 // 1.6 h
+const FV_SAMPLE_BATTERY = 80;
+const FV_SAMPLE_DAYS_TENTHS = 60;              // 6.0 days
+
+function fvPad2(n: number): string { return n < 10 ? '0' + n : '' + n; }
+
+// text_case.c to_lower (the same ranges, quirks included)
+function fvToLower(cp: number): number {
+  if (cp >= 0x41 && cp <= 0x5A) { return cp + 0x20; }
+  if (cp >= 0xC0 && cp <= 0xDE && cp !== 0xD7) { return cp + 0x20; }
+  if (cp >= 0x100 && cp <= 0x17F) {
+    if ((cp & 1) === 0) {
+      if (cp === 0x130) { return 0x69; }
+      if (cp === 0x178) { return 0xFF; }
+      return cp + 1;
+    }
+  }
+  if (cp >= 0x391 && cp <= 0x3A9 && cp !== 0x3A2) { return cp + 0x20; }
+  if (cp >= 0x410 && cp <= 0x42F) { return cp + 0x20; }
+  if (cp >= 0x400 && cp <= 0x40F) { return cp + 0x50; }
+  return cp;
+}
+
+// text_initial_caps: the first letter keeps its case, every following one is lowercased.
+function fvInitialCaps(s: string): string {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    out += i === 0 ? s.charAt(0) : String.fromCharCode(fvToLower(s.charCodeAt(i)));
+  }
+  return out;
+}
+
+// ISO 8601 week number (strftime %V) of the date's local day.
+function fvIsoWeek(d: Date): number {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dow = t.getUTCDay() === 0 ? 7 : t.getUTCDay();
+  t.setUTCDate(t.getUTCDate() + 4 - dow);                       // the Thursday of this week
+  const y0 = Date.UTC(t.getUTCFullYear(), 0, 1);
+  return Math.floor(((t.getTime() - y0) / 86400000 + 1 - 1) / 7) + 1;
+}
+
+// Swatch .beats (util.c time_get_beats): Biel mean time = UTC + 1 h.
+function fvBeats(d: Date): number {
+  const s = d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds();
+  const bmt = (s + 3600) % 86400;
+  return Math.floor((bmt * 1000 + 43200) / 86400);
+}
+
+// widget_layout_calc.c wl_split_fraction: "num/den" with both parts non-empty.
+function fvSplitFraction(label: string): FaceFraction | null {
+  const i = label.indexOf('/');
+  if (i < 0) { return null; }
+  const num = label.substring(0, i), den = label.substring(i + 1);
+  return (num !== '' && den !== '') ? { num: num, den: den } : null;
+}
+
+// widget_list.c WidgetList_resolveIdent: 'icon' | 'unit' | 'none' | 'iconly' -> what is drawn.
+function fvResolve(req: string, hasIcon: boolean, hasUnit: boolean): string {
+  if (req === 'none') { return 'none'; }
+  if (req === 'iconly') { return hasIcon ? 'iconly' : 'none'; }
+  if (req === 'unit') { return hasUnit ? 'unit' : (hasIcon ? 'icon' : 'none'); }
+  return hasIcon ? 'icon' : (hasUnit ? 'unit' : 'none');
+}
+
+function fvDecimal(tenths: number, sep: string): string {
+  return Math.floor(tenths / 10) + sep + (tenths % 10);
+}
+function fvSleepTenths(seconds: number): number { return Math.floor(seconds * 10 / 3600); }
+
+// A 12 h / 24 h time "H:MM" (leading zero by setting).
+function fvClock(h24: number, minute: number, hour12: boolean, leadingZero: boolean): { text: string; pm: boolean } {
+  let h = h24;
+  if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
+  return { text: ((leadingZero && h < 10) ? '0' : '') + h + ':' + fvPad2(minute), pm: h24 >= 12 };
+}
+
+function fvIsTrue(v: any): boolean { return v === true || v === 1 || v === '1' || v === 'true'; }
+
+// The result for a drawn row: units / icons chosen by the resolved identifier.
+function fvBuild(value: string, unitText: string, iconKey: string | null, hasUnit: boolean, ident: string, sample: boolean): FaceValue {
+  const mode = fvResolve(ident, iconKey !== null, hasUnit);
+  const out: FaceValue = { value: value, unit: '', icon: null, sample: sample, iconOnly: false, mode: 'none' };
+  if (mode === 'iconly') {
+    out.value = '';
+    out.icon = iconKey;
+    out.iconOnly = true;
+    out.mode = 'icon';
+  } else if (mode === 'icon') {
+    out.icon = iconKey;
+    out.mode = 'icon';
+  } else if (mode === 'unit') {
+    out.mode = 'unit';
+    const fr = fvSplitFraction(unitText);
+    if (fr) { out.fraction = fr; } else { out.unit = unitText; }
+  }
+  return out;
+}
+
+function fvDate(id: number, now: Date, lang: number): string {
+  const d = now.getDate(), m = now.getMonth() + 1, y = now.getFullYear();
+  const l = (lang >= 0 && lang < DAY_NAMES.length) ? lang : 0;
+  const wd = fvInitialCaps(DAY_NAMES[l][now.getDay() % 7]);
+  const mon = fvInitialCaps(MONTH_NAMES[l][now.getMonth() % 12]);
+  switch (id) {
+    case 26: return d + '.' + m + '.';
+    case 27: return fvPad2(d) + '.' + fvPad2(m) + '.';
+    case 28: return fvPad2(d) + '.' + fvPad2(m);
+    case 29: return d + '.' + m + '.' + y;
+    case 30: return wd + ' ' + fvPad2(d);
+    case 45: return wd + ' ' + d;
+    case 31: return wd + ' ' + d + '.' + m + '.';
+    case 32: return wd;
+    case 33: return fvPad2(d) + ' ' + mon;
+    default: return y + '-' + fvPad2(m) + '-' + fvPad2(d);
+  }
+}
+
+// The catalogue key of a plugin row: config_widget_dialog.ts selKey(placedSel(row, defaultFont)),
+// the key the phone bakes `cat.lv` under. The label is not part of it; the icon size is (46 only).
+function fvSelHasIcon(sel: any): boolean {
+  return !!sel && (sel.shape === 'i' || sel.shape === 'icon' || !!sel.iconProperty);
+}
+// Is the row's plugin icon the large (46 px) one: an icon selection in an XL or bigger font.
+function fvPluginBig(row: any, opts: any): boolean {
+  const def = (opts && typeof opts.defaultFont === 'number') ? opts.defaultFont : -1;
+  const f = parseInt(row.font, 10);
+  const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
+  const eff = font === FV_FONT_DEFAULT ? def : font;
+  return fvSelHasIcon(row.sel) && FV_LARGE_ICON_FONTS.indexOf(eff) !== -1;
+}
+function fvPluginKey(row: any, opts: any): string {
+  const sel = row.sel;
+  const big = fvPluginBig(row, opts);
+  const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's') ? sel.shape : 'n';
+  return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
+    sh, sel.iconProperty || '',
+    sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
+    sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
+    big ? '46' : ''].join('|');
+}
+
+// c/widgets.c format_plugin_time: "T<epoch>" -> H:MM ("+" on a later day than `now`), or null.
+function fvPluginTime(value: string, now: Date, hour12: boolean): string | null {
+  if (!/^T[0-9]+$/.test(value)) { return null; }
+  const t = new Date(parseInt(value.substring(1), 10) * 1000);
+  const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
+    > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
+  let h = t.getHours();
+  if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
+  return h + ':' + fvPad2(t.getMinutes()) + (later ? '+' : '');
+}
+
+function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
+  const sel = row.sel;
+  const ident = row.ident || 'icon';
+  if (!sel || typeof sel !== 'object') { return fvBuild('--', '', null, true, ident, false); }
+  const hasIcon = fvSelHasIcon(sel);
+  const px = fvPluginBig(row, opts) ? 46 : 23;
+  const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts);
+  const rec = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv[key] : undefined;
+  const iconSlot = sel.shape === 'i' || sel.shape === 'icon';
+  let value = '--', unit = '';
+  if (rec && typeof rec.value === 'string' && rec.value !== '') {
+    value = rec.value;
+    unit = typeof rec.unit === 'string' ? rec.unit : '';
+    const tm = fvPluginTime(value, now, !!(opts && opts.hour12));
+    if (tm !== null) { value = tm; }
+    else if (sel.shape === 'b') {
+      if (value === '1' || value === 'true') { value = 'On'; } else if (value === '0' || value === 'false') { value = 'Off'; }
+    }
+  }
+  if (value === '--') { unit = ''; }
+  let out: FaceValue;
+  if (iconSlot) {      // an icon reading: the bitmap alone, nothing to switch (the watch's ICON slot)
+    out = { value: '', unit: '', icon: 'plugin', sample: false, iconOnly: true, mode: 'icon' };
+  } else {
+    out = fvBuild(value, unit, hasIcon ? 'plugin' : null, true, ident, false);
+  }
+  if (out.icon === 'plugin') { out.iconPx = px; }
+  return out;
+}
+
+export function faceSelKey(row: any, opts: any): string { return fvPluginKey(row, opts); }
+
+// What the row shows on the face; see the header comment. `now` is the phone's clock.
+export function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
+  const o = opts || {};
+  if (row && row.rotating) {
+    const m = (row.members && row.members.length) ? row.members[0] : null;
+    if (!m) { return { value: '', unit: '', icon: null, sample: false, iconOnly: false, mode: 'none', empty: true }; }
+    return faceValue(m, now, o, cat);
+  }
+  const empty: FaceValue = { value: '', unit: '', icon: null, sample: false, iconOnly: false, mode: 'none', empty: true };
+  if (!row || typeof row !== 'object') { return empty; }
+  if (row.id === 'p') { return fvPluginValue(row, now, o, cat); }
+  const id = typeof row.id === 'number' ? row.id : parseInt(row.id, 10);
+  const ident = row.ident === 'unit' || row.ident === 'none' || row.ident === 'iconly' ? row.ident : (row.hide ? 'none' : 'icon');
+  const sep = o.decimalSeparator === ',' ? ',' : '.';
+  const hour12 = !!o.hour12;
+  const lz = fvIsTrue(o.leadingZero);
+  const lang = parseInt(o.lang, 10) || 0;
+  const iconKey = FV_ICON_OF['' + id] || null;
+  const hasUnit = FV_UNIT_IDS.indexOf(id) !== -1;
+  let value = '', unit = '', sample = false, bar: number | undefined;
+  switch (id) {
+    case 35: {
+      const c = fvClock(now.getHours(), now.getMinutes(), hour12, lz);
+      value = c.text;
+      unit = hour12 ? (c.pm ? 'PM' : 'AM') : '';
+      break;
+    }
+    case 3: {
+      let h = now.getUTCHours() + (parseInt(o.altTzOffset, 10) || 0);
+      h = ((h % 24) + 24) % 24;
+      const c = fvClock(h, now.getMinutes(), hour12, lz);
+      value = c.text + (hour12 ? (c.pm ? 'p' : 'a') : '');
+      unit = typeof o.altName === 'string' ? o.altName : 'ALT';
+      break;
+    }
+    case 5: value = ':' + fvPad2(now.getSeconds()); break;
+    case 11: value = '@' + fvBeats(now); break;
+    case 6: {
+      value = fvPad2(fvIsoWeek(now));
+      unit = WEEK_WORDS[(lang >= 0 && lang < WEEK_WORDS.length) ? lang : 0];
+      break;
+    }
+    case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45:
+      value = fvDate(id, now, lang);
+      break;
+    case 10: {
+      const s = FV_SAMPLE_STEPS;
+      value = s < 1000 ? '' + s : (s < 10000 ? Math.floor(s / 1000) + sep + (Math.floor(s / 100) % 10) + 'k' : Math.floor(s / 1000) + 'k');
+      unit = 'steps'; sample = true;
+      break;
+    }
+    case 21: {
+      const t = FV_SAMPLE_DISTANCE_TENTHS;
+      value = t < 100 ? fvDecimal(t, sep) : '' + Math.floor(t / 10);
+      unit = 'km'; sample = true;
+      break;
+    }
+    case 12: value = '' + FV_SAMPLE_HEART; unit = 'bpm'; sample = true; break;
+    case 9: value = fvDecimal(fvSleepTenths(FV_SAMPLE_SLEEP_S), sep); unit = 'h'; sample = true; break;
+    case 20: value = fvDecimal(fvSleepTenths(FV_SAMPLE_DEEP_S), sep); unit = 'h'; sample = true; break;
+    case 24:
+      value = fvDecimal(fvSleepTenths(FV_SAMPLE_SLEEP_S), sep) + '/' + fvDecimal(fvSleepTenths(FV_SAMPLE_DEEP_S), sep);
+      unit = 'h'; sample = true;
+      break;
+    case 25:
+      value = fvDecimal(fvSleepTenths(FV_SAMPLE_SLEEP_S), sep); unit = 'h'; sample = true;
+      bar = FV_SAMPLE_DEEP_S / FV_SAMPLE_SLEEP_S;
+      break;
+    case 2: value = '' + FV_SAMPLE_BATTERY; unit = '%'; sample = true; break;
+    case 22: value = fvDecimal(FV_SAMPLE_DAYS_TENTHS, sep); unit = 'd'; sample = true; break;
+    case 38: value = 'On'; sample = true; break;
+    default: return empty;
+  }
+  const out = fvBuild(value, unit, iconKey, hasUnit, ident, sample);
+  if (bar !== undefined && out.icon === 'sleep_bar') { out.bar = bar; }
+  return out;
+}
+// END face_values

@@ -4,6 +4,7 @@
 import * as plugins from './plugins';
 import { parseSelections } from './plugins_parse';
 import { bakeLastValues } from './plugin_last_values';
+import { bakeSeriesMeta, SERIES_META_KEY } from './plugin_series_meta';
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
 import { migrateClaySettings, migrateBluetoothRune, legacyNames } from './plugin_slots_alloc';
 import { applyWidgetLists, writePluginConfig } from './config_apply';
@@ -199,6 +200,7 @@ function seedPluginCatalog(done: () => void) {
     try {
       const stored = JSON.parse(window.localStorage.getItem('clay-settings') || '{}') || {};
       const withLegacy: any = full;
+      bakeSeriesMeta(full, window.localStorage.getItem(SERIES_META_KEY));   // item.sm: the series' step / length for the Window row
       const sels = parseSelections(window.localStorage.getItem('plugin_selections'));
       if (sels.length > 0) { withLegacy.l = sels; }
       const lastValues = bakeLastValues(window.localStorage.getItem('plugins_last_sent'), window.localStorage.getItem('plugin_selections'));

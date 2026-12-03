@@ -415,23 +415,105 @@ test('migrateLegacyEntry / migrateLegacyList', () => {
 
 const HOURLY = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'hi', hours: 12 } };
 
-test('Reading lists the series property labelled "series"; picking it adds Function (hi) and Window (12 h) chips', () => {
+test('Reading lists the series property labelled "series"; picking it adds Function (hi) and a free-integer Window (12 h)', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
   d.tap('reading', 'Hourly temperature series');
   assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'fn', 'window', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
-  assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum']);
+  assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum', 'Nth value']);
   assert.deepStrictEqual(d.on('fn'), ['hi']);
-  assert.deepStrictEqual(d.chips('window'), ['1 h', '3 h', '6 h', '12 h', '24 h', '48 h']);
-  assert.deepStrictEqual(d.on('window'), ['12 h']);
+  assert.deepStrictEqual(d.chips('window'), [], 'no chips: a number input');
+  assert.strictEqual(d.numInput('window').value, '12');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..48)', 'unknown length: 48 h');
   d.tap('fn', 'avg');
-  d.tap('window', '24 h');
+  d.typeNum('window', '30');
   d.done().click();
   const s = m.value()[0].sel;
   assert.strictEqual(s.shape, 's');
-  assert.deepStrictEqual(s.stat, { fn: 'avg', hours: 24 });
-  assert.strictEqual(m.label(0), 'WEATHER avg Hourly temperature 24 h · Jyväskylä');
+  assert.deepStrictEqual(s.stat, { fn: 'avg', hours: 30 });
+  assert.strictEqual(m.label(0), 'WEATHER avg Hourly temperature 30 h · Jyväskylä');
+});
+
+// a catalogue where the phone has recorded the series: hourly_temperature = 48 hourly points, daily_high = 10 daily points
+function seriesCatalogue() {
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  const it = cat.c[0].p[0].i[0];
+  it.s.push(['daily_high', 's'], ['daily_rain', 's']);
+  it.sm = { hourly_temperature: [3600, 36], daily_high: [86400, 10] };
+  return cat;
+}
+
+test('Window: any integer 1..series length in the series unit; typing clamps, bad text is ignored, Done stores hours', () => {
+  const cat = seriesCatalogue();
+  const { m, d } = open([plug(HOURLY)], { catalogue: cat });
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..36)', 'recorded: 36 points of 1 h');
+  d.typeNum('window', '99');
+  d.commitNum('window');
+  assert.strictEqual(d.numInput('window').value, '36', 'clamped to the series length');
+  d.typeNum('window', '0');
+  d.commitNum('window');
+  assert.strictEqual(d.numInput('window').value, '1');
+  d.typeNum('window', 'abc');
+  d.commitNum('window');
+  assert.strictEqual(d.numInput('window').value, '1', 'not a number: unchanged');
+  d.typeNum('window', '7');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'hi', hours: 7 });
+});
+
+test('Window of a daily series counts days (max = series length), stores hours with unit d; the label reads "3 d"', () => {
+  const cat = seriesCatalogue();
+  const { m, d } = open([plug(HOURLY)], { catalogue: cat });
+  d.tap('reading', 'Daily high series');
+  assert.strictEqual(d.numInput('window').value, '1', 'default window of a daily series: 1 d');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'd (1..10)');
+  d.typeNum('window', '3');
+  d.typeNum('window', '30');
+  d.commitNum('window');
+  assert.strictEqual(d.numInput('window').value, '10');
+  d.typeNum('window', '3');
+  d.done().click();
+  const r = m.value()[0];
+  assert.deepStrictEqual(r.sel.stat, { fn: 'hi', hours: 72, unit: 'd' });
+  assert.strictEqual(r.sel.label, 'WEATHER hi Daily high 3 d · Jyväskylä');
+});
+
+test('Window unit without a recording: a property named "daily..." counts days (max 14), any other hours (max 48)', () => {
+  const cat = seriesCatalogue();
+  delete cat.c[0].p[0].i[0].sm;
+  const { d } = open([plug(HOURLY)], { catalogue: cat });
+  d.tap('reading', 'Daily rain series');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'd (1..14)');
+  d.tap('reading', 'Hourly temperature series');
+  assert.strictEqual(d.numInput('window').value, '12', 'another unit restarts the window');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..48)');
+});
+
+test('Nth value: the Window row reads "Point" and the summary "nth Reading #N unit"', () => {
+  const cat = seriesCatalogue();
+  const { m, d } = open([plug(HOURLY)], { catalogue: cat });
+  d.tap('reading', 'Daily high series');
+  assert.strictEqual(d.rowKeys().indexOf('window') !== -1, true);
+  d.tap('fn', 'Nth value');
+  assert.deepStrictEqual(d.on('fn'), ['Nth value']);
+  d.typeNum('window', '2');
+  d.done().click();
+  const r = m.value()[0];
+  assert.deepStrictEqual(r.sel.stat, { fn: 'nth', hours: 48, unit: 'd' });
+  assert.strictEqual(r.sel.label, 'WEATHER nth Daily high #2 d · Jyväskylä');
+  assert.strictEqual(dlg.statLabel({ property: 'x', stat: { fn: 'nth', hours: 3 } }), 'STAT nth x #3 h');
+});
+
+test('cleanStat: 1..744 hours (31 days), nth allowed, the d unit only for whole days', () => {
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: 744 }), { fn: 'hi', hours: 744 });
+  assert.strictEqual(dlg.cleanStat({ fn: 'hi', hours: 745 }), null);
+  assert.strictEqual(dlg.cleanStat({ fn: 'hi', hours: 0 }), null);
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'nth', hours: '48', unit: 'd' }), { fn: 'nth', hours: 48, unit: 'd' });
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'sum', hours: 25, unit: 'd' }), { fn: 'sum', hours: 25 }, 'not whole days: hours');
+  assert.strictEqual(dlg.cleanStat({ fn: 'median', hours: 3 }), null);
+  assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 72, unit: 'd' }), '3 d');
+  assert.strictEqual(dlg.statWindowText({ fn: 'nth', hours: 5 }), '#5 h');
 });
 
 test('leaving a series reading drops Function / Window and the statistic; an icon chip is allowed on a series reading', () => {

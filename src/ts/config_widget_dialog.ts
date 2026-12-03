@@ -164,13 +164,24 @@ export function normShape(raw: any): string {
   if (raw === 's') { return 's'; }
   return 'n';
 }
-const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum'];
-// A clean statistic {fn, hours} (hi/lo/avg/sum over the next 1..48 h), or null.
+const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum', 'nth'];
+export const STAT_MAX_HOURS = 744;   // 31 days
+// A clean statistic {fn, hours, unit?} (hi/lo/avg/sum over the next 1..744 h; nth = the value
+// hours / unit ahead), or null. `hours` is the window in hours whatever the unit; unit 'd' (kept only
+// then) says the window is counted in whole days (hours is a multiple of 24), so labels can read "3 d".
 export function cleanStat(raw: any): any {
   if (!raw || typeof raw !== 'object') { return null; }
   const hours = parseInt(raw.hours, 10);
-  if (STAT_FNS.indexOf(raw.fn) === -1 || isNaN(hours) || hours < 1 || hours > 48) { return null; }
-  return { fn: raw.fn, hours: hours };
+  if (STAT_FNS.indexOf(raw.fn) === -1 || isNaN(hours) || hours < 1 || hours > STAT_MAX_HOURS) { return null; }
+  const out: any = { fn: raw.fn, hours: hours };
+  if (raw.unit === 'd' && hours % 24 === 0) { out.unit = 'd'; }
+  return out;
+}
+// The window of a statistic as written in labels: "12 h", "3 d"; nth: "#2 d" (the 2nd point).
+export function statWindowText(stat: any): string {
+  const days = stat.unit === 'd' && stat.hours % 24 === 0;
+  const n = days ? stat.hours / 24 : stat.hours;
+  return (stat.fn === 'nth' ? '#' : '') + n + (days ? ' d' : ' h');
 }
 // A clean number format {dp?: 0..4, trim?: 1..3} (decimals; leading digits dropped), or null when
 // it is all defaults (auto decimals, nothing dropped).
@@ -463,6 +474,35 @@ export function findItem(cat: any, plugin: any, category: string, item: string):
   }
   return null;
 }
+// The recorded shape of a series property: [stepSec, point count] from the catalogue item's `sm`
+// (the phone saw it once), or null.
+export function seriesMeta(it: any, property: string): any {
+  const m = (it && it.sm && typeof it.sm === 'object') ? it.sm[property] : null;
+  return (Array.isArray(m) && m[0] > 0 && m[1] > 0) ? m : null;
+}
+// The unit the Window of a series property counts in: 'd' for a daily series (steps of a day or more;
+// without a recording, a property named "daily..."), else 'h'.
+export function windowUnit(it: any, property: string): string {
+  const m = seriesMeta(it, property);
+  if (m) { return m[0] >= 86400 ? 'd' : 'h'; }
+  return String(property).toLowerCase().indexOf('daily') !== -1 ? 'd' : 'h';
+}
+// The largest Window in that unit: the series length (rounded down), at most 31 days / 744 h; unknown length: 14 d / 48 h.
+export function windowMax(it: any, property: string): number {
+  const unit = windowUnit(it, property);
+  const unitSec = unit === 'd' ? 86400 : 3600;
+  const cap = STAT_MAX_HOURS * 3600 / unitSec;
+  const m = seriesMeta(it, property);
+  if (!m) { return unit === 'd' ? 14 : 48; }
+  const n = Math.floor(m[0] * m[1] / unitSec);
+  return n < 1 ? 1 : (n > cap ? cap : n);
+}
+// A statistic for a series property: the given function (default hi) over 12 h, or 1 d for a daily series.
+export function defaultStat(it: any, property: string, fn?: string): any {
+  const st: any = { fn: fn || 'hi', hours: 12 };
+  if (windowUnit(it, property) === 'd') { st.hours = 24; st.unit = 'd'; }
+  return st;
+}
 // The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'|'b'}] (i = an icon, labelled "icon"; s = a series, labelled "series"; b = a boolean).
 export function itemProps(it: any): any[] {
   const out: any[] = [];
@@ -497,14 +537,14 @@ export const PRESET_SEL: any = { category: 'weather', item: 'location', property
 // The row summary of a series statistic that no plugin is named for: "STAT hi rain 12 h".
 export function statLabel(sel: any): string {
   const what = (sel.property === RAIN_PROPERTY || sel.property === OLD_RAIN_PROPERTY) ? 'rain' : humanize(sel.property).toLowerCase();
-  return 'STAT ' + (sel.stat ? sel.stat.fn : 'hi') + ' ' + what + ' ' + (sel.stat ? sel.stat.hours : 12) + ' h';
+  return 'STAT ' + (sel.stat ? sel.stat.fn : 'hi') + ' ' + what + ' ' + (sel.stat ? statWindowText(sel.stat) : '12 h');
 }
 // The row summary of a selection: "WEATHER Temperature · Jyväskylä" (instance part only for
 // multi-instance items). Without the catalogue item the stored snapshot is used.
 export function selLabel(sel: any, cat: any): string {
   if (sel.shape === 's' && !sel.plugin) { return statLabel(sel); }
   const base = catWord(sel.category) + ' ' +
-    (sel.shape === 's' && sel.stat ? sel.stat.fn + ' ' + capital(humanize(sel.property)) + ' ' + sel.stat.hours + ' h'
+    (sel.shape === 's' && sel.stat ? sel.stat.fn + ' ' + capital(humanize(sel.property)) + ' ' + statWindowText(sel.stat)
       : capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
   const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
   if (!it) { return sel.label ? sel.label : base; }
@@ -631,7 +671,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
   for (let i = 0; i < props.length; i++) { if (props[i].shape !== 's') { first = props[i]; break; } }
   const sel: any = { plugin: entry.plugin, category: entry.category, item: entry.item,
     property: first ? first.property : '', shape: first ? first.shape : 'n' };
-  if (sel.shape === 's') { sel.stat = { fn: 'hi', hours: 12 }; }
+  if (sel.shape === 's') { sel.stat = defaultStat(entry.it, sel.property); }
   if (entry.it.m && entry.it.n && entry.it.n.length) { sel.instanceId = entry.it.n[0].i; }
   const r: any = { id: 'p', sel: sel, ident: 'icon', font: normFont(prev.font) };
   r.ident = defaultIdentOf(r);
@@ -667,7 +707,6 @@ function dropdownRow(key: string, label: string, group: string, options: any[]):
 function chip(value: string, label: string, on: boolean, off?: boolean): any {
   return { value: value, label: label, on: on, off: !!off };
 }
-const STAT_WINDOWS: number[] = [1, 3, 6, 12, 24, 48];
 // Decimals / Drop digits chips of a numeric or series reading (the per-widget number format).
 function fmtRows(sel: any): any[] {
   const out: any[] = [];
@@ -714,11 +753,14 @@ export function pluginDetailRows(row: any, cat: any): any[] {
   }
   if (normShape(sel.shape) === 's' && sel.stat) {
     const fc: any[] = [];
-    for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FNS[i], sel.stat.fn === STAT_FNS[i])); }
+    for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FNS[i] === 'nth' ? 'Nth value' : STAT_FNS[i], sel.stat.fn === STAT_FNS[i])); }
     out.push(chipRow('fn', 'Function', 'statistic', fc));
-    const wc: any[] = [];
-    for (let i = 0; i < STAT_WINDOWS.length; i++) { wc.push(chip(String(STAT_WINDOWS[i]), STAT_WINDOWS[i] + ' h', sel.stat.hours === STAT_WINDOWS[i])); }
-    out.push(chipRow('window', 'Window', 'statistic', wc));
+    // the window as a free integer in the series' unit (hours stay the stored form: a 3-day window is 72)
+    const unit = windowUnit(it, sel.property);
+    const max = windowMax(it, sel.property);
+    const units = Math.round(sel.stat.hours / (unit === 'd' ? 24 : 1));
+    out.push({ key: 'window', label: sel.stat.fn === 'nth' ? 'Point' : 'Window', group: 'statistic', kind: 'chips', number: true,
+      unit: unit, min: 1, max: max, text: String(units < 1 ? 1 : (units > max ? max : units)), chips: [] });
   }
   const icons: any[] = [];
   for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i') { icons.push(props[i]); } }
@@ -984,7 +1026,14 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     const k = value.lastIndexOf('|');
     sel.property = value.substring(0, k);
     sel.shape = value.substring(k + 1);
-    if (sel.shape === 's') { if (!sel.stat) { sel.stat = { fn: 'hi', hours: 12 }; } } else { delete sel.stat; }
+    if (sel.shape === 's') {
+      // another series may count in another unit: keep the function, restart the window when the unit differs
+      const it = findItem(cat, sel.plugin, sel.category, sel.item);
+      const prev = sel.stat;
+      const dflt = defaultStat(it, sel.property, prev ? prev.fn : undefined);
+      sel.stat = (prev && (prev.unit === 'd') === (dflt.unit === 'd')) ? prev : dflt;
+      if (sel.stat.hours > windowMax(it, sel.property) * (dflt.unit === 'd' ? 24 : 1)) { sel.stat = dflt; }
+    } else { delete sel.stat; }
     if (sel.shape === 'i' || sel.iconProperty === sel.property) { delete sel.iconProperty; }
     if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
     if (sel.shape === 'i' || sel.shape === 't' || sel.shape === 'b') { delete sel.fmt; }
@@ -995,7 +1044,16 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
   } else if (key === 'fn' && sel.stat) {
     sel.stat.fn = value;
   } else if (key === 'window' && sel.stat) {
-    sel.stat.hours = parseInt(value, 10);
+    // value = the window in the series' unit (hours or days), clamped to 1..series length; not a number: unchanged
+    const n = /^\s*[0-9]+\s*$/.test(String(value)) ? parseInt(value, 10) : NaN;
+    if (!isNaN(n)) {
+      const it = findItem(cat, sel.plugin, sel.category, sel.item);
+      const days = windowUnit(it, sel.property) === 'd';
+      const max = it ? windowMax(it, sel.property) : (days ? 14 : 48);
+      const w = n < 1 ? 1 : (n > max ? max : n);
+      sel.stat.hours = days ? w * 24 : w;
+      if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; }
+    }
   } else if (key === 'dp' || key === 'trim') {
     const f: any = sel.fmt || {};
     if (key === 'dp') { if (value === 'auto') { delete f.dp; } else { f.dp = parseInt(value, 10); } }
@@ -1179,6 +1237,11 @@ export function openWidgetDialog(doc: any, p: any): any {
         html += '<input type="text" class="wd-alarm-val" inputmode="decimal" autocomplete="off" aria-label="Alarm value" value="' +
           esc(rows[i].text) + '">' + (rows[i].unit !== '' ? '<span class="wd-unit">' + esc(rows[i].unit) + '</span>' : '');
       }
+      if (rows[i].number) {
+        html += '<input type="text" class="wd-num-val" inputmode="numeric" autocomplete="off" aria-label="' + esc(rows[i].label) +
+          '" data-row="' + esc(rows[i].key) + '" value="' + esc(rows[i].text) + '"><span class="wd-unit">' + esc(rows[i].unit) +
+          ' (1..' + rows[i].max + ')</span>';
+      }
       for (let c = 0; c < rows[i].chips.length; c++) {
         const ch = rows[i].chips[c];
         html += '<button type="button" class="wd-chip' + (ch.on ? ' wd-on' : '') + '" data-val="' + esc(ch.value) + '"' +
@@ -1270,6 +1333,11 @@ export function openWidgetDialog(doc: any, p: any): any {
     }
   });
   overlay.addEventListener('input', function(ev: any) {
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) {
+      row = applyDetail(row, ev.target.getAttribute('data-row'), ev.target.value, cat);   // clamped; not rebuilt while typing
+      updateStatus();
+      return;
+    }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-alarm-val')) {
       alarmText = ev.target.value;
       row = applyAlarmText(row, alarmText);
@@ -1280,6 +1348,9 @@ export function openWidgetDialog(doc: any, p: any): any {
       query = ev.target.value;
       renderList();
     }
+  });
+  overlay.addEventListener('change', function(ev: any) {
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) { renderDetail(); }   // shows the clamped number
   });
   return { close: close, overlay: overlay };
 }

@@ -140,6 +140,16 @@ function dialogOf(doc) {
       }
       q('.wd-drow[data-row="' + key + '"] .wd-chip').filter((e) => e.textContent === label)[0].click();
     },
+    // the free-integer input of a number row (Window): its field, typing (input event) and leaving it (change event)
+    numInput: (key) => overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val'),
+    typeNum: (key, text) => {
+      const el = overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val');
+      el.value = text;
+      el.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
+    },
+    commitNum: (key) => {
+      overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val').dispatchEvent(new (doc.defaultView.Event)('change', { bubbles: true }));
+    },
     // dropdown pieces
     ddField,
     ddOpen,

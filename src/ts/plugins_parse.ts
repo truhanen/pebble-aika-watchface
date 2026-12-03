@@ -26,6 +26,9 @@ export const MAX_ICON_DIM = 46;      // matches PLUGIN_ICON_MAX_DIM in src/c/plu
 const MAX_VALUE_BYTES = 11;          // watch buffers are 12 incl. NUL
 const MAX_UNIT_BYTES = 11;
 const DELIM = '\x1f';
+const STAT_FNS = ['hi', 'lo', 'avg', 'sum', 'nth'];
+const MAX_STAT_HOURS = 744;          // 31 days: the longest statistic window
+const DAY_S = 86400;
 
 export interface PluginSelection {
   plugin?: string;        // plugin uuid; absent = any plugin offering the source
@@ -35,7 +38,7 @@ export interface PluginSelection {
   property: string;
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
   shape?: 'icon' | 't' | 's' | 'b';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`)
-  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum'; hours: number };   // shape 's': a statistic over the next `hours` of a series property (seriesStat)
+  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1..744) of a series property, or (nth) the point `hours` of a unit ahead (seriesStat)
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
@@ -80,7 +83,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   else if (raw.shape === 'b') { sel.shape = 'b'; }
   else if (raw.shape === 's') {
     const st = raw.stat, hours = st ? parseInt(st.hours, 10) : NaN;
-    if (!st || ['hi', 'lo', 'avg', 'sum'].indexOf(st.fn) === -1 || isNaN(hours) || hours < 1 || hours > 48) { return null; }
+    if (!st || STAT_FNS.indexOf(st.fn) === -1 || isNaN(hours) || hours < 1 || hours > MAX_STAT_HOURS) { return null; }
     sel.shape = 's';
     sel.stat = { fn: st.fn, hours: hours };
   }
@@ -208,13 +211,18 @@ export function formatValue(n: any, fmt?: { dp?: number; trim?: number } | null)
   return (s === NO_DATA || s.length > MAX_VALUE_BYTES) ? NO_DATA : s;
 }
 
-// The statistic of a series property over the next `hours`: `prop` = the envelope property
+// The statistic of a series property over the next `hours` (`stat.hours`, 1..744: the window in hours,
+// a 3-day window is 72): `prop` = the envelope property
 // { series: { start, stepSec, numericValue: { values: (number|null)[], unit? } } } (Pebble plugin
-// SeriesShape). Point i covers [start + i*stepSec, start + (i+1)*stepSec); every point that
-// overlaps [nowS, nowS + hours*3600) counts, so the step containing `nowS` counts whole even when
-// partly past, and a point starting exactly at the window end does not. null / non-finite points
-// are skipped. fn: hi = max, lo = min, avg = mean, sum = sum. Returns null when the property is
-// no time series, or no point is left. The unit is the function and the series unit over the window ("hi mm/12 h");
+// SeriesShape). Point i covers [start + i*stepSec, start + (i+1)*stepSec). Hourly (stepSec < 1 day):
+// every point that overlaps [nowS, nowS + hours*3600) counts, so the step containing `nowS` counts
+// whole even when partly past, and a point starting exactly at the window end does not. Daily
+// (stepSec >= 1 day): the window is whole points, the current one (the one covering `nowS`) and the
+// next window-1, so "1 d" is today only. null / non-finite points are skipped.
+// fn: hi = max, lo = min, avg = mean, sum = sum; nth = the value of the single point covering
+// nowS + (W-1) units (W = the window in units, 1 = the current point; unit = a day for a daily series,
+// else an hour). Returns null when the property is no time series, or no point is left. The unit is
+// the function and the series unit over the window ("hi mm/12 h", "sum mm/3 d"), nth "mm/#2 d";
 // a unit that is already a fraction ("c/kWh") stays as it is (it cannot be split twice).
 export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS: number): { value: number; unit: string } | null {
   const ser = prop ? prop.series : undefined;
@@ -222,32 +230,60 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS:
   if (!ser || !nv || !Array.isArray(nv.values)) { return null; }
   const start = ser.start, step = ser.stepSec;
   if (typeof start !== 'number' || typeof step !== 'number' || !isFinite(start) || !(step > 0)) { return null; }
-  const end = nowS + stat.hours * 3600;
-  let count = 0, sum = 0, hi = -Infinity, lo = Infinity;
-  for (let i = 0; i < nv.values.length; i++) {
-    const t0 = start + i * step;
-    if (t0 >= end) { break; }
-    if (t0 + step <= nowS) { continue; }
-    const v = nv.values[i];
-    if (typeof v !== 'number' || !isFinite(v)) { continue; }
-    count++; sum += v;
-    if (v > hi) { hi = v; }
-    if (v < lo) { lo = v; }
-  }
-  if (count === 0) { return null; }
-  const value = stat.fn === 'hi' ? hi : stat.fn === 'lo' ? lo : stat.fn === 'avg' ? sum / count : sum;
+  const daily = step >= DAY_S;
+  const unitS = daily ? DAY_S : 3600;
+  const W = Math.max(1, Math.round(stat.hours * 3600 / unitS));   // the window in units
+  const wtext = '' + W + (daily ? ' d' : ' h');
   const base = typeof nv.unit === 'string' ? nv.unit.replace(/[\x00-\x1f]/g, '') : '';
+  let value: number;
+  if (stat.fn === 'nth') {
+    const i = Math.floor((nowS + (W - 1) * unitS - start) / step);
+    const v = (i >= 0 && i < nv.values.length) ? nv.values[i] : undefined;
+    if (typeof v !== 'number' || !isFinite(v)) { return null; }
+    value = v;
+  } else {
+    // a daily window is whole points from the current one; an hourly one is the seconds from now
+    const cur = Math.floor((nowS - start) / step);
+    const end = (daily && cur >= 0) ? start + (cur + Math.round(stat.hours * 3600 / step)) * step : nowS + stat.hours * 3600;
+    let count = 0, sum = 0, hi = -Infinity, lo = Infinity;
+    for (let i = 0; i < nv.values.length; i++) {
+      const t0 = start + i * step;
+      if (t0 >= end) { break; }
+      if (t0 + step <= nowS) { continue; }
+      const v = nv.values[i];
+      if (typeof v !== 'number' || !isFinite(v)) { continue; }
+      count++; sum += v;
+      if (v > hi) { hi = v; }
+      if (v < lo) { lo = v; }
+    }
+    if (count === 0) { return null; }
+    value = stat.fn === 'hi' ? hi : stat.fn === 'lo' ? lo : stat.fn === 'avg' ? sum / count : sum;
+  }
   let unit: string;
   if (base.indexOf('/') !== -1) { unit = truncateUtf8(base, MAX_UNIT_BYTES); }
   else {
     // As the 1.x rain widget: "hi mm/12 h", drawn by the watch as the fraction "hi mm" over
-    // "12 h". Within 11 bytes: drop the space before "h" first, then shorten the series unit.
-    const head = base ? stat.fn + ' ' : stat.fn;
-    let suffix = '/' + stat.hours + ' h';
-    if (utf8Len(head + base + suffix) > MAX_UNIT_BYTES) { suffix = '/' + stat.hours + 'h'; }
+    // "12 h". Within 11 bytes: drop the space before "h" / "d" first, then shorten the series unit.
+    const nth = stat.fn === 'nth';
+    const head = nth ? '' : (base ? stat.fn + ' ' : stat.fn);
+    let suffix = '/' + (nth ? '#' : '') + wtext;
+    if (utf8Len(head + base + suffix) > MAX_UNIT_BYTES) { suffix = suffix.replace(' ', ''); }
     unit = head + truncateUtf8(base, Math.max(0, MAX_UNIT_BYTES - utf8Len(head) - suffix.length)) + suffix;
   }
   return { value: value, unit: unit };
+}
+
+// The shape of the series a selection reads: { key, stepSec, count } or null (not a series
+// property). key = plugin uuid | category | item | property ('' plugin = the preset's any-plugin),
+// the key plugin_series_meta.ts records and bakes it under.
+export function seriesMetaOf(sel: PluginSelection, envelope: any): { key: string; stepSec: number; count: number } | null {
+  if (sel.shape !== 's') { return null; }
+  const inst: any = pickInstance(envelope, sel.instanceId);
+  const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
+  const ser = prop ? prop.series : undefined;
+  const nv = ser ? ser.numericValue : undefined;
+  if (!ser || !nv || !Array.isArray(nv.values) || typeof ser.stepSec !== 'number' || !(ser.stepSec > 0) || nv.values.length === 0) { return null; }
+  return { key: (sel.plugin || '') + '|' + sel.category + '|' + sel.item + '|' + sel.property, stepSec: ser.stepSec, count: nv.values.length };
 }
 
 // The UTF-8 byte length of `s`.

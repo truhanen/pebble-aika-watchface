@@ -7,7 +7,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { seriesStat, formatValue, resultFor, normalizeSelection, normalizeFmt, groupSelections } = require('../src/pkjs/plugins_parse');
+const { seriesMetaOf, seriesStat, formatValue, resultFor, normalizeSelection, normalizeFmt, groupSelections } = require('../src/pkjs/plugins_parse');
 
 const H = 3600;
 const NOW = 1000000;
@@ -100,10 +100,12 @@ test('a statistic selection may carry an icon property; the group subscribes for
   assert.strictEqual(g[0].icons, true);
 });
 
-test('normalizeSelection: statistic needs fn and 1..48 h; fmt only for numeric / statistic selections', () => {
+test('normalizeSelection: statistic needs fn and 1..744 h (nth included); fmt only for numeric / statistic selections', () => {
   const base = { category: 'a', item: 'b', property: 'c' };
   assert.strictEqual(normalizeSelection(Object.assign({ shape: 's', stat: stat('median', 3) }, base)), null);
-  assert.strictEqual(normalizeSelection(Object.assign({ shape: 's', stat: stat('hi', 49) }, base)), null);
+  assert.strictEqual(normalizeSelection(Object.assign({ shape: 's', stat: stat('hi', 745) }, base)), null);
+  assert.deepStrictEqual(normalizeSelection(Object.assign({ shape: 's', stat: stat('hi', 744) }, base)).stat, { fn: 'hi', hours: 744 });
+  assert.deepStrictEqual(normalizeSelection(Object.assign({ shape: 's', stat: stat('nth', 72) }, base)).stat, { fn: 'nth', hours: 72 });
   assert.deepStrictEqual(normalizeSelection(Object.assign({ fmt: { dp: 1, trim: 2 } }, base)).fmt, { dp: 1, trim: 2 });
   assert.strictEqual(normalizeSelection(Object.assign({ shape: 't', fmt: { dp: 1 } }, base)).fmt, undefined);
   assert.strictEqual(normalizeSelection(Object.assign({ shape: 'icon', fmt: { dp: 1 } }, base)).fmt, undefined);
@@ -154,4 +156,67 @@ test('resultFor: a numeric selection takes its format; raw plugin numbers become
   assert.strictEqual(resultFor(0, mk({ dp: 4 }), env).value, '1.1679');
   assert.strictEqual(resultFor(0, mk({ dp: 4, trim: 1 }), env).value, '1679');
   assert.strictEqual(resultFor(0, mk({ dp: 0, trim: 1 }), env).value, '--');
+});
+
+/***** hourly / daily windows, nth *****/
+
+const DAY = 86400;
+
+test('seriesStat: a free hourly window up to 31 days (744 h) of a 15-minute series', () => {
+  const vals = []; for (let i = 0; i < 4 * 24 * 3; i++) { vals.push(1); }
+  const p = series(NOW, 900, vals, 'c');
+  assert.strictEqual(seriesStat(p, stat('sum', 50), NOW).value, 200, '50 h of quarter-hours');
+  assert.strictEqual(seriesStat(p, stat('sum', 744), NOW).value, vals.length, 'longer than the series: all of it');
+});
+
+test('seriesStat: a daily series windows whole days from the current one; unit "/3 d"', () => {
+  const day0 = NOW - (NOW % DAY);                    // midnight; NOW is later that day
+  const p = series(day0, DAY, [1, 2, 4, 8, 16], 'mm');
+  assert.deepStrictEqual(seriesStat(p, stat('sum', 24), NOW), { value: 1, unit: 'sum mm/1 d' }, '1 d = today only');
+  assert.deepStrictEqual(seriesStat(p, stat('sum', 72), NOW), { value: 7, unit: 'sum mm/3 d' });
+  assert.strictEqual(seriesStat(p, stat('hi', 72), NOW + DAY).value, 8, 'tomorrow: days 1..3');
+  assert.strictEqual(seriesStat(p, stat('lo', 744), NOW).value, 1, 'longer than the series: all of it');
+  assert.strictEqual(seriesStat(p, stat('avg', 48), NOW).value, 1.5);
+  assert.strictEqual(seriesStat(p, stat('sum', 24), day0 + 5 * DAY), null, 'past the end of the series');
+});
+
+test('seriesStat nth: the single point covering now + (N-1) units; hourly and daily', () => {
+  const day0 = NOW - (NOW % DAY);
+  const d = series(day0, DAY, [10, 20, 30], 'C');
+  assert.deepStrictEqual(seriesStat(d, stat('nth', 24), NOW), { value: 10, unit: 'C/#1 d' }, 'W=1: the current day');
+  assert.deepStrictEqual(seriesStat(d, stat('nth', 48), NOW), { value: 20, unit: 'C/#2 d' }, 'W=2: tomorrow');
+  assert.strictEqual(seriesStat(d, stat('nth', 72), NOW).value, 30);
+  assert.strictEqual(seriesStat(d, stat('nth', 96), NOW), null, 'no such point: no value');
+  const h = series(NOW - 1800, H, [1, 2, 3, 4], 'mm');                              // point 0 holds now
+  assert.deepStrictEqual(seriesStat(h, stat('nth', 1), NOW), { value: 1, unit: 'mm/#1 h' });
+  assert.strictEqual(seriesStat(h, stat('nth', 3), NOW).value, 3);
+  assert.strictEqual(seriesStat(h, stat('nth', 5), NOW), null);
+  assert.strictEqual(seriesStat(series(NOW + 3 * H, H, [1, 2], 'u'), stat('nth', 1), NOW), null, 'not started yet');
+  assert.strictEqual(seriesStat(series(NOW - 1800, H, [null, 2], 'u'), stat('nth', 1), NOW), null, 'a null point: no value');
+  assert.strictEqual(seriesStat(series(NOW - 1800, H, [1, 2], 'c/kWh'), stat('nth', 2), NOW).unit, 'c/kWh', 'a fraction unit stays');
+});
+
+test('seriesStat units stay within 11 bytes for long windows and units', () => {
+  const p = series(NOW, H, [1, 2, 3, 4], 'millimetres');
+  const u = seriesStat(p, stat('hi', 120), NOW).unit;
+  assert.ok(Buffer.byteLength(u) <= 11, u);
+  assert.ok(/\/120h$/.test(u), u);
+  const v = seriesStat(series(NOW, DAY, [1, 2], 'millimetres'), stat('nth', 48), NOW).unit;
+  assert.ok(Buffer.byteLength(v) <= 11 && /\/#2 ?d$/.test(v), v);
+});
+
+test('resultFor: an nth selection of a daily series formats the point', () => {
+  const day0 = NOW - (NOW % DAY);
+  const sel = normalizeSelection({ category: 'w', item: 'i', property: 'daily_high', shape: 's', stat: { fn: 'nth', hours: 48, unit: 'd' } });
+  const env = envOf(series(day0, DAY, [5, 7.25], 'C'), 'daily_high');
+  assert.deepStrictEqual(resultFor(0, sel, env, NOW), { slot: 0, value: '7.25', unit: 'C/#2 d', raw: '7.25' });
+});
+
+test('seriesMetaOf: the key and shape of a series selection; others / empty series give null', () => {
+  const sel = normalizeSelection({ plugin: 'u', category: 'w', item: 'i', property: 'p', shape: 's', stat: { fn: 'hi', hours: 12 } });
+  const env = envOf(series(NOW, DAY, [1, 2, 3], 'C'), 'p');
+  assert.deepStrictEqual(seriesMetaOf(sel, env), { key: 'u|w|i|p', stepSec: DAY, count: 3 });
+  assert.strictEqual(seriesMetaOf(normalizeSelection({ category: 'w', item: 'i', property: 'p' }), env), null);
+  assert.strictEqual(seriesMetaOf(sel, envOf(series(NOW, DAY, [], 'C'), 'p')), null);
+  assert.strictEqual(seriesMetaOf(sel, envOf({ numericValue: { value: 1 } }, 'p')), null);
 });

@@ -10,7 +10,8 @@
      { v: 2, c: [ { c: category, p: [ { u: pluginUuid, n: pluginName, i: [ item... ] } ] } ] }
      item = { i: itemId, m: 1 (supports multiple instances; omitted otherwise),
               s: [ [propertyId, letters] ... ]   letters = any of n, b, i, t, s in that order,
-              n: [ { i: instanceId, n: name ('' = unnamed) } ... ] (multi-instance items only) }
+              n: [ { i: instanceId, n: name ('' = unnamed) } ... ] (multi-instance items only),
+              sm: { propertyId: [stepSec, count] } (series properties seen by the phone; added by index.ts) }
    Shape letters: n = numericValue, i = icon (the 3-colour bitmap shape; `image` is not
    drawable by the watch), t = timestamp (epoch seconds; the watch formats it as H:MM),
    s = series.numericValue (statistic input), b = boolean (On / Off; alarm-capable). Everything else (shortText, other series.*,
@@ -22,6 +23,7 @@ export interface CatItem {
   m?: 1;
   s: [string, string][];
   n?: CatInstance[];
+  sm?: { [property: string]: [number, number] };   // series properties the phone has received: [stepSec, point count] (plugin_series_meta.ts)
 }
 export interface CatPlugin { u: string; n: string; i: CatItem[]; }
 export interface CatCategory { c: string; p: CatPlugin[]; }

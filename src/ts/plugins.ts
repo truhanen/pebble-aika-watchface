@@ -15,9 +15,10 @@
    Pure logic lives in plugins_parse.ts (unit-tested). */
 
 import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots, withNameProperty, liveHeaderUpdate } from './header_live';
+import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { AIKA_PLUGIN } from './config_widget_dialog';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
-  buildPluginMessage, allNoData, instanceName, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+  buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
@@ -57,6 +58,15 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], fresh: 
         // the live instance names, for the headers that follow them (header_live.ts)
         const names: Record<string, string> = {};
         g.slots.forEach((slot) => { names[String(slot)] = instanceName(env, (sels[slot] as PluginSelection).instanceId); });
+        // remember the shape of the series being read (the config page's Window unit and maximum)
+        g.slots.forEach((slot) => {
+          const m = seriesMetaOf(sels[slot] as PluginSelection, env);
+          if (!m) { return; }
+          try {
+            const next = recordSeriesMeta(window.localStorage.getItem(SERIES_META_KEY), m.key, m.stepSec, m.count);
+            if (next !== null) { window.localStorage.setItem(SERIES_META_KEY, next); }
+          } catch (e) { /* storage full: the dialog falls back to defaults */ }
+        });
         finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)), names);
       },
       onError: (err) => { console.log('plugins: source error ' + JSON.stringify(err)); failAll(); },

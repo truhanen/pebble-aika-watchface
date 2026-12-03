@@ -104,7 +104,8 @@ test('a statistic selection survives cleanSel and keeps its identity; a bad stat
   assert.notStrictEqual(selKey(sel), selKey(Object.assign({}, sel, { stat: { fn: 'lo', hours: 12 } })));
   assert.notStrictEqual(selKey(sel), selKey(Object.assign({}, sel, { stat: { fn: 'hi', hours: 6 } })));
   assert.strictEqual(cleanSel(Object.assign({}, sel, { stat: { fn: 'median', hours: 12 } })), null);
-  assert.strictEqual(cleanSel(Object.assign({}, sel, { stat: { fn: 'hi', hours: 49 } })), null);
+  assert.strictEqual(cleanSel(Object.assign({}, sel, { stat: { fn: 'hi', hours: 745 } })), null);
+  assert.deepStrictEqual(cleanSel(Object.assign({}, sel, { stat: { fn: 'nth', hours: 49 } })).stat, { fn: 'nth', hours: 49 });
   assert.strictEqual(cleanSel(Object.assign({}, sel, { stat: undefined })), null);
   assert.strictEqual(normalizeSelection(Object.assign({}, sel, { stat: { fn: 'hi', hours: 0 } })), null);
 });

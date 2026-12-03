@@ -186,6 +186,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (raw === 'l') { return 'l'; }
     return 'n';
   }
+  // The date formats of an all-day timestamp: the native DATE widgets' ids and labels (without "DATE "), in the order of
+  // widget_options.ts STATIC_WIDGETS. KEEP IN SYNC with it and with the date widgets in src/c/date_format.c.
+  const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [32, 'wkday'], [26, 'd.m.'],
+    [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [33, 'dd mon'], [34, 'yyyy-mm-dd']];
+  const DATE_FORMAT_DEFAULT = 26;
+  const DATE_FORMAT_IDS: number[] = DATE_FORMATS.map(function(f: any) { return f[0]; });
   const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum', 'nth'];
   const STAT_MAX_HOURS = 744;   // 31 days
   // A clean statistic {fn, hours, unit?} (hi/lo/avg/sum over the next 1..744 h; nth = the value
@@ -244,6 +250,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const fmt = cleanFmt(raw.fmt);
       if (fmt) { sel.fmt = fmt; }
     }
+    const dfmt = parseInt(raw.dfmt, 10);
+    if (sel.shape === 't' && DATE_FORMAT_IDS.indexOf(dfmt) !== -1 && dfmt !== DATE_FORMAT_DEFAULT) { sel.dfmt = dfmt; }   // absent = d.m.
     if (raw.px === ICON_PX_LARGE && selHasIcon(sel)) { sel.px = ICON_PX_LARGE; }   // the icon size; absent = 23
     const label = nonEmpty(raw.label);
     if (label !== '') { sel.label = label; }
@@ -255,7 +263,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       normShape(sel.shape), sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-      sel.px === ICON_PX_LARGE ? String(ICON_PX_LARGE) : ''].join('|');
+      sel.px === ICON_PX_LARGE ? String(ICON_PX_LARGE) : '',
+      sel.dfmt ? 'd' + sel.dfmt : ''].join('|');
   }
   // The selection of a plugin row as placed: cleaned, with the icon size (px 46) its font gives
   // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
@@ -531,6 +540,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The shape chips: label and display order (numeric first, then the texts).
   const SHAPE_LABEL: any = { n: 'Numeric', x: 'Short text', l: 'Long text', b: 'On/Off', t: 'Time' };
   const SHAPE_CHIP_ORDER: string[] = ['n', 'x', 'l', 'b', 't'];
+  // Does the item carry the boolean `all_day` property (calendar events)? A timestamp of such an item is the UTC midnight
+  // of an all-day event, so the reading offers an "All-day date" format instead of a clock time.
+  function hasAllDay(it: any): boolean {
+    const s = (it && Array.isArray(it.s)) ? it.s : [];
+    for (let a = 0; a < s.length; a++) { if (s[a][0] === 'all_day' && String(s[a][1]).indexOf('b') !== -1) { return true; } }
+    return false;
+  }
   // The readings of an item, one per property for its value shapes (`shape` = the default one, `shapes` = all it offers, see
   // VALUE_SHAPES; the Shape row switches between them) plus its icon (shape 'i', labelled "icon") and its series (shape 's',
   // labelled "series"): [{property, shape: 'n'|'t'|'b'|'x'|'l'|'i'|'s', shapes?: string[]}].
@@ -798,6 +814,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         for (let i = 0; i < nums.length; i++) { sc.push(chip(nums[i].property, capital(humanize(nums[i].property)), sel.property2 === nums[i].property)); }
         out.push(chipRow('second', 'Second', 'reading', sc));
       }
+    }
+    if (normShape(sel.shape) === 't' && hasAllDay(it)) {
+      const dopts: any[] = [];
+      for (let i = 0; i < DATE_FORMATS.length; i++) { dopts.push(chip(String(DATE_FORMATS[i][0]), DATE_FORMATS[i][1], (sel.dfmt || DATE_FORMAT_DEFAULT) === DATE_FORMATS[i][0])); }
+      out.push(dropdownRow('dfmt', 'All-day date', 'reading', dopts));
     }
     if (normShape(sel.shape) === 's' && sel.stat) {
       const fc: any[] = [];
@@ -1087,11 +1108,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         sel.stat = (prev && (prev.unit === 'd') === (dflt.unit === 'd')) ? prev : dflt;
         if (sel.stat.hours > windowMax(it, sel.property) * (dflt.unit === 'd' ? 24 : 1)) { sel.stat = dflt; }
       } else { delete sel.stat; }
+      if (sel.shape !== 't') { delete sel.dfmt; }
       if (sel.shape === 'i' || sel.iconProperty === sel.property) { delete sel.iconProperty; }
       if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
       if (sel.shape === 'i' || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') { delete sel.fmt; }
       r.ident = resolveIdentOf(r, r.ident);
       if (r.alarm && alarmKind(r) !== alarmKind(row)) { delete r.alarm; }   // a number and an On/Off reading do not share a threshold
+    } else if (key === 'dfmt') {
+      const id = parseInt(value, 10);
+      if (normShape(sel.shape) === 't' && DATE_FORMAT_IDS.indexOf(id) !== -1 && id !== DATE_FORMAT_DEFAULT) { sel.dfmt = id; } else { delete sel.dfmt; }
     } else if (key === 'second') {
       if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
     } else if (key === 'fn' && sel.stat) {

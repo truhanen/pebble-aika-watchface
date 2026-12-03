@@ -657,7 +657,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       sh, sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-      big ? '46' : ''].join('|');
+      big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : ''].join('|');
   }
 
   // c/widgets.c format_plugin_time: "T<epoch>" -> H:MM ("+" on a later day than `now`), or null.
@@ -669,6 +669,16 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     let h = t.getHours();
     if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
     return h + ':' + fvPad2(t.getMinutes()) + (later ? '+' : '');
+  }
+
+  // The phone's all-day date mark "D<id><yyyymmdd>" (plugins_parse.ts allDayValue) as the date widget `id` writes it, or null.
+  function fvPluginAllDay(value: string, opts: any): string | null {
+    const m = /^D([0-9]{2})([0-9]{4})([0-9]{2})([0-9]{2})$/.exec(value);
+    if (!m) { return null; }
+    const id = parseInt(m[1], 10);
+    if (!((id >= 26 && id <= 34) || id === 45)) { return null; }
+    const day = new Date(parseInt(m[2], 10), parseInt(m[3], 10) - 1, parseInt(m[4], 10));
+    return fvDate(id, day, parseInt(opts && opts.lang, 10) || 0);
   }
 
   function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
@@ -685,7 +695,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       value = rec.value;
       unit = typeof rec.unit === 'string' ? rec.unit : '';
       const tm = fvPluginTime(value, now, !!(opts && opts.hour12));
+      const ad = fvPluginAllDay(value, opts);
       if (tm !== null) { value = tm; }
+      else if (ad !== null) { value = ad; }
       else if (sel.shape === 'b') {
         if (value === '1' || value === 'true') { value = 'On'; } else if (value === '0' || value === 'false') { value = 'Off'; }
       }

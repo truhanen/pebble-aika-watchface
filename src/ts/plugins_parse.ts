@@ -29,6 +29,7 @@ const DELIM = '\x1f';
 const STAT_FNS = ['hi', 'lo', 'avg', 'sum', 'nth'];
 const MAX_STAT_HOURS = 744;          // 31 days: the longest statistic window
 const DAY_S = 86400;
+const DATE_IDS = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45];   // the date widget ids an all-day date can use (src/c/date_format.c)
 
 export interface PluginSelection {
   plugin?: string;        // plugin uuid; absent = any plugin offering the source
@@ -39,6 +40,7 @@ export interface PluginSelection {
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
   shape?: 'icon' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1..744) of a series property, or (nth) the point `hours` of a unit ahead (seriesStat)
+  dfmt?: number;          // timestamps: the date widget id (27..34, 45; absent = 26, d.m.) an all-day event's date is shown in (allDayValue)
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
@@ -79,7 +81,11 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   const inst = (typeof raw.instanceId === 'number') ? String(raw.instanceId) : str(raw.instanceId);
   if (inst) { sel.instanceId = inst; }
   if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
-  else if (raw.shape === 't') { sel.shape = 't'; }
+  else if (raw.shape === 't') {
+    sel.shape = 't';
+    const dfmt = parseInt(raw.dfmt, 10);
+    if (DATE_IDS.indexOf(dfmt) !== -1 && dfmt !== 26) { sel.dfmt = dfmt; }
+  }
   else if (raw.shape === 'b') { sel.shape = 'b'; }
   else if (raw.shape === 'x') { sel.shape = 'x'; }
   else if (raw.shape === 'l') { sel.shape = 'l'; }
@@ -155,6 +161,7 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
       groups.push(g);
     }
     if (g.properties.indexOf(s.property) === -1) { g.properties.push(s.property); }
+    if (s.shape === 't' && g.properties.indexOf(ALL_DAY) === -1) { g.properties.push(ALL_DAY); }   // an all-day event's timestamp is shown as its date
     if (s.property2 && g.properties.indexOf(s.property2) === -1) { g.properties.push(s.property2); }
     if (s.iconProperty && g.properties.indexOf(s.iconProperty) === -1) { g.properties.push(s.iconProperty); }
     g.slots.push(i);
@@ -433,6 +440,20 @@ export function pruneIconKeys(sent: Record<string, string>, results: PluginResul
   return out;
 }
 
+const ALL_DAY = 'all_day';   // the calendar plugin's boolean beside starts_at / ends_at
+
+// The PluginData value of an all-day timestamp: "D" + the date widget id (2 digits, default 26) + yyyymmdd of the
+// timestamp's UTC calendar date ("D2620261206"; exactly 11 bytes), which the watch formats like that DATE widget
+// (src/c/date_format.c). All-day events are stored as UTC midnight, so the UTC date never slips a day with the time
+// zone. Bad input -> "--".
+export function allDayValue(epochSec: any, dfmt?: number): string {
+  if (typeof epochSec !== 'number' || !isFinite(epochSec) || epochSec < 0 || epochSec > 9999999999) { return NO_DATA; }
+  const d = new Date(Math.floor(epochSec) * 1000);
+  const p = (n: number, w: number) => ('0000' + n).slice(-w);
+  const id = (dfmt !== undefined && DATE_IDS.indexOf(dfmt) !== -1) ? dfmt : 26;
+  return 'D' + id + p(d.getUTCFullYear(), 4) + p(d.getUTCMonth() + 1, 2) + p(d.getUTCDate(), 2);
+}
+
 export const ON_TEXT = 'On';
 export const OFF_TEXT = 'Off';
 
@@ -465,7 +486,7 @@ export function textValue(text: any): string {
   const clean = text.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/^ +| +$/g, '');
   if (clean === '') { return NO_DATA; }
   let out = truncateUtf8(clean, MAX_VALUE_BYTES).replace(/ +$/, '');
-  if (out === ICON_MARK || /^T[0-9]+$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
+  if (out === ICON_MARK || /^T[0-9]+$/.test(out) || /^D[0-9]{10}$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
   return out === '' ? NO_DATA : out;
 }
 
@@ -515,7 +536,9 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
   }
   if (sel.shape === 't') {
     const ts = prop ? (prop as any).timestamp : undefined;
-    const text = ts ? timestampValue(ts.value) : NO_DATA;
+    const ad = inst && inst.properties ? inst.properties[ALL_DAY] : undefined;
+    const allDay = !!ad && !!(ad as any).boolean && (ad as any).boolean.value === true;
+    const text = ts ? (allDay ? allDayValue(ts.value, sel.dfmt) : timestampValue(ts.value)) : NO_DATA;
     if (text === NO_DATA) { return noData(slot); }
     const tres: PluginResult = { slot: slot, value: text, unit: '' };
     const ticon = iconOf(inst, sel);

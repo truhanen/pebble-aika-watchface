@@ -20,6 +20,7 @@
 #include "clock_face_calc.h"
 #include "test_hooks.h"
 #include "text_case.h"
+#include "date_format.h"
 #include <math.h>
 #include <string.h>
 
@@ -308,27 +309,9 @@ static bool value_beats(const WidgetCtx *c, char *buf, size_t n) {
 
 // The date widgets 26..34 and 45. Weekday and month come from the language tables.
 static bool value_date(const WidgetCtx *c, char *buf, size_t n) {
-  int d = s_tm.tm_mday, m = s_tm.tm_mon + 1, y = s_tm.tm_year + 1900;
-  const char *wd_upper = dayNames[settings.languageId][(unsigned)s_tm.tm_wday % 7];
-  const char *mon_upper = monthNames[settings.languageId][(unsigned)s_tm.tm_mon % 12];
-
-  // Convert to initial-caps: first letter unchanged, rest lowercase
-  char wd[8], mon[8];
-  text_initial_caps(wd_upper, wd, sizeof(wd));
-  text_initial_caps(mon_upper, mon, sizeof(mon));
-
-  switch (c->id) {
-    case DATE_D_M_DOT:    snprintf(buf, n, "%d.%d.", d, m); break;
-    case DATE_DD_MM_DOT:  snprintf(buf, n, "%02d.%02d.", d, m); break;
-    case DATE_DD_MM:      snprintf(buf, n, "%02d.%02d", d, m); break;
-    case DATE_D_M_YYYY:   snprintf(buf, n, "%d.%d.%d", d, m, y); break;
-    case DATE_WKDAY_DD:   snprintf(buf, n, "%s %02d", wd, d); break;
-    case DATE_WKDAY_D:    snprintf(buf, n, "%s %d", wd, d); break;
-    case DATE_WKDAY_D_M:  snprintf(buf, n, "%s %d.%d.", wd, d, m); break;
-    case DATE_WKDAY:      snprintf(buf, n, "%s", wd); break;
-    case DATE_DD_MON:     snprintf(buf, n, "%02d %s", d, mon); break;
-    default:              snprintf(buf, n, "%04d-%02d-%02d", y, m, d); break;
-  }
+  DateFormat_format(c->id, s_tm.tm_year + 1900, s_tm.tm_mon + 1, s_tm.tm_mday, s_tm.tm_wday,
+                    dayNames[settings.languageId][(unsigned)s_tm.tm_wday % 7],
+                    monthNames[settings.languageId][(unsigned)s_tm.tm_mon % 12], buf, n);
   return true;
 }
 
@@ -394,8 +377,19 @@ static bool format_plugin_time(const PluginSlot *s, char *buf, size_t n) {
   return true;
 }
 
+// An all-day date ("D<id><yyyymmdd>", the UTC calendar date of the event): the date widget's text, no clock time.
+static bool format_plugin_date(const PluginSlot *s, char *buf, size_t n) {
+  int id, y, m, d;
+  if (!PluginDate_parse(s->value, &id, &y, &m, &d)) { return false; }
+  int wd = DateFormat_weekday(y, m, d);
+  DateFormat_format(id, y, m, d, wd, dayNames[settings.languageId][(unsigned)wd % 7],
+                    monthNames[settings.languageId][(unsigned)(m - 1) % 12], buf, n);
+  return true;
+}
+
 static bool value_plugin(const WidgetCtx *c, char *buf, size_t n) {
   PluginSlot *s = Plugin_find(c->id);
+  if (s && s->kind == PLUGIN_KIND_DATE && format_plugin_date(s, buf, n)) { return true; }
   if (s && s->kind == PLUGIN_KIND_TIME && format_plugin_time(s, buf, n)) { return true; }
   snprintf(buf, n, "%s", s ? s->value : "--");
   return true;

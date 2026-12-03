@@ -26,6 +26,7 @@
 #define PLUGIN_KIND_NUMBER 0
 #define PLUGIN_KIND_ICON   1
 #define PLUGIN_KIND_TIME   2     // a timestamp: the value is "T<epoch seconds>", formatted at draw time
+#define PLUGIN_KIND_DATE   3     // an all-day date: the value is "D<id><yyyymmdd>" (date_format.h), formatted at draw time
 #define PLUGIN_ICON_MARK   "@"
 #define PLUGIN_TIME_MARK   'T'
 

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 
 #include "plugin_slots.h"
+#include "date_format.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -111,7 +112,8 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
       memcpy(slot->value, value, PLUGIN_VALUE_LEN);
       memcpy(slot->unit, unit, PLUGIN_UNIT_LEN);
       slot->kind = (strcmp(value, PLUGIN_ICON_MARK) == 0) ? PLUGIN_KIND_ICON
-                 : (PluginTime_parse(value, NULL) ? PLUGIN_KIND_TIME : PLUGIN_KIND_NUMBER);
+                 : (PluginTime_parse(value, NULL) ? PLUGIN_KIND_TIME
+                 : (PluginDate_parse(value, NULL, NULL, NULL, NULL) ? PLUGIN_KIND_DATE : PLUGIN_KIND_NUMBER));
       slot->hasIcon = (slot->kind == PLUGIN_KIND_ICON || iconBuf[0] == '1') ? 1 : 0;
       int32_t raw = 0;
       slot->has_raw = (rawField && PluginRaw_parse(rawBuf, &raw)) ? 1 : 0;

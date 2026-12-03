@@ -35,7 +35,8 @@ run_one t_clock_face_calc   tests/test_clock_face_calc.c   src/c/clock_face_calc
 run_one t_widget_layout_calc tests/test_widget_layout_calc.c src/c/widget_layout_calc.c
 run_one t_shadow_skip_calc  tests/test_shadow_skip_calc.c  src/c/shadow_skip_calc.c src/c/clock_face_calc.c -lm
 run_one t_sleep_calc         tests/test_sleep_calc.c         src/c/sleep_calc.c
-run_one t_plugin_slots       tests/test_plugin_slots.c       src/c/plugin_slots.c
+run_one t_plugin_slots       tests/test_plugin_slots.c       src/c/plugin_slots.c src/c/date_format.c src/c/text_case.c
+run_one t_date_format        tests/test_date_format.c        src/c/date_format.c src/c/plugin_slots.c src/c/text_case.c
 run_one t_alarm_calc         tests/test_alarm_calc.c         src/c/alarm_calc.c
 run_one t_alarm_list         tests/test_alarm_list.c         src/c/alarm_list.c src/c/alarm_calc.c src/c/widget_list.c
 run_one t_header_list        tests/test_header_list.c        src/c/header_list.c src/c/widget_list.c

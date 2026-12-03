@@ -116,19 +116,17 @@ const config = [
         defaultValue: true, description:
         'Off: a finite minute hand whose head touches the screen edge. On: a longer hand that ' +
         'always runs off the edge.' },
+      { type: 'text', defaultValue:
+        '<span class="hand-note">Hand size in percent of the default. Length also scales the tail; ' +
+        'below 100 % the minute hand no longer runs off the screen. The outline stays the same.</span>' },
       { type: 'slider', messageKey: 'SettingHourWidthPct', label: 'Hour hand width (%)',
-        defaultValue: 100, min: 20, max: 200, step: 5, description:
-        'Thickness of the hour hand, in percent of the default. The head keeps its shape; the outline stays the same.' },
+        defaultValue: 100, min: 20, max: 200, step: 5 },
       { type: 'slider', messageKey: 'SettingHourLengthPct', label: 'Hour hand length (%)',
-        defaultValue: 100, min: 20, max: 150, step: 5, description:
-        'Length of the hour hand and its tail, in percent of the default.' },
+        defaultValue: 100, min: 20, max: 150, step: 5 },
       { type: 'slider', messageKey: 'SettingMinuteWidthPct', label: 'Minute hand width (%)',
-        defaultValue: 100, min: 20, max: 200, step: 5, description:
-        'Thickness of the minute hand, in percent of the default. The head keeps its shape; the outline stays the same.' },
+        defaultValue: 100, min: 20, max: 200, step: 5 },
       { type: 'slider', messageKey: 'SettingMinuteLengthPct', label: 'Minute hand length (%)',
-        defaultValue: 100, min: 20, max: 150, step: 5, description:
-        'Length of the minute hand and its tail, in percent of the default. Below 100 % it no ' +
-        'longer runs off the screen, and above it a finite one runs past the edge.' },
+        defaultValue: 100, min: 20, max: 150, step: 5 },
     ],
   },
 

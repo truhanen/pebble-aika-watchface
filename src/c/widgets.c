@@ -248,7 +248,7 @@ static bool value_digital_time(const WidgetCtx *c, char *buf, size_t n) {
     h %= 12;
     if (h == 0) { h = 12; }
   }
-  snprintf(buf, n, (settings.showLeadingZero && h < 10) ? "0%d:%02d" : "%d:%02d", h, s_tm.tm_min);
+  snprintf(buf, n, "%d:%02d", h, s_tm.tm_min);
   return true;
 }
 
@@ -276,7 +276,7 @@ static bool value_alt_time(const WidgetCtx *c, char *buf, size_t n) {
     hour = mod(hour, 12);
     if (hour == 0) { hour = 12; }
   }
-  snprintf(buf, n, (settings.showLeadingZero && hour < 10) ? "0%d:%02d%s" : "%d:%02d%s",
+  snprintf(buf, n, "%d:%02d%s",
            hour, s_tm.tm_min, am_pm);
   return true;
 }

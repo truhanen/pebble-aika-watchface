@@ -9,7 +9,7 @@
 // default. Kept in its own module so tests can assert coverage without loading
 // index.ts's Pebble runtime.
 export const STRAIGHT_THROUGH_KEYS: string[] = [
-  'SettingLanguageID', 'SettingShowLeadingZero', 'SettingHourlyVibe',
+  'SettingLanguageID', 'SettingHourlyVibe',
   'SettingAltClockName', 'SettingAltClockOffset',
   'SettingDecimalSep',
   'SettingPollIntervalMin',

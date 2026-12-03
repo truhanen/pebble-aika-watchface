@@ -90,7 +90,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *movingCentre_tuple = dict_find(iterator, MESSAGE_KEY_SettingMovingCentre);
   Tuple *minuteOffscreen_tuple = dict_find(iterator, MESSAGE_KEY_SettingMinuteOffscreen);
   Tuple *language_tuple = dict_find(iterator, MESSAGE_KEY_SettingLanguageID);
-  Tuple *leadingZero_tuple = dict_find(iterator, MESSAGE_KEY_SettingShowLeadingZero);
   Tuple *hourlyVibe_tuple = dict_find(iterator, MESSAGE_KEY_SettingHourlyVibe);
 
 
@@ -173,9 +172,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   }
 
 
-  if(leadingZero_tuple != NULL) {
-    settings.showLeadingZero = (bool)leadingZero_tuple->value->int8;
-  }
 
 
 

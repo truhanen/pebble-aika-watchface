@@ -10,7 +10,7 @@ const fl = require('../src/pkjs/face_layout');
 
 const NOW = new Date(2026, 6, 4, 14, 5, 9);
 const ctx = (extra) => Object.assign({
-  now: NOW, opts: { hour12: false, lang: 0, decimalSeparator: '.', leadingZero: false, altTzOffset: 0, altName: 'ALT' },
+  now: NOW, opts: { hour12: false, lang: 0, decimalSeparator: '.', altTzOffset: 0, altName: 'ALT' },
   cat: null, defaultFont: 5, measure: (t) => t.length * 8,
   headerText: (e) => (e.header ? 'Health' : '') }, extra || {});
 const row = (id, ident, font, extra) => Object.assign({ id, ident: ident || 'icon', font: font === undefined ? 31 : font }, extra || {});

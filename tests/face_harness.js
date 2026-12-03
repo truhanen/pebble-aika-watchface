@@ -30,7 +30,7 @@ function mount(opts) {
   global.document = doc;
   win.__aikaFaceMeasure = opts.measure || ((t) => t.length * 8);
   const real = realLists();
-  const settings = Object.assign({ SettingColorTime: 0x000000, SettingColorBG: 0xFFFFFF, SettingShowLeadingZero: '0',
+  const settings = Object.assign({ SettingColorTime: 0x000000, SettingColorBG: 0xFFFFFF,
     SettingDecimalSep: '.', SettingLanguageID: 0, SettingAltClockOffset: 0, SettingAltClockName: 'ALT' }, opts.settings || {});
   const handlers = {};
   const sItems = {};

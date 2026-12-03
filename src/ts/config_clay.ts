@@ -101,8 +101,6 @@ const config = [
         'The clock face is based on the <b>Nyquist</b> watchface ' +
         'by truhanen, used under the GPL-3.0 license.<br>' +
         'github.com/truhanen/pebble-nyquist-watchface' },
-      { type: 'radiogroup', messageKey: 'SettingShowLeadingZero', label: 'Leading zero in times',
-        defaultValue: '0', options: [{ label: 'No', value: '0' }, { label: 'Yes', value: '1' }] },
       { type: 'radiogroup', messageKey: 'SettingHourlyVibe', label: 'Periodic vibration',
         defaultValue: '0', options: [
           { label: 'No vibration', value: '0' },

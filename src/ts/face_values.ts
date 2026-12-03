@@ -17,7 +17,7 @@
    Row (as stored by the widgetList component): { id, ident, font, sel?, header?, alarm? };
    a rotating group { rotating: true, members } shows its first member.
    opts: { hour12: boolean (the phone's clock style), lang: number (SettingLanguageID, 0..36),
-           decimalSeparator: '.' | ',', leadingZero: boolean | '1' (SettingShowLeadingZero),
+           decimalSeparator: '.' | ',',
            altTzOffset: number (SettingAltClockOffset, whole hours from UTC), altName: string
            (SettingAltClockName), defaultFont: number (the row's list default font, resolves font 31;
            -1 = unknown; only needed for the plugin icon size), keyOf?: (row) => string (override of
@@ -205,11 +205,11 @@ function fvDecimal(tenths: number, sep: string): string {
 }
 function fvSleepTenths(seconds: number): number { return Math.floor(seconds * 10 / 3600); }
 
-// A 12 h / 24 h time "H:MM" (leading zero by setting).
-function fvClock(h24: number, minute: number, hour12: boolean, leadingZero: boolean): { text: string; pm: boolean } {
+// A 12 h / 24 h time "H:MM" (never a leading zero).
+function fvClock(h24: number, minute: number, hour12: boolean): { text: string; pm: boolean } {
   let h = h24;
   if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
-  return { text: ((leadingZero && h < 10) ? '0' : '') + h + ':' + fvPad2(minute), pm: h24 >= 12 };
+  return { text: h + ':' + fvPad2(minute), pm: h24 >= 12 };
 }
 
 function fvIsTrue(v: any): boolean { return v === true || v === 1 || v === '1' || v === 'true'; }
@@ -347,14 +347,13 @@ export function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
   const ident = row.ident === 'unit' || row.ident === 'none' || row.ident === 'iconly' ? row.ident : (row.hide ? 'none' : 'icon');
   const sep = o.decimalSeparator === ',' ? ',' : '.';
   const hour12 = !!o.hour12;
-  const lz = fvIsTrue(o.leadingZero);
   const lang = parseInt(o.lang, 10) || 0;
   const iconKey = FV_ICON_OF['' + id] || null;
   const hasUnit = FV_UNIT_IDS.indexOf(id) !== -1;
   let value = '', unit = '', sample = false, bar: number | undefined;
   switch (id) {
     case 35: {
-      const c = fvClock(now.getHours(), now.getMinutes(), hour12, lz);
+      const c = fvClock(now.getHours(), now.getMinutes(), hour12);
       value = c.text;
       unit = hour12 ? (c.pm ? 'PM' : 'AM') : '';
       break;
@@ -362,7 +361,7 @@ export function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     case 3: {
       let h = now.getUTCHours() + (parseInt(o.altTzOffset, 10) || 0);
       h = ((h % 24) + 24) % 24;
-      const c = fvClock(h, now.getMinutes(), hour12, lz);
+      const c = fvClock(h, now.getMinutes(), hour12);
       value = c.text + (hour12 ? (c.pm ? 'p' : 'a') : '');
       unit = typeof o.altName === 'string' ? o.altName : 'ALT';
       break;

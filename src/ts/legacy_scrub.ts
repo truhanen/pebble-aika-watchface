@@ -13,6 +13,7 @@ const LEGACY_CLAY_KEYS = [
   'weather_loc_lng', 'weather_datasource',
   'SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct', 'elec_cheap_floor', 'elec_cheap_ceiling',
   'CryptoList', 'CurrencyList',
+  'SettingShowLeadingZero',
 ];
 const LEGACY_STORAGE_KEYS = [
   'disable_tuya', 'tuya_last_sent', 'tuya_leds_last_sent', 'tuya_last_fetch', 'tuya-catalog', 'tuya-token',

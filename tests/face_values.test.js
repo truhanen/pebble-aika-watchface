@@ -14,7 +14,7 @@ const { packPluginData } = require('../src/pkjs/plugins_parse');
 
 const faceValue = fv.faceValue;
 const NOW = new Date(2026, 6, 4, 14, 5, 9);            // Sat 4 Jul 2026 14:05:09 local, ISO week 27
-const O24 = { hour12: false, lang: 0, decimalSeparator: '.', leadingZero: false, altTzOffset: 0, altName: 'ALT' };
+const O24 = { hour12: false, lang: 0, decimalSeparator: '.', altTzOffset: 0, altName: 'ALT' };
 const O12 = Object.assign({}, O24, { hour12: true });
 const row = (id, ident, font) => ({ id, ident: ident || 'icon', font: font === undefined ? 31 : font });
 const show = (id, ident, opts, now) => faceValue(row(id, ident), now || NOW, opts || O24, null);
@@ -22,7 +22,7 @@ const WEATHER = '00000000-0000-0000-0001-000000000002';
 
 // ------------------------------------------------------------------ time
 
-test('TIME digital: 24 h, no unit; 12 h with AM / PM unit; leading zero follows the setting', () => {
+test('TIME digital: 24 h, no unit; 12 h with AM / PM unit', () => {
   assert.deepStrictEqual(show(35, 'unit'), { value: '14:05', unit: '', icon: null, sample: false, iconOnly: false, mode: 'unit' });
   const pm = show(35, 'unit', O12);
   assert.strictEqual(pm.value, '2:05'); assert.strictEqual(pm.unit, 'PM'); assert.strictEqual(pm.mode, 'unit');
@@ -31,8 +31,6 @@ test('TIME digital: 24 h, no unit; 12 h with AM / PM unit; leading zero follows 
   assert.strictEqual(show(35, 'unit', O12, new Date(2026, 6, 4, 12, 0)).unit, 'PM');
   const small = new Date(2026, 6, 4, 7, 3);
   assert.strictEqual(show(35, 'none', O24, small).value, '7:03');
-  assert.strictEqual(show(35, 'none', Object.assign({}, O24, { leadingZero: '1' }), small).value, '07:03');
-  assert.strictEqual(show(35, 'none', Object.assign({}, O24, { leadingZero: true }), small).value, '07:03');
   // modes the widget has not got fall back like the watch: 'icon' -> the unit, 'iconly' -> nothing
   assert.strictEqual(show(35, 'icon', O12).unit, 'PM');
   assert.strictEqual(show(35, 'none', O12).unit, '');
@@ -47,9 +45,7 @@ test('TIME alt time zone: UTC + offset, a / p suffix on a 12 h clock, the name a
   assert.strictEqual(show(3, 'none', o({ altTzOffset: -13, hour12: true }), t).value, '11:00p');
   assert.strictEqual(show(3, 'none', o({ altTzOffset: 12, hour12: true }), t).value, '12:00a');
   assert.strictEqual(show(3, 'none', o({ altTzOffset: 12 }), t).value, '0:00');
-  assert.strictEqual(show(3, 'none', o({ altTzOffset: 12, leadingZero: '1' }), t).value, '00:00');
   assert.strictEqual(show(3, 'none', o({ altTzOffset: 14 }), t).value, '2:00');
-  assert.strictEqual(show(3, 'none', o({ altTzOffset: 12, leadingZero: '1', hour12: true }), t).value, '12:00a');
   const u = show(3, 'unit', o({ altName: 'NYC' }), t);
   assert.strictEqual(u.unit, 'NYC'); assert.strictEqual(u.mode, 'unit');
   assert.strictEqual(show(3, 'icon', o({ altName: 'NYC' }), t).unit, 'NYC', 'no icon: the unit');

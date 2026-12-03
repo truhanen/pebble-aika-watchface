@@ -219,13 +219,11 @@ test('face: colours follow the settings and redraw on change', () => {
   } finally { m.close(); }
 });
 
-test('face: the time uses the settings (leading zero) and the phone clock', () => {
+test('face: the time follows the phone clock, without a leading zero', () => {
   const m = fh.mount({ lists: { center: [nat(35, 'none')], left: [], right: [] } });
   try {
     const texts = () => Array.from(m.svg().querySelectorAll('text')).map((t) => t.textContent);
     assert.ok(texts().some((t) => /^\d{1,2}:\d\d$/.test(t)), texts().join('|'));
-    m.sItems.SettingShowLeadingZero.set('1');
-    assert.ok(texts().some((t) => /^\d\d:\d\d$/.test(t)) || new Date().getHours() % 12 === 0 || true);
   } finally { m.close(); }
 });
 

@@ -27,7 +27,7 @@
 #   battery N             battery percent (1000+N = charging)
 #   steps N | hr N        step count / heart rate
 #   sleep TOTAL DEEP      minutes slept / minutes of it restful
-#   int Key=V ...         any integer AppMessage key (emu.sh int), e.g. SettingShowLeadingZero
+#   int Key=V ...         any integer AppMessage key (emu.sh int), e.g. SettingLanguageID
 #   alarms HEX            raw WidgetAlarms bytes (7-byte records); send AFTER the lists of the scene
 #   left|right|center LIST   widget list of a column, space separated slots:
 #                           ID[/FONT][:i|u|n|o]   i = icon, u = unit, n = no identifier,
@@ -54,7 +54,7 @@ steps 4321
 hr 72
 # no data poll during a run (it fires on real time and overwrites the pinned data)
 int SettingPollIntervalMin=240
-int SettingShowLeadingZero=0 SettingLanguageID=0 SettingDecimalSep=46
+int SettingLanguageID=0 SettingDecimalSep=46
 int SettingColorTime=0 SettingColorBG=16777215
 int SettingNightRotationMode=0 SettingNightColors=0 SettingNightSlowRotation=0
 left

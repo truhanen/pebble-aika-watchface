@@ -152,7 +152,7 @@ Other existing ids:
 | 32 | Date `Wkday` | DATE wkday | Fr |
 | 33 | Date `dd Mon` | DATE dd mon | 04 Jul |
 | 34 | Date `yyyy-mm-dd` | DATE yyyy-mm-dd | 2026-07-04 |
-| 35 | Digital time | TIME digital | Follows `clock_is_24h_style()`. In 12 h mode AM/PM is drawn as a unit. The leading zero follows `SettingShowLeadingZero`. |
+| 35 | Digital time | TIME digital | Follows `clock_is_24h_style()`. In 12 h mode AM/PM is drawn as a unit. |
 | 36 | **Retired**: battery icon only | (not offered) | Merged into id 2 (BATTERY percentage) as its ICONONLY mode (flags bit 7); see "Migration" below. |
 | 37 | **Retired**: weather icon only | (not offered) | Was merged into id 7 (see 7 above); now migrated to the Weather plugin's condition icon. |
 | 38 | Bluetooth (boolean) | MISC bluetooth | A boolean reading of the connection: `V` = `On` / `Off`, `I` = the Bluetooth rune, crossed out when disconnected (the drawing the retired internal id 1 has), `VI` = both. Offers `VI` (the default of a new row), `V`, `I` and a font. It was icon-only before (saved rows store the identifier `icon` and no font choice): the phone converts those rows once to `I` (`migrateBluetoothRune`, flag `bt_rune_migrated` in localStorage, run at `ready` with the automatic push) so they keep their look. |

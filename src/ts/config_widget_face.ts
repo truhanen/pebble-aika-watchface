@@ -588,11 +588,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   function fvSleepTenths(seconds: number): number { return Math.floor(seconds * 10 / 3600); }
 
-  // A 12 h / 24 h time "H:MM" (leading zero by setting).
-  function fvClock(h24: number, minute: number, hour12: boolean, leadingZero: boolean): { text: string; pm: boolean } {
+  // A 12 h / 24 h time "H:MM" (never a leading zero).
+  function fvClock(h24: number, minute: number, hour12: boolean): { text: string; pm: boolean } {
     let h = h24;
     if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
-    return { text: ((leadingZero && h < 10) ? '0' : '') + h + ':' + fvPad2(minute), pm: h24 >= 12 };
+    return { text: h + ':' + fvPad2(minute), pm: h24 >= 12 };
   }
 
   function fvIsTrue(v: any): boolean { return v === true || v === 1 || v === '1' || v === 'true'; }
@@ -730,14 +730,13 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const ident = row.ident === 'unit' || row.ident === 'none' || row.ident === 'iconly' ? row.ident : (row.hide ? 'none' : 'icon');
     const sep = o.decimalSeparator === ',' ? ',' : '.';
     const hour12 = !!o.hour12;
-    const lz = fvIsTrue(o.leadingZero);
     const lang = parseInt(o.lang, 10) || 0;
     const iconKey = FV_ICON_OF['' + id] || null;
     const hasUnit = FV_UNIT_IDS.indexOf(id) !== -1;
     let value = '', unit = '', sample = false, bar: number | undefined;
     switch (id) {
       case 35: {
-        const c = fvClock(now.getHours(), now.getMinutes(), hour12, lz);
+        const c = fvClock(now.getHours(), now.getMinutes(), hour12);
         value = c.text;
         unit = hour12 ? (c.pm ? 'PM' : 'AM') : '';
         break;
@@ -745,7 +744,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       case 3: {
         let h = now.getUTCHours() + (parseInt(o.altTzOffset, 10) || 0);
         h = ((h % 24) + 24) % 24;
-        const c = fvClock(h, now.getMinutes(), hour12, lz);
+        const c = fvClock(h, now.getMinutes(), hour12);
         value = c.text + (hour12 ? (c.pm ? 'p' : 'a') : '');
         unit = typeof o.altName === 'string' ? o.altName : 'ALT';
         break;
@@ -1110,7 +1109,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const POSITIONS: string[] = ['left', 'center', 'right'];
   const POS_NO: any = { left: FL_LEFT, center: FL_CENTER, right: FL_RIGHT };
   const POS_LABEL: any = { left: 'Left', center: 'Center', right: 'Right' };
-  const COLOR_KEYS: string[] = ['SettingColorTime', 'SettingColorBG', 'SettingShowLeadingZero', 'SettingDecimalSep',
+  const COLOR_KEYS: string[] = ['SettingColorTime', 'SettingColorBG', 'SettingDecimalSep',
     'SettingLanguageID', 'SettingAltClockOffset', 'SettingAltClockName', 'SettingAlarmFgColor', 'SettingAlarmBgColor'];
 
   let started = false;
@@ -1170,7 +1169,6 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       hour12: h12,
       lang: parseInt(setting('SettingLanguageID', 0), 10) || 0,
       decimalSeparator: setting('SettingDecimalSep', '.'),
-      leadingZero: setting('SettingShowLeadingZero', '0'),
       altTzOffset: parseInt(setting('SettingAltClockOffset', 0), 10) || 0,
       altName: String(name),
     };

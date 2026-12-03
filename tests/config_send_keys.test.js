@@ -170,7 +170,7 @@ test('SettingMinuteOffscreen is a toggle, ON (hand runs off the screen) by defau
 });
 
 // Every key sent to the watch is a declared message key (the C side reads MESSAGE_KEY_*). The
-// electricity settings are gone with the electricity source.
+// electricity settings are gone since the electricity source moved to a separate plugin.
 test('straight-through keys are all declared messageKeys; no electricity settings remain', () => {
   const pkg = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'package.json'), 'utf8'));
   const declared = new Set(pkg.pebble.messageKeys);

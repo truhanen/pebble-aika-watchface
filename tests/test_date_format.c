@@ -63,14 +63,14 @@ int main(void) {
   assert(!PluginDate_parse("D2620261306", NULL, NULL, NULL, NULL));     // month 13
   assert(!PluginDate_parse("D2620261200", NULL, NULL, NULL, NULL));     // day 0
   assert(!PluginDate_parse("D26x0261206", NULL, NULL, NULL, NULL));
-  assert(!PluginDate_parse("T1781787680", NULL, NULL, NULL, NULL));
+  assert(!PluginDate_parse("T00a0hohxp", NULL, NULL, NULL, NULL));
   assert(!PluginDate_parse("--", NULL, NULL, NULL, NULL));
   assert(!PluginDate_parse(NULL, NULL, NULL, NULL, NULL));
 
   // a slot carrying the mark is a DATE slot (not TIME, not NUMBER); a timestamp stays TIME; plain text NUMBER
   PluginSlot slots[PLUGIN_SLOT_COUNT];
   memset(slots, 0, sizeof(slots));
-  assert(PluginSlots_parse("0\x1f" "D2620261206\x1f\x1f" "0\x1f\x1f" "1\x1f" "T1781787680\x1f\x1f" "0\x1f\x1f" "2\x1f" "Rain\x1f\x1f" "0\x1f", slots) == 3);
+  assert(PluginSlots_parse("0\x1f" "D2620261206\x1f\x1f" "0\x1f\x1f" "1\x1f" "T00a0hohxp\x1f\x1f" "0\x1f\x1f" "2\x1f" "Rain\x1f\x1f" "0\x1f", slots) == 3);
   assert(slots[0].kind == PLUGIN_KIND_DATE);
   assert(slots[1].kind == PLUGIN_KIND_TIME);
   assert(slots[2].kind == PLUGIN_KIND_NUMBER);

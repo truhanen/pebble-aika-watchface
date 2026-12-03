@@ -97,7 +97,7 @@ test('raw field: numbers keep the unrounded first reading; icon, timestamp and n
   const ts = P.normalizeSelection({ category: 'c', item: 'i', property: 'a', shape: 't' });
   assert.strictEqual(P.resultFor(0, ts, envOf({ a: { timestamp: { value: 1781787680 } } })).raw, undefined);
   const rec = P.packPluginData([P.resultFor(0, ts, envOf({ a: { timestamp: { value: 1781787680 } } }))]).split('\x1f');
-  assert.deepStrictEqual(rec.slice(0, 5), ['0', 'T1781787680', '', '0', '']);
+  assert.deepStrictEqual(rec.slice(0, 5), ['0', 'T00a0hohxp', '', '0', '']);
 });
 
 // ---- the widget dialog's rows

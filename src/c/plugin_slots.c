@@ -63,45 +63,57 @@ bool PluginRaw_parse(const char *s, int32_t *milli) {
   return true;
 }
 
-int PluginTime_mode(const char *value) {
-  if (!value) { return -1; }
-  char c = value[0];
-  if (c == PLUGIN_TIME_MARK) { return PLUGIN_TIME_WEEKDAY; }
-  if (c == PLUGIN_TIME_MARK_PLUS) { return PLUGIN_TIME_PLUS; }
-  static const uint8_t ids[PLUGIN_TIME_DATE_COUNT] = { 26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51, 52, 53 };
-  if (c >= 'a' && c < 'a' + PLUGIN_TIME_DATE_COUNT) { return ids[c - 'a']; }
-  if (c != '\0') {
-    const char *q = strchr(PLUGIN_TIME_DATE_ONLY_MARKS, c);
-    if (q) { return ids[q - PLUGIN_TIME_DATE_ONLY_MARKS] | PLUGIN_TIME_DATE_ONLY; }
-  }
-  return -1;
-}
+static const uint8_t TIME_DATE_IDS[PLUGIN_TIME_DATE_COUNT] = { 26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51, 52, 53 };
 
-bool PluginTime_parse(const char *value, int64_t *epoch) {
-  if (PluginTime_mode(value) < 0 || value[1] == '\0') { return false; }
+bool PluginTime_parse(const char *value, int64_t *epoch, PluginTimeFmt *fmt) {
+  if (!value || value[0] != PLUGIN_TIME_MARK || strlen(value) != 10) { return false; }
+  char w = value[1], l = value[2], d = value[3];
+  if (w < '0' || w > '4' || (l != '0' && l != '2' && l != '3') || d < 'a' || d >= 'a' + PLUGIN_TIME_DATE_COUNT) { return false; }
   int64_t v = 0;
-  for (const char *p = value + 1; *p; p++) {
-    if (*p < '0' || *p > '9') { return false; }
-    v = v * 10 + (*p - '0');
+  for (int i = 4; i < 10; i++) {
+    char c = value[i];
+    int digit = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'z') ? c - 'a' + 10 : -1;
+    if (digit < 0) { return false; }
+    v = v * 36 + digit;
   }
-  if (epoch) { *epoch = v; }
+  if (epoch) { *epoch = v * 60; }
+  if (fmt) { fmt->week = (uint8_t)(w - '0'); fmt->later = (uint8_t)(l - '0'); fmt->dateId = TIME_DATE_IDS[d - 'a']; }
   return true;
 }
 
-void PluginTime_format(int mode, bool is24h, int hour, int minute, bool laterDay, int year, int month, int mday,
+// Days since 1970-01-01 of a civil date (proleptic Gregorian).
+static int days_from_civil(int y, int m, int d) {
+  y -= m <= 2;
+  int era = (y >= 0 ? y : y - 399) / 400;
+  int yoe = y - era * 400;
+  int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe - 719468;
+}
+
+int PluginTime_daysAhead(int ny, int nm, int nd, int ty, int tm, int td) {
+  return days_from_civil(ty, tm, td) - days_from_civil(ny, nm, nd);
+}
+
+void PluginTime_format(const PluginTimeFmt *fmt, bool is24h, int hour, int minute, int daysAhead, int year, int month, int mday,
                        const char *wdUpper, const char *monUpper, char *buf, size_t n) {
   int h = hour;
   if (!is24h) { h = h % 12; if (h == 0) { h = 12; } }
-  if (!laterDay || mode == PLUGIN_TIME_PLUS) {
-    snprintf(buf, n, "%d:%02d%s", h, minute, laterDay ? "+" : "");
-  } else if (mode == PLUGIN_TIME_WEEKDAY) {
+  int mode = PLUGIN_TW_WEEKDAY_TIME;
+  if (daysAhead >= 1 && fmt) { mode = (daysAhead >= 7 && fmt->later != PLUGIN_TW_SAME) ? fmt->later : fmt->week; }
+  if (daysAhead < 1 || !fmt) {
+    snprintf(buf, n, "%d:%02d", h, minute);
+  } else if (mode == PLUGIN_TW_PLUS) {
+    snprintf(buf, n, "%d:%02d+", h, minute);
+  } else if (mode == PLUGIN_TW_WEEKDAY_TIME || mode == PLUGIN_TW_WEEKDAY) {
     char wd[8];
     text_initial_caps(wdUpper, wd, sizeof(wd));
-    snprintf(buf, n, "%s %d:%02d", wd, h, minute);
+    if (mode == PLUGIN_TW_WEEKDAY) { snprintf(buf, n, "%s", wd); }
+    else { snprintf(buf, n, "%s %d:%02d", wd, h, minute); }
   } else {
     char d[24];
-    DateFormat_format(mode & 0xff, year, month, mday, DateFormat_weekday(year, month, mday), wdUpper, monUpper, d, sizeof(d));
-    if (mode & PLUGIN_TIME_DATE_ONLY) { snprintf(buf, n, "%s", d); }
+    DateFormat_format(fmt->dateId, year, month, mday, DateFormat_weekday(year, month, mday), wdUpper, monUpper, d, sizeof(d));
+    if (mode == PLUGIN_TW_DATE) { snprintf(buf, n, "%s", d); }
     else { snprintf(buf, n, "%s %d:%02d", d, h, minute); }
   }
 }
@@ -139,7 +151,7 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
       memcpy(slot->value, value, PLUGIN_VALUE_LEN);
       memcpy(slot->unit, unit, PLUGIN_UNIT_LEN);
       slot->kind = (strcmp(value, PLUGIN_ICON_MARK) == 0) ? PLUGIN_KIND_ICON
-                 : (PluginTime_parse(value, NULL) ? PLUGIN_KIND_TIME
+                 : (PluginTime_parse(value, NULL, NULL) ? PLUGIN_KIND_TIME
                  : (PluginDate_parse(value, NULL, NULL, NULL, NULL) ? PLUGIN_KIND_DATE : PLUGIN_KIND_NUMBER));
       slot->hasIcon = (slot->kind == PLUGIN_KIND_ICON || iconBuf[0] == '1') ? 1 : 0;
       int32_t raw = 0;

@@ -366,17 +366,19 @@ static bool unit_hours(const WidgetCtx *c, char *buf, size_t n) { snprintf(buf, 
 
 /***** plugin slots (phone-side plugin properties, ids 144..175) *****/
 
-// A timestamp slot ("T<epoch>"): H:MM in local time, 12 h without a suffix or 24 h by the
-// watch's clock style; on a later day than today weekday + time, "H:MM+" or date + time by the mark's mode.
+// A timestamp slot ("T<week><later><date><minutes>", plugin_slots.h): H:MM in local time, 12 h without a suffix or 24 h
+// by the watch's clock style; 1..6 local calendar days ahead the "week" format, 7 or more the "later" one.
 static bool format_plugin_time(const PluginSlot *s, char *buf, size_t n) {
   int64_t epoch;
-  if (!PluginTime_parse(s->value, &epoch)) { return false; }
+  PluginTimeFmt fmt;
+  if (!PluginTime_parse(s->value, &epoch, &fmt)) { return false; }
   time_t t = (time_t)epoch;
   time_t nowT = time(NULL);
   struct tm tm = *localtime(&t);
   struct tm nowTm = *localtime(&nowT);
-  bool later = tm.tm_year > nowTm.tm_year || (tm.tm_year == nowTm.tm_year && tm.tm_yday > nowTm.tm_yday);
-  PluginTime_format(PluginTime_mode(s->value), clock_is_24h_style(), tm.tm_hour, tm.tm_min, later,
+  int ahead = PluginTime_daysAhead(nowTm.tm_year + 1900, nowTm.tm_mon + 1, nowTm.tm_mday,
+                                   tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+  PluginTime_format(&fmt, clock_is_24h_style(), tm.tm_hour, tm.tm_min, ahead,
                     tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                     dayNames[settings.languageId][(unsigned)tm.tm_wday % 7],
                     monthNames[settings.languageId][(unsigned)tm.tm_mon % 12], buf, n);

@@ -192,10 +192,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [53, 'wkday m/d'], [32, 'wkday'], [48, 'dd wkday'],
     [47, 'd wkday'], [26, 'd.m.'], [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [49, 'm/d'], [50, 'mm/dd'], [51, 'm/d/yyyy'], [33, 'dd mon'], [46, 'd mon'], [52, 'mon d'], [34, 'yyyy-mm-dd']];
   const DATE_FORMAT_DEFAULT = 26;
-  // What a timestamp reading shows for a time on a later day (sel.later; today's is always the time, also for 'd'): the
-  // options as [value, label]; 'wd' (the default) is stored as no `later`. KEEP IN SYNC with plugins_parse.ts LATER_MODES.
-  const LATER_FORMATS: any[] = [['wd', 'Weekday + time'], ['plus', 'Time +'], ['dt', 'Date + time'], ['d', 'Date']];
-  const LATER_IDS: string[] = LATER_FORMATS.map(function(f: any) { return f[0]; });
+  // What a timestamp reading shows (today's is always the time): "This week" = 1..6 local days ahead (sel.week), "Later" = 7 or
+  // more days ahead (sel.far). The options as [value, label]; 'wd' / 'same' (the defaults) are stored as no field. KEEP IN SYNC
+  // with plugins_parse.ts WEEK_MODES / FAR_MODES.
+  const WEEK_FORMATS: any[] = [['wd', 'Weekday + time'], ['w', 'Weekday'], ['dt', 'Date + time'], ['d', 'Date'], ['plus', 'Time +']];
+  const FAR_FORMATS: any[] = [['same', 'Same as this week'], ['dt', 'Date + time'], ['d', 'Date']];
+  const WEEK_IDS: string[] = WEEK_FORMATS.map(function(f: any) { return f[0]; });
+  const FAR_IDS: string[] = FAR_FORMATS.map(function(f: any) { return f[0]; });
   const DATE_FORMAT_IDS: number[] = DATE_FORMATS.map(function(f: any) { return f[0]; });
   const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum', 'nth'];
   const STAT_MAX_HOURS = 744;   // 31 days
@@ -268,14 +271,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const fmt = cleanFmt(raw.fmt);
       if (fmt) { sel.fmt = fmt; }
     }
-    // A `later` of the first form (never released, numbers: 1 = 'plus', 26 / 27 / 28 / 33 = date + time in that format) is
-    // converted; its date format becomes sel.dfmt. KEEP IN SYNC with plugins_parse.ts migrateLater.
+    // A `later` of the earlier forms (sel.week / sel.far replaced it; 'plus' / 'dt' / 'd', or the first form: numbers 1 = 'plus',
+    // 26 / 27 / 28 / 33 = date + time in that format) becomes sel.week; the number's date format becomes sel.dfmt.
+    // KEEP IN SYNC with plugins_parse.ts migrateLater.
     const laterNum = parseInt(raw.later, 10);
-    const laterOld = laterNum === 1 ? 'plus' : (laterNum === 26 || laterNum === 27 || laterNum === 28 || laterNum === 33) ? 'dt' : '';
-    const dfmt = laterOld === 'dt' ? laterNum : parseInt(raw.dfmt, 10);
+    const laterOld = laterNum === 1 ? 'plus' : (laterNum === 26 || laterNum === 27 || laterNum === 28 || laterNum === 33) ? 'dt'
+      : (raw.later === 'plus' || raw.later === 'dt' || raw.later === 'd') ? raw.later : '';
+    const dfmt = (laterOld === 'dt' && laterNum === laterNum) ? laterNum : parseInt(raw.dfmt, 10);
     if (sel.shape === 't' && DATE_FORMAT_IDS.indexOf(dfmt) !== -1 && dfmt !== DATE_FORMAT_DEFAULT) { sel.dfmt = dfmt; }   // absent = d.m.
-    const later = laterOld !== '' ? laterOld : raw.later;
-    if (sel.shape === 't' && later !== 'wd' && LATER_IDS.indexOf(later) !== -1) { sel.later = later; }   // absent = weekday + time
+    const week = WEEK_IDS.indexOf(raw.week) !== -1 ? raw.week : laterOld;
+    if (sel.shape === 't' && week !== '' && week !== 'wd') { sel.week = week; }   // absent = weekday + time
+    if (sel.shape === 't' && raw.far !== 'same' && FAR_IDS.indexOf(raw.far) !== -1) { sel.far = raw.far; }   // absent = same as this week
     if (raw.px === ICON_PX_LARGE && selHasIcon(sel)) { sel.px = ICON_PX_LARGE; }   // the icon size; absent = 23
     const refresh = cleanRefreshMin(raw.refresh);
     if (refresh !== undefined) { sel.refresh = refresh; }   // absent = the plugin's own interval
@@ -291,7 +297,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       sel.px === ICON_PX_LARGE ? String(ICON_PX_LARGE) : '',
       sel.dfmt ? 'd' + sel.dfmt : '',
-      (normShape(sel.shape) === 't' && sel.later) ? 'l' + sel.later : ''].join('|');
+      (normShape(sel.shape) === 't' && sel.week) ? 'w' + sel.week : '',
+      (normShape(sel.shape) === 't' && sel.far) ? 'f' + sel.far : ''].join('|');
   }
   // The selection of a plugin row as placed: cleaned, with the icon size (px 46) its font gives
   // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
@@ -811,12 +818,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       }
     }
     if (normShape(sel.shape) === 't') {
-      const lopts: any[] = [];
-      for (let i = 0; i < LATER_FORMATS.length; i++) { lopts.push(chip(LATER_FORMATS[i][0], LATER_FORMATS[i][1], (sel.later || 'wd') === LATER_FORMATS[i][0])); }
-      out.push(dropdownRow('later', 'Later days', 'reading', lopts));
+      const wopts: any[] = [], fopts: any[] = [];
+      for (let i = 0; i < WEEK_FORMATS.length; i++) { wopts.push(chip(WEEK_FORMATS[i][0], WEEK_FORMATS[i][1], (sel.week || 'wd') === WEEK_FORMATS[i][0])); }
+      for (let i = 0; i < FAR_FORMATS.length; i++) { fopts.push(chip(FAR_FORMATS[i][0], FAR_FORMATS[i][1], (sel.far || 'same') === FAR_FORMATS[i][0])); }
+      out.push(dropdownRow('week', 'This week', 'reading', wopts));
+      out.push(dropdownRow('far', 'Later', 'reading', fopts));
     }
-    // The date format: for the dates of the later-day modes 'dt' / 'd', and of an all-day event (an item that has them).
-    if (normShape(sel.shape) === 't' && (sel.later === 'dt' || sel.later === 'd' || hasAllDay(it))) {
+    // The date format: for the dates of the tiers that show one ('dt' / 'd'), and of an all-day event (an item that has them).
+    if (normShape(sel.shape) === 't' && (sel.week === 'dt' || sel.week === 'd' || sel.far === 'dt' || sel.far === 'd' || hasAllDay(it))) {
       const dopts: any[] = [];
       for (let i = 0; i < DATE_FORMATS.length; i++) { dopts.push(chip(String(DATE_FORMATS[i][0]), DATE_FORMATS[i][1], (sel.dfmt || DATE_FORMAT_DEFAULT) === DATE_FORMATS[i][0])); }
       out.push(dropdownRow('dfmt', 'Date format', 'reading', dopts));
@@ -1110,7 +1119,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         sel.stat = (prev && (prev.unit === 'd') === (dflt.unit === 'd')) ? prev : dflt;
         if (sel.stat.hours > windowMax(it, sel.property) * (dflt.unit === 'd' ? 24 : 1)) { sel.stat = dflt; }
       } else { delete sel.stat; }
-      if (sel.shape !== 't') { delete sel.dfmt; delete sel.later; }
+      if (sel.shape !== 't') { delete sel.dfmt; delete sel.week; delete sel.far; }
       if (sel.shape === 'i' || sel.iconProperty === sel.property) { delete sel.iconProperty; }
       if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
       if (sel.shape === 'i' || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') { delete sel.fmt; }
@@ -1119,8 +1128,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     } else if (key === 'dfmt') {
       const id = parseInt(value, 10);
       if (normShape(sel.shape) === 't' && DATE_FORMAT_IDS.indexOf(id) !== -1 && id !== DATE_FORMAT_DEFAULT) { sel.dfmt = id; } else { delete sel.dfmt; }
-    } else if (key === 'later') {
-      if (normShape(sel.shape) === 't' && value !== 'wd' && LATER_IDS.indexOf(value) !== -1) { sel.later = value; } else { delete sel.later; }
+    } else if (key === 'week') {
+      if (normShape(sel.shape) === 't' && value !== 'wd' && WEEK_IDS.indexOf(value) !== -1) { sel.week = value; } else { delete sel.week; }
+    } else if (key === 'far') {
+      if (normShape(sel.shape) === 't' && value !== 'same' && FAR_IDS.indexOf(value) !== -1) { sel.far = value; } else { delete sel.far; }
     } else if (key === 'second') {
       if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
     } else if (key === 'fn' && sel.stat) {
@@ -1766,29 +1777,27 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sh, sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-      big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.later) ? 'l' + sel.later : ''].join('|');
+      big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|');
   }
 
-  // c/widgets.c format_plugin_time: "<mark><epoch>" -> H:MM today; a later day than `now` by the mark (plugins_parse.ts
-  // timestampValue): T weekday + time, U "H:MM+", a..r date + time, FV_DATE_ONLY_MARKS the date alone (today: always the time). Or null.
-  // The marks of the date alone, in the order of FV_DATE_IDS (plugins_parse.ts DATE_ONLY_MARKS).
-  const FV_DATE_ONLY_MARKS = 'ABCEFGHIJKLMNOPQRS';
-
+  // c/widgets.c format_plugin_time: "T<week><far><date><minutes>" (plugins_parse.ts timestampValue) -> H:MM today (and for a past
+  // day); 1..6 local calendar days ahead of `now` the `week` format, 7 or more the `far` one (same as `week` when '0'). Or null.
   function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): string | null {
-    if (!/^[TUa-rABCE-S][0-9]+$/.test(value)) { return null; }
-    const t = new Date(parseInt(value.substring(1), 10) * 1000);
-    const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
-      > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
+    if (!/^T[0-4][023][a-r][0-9a-z]{6}$/.test(value)) { return null; }
+    const t = new Date(parseInt(value.substring(4), 36) * 60000);
+    const ahead = Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())
+      - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
     let h = t.getHours();
     if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
     const hm = h + ':' + fvPad2(t.getMinutes());
-    if (!later) { return hm; }
-    const c = value.charAt(0);
-    if (c === 'U') { return hm + '+'; }
-    if (c === 'T') { return fvDate(32, t, lang) + ' ' + hm; }
-    const only = c < 'a';
-    const id = FV_DATE_IDS[only ? FV_DATE_ONLY_MARKS.indexOf(c) : c.charCodeAt(0) - 97];
-    return only ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
+    if (ahead < 1) { return hm; }
+    const w = value.charAt(1), f = value.charAt(2);
+    const mode = (ahead >= 7 && f !== '0') ? f : w;
+    if (mode === '4') { return hm + '+'; }
+    if (mode === '0') { return fvDate(32, t, lang) + ' ' + hm; }
+    if (mode === '1') { return fvDate(32, t, lang); }
+    const id = FV_DATE_IDS[value.charCodeAt(3) - 97];
+    return mode === '3' ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
   }
 
   // The phone's all-day date mark "D<id><yyyymmdd>" (plugins_parse.ts allDayValue) as the date widget `id` writes it, or null.

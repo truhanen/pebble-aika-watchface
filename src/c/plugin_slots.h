@@ -28,17 +28,25 @@
 #define PLUGIN_KIND_TIME   2     // a timestamp: the value is "T<epoch seconds>", formatted at draw time
 #define PLUGIN_KIND_DATE   3     // an all-day date: the value is "D<id><yyyymmdd>" (date_format.h), formatted at draw time
 #define PLUGIN_ICON_MARK   "@"
-#define PLUGIN_TIME_MARK   'T'   // "T<epoch>": a later day shows weekday + time (the default)
-#define PLUGIN_TIME_MARK_PLUS 'U' // "U<epoch>": a later day shows "H:MM+"
-                                  // 'a'..'r' + <epoch>: a later day shows date + time; the marks of PLUGIN_TIME_DATE_ONLY_MARKS
-                                  // + <epoch>: the date alone. The position is the index of the DATE widget id in
-                                  // 26..34, 45..53 (date_format.h): a / A = 26 ... i / J = 34, j / K = 45 ... r / S = 53.
-                                  // One byte, so a 10-digit epoch fits 11. Uppercase skips D (all-day "D<id><date>"), T and U.
+#define PLUGIN_TIME_MARK   'T'   // a timestamp value: "T<week><later><date><minutes>" = 10 bytes, see PluginTimeFmt
+                                  //   <week>  '0'..'4': what a time 1..6 days ahead shows (PLUGIN_TW_*)
+                                  //   <later> '0','2','3': what a time 7+ days ahead shows (PLUGIN_TW_*; '0' = same as <week>)
+                                  //   <date>  'a'..'r': the index of the DATE widget id in 26..34, 45..53 (date_format.h)
+                                  //   <minutes> 6 digits of base 36 (0-9, a-z): the epoch in whole minutes (UTC)
+                                  // Today is always "H:MM". Keep in sync with src/ts/plugins_parse.ts timestampValue.
 #define PLUGIN_TIME_DATE_COUNT 18
-#define PLUGIN_TIME_DATE_ONLY_MARKS "ABCEFGHIJKLMNOPQRS"   // 18 marks, in the order of the ids
-#define PLUGIN_TIME_WEEKDAY 0
-#define PLUGIN_TIME_PLUS    1     // (other modes: a DATE widget id 26..34, 45..53, | PLUGIN_TIME_DATE_ONLY for the date alone)
-#define PLUGIN_TIME_DATE_ONLY 0x100
+#define PLUGIN_TW_WEEKDAY_TIME 0  // weekday + time ("Mo 9:30"), the default of <week>
+#define PLUGIN_TW_WEEKDAY      1  // the weekday alone
+#define PLUGIN_TW_DATE_TIME    2  // date + time, in the DATE format
+#define PLUGIN_TW_DATE         3  // the date alone
+#define PLUGIN_TW_PLUS         4  // "H:MM+" (<week> only)
+#define PLUGIN_TW_SAME         0  // (<later> only) the same as <week>
+
+typedef struct {
+  uint8_t week;     // PLUGIN_TW_* : 1..6 days ahead
+  uint8_t later;    // PLUGIN_TW_SAME, PLUGIN_TW_DATE_TIME or PLUGIN_TW_DATE : 7 or more days ahead
+  uint8_t dateId;   // the DATE widget id (26..34, 45..53)
+} PluginTimeFmt;
 
 typedef struct {
   char    value[PLUGIN_VALUE_LEN];
@@ -62,19 +70,19 @@ bool PluginRaw_parse(const char *s, int32_t *milli);
 // truncated trailing record is dropped). Returns the number of records applied.
 uint8_t PluginSlots_parse(const char *data, PluginSlot *slots);
 
-// The later-day mode of a timestamp mark (first byte): PLUGIN_TIME_WEEKDAY, PLUGIN_TIME_PLUS, a DATE widget id
-// (26..34, 45..53: date + time) or such an id | PLUGIN_TIME_DATE_ONLY (the date alone); -1 when `value` does not start with a timestamp mark.
-int PluginTime_mode(const char *value);
+// True iff `value` is a timestamp "T<week><later><date><6 base-36 digits>" (exactly 10 bytes, every field in range);
+// sets *epoch (seconds, UTC; minute precision) and *fmt when non-NULL.
+bool PluginTime_parse(const char *value, int64_t *epoch, PluginTimeFmt *fmt);
 
-// True iff `value` is a timestamp "<mark><digits>"; sets *epoch (seconds, UTC) when non-NULL.
-bool PluginTime_parse(const char *value, int64_t *epoch);
+// Whole local calendar days from (ny, nm, nd) to (ty, tm, td), months 1..12 (negative: the target is earlier).
+int PluginTime_daysAhead(int ny, int nm, int nd, int ty, int tm, int td);
 
-// The text of a local time: today "H:MM" (24 h: "0:05", "13:40"; 12 h without a suffix: "12:05" at midnight);
-// on a later day (`laterDay`) by `mode`: weekday + time "Mo 9:30", "H:MM+", the DATE widget `mode`'s text of
-// year / month (1..12) / mday + " H:MM" ("8.12. 9:30"), or with PLUGIN_TIME_DATE_ONLY the date alone ("8.12.").
-// Today is "H:MM" in every mode (a date alone would say nothing). wdUpper / monUpper are the language tables' names of that
-// day (made initial-caps here). buf >= 24 bytes.
-void PluginTime_format(int mode, bool is24h, int hour, int minute, bool laterDay, int year, int month, int mday,
+// The text of a local time: today (`daysAhead` <= 0, also a past day) "H:MM" (24 h: "0:05", "13:40"; 12 h without a
+// suffix: "12:05" at midnight); 1..6 days ahead by fmt->week, 7 or more by fmt->later (SAME = fmt->week): weekday +
+// time "Mo 9:30", the weekday alone, "H:MM+", the DATE widget fmt->dateId's text of year / month (1..12) / mday
+// + " H:MM" ("8.12. 9:30") or that date alone. wdUpper / monUpper are the language tables' names of that day (made
+// initial-caps here). buf >= 24 bytes.
+void PluginTime_format(const PluginTimeFmt *fmt, bool is24h, int hour, int minute, int daysAhead, int year, int month, int mday,
                        const char *wdUpper, const char *monUpper, char *buf, size_t n);
 
 // The slot with data, or NULL (index out of range or never received).

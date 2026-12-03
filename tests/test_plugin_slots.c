@@ -179,13 +179,13 @@ int main(void) {
   assert(PluginIcon_colour(2, 0xc0, 0xff) == 0x00);
   assert(PluginIcon_colour(9, 0xc0, 0xff) == 0x00);
 
-  // timestamps: "T<epoch>" makes a TIME slot (kept verbatim, formatted at draw time)
-  PluginSlots_parse("8" US "T1781787680" US "" US "0", slots);
+  // timestamps: "T<week><later><date><minutes>" makes a TIME slot (kept verbatim, formatted at draw time)
+  PluginSlots_parse("8" US "T00a0hohxp" US "" US "0", slots);
   assert(slots[8].has && slots[8].kind == PLUGIN_KIND_TIME && !slots[8].hasIcon);
-  assert(strcmp(slots[8].value, "T1781787680") == 0);
-  PluginSlots_parse("8" US "T1781787680" US "" US "1", slots);      // a timestamp with an icon property
+  assert(strcmp(slots[8].value, "T00a0hohxp") == 0);
+  PluginSlots_parse("8" US "T00a0hohxp" US "" US "1", slots);      // a timestamp with an icon property
   assert(slots[8].kind == PLUGIN_KIND_TIME && slots[8].hasIcon);
-  PluginSlots_parse("8" US "T" US "" US "0", slots);                // no digits: not a timestamp
+  PluginSlots_parse("8" US "T" US "" US "0", slots);                // not a timestamp
   assert(slots[8].kind == PLUGIN_KIND_NUMBER);
   PluginSlots_parse("8" US "T12x" US "" US "0", slots);
   assert(slots[8].kind == PLUGIN_KIND_NUMBER);
@@ -193,85 +193,116 @@ int main(void) {
   assert(slots[8].kind == PLUGIN_KIND_NUMBER);
   {
     int64_t e = 0;
-    assert(PluginTime_parse("T1781787680", &e) && e == 1781787680LL);
-    assert(PluginTime_parse("T0", &e) && e == 0);
-    assert(PluginTime_parse("T5", NULL));
-    assert(!PluginTime_parse("", &e) && !PluginTime_parse("T", &e) && !PluginTime_parse("1781787680", &e));
-    assert(!PluginTime_parse("T-5", &e) && !PluginTime_parse(NULL, &e));
-    char b[24];
-    // today: "H:MM" whatever the mode
-    PluginTime_format(0, true, 0, 5, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b));    assert(strcmp(b, "0:05") == 0);
-    PluginTime_format(0, true, 13, 40, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b));  assert(strcmp(b, "13:40") == 0);
-    PluginTime_format(0, false, 0, 5, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b));   assert(strcmp(b, "12:05") == 0);   // 12 h: no suffix
-    PluginTime_format(0, false, 13, 40, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b)); assert(strcmp(b, "1:40") == 0);
-    PluginTime_format(0, false, 12, 0, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b));  assert(strcmp(b, "12:00") == 0);
-    PluginTime_format(26, true, 9, 30, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b));  assert(strcmp(b, "9:30") == 0);
-    PluginTime_format(1, true, 9, 30, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b));   assert(strcmp(b, "9:30") == 0);
-    // a later day: weekday + time (default), "H:MM+", date + time
-    PluginTime_format(0, true, 9, 30, true, 2026, 12, 7, "MA", "JOU", b, sizeof(b));    assert(strcmp(b, "Ma 9:30") == 0);
-    PluginTime_format(0, false, 15, 5, true, 2026, 12, 7, "MA", "JOU", b, sizeof(b));   assert(strcmp(b, "Ma 3:05") == 0);
-    PluginTime_format(1, true, 3, 15, true, 2026, 12, 7, "MA", "JOU", b, sizeof(b));    assert(strcmp(b, "3:15+") == 0);
-    PluginTime_format(26, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "8.12. 9:30") == 0);
-    PluginTime_format(27, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "08.12. 9:30") == 0);
-    PluginTime_format(28, false, 21, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "08.12 9:30") == 0);
-    PluginTime_format(33, true, 13, 40, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));  assert(strcmp(b, "08 Jou 13:40") == 0);
-    // date alone (modes | PLUGIN_TIME_DATE_ONLY): the date on a later day, still the time today
-    PluginTime_format(26 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "8.12.") == 0);
-    PluginTime_format(46 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "8 Jou") == 0);
-    PluginTime_format(33 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "08 Jou") == 0);
-    PluginTime_format(26 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b));  assert(strcmp(b, "9:30") == 0);
-    PluginTime_format(26 | PLUGIN_TIME_DATE_ONLY, false, 15, 5, false, 2026, 12, 3, "KE", "JOU", b, sizeof(b)); assert(strcmp(b, "3:05") == 0);
-    // date + time with the new ids, and the longest combination (fits the 24-byte buffer)
-    PluginTime_format(46, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "8 Jou 9:30") == 0);
-    PluginTime_format(47, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "8 Ti 9:30") == 0);
-    PluginTime_format(48, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "08 Ti 9:30") == 0);
-    PluginTime_format(34, true, 13, 40, true, 2026, 12, 18, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "2026-12-18 13:40") == 0);
-    PluginTime_format(47 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "8 Ti") == 0);
-    // the US formats, and the longest combination of all (24-byte buffer)
-    PluginTime_format(49, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "12/8 9:30") == 0);
-    PluginTime_format(50, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "12/08 9:30") == 0);
-    PluginTime_format(51, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "12/8/2026 9:30") == 0);
-    PluginTime_format(52, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "Jou 8 9:30") == 0);
-    PluginTime_format(53, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "Ti 12/8 9:30") == 0);
-    PluginTime_format(51, true, 12, 40, true, 2026, 12, 28, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "12/28/2026 12:40") == 0 && strlen(b) == 16);
-    PluginTime_format(51 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "12/8/2026") == 0);
-    PluginTime_format(52 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "Jou 8") == 0);
-    PluginTime_format(53 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "Ti 12/8") == 0);
-    PluginTime_format(53 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, false, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "9:30") == 0);
-    // marks: T weekday, U plus, a..r date + time, ABCEFGHIJKLMNOPQRS (no D, T, U) date alone
-    assert(PluginTime_mode("T1") == PLUGIN_TIME_WEEKDAY && PluginTime_mode("U1") == PLUGIN_TIME_PLUS);
-    assert(PluginTime_mode("a1") == 26 && PluginTime_mode("i1") == 34 && PluginTime_mode("j1") == 45);
-    assert(PluginTime_mode("k1") == 46 && PluginTime_mode("l1") == 47 && PluginTime_mode("m1") == 48);
-    assert(PluginTime_mode("n1") == 49 && PluginTime_mode("o1") == 50 && PluginTime_mode("p1") == 51);
-    assert(PluginTime_mode("q1") == 52 && PluginTime_mode("r1") == 53 && PluginTime_mode("s1") == -1 && PluginTime_mode("z1") == -1);
-    assert(PluginTime_mode("A1") == (26 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("C1") == (28 | PLUGIN_TIME_DATE_ONLY));
-    assert(PluginTime_mode("E1") == (29 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("J1") == (34 | PLUGIN_TIME_DATE_ONLY));
-    assert(PluginTime_mode("K1") == (45 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("N1") == (48 | PLUGIN_TIME_DATE_ONLY));
-    assert(PluginTime_mode("O1") == (49 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("S1") == (53 | PLUGIN_TIME_DATE_ONLY));
-    assert(PluginTime_mode("D1") == -1 && PluginTime_mode("V1") == -1 && PluginTime_mode("Z1") == -1 && PluginTime_mode("@") == -1);
-    assert(PluginTime_mode("1") == -1 && PluginTime_mode("") == -1 && PluginTime_mode(NULL) == -1);
-    // every mark is unique: 18 lowercase + 18 uppercase + T + U, all distinct modes
-    {
-      static const char all[] = "abcdefghijklmnopqrABCEFGHIJKLMNOPQRS";
-      for (unsigned i = 0; i < sizeof(all) - 1; i++) {
-        char v[3] = { all[i], '1', 0 };
-        int mi = PluginTime_mode(v);
-        assert(mi >= 26);
-        for (unsigned j = 0; j < i; j++) { char w[3] = { all[j], '1', 0 }; assert(PluginTime_mode(w) != mi); }
+    PluginTimeFmt f;
+    // parsing: "T<week><later><date><6 base-36 digits of epoch minutes>"
+    assert(PluginTime_parse("T00a0hohxp", &e, &f) && e == 29696461LL * 60);
+    assert(f.week == PLUGIN_TW_WEEKDAY_TIME && f.later == PLUGIN_TW_SAME && f.dateId == 26);
+    assert(PluginTime_parse("T000000000", NULL, NULL) == false);                       // 9 bytes
+    assert(PluginTime_parse("T00a000000", &e, NULL) && e == 0);
+    assert(PluginTime_parse("T4" "3" "r" "zzzzzz", &e, &f) && e == 2176782335LL * 60);
+    assert(f.week == PLUGIN_TW_PLUS && f.later == PLUGIN_TW_DATE && f.dateId == 53);
+    assert(PluginTime_parse("T12" "j" "000001", &e, &f) && e == 60 && f.week == 1 && f.later == 2 && f.dateId == 45);
+    assert(PluginTime_parse("T03" "i" "000001", &e, &f) && f.week == 0 && f.later == 3 && f.dateId == 34);
+    assert(!PluginTime_parse("T50a0hohxp", &e, &f));     // week 5
+    assert(!PluginTime_parse("T01a0hohxp", &e, &f));     // later 1 does not exist
+    assert(!PluginTime_parse("T04a0hohxp", &e, &f));     // later 4 (time +) does not exist
+    assert(!PluginTime_parse("T00s0hohxp", &e, &f));     // date index 18
+    assert(!PluginTime_parse("T00A0hohxp", &e, &f));     // uppercase
+    assert(!PluginTime_parse("T00a0hoHxp", &e, &f));     // uppercase digit
+    assert(!PluginTime_parse("T00a0hoh-p", &e, &f));
+    assert(!PluginTime_parse("T00a0hohxpp", &e, &f));    // 11 bytes
+    assert(!PluginTime_parse("U00a0hohxp", &e, &f) && !PluginTime_parse("D2620261206", &e, &f));
+    assert(!PluginTime_parse("", &e, &f) && !PluginTime_parse("T", &e, &f) && !PluginTime_parse("1781787680", &e, &f));
+    assert(!PluginTime_parse("T1781787680", &e, &f) && !PluginTime_parse("@", &e, &f) && !PluginTime_parse(NULL, &e, &f));
+    PluginSlots_parse("8" US "T01a0hohxp" US "" US "0", slots);
+    assert(slots[8].kind == PLUGIN_KIND_NUMBER);
+    PluginSlots_parse("8" US "T43r0hohxp" US "" US "0", slots);
+    assert(slots[8].kind == PLUGIN_KIND_TIME && strcmp(slots[8].value, "T43r0hohxp") == 0);
+    // every field value is accepted and round trips
+    for (int w = 0; w <= 4; w++) {
+      for (int l = 0; l <= 3; l++) {
+        if (l == 1) { continue; }
+        for (int d = 0; d < PLUGIN_TIME_DATE_COUNT; d++) {
+          char v[11] = { 'T', (char)('0' + w), (char)('0' + l), (char)('a' + d), '0', '0', '0', '0', '0', '1', 0 };
+          assert(PluginTime_parse(v, &e, &f) && e == 60 && f.week == w && f.later == l);
+          static const uint8_t ids[18] = { 26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51, 52, 53 };
+          assert(f.dateId == ids[d]);
+        }
       }
     }
-    assert(PluginTime_parse("U1781787680", &e) && e == 1781787680LL);
-    assert(PluginTime_parse("b1781787680", &e) && e == 1781787680LL);
-    assert(!PluginTime_parse("b", &e) && !PluginTime_parse("U12x", &e) && !PluginTime_parse("V123", &e) && PluginTime_parse("A123", &e));
-    assert(PluginTime_parse("S1781787680", &e) && e == 1781787680LL && PluginTime_parse("r1781787680", &e));
-    assert(!PluginTime_parse("D1781787680", &e));   // D is the all-day mark
-    assert(PluginTime_parse("a1781787680", &e) && e == 1781787680LL);
-    PluginSlots_parse("8" US "U1781787680" US "" US "0", slots);
-    assert(slots[8].kind == PLUGIN_KIND_TIME);
-    PluginSlots_parse("8" US "a1781787680" US "" US "0", slots);
-    assert(slots[8].kind == PLUGIN_KIND_TIME && strcmp(slots[8].value, "a1781787680") == 0);
-    PluginSlots_parse("8" US "r1781787680" US "" US "0", slots);
-    assert(slots[8].kind == PLUGIN_KIND_TIME && strcmp(slots[8].value, "r1781787680") == 0);
+  }
+
+  // day arithmetic: local calendar days between two dates (year boundary, leap day, month ends)
+  assert(PluginTime_daysAhead(2026, 12, 3, 2026, 12, 3) == 0);
+  assert(PluginTime_daysAhead(2026, 12, 3, 2026, 12, 4) == 1);
+  assert(PluginTime_daysAhead(2026, 12, 3, 2026, 12, 9) == 6);
+  assert(PluginTime_daysAhead(2026, 12, 3, 2026, 12, 10) == 7);
+  assert(PluginTime_daysAhead(2026, 12, 31, 2027, 1, 1) == 1);
+  assert(PluginTime_daysAhead(2026, 12, 28, 2027, 1, 3) == 6);
+  assert(PluginTime_daysAhead(2026, 12, 28, 2027, 1, 4) == 7);
+  assert(PluginTime_daysAhead(2027, 1, 1, 2026, 12, 31) == -1);
+  assert(PluginTime_daysAhead(2028, 2, 28, 2028, 3, 1) == 2);       // leap year
+  assert(PluginTime_daysAhead(2027, 2, 28, 2027, 3, 1) == 1);
+  assert(PluginTime_daysAhead(2026, 1, 1, 2027, 1, 1) == 365);
+  assert(PluginTime_daysAhead(1999, 12, 31, 2000, 3, 1) == 61);
+
+  {
+    char b[32];
+    static const char *WD = "MA", *MON = "JOU";
+    PluginTimeFmt wk   = { PLUGIN_TW_WEEKDAY_TIME, PLUGIN_TW_SAME, 26 };
+    // today and the past: always "H:MM", in every mode; 24 h / 12 h (no suffix)
+    PluginTimeFmt all[] = { { 0, 0, 26 }, { 1, 2, 33 }, { 2, 3, 46 }, { 3, 3, 53 }, { 4, 2, 26 } };
+    for (unsigned i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
+      for (int ahead = -3; ahead <= 0; ahead++) {
+        PluginTime_format(&all[i], true, 0, 5, ahead, 2026, 12, 3, "KE", MON, b, sizeof(b));   assert(strcmp(b, "0:05") == 0);
+        PluginTime_format(&all[i], true, 13, 40, ahead, 2026, 12, 3, "KE", MON, b, sizeof(b)); assert(strcmp(b, "13:40") == 0);
+        PluginTime_format(&all[i], false, 0, 5, ahead, 2026, 12, 3, "KE", MON, b, sizeof(b));  assert(strcmp(b, "12:05") == 0);
+        PluginTime_format(&all[i], false, 13, 40, ahead, 2026, 12, 3, "KE", MON, b, sizeof(b)); assert(strcmp(b, "1:40") == 0);
+        PluginTime_format(&all[i], false, 12, 0, ahead, 2026, 12, 3, "KE", MON, b, sizeof(b)); assert(strcmp(b, "12:00") == 0);
+      }
+    }
+    // no format: the time
+    PluginTime_format(NULL, true, 9, 30, 3, 2026, 12, 7, WD, MON, b, sizeof(b)); assert(strcmp(b, "9:30") == 0);
+    // this week (1..6 days ahead): weekday + time, 24 / 12 h
+    PluginTime_format(&wk, true, 9, 30, 1, 2026, 12, 7, WD, MON, b, sizeof(b));    assert(strcmp(b, "Ma 9:30") == 0);
+    PluginTime_format(&wk, false, 15, 5, 6, 2026, 12, 7, WD, MON, b, sizeof(b));   assert(strcmp(b, "Ma 3:05") == 0);
+    // boundary: 7 days ahead with later = same still follows week; later date takes over exactly at 7
+    {
+      PluginTimeFmt f = { PLUGIN_TW_WEEKDAY, PLUGIN_TW_DATE_TIME, 26 };
+      PluginTime_format(&f, true, 9, 30, 1, 2026, 12, 4, "PE", MON, b, sizeof(b)); assert(strcmp(b, "Pe") == 0);
+      PluginTime_format(&f, true, 9, 30, 6, 2026, 12, 9, "TI", MON, b, sizeof(b)); assert(strcmp(b, "Ti") == 0);
+      PluginTime_format(&f, true, 9, 30, 7, 2026, 12, 10, "TO", MON, b, sizeof(b)); assert(strcmp(b, "10.12. 9:30") == 0);
+      PluginTime_format(&f, false, 21, 30, 30, 2027, 1, 2, "LA", MON, b, sizeof(b)); assert(strcmp(b, "2.1. 9:30") == 0);
+      PluginTimeFmt g = { PLUGIN_TW_PLUS, PLUGIN_TW_DATE, 46 };
+      PluginTime_format(&g, true, 3, 15, 2, 2026, 12, 5, WD, MON, b, sizeof(b));   assert(strcmp(b, "3:15+") == 0);
+      PluginTime_format(&g, true, 3, 15, 6, 2026, 12, 9, WD, MON, b, sizeof(b));   assert(strcmp(b, "3:15+") == 0);
+      PluginTime_format(&g, true, 3, 15, 7, 2026, 12, 10, WD, MON, b, sizeof(b));  assert(strcmp(b, "10 Jou") == 0);
+      PluginTimeFmt h = { PLUGIN_TW_DATE_TIME, PLUGIN_TW_SAME, 49 };
+      PluginTime_format(&h, true, 9, 30, 3, 2026, 12, 8, "TI", MON, b, sizeof(b));   assert(strcmp(b, "12/8 9:30") == 0);
+      PluginTime_format(&h, true, 9, 30, 400, 2028, 1, 8, "TI", MON, b, sizeof(b));  assert(strcmp(b, "1/8 9:30") == 0);   // same as this week
+      PluginTimeFmt i = { PLUGIN_TW_DATE, PLUGIN_TW_SAME, 53 };
+      PluginTime_format(&i, true, 9, 30, 3, 2026, 12, 8, "TI", MON, b, sizeof(b));   assert(strcmp(b, "Ti 12/8") == 0);
+      PluginTime_format(&i, true, 9, 30, 9, 2026, 12, 14, "MA", MON, b, sizeof(b));  assert(strcmp(b, "Ma 12/14") == 0);
+      PluginTimeFmt j = { PLUGIN_TW_WEEKDAY_TIME, PLUGIN_TW_DATE, 51 };
+      PluginTime_format(&j, true, 12, 40, 20, 2026, 12, 28, "MA", MON, b, sizeof(b)); assert(strcmp(b, "12/28/2026") == 0);
+      PluginTimeFmt k = { PLUGIN_TW_DATE_TIME, PLUGIN_TW_DATE_TIME, 51 };
+      PluginTime_format(&k, true, 12, 40, 20, 2026, 12, 28, "MA", MON, b, sizeof(b)); assert(strcmp(b, "12/28/2026 12:40") == 0 && strlen(b) == 16);
+    }
+    // each DATE format with date + time and date alone
+    {
+      static const struct { int id; const char *dt; const char *d; } T[] = {
+        { 26, "8.12. 9:30", "8.12." }, { 27, "08.12. 9:30", "08.12." }, { 28, "08.12 9:30", "08.12" },
+        { 33, "08 Jou 9:30", "08 Jou" }, { 34, "2026-12-08 9:30", "2026-12-08" }, { 46, "8 Jou 9:30", "8 Jou" },
+        { 47, "8 Ti 9:30", "8 Ti" }, { 48, "08 Ti 9:30", "08 Ti" }, { 49, "12/8 9:30", "12/8" },
+        { 50, "12/08 9:30", "12/08" }, { 51, "12/8/2026 9:30", "12/8/2026" }, { 52, "Jou 8 9:30", "Jou 8" },
+        { 53, "Ti 12/8 9:30", "Ti 12/8" } };
+      for (unsigned t = 0; t < sizeof(T) / sizeof(T[0]); t++) {
+        PluginTimeFmt a = { PLUGIN_TW_DATE_TIME, PLUGIN_TW_SAME, (uint8_t)T[t].id };
+        PluginTimeFmt c = { PLUGIN_TW_DATE, PLUGIN_TW_SAME, (uint8_t)T[t].id };
+        PluginTime_format(&a, true, 9, 30, 5, 2026, 12, 8, "TI", MON, b, sizeof(b)); assert(strcmp(b, T[t].dt) == 0);
+        PluginTime_format(&c, true, 9, 30, 5, 2026, 12, 8, "TI", MON, b, sizeof(b)); assert(strcmp(b, T[t].d) == 0);
+      }
+    }
   }
 
   // ---- icon RLE round trips ----

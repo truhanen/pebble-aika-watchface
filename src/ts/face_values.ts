@@ -287,29 +287,27 @@ function fvPluginKey(row: any, opts: any): string {
     sh, sel.iconProperty || '',
     sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
     sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-    big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.later) ? 'l' + sel.later : ''].join('|');
+    big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|');
 }
 
-// c/widgets.c format_plugin_time: "<mark><epoch>" -> H:MM today; a later day than `now` by the mark (plugins_parse.ts
-// timestampValue): T weekday + time, U "H:MM+", a..r date + time, FV_DATE_ONLY_MARKS the date alone (today: always the time). Or null.
-// The marks of the date alone, in the order of FV_DATE_IDS (plugins_parse.ts DATE_ONLY_MARKS).
-const FV_DATE_ONLY_MARKS = 'ABCEFGHIJKLMNOPQRS';
-
+// c/widgets.c format_plugin_time: "T<week><far><date><minutes>" (plugins_parse.ts timestampValue) -> H:MM today (and for a past
+// day); 1..6 local calendar days ahead of `now` the `week` format, 7 or more the `far` one (same as `week` when '0'). Or null.
 function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): string | null {
-  if (!/^[TUa-rABCE-S][0-9]+$/.test(value)) { return null; }
-  const t = new Date(parseInt(value.substring(1), 10) * 1000);
-  const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
-    > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
+  if (!/^T[0-4][023][a-r][0-9a-z]{6}$/.test(value)) { return null; }
+  const t = new Date(parseInt(value.substring(4), 36) * 60000);
+  const ahead = Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())
+    - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   let h = t.getHours();
   if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
   const hm = h + ':' + fvPad2(t.getMinutes());
-  if (!later) { return hm; }
-  const c = value.charAt(0);
-  if (c === 'U') { return hm + '+'; }
-  if (c === 'T') { return fvDate(32, t, lang) + ' ' + hm; }
-  const only = c < 'a';
-  const id = FV_DATE_IDS[only ? FV_DATE_ONLY_MARKS.indexOf(c) : c.charCodeAt(0) - 97];
-  return only ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
+  if (ahead < 1) { return hm; }
+  const w = value.charAt(1), f = value.charAt(2);
+  const mode = (ahead >= 7 && f !== '0') ? f : w;
+  if (mode === '4') { return hm + '+'; }
+  if (mode === '0') { return fvDate(32, t, lang) + ' ' + hm; }
+  if (mode === '1') { return fvDate(32, t, lang); }
+  const id = FV_DATE_IDS[value.charCodeAt(3) - 97];
+  return mode === '3' ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
 }
 
 // The phone's all-day date mark "D<id><yyyymmdd>" (plugins_parse.ts allDayValue) as the date widget `id` writes it, or null.

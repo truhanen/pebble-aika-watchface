@@ -143,10 +143,17 @@ test('textValue: control characters become spaces, ends trimmed, cut to 11 bytes
 
 test('textValue: a text that looks like the icon mark or a timestamp gets a trailing space (stays text on the watch)', () => {
   assert.strictEqual(P.textValue('@'), '@ ');
-  assert.strictEqual(P.textValue('T1781787680'), 'T178178768 ');
-  assert.strictEqual(P.textValue('T5'), 'T5 ');
+  assert.strictEqual(P.textValue('T00a0hohxp'), 'T00a0hohxp ');
+  assert.strictEqual(P.textValue('T43r000000'), 'T43r000000 ');
+  assert.strictEqual(P.textValue('T50a0hohxp'), 'T50a0hohxp', 'week 5 is no timestamp');
+  assert.strictEqual(P.textValue('T01a0hohxp'), 'T01a0hohxp', 'far 1 is no timestamp');
+  assert.strictEqual(P.textValue('T00a0hoHxp'), 'T00a0hoHxp', 'uppercase digit');
+  assert.strictEqual(P.textValue('U00a0hohxp'), 'U00a0hohxp');
+  assert.strictEqual(P.textValue('T1781787680'), 'T1781787680', 'the old form is plain text');
+  assert.strictEqual(P.textValue('T5'), 'T5', 'not a timestamp any more');
   assert.strictEqual(P.textValue('T5x'), 'T5x');
   assert.ok(Buffer.byteLength(P.textValue('T12345678901')) <= 11);
+  assert.ok(Buffer.byteLength(P.textValue('T00a0hohxp')) <= 11);
 });
 
 test('resultFor: shortText / longText selections read the text, no unit, no raw; missing -> "--"; an iconProperty rides along', () => {

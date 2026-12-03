@@ -340,16 +340,16 @@ test('resultFor a value + icon selection: value, unit and the icon bitmap', () =
 // ---- timestamps ----
 function localEpoch(h, m) { return Math.floor(new Date(2026, 5, 15, h, m, 30).getTime() / 1000); }
 
-test('timestampValue: "T" + whole epoch seconds, "--" for anything unusable', () => {
-  assert.strictEqual(P.timestampValue(1781787680), 'T1781787680');
-  assert.strictEqual(P.timestampValue(1781787680.9), 'T1781787680');
-  assert.strictEqual(P.timestampValue(0), 'T0');
+test('timestampValue: "T" + week + far + date letter + epoch minutes in base 36, "--" for anything unusable', () => {
+  assert.strictEqual(P.timestampValue(1781787680), 'T00a0hohxp');
+  assert.strictEqual(P.timestampValue(1781787680.9), 'T00a0hohxp');
+  assert.strictEqual(P.timestampValue(0), 'T00a000000');
   assert.strictEqual(P.timestampValue('x'), '--');
   assert.strictEqual(P.timestampValue(NaN), '--');
   assert.strictEqual(P.timestampValue(undefined), '--');
   assert.strictEqual(P.timestampValue(-5), '--');
-  assert.strictEqual(P.timestampValue(1e12), '--');            // beyond 10 digits: would not fit the watch's 11-byte value
-  assert.ok(P.timestampValue(9999999999).length <= 11);
+  assert.strictEqual(P.timestampValue(1e12), '--');            // beyond 10 digits: out of range
+  assert.strictEqual(P.timestampValue(9999999999).length, 10);
 });
 
 test('timestamp selections: shape t survives parse, resultFor sends T<epoch> with an empty unit (the watch formats it)', () => {
@@ -358,15 +358,15 @@ test('timestamp selections: shape t survives parse, resultFor sends T<epoch> wit
   assert.strictEqual(sels[0].shape, 't');
   assert.strictEqual(P.groupSelections(sels)[0].icons, false);
   const mk = (v) => ({ instances: [{ instanceId: '1', properties: { next_cheap: { timestamp: { value: v } } } }] });
-  assert.deepStrictEqual(P.resultFor(2, sel, mk(1781787680)), { slot: 2, value: 'T1781787680', unit: '' });
+  assert.deepStrictEqual(P.resultFor(2, sel, mk(1781787680)), { slot: 2, value: 'T00a0hohxp', unit: '' });
   assert.deepStrictEqual(P.resultFor(2, sel, mk('soon')), P.noData(2));
   assert.deepStrictEqual(P.resultFor(2, sel, { instances: [{ instanceId: '1', properties: {} }] }), P.emptyResult(2));
   // on the wire, in the slot's record
-  assert.deepStrictEqual(P.packPluginData([P.resultFor(2, sel, mk(1781787680))]).split('\x1f').slice(10, 15), ['2', 'T1781787680', '', '0', '']);
+  assert.deepStrictEqual(P.packPluginData([P.resultFor(2, sel, mk(1781787680))]).split('\x1f').slice(10, 15), ['2', 'T00a0hohxp', '', '0', '']);
   // a timestamp with an icon property carries the icon flag
   const withIcon = { plugin: 'p', category: 'c', item: 'i', property: 'sunrise', shape: 't', iconProperty: 'icon' };
   const env = { instances: [{ instanceId: '1', properties: { sunrise: { timestamp: { value: 1781787680 } } } }] };
-  assert.strictEqual(P.resultFor(1, withIcon, env).value, 'T1781787680');
+  assert.strictEqual(P.resultFor(1, withIcon, env).value, 'T00a0hohxp');
 });
 
 test('docs describe the 32 slots, the four-field record and the value + icon slot', () => {

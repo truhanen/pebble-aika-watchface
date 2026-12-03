@@ -229,7 +229,7 @@ test('plugin row: a fraction unit is drawn stacked', () => {
 test('plugin row: timestamp -> H:MM like the watch, weekday + time on a later day (the "U" mark: "+"), 12 h without a suffix', () => {
   const sel = { plugin: 'P', category: 'calendar', item: 'event', property: 'starts_at', shape: 't' };
   const r = prow(sel, 'none');
-  const at = (d) => catOf([[r, { value: 'T' + Math.floor(d.getTime() / 1000), unit: '' }]]);
+  const at = (d) => catOf([[r, { value: require('../src/pkjs/plugins_parse').timestampValue(Math.floor(d.getTime() / 1000)), unit: '' }]]);
   assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2026, 6, 4, 9, 5))).value, '9:05');
   assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2026, 6, 4, 15, 30))).value, '15:30');
   assert.strictEqual(faceValue(r, NOW, O12, at(new Date(2026, 6, 4, 15, 30))).value, '3:30');
@@ -344,14 +344,14 @@ test('bake: last PluginData x selections -> { selKey: { value, unit } }', () => 
   const sent = SENT([
     { slot: 0, value: '@', unit: '', icon: { width: 1 } },
     { slot: 1, value: '21', unit: '°C', raw: '21' },
-    { slot: 3, value: 'T1783161600', unit: '' },
+    { slot: 3, value: 'T00a0hozls', unit: '' },
   ]);
   const lv = bakeLastValues(sent, JSON.stringify(sels));
   assert.deepStrictEqual(Object.keys(lv).length, 3);
   const tempRow = { id: 'p', sel: dlg.cleanSel(sels[1]), ident: 'unit', font: 31 };
   assert.deepStrictEqual(lv[fv.faceSelKey(tempRow, {})], { value: '21', unit: '°C' });
   const calRow = { id: 'p', sel: dlg.cleanSel(sels[3]), ident: 'none', font: 31 };
-  assert.deepStrictEqual(lv[fv.faceSelKey(calRow, {})], { value: 'T1783161600', unit: '' });
+  assert.deepStrictEqual(lv[fv.faceSelKey(calRow, {})], { value: 'T00a0hozls', unit: '' });
   const condRow = { id: 'p', sel: dlg.cleanSel(sels[0]), ident: 'icon', font: 31 };
   assert.deepStrictEqual(lv[fv.faceSelKey(condRow, {})], { value: '@', unit: '' });
   // and the face finds it all

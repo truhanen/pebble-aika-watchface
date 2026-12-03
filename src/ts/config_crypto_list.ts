@@ -223,7 +223,7 @@ function cryptoListInitialize(this: any, _minified: any, _clayConfig: any): void
 const cryptoListComponent = {
   name: 'cryptoList',
   template:
-    '<div class="cl-root">' +
+    '<div class="component component-crypto-list cl-root">' +
     '<div class="cl-list"></div>' +
     '<button type="button" class="cl-add">+ Add crypto</button>' +
     '</div>',

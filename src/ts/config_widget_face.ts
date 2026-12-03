@@ -1352,14 +1352,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const c = m.cols[selPos];
     const n = c.slots.length;
     const e = c.slots[selIdx];
-    const fv = faceValue(e, m.now, m.opts, c.ctx.cat);
-    let sample = false;
-    if (e && e.rotating) {
-      for (let k = 0; k < e.members.length; k++) { if (faceValue(e.members[k], m.now, m.opts, c.ctx.cat).sample) { sample = true; } }
-    } else { sample = fv.sample; }
     const note = stateNote(c, selIdx);
-    panel.innerHTML = '<div class="wf-title">' + POS_LABEL[selPos].toUpperCase() + ' &middot; ' + (selIdx + 1) + ' / ' + n +
-      (sample ? ' <span class="wf-note">sample value</span>' : '') + '</div>' +
+    panel.innerHTML = '<div class="wf-title">' + POS_LABEL[selPos].toUpperCase() + ' &middot; ' + (selIdx + 1) + ' / ' + n + '</div>' +
       (note !== '' ? '<div class="wf-note">' + esc(note) + '</div>' : '') +
       '<div class="wf-sumhost"></div>';
     const buttons =
@@ -1450,18 +1444,20 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
 const widgetFaceComponent = {
   name: 'widgetFace',
-  template: '<div class="wf-root"><div class="wf-stage"></div>' +
+  template: '<div class="component component-widget-face wf-root"><div class="wf-stage"></div>' +
     // the toggle is Clay's own toggle markup (component-toggle), so it looks like every other switch on the page
     '<div class="component component-toggle wf-sim"><label class="tap-highlight"><span class="label">Show as if alarms are on</span>' +
     '<span class="input"><input type="checkbox"><span class="graphic"><span class="slide"></span><span class="marker"></span></span></span>' +
     '</label></div><div class="wf-panel"></div></div>',
   // Clay's base theme styles `button { min-width: 12rem; margin: 0 auto }`: the panel buttons override it.
   style:
-    '.wf-root{margin:0 0 10px 0}' +
+    '.wf-root{margin:0}' +
     '.wf-stage{text-align:center;line-height:0}' +
     '.wf-svg{max-width:100%;height:auto}' +
     '.wf-hit,.wf-add{cursor:pointer}' +
     '.wf-sim{margin:6px 0 0 0}' +
+    // Clay pads a toggle's label sideways (a section toggle has no padding of its own); inside this padded component it would be doubled
+    '.wf-root .wf-sim{padding:0}.wf-root .wf-sim label{padding-left:0;padding-right:0}' +
     '.wf-panel{margin:8px 0 0 0}' +
     '.wf-title{font-weight:bold;font-size:.8rem;margin:0 0 4px 0}' +
     '.wf-note{color:#ffd24d;font-size:.72rem;font-weight:normal}' +

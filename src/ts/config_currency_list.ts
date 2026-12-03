@@ -183,7 +183,7 @@ function currencyListInitialize(this: any, _minified: any, _clayConfig: any): vo
 const currencyListComponent = {
   name: 'currencyList',
   template:
-    '<div class="cul-root">' +
+    '<div class="component component-currency-list cul-root">' +
     '<div class="cul-list"></div>' +
     '<button type="button" class="cul-add">+ Add pair</button>' +
     '</div>',

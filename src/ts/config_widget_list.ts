@@ -2167,6 +2167,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   };
   if (faceMode) {
     root.style.display = 'none';
+    root.classList.add('hide');   // Clay's own hidden mark: the section's separator lines skip it
     const win: any = root.ownerDocument.defaultView;
     if (win) {
       win.__aikaWl = win.__aikaWl || {};
@@ -2189,7 +2190,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 const widgetListComponent = {
   name: 'widgetList',
   template:
-    '<div class="wl-root">' +
+    '<div class="component component-widget-list wl-root">' +
     '<div class="wl-list"></div>' +
     '<button type="button" class="wl-add">+ Add widget</button>' +
     '</div>',

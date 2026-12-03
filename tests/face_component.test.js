@@ -233,7 +233,7 @@ test('face: tapping a widget selects it; the panel shows its position, label and
   const m = fh.mount();
   try {
     fire(m, m.hit('left', 6));
-    assert.strictEqual(m.title(), 'LEFT · 7 / 8 sample value');
+    assert.strictEqual(m.title(), 'LEFT · 7 / 8');
     assert.strictEqual(m.sum(), 'HEALTH steps');
     assert.ok(m.panel().querySelector('.wl-sum'), 'the list row markup');
     assert.ok(m.svg().querySelector('rect[stroke="#ff4700"]'), 'outline of the selection');

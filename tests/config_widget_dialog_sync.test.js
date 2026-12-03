@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // config_widget_list.ts carries a verbatim copy of the BEGIN/END dialog block of
 // config_widget_dialog.ts (Clay's toSource() cannot import). scripts/inline_widget_dialog.py

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
+// Parts adapted from TimeStyle's sidebar_widgets.h (MIT, see LICENSE.MIT).
 #pragma once
 #include <pebble.h>
 #include "widget_list.h"

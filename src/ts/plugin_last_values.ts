@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Phone side of the config-page preview values (face_values.ts): the last PluginData sent to the
    watch (localStorage `plugins_last_sent`, records `slot US value US unit US icon US raw`, see

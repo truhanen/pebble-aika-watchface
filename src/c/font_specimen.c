@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #include "font_specimen.h"
 
 #ifdef TEST_HOOKS

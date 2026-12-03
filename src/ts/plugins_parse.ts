@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Pure helpers for the plugin-sourced widgets (ids 144..175): selection parsing,
    instance picking, value formatting and the PluginData wire string. No Pebble

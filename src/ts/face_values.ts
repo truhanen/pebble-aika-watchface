@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Pure "what does this widget row show on the face" model for the config-page preview
    (the widgetFace component). Mirrors src/c/widgets.c: the value / unit / icon of every

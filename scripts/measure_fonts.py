@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Tuukka Ruhanen
 """Measure the real ink extents and glyph coverage of the 17 widget fonts.
 
 Drives the emulator (TEST_HOOKS build, see scripts/emu.sh) through the font

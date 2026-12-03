@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 #pragma once
 #include <pebble.h>
 #include "header_list.h"

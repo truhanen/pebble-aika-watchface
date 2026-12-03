@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The optional second reading of a numeric plugin value ("low/high"): selection parsing,
 // grouping, the joined value and its fallbacks, slot identity and the stored form.

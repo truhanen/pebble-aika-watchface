@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #pragma once
 // Pure widget layout maths: font run splitting and the placement of widget values,
 // icons/units and edge columns. Pebble-free (stdint/stdbool only) so

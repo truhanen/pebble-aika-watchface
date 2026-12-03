@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Live config: a phone app with config messaging (Pebble.sendMessage('pkjs', ...) on the config page,
    a 'configmessage' event here) lets the page apply every change at once, without Save. This module is

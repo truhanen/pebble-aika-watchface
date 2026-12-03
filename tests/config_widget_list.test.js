@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The widgetList Clay component: one-line summary rows that open the picker dialog, rotating
 // groups, the stored value (native + plugin rows, legacy migrations) and its payload.

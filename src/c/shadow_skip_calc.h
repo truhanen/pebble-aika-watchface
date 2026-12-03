@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #pragma once
 // Decides whether a widget's background "shadow" can change any pixel: it only paints
 // bg, so it matters only where something other than plain bg lies under it -- a clock

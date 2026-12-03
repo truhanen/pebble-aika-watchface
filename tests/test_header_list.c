@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 // gcc -std=c11 -Wall -I src/c -o /tmp/t tests/test_header_list.c src/c/header_list.c src/c/widget_list.c
 #include "header_list.h"
 #include <assert.h>

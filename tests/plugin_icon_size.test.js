@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Plugin icons follow the widget font: 46 px for XL and bigger fonts, else 23 px.
 const test = require('node:test');

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #pragma once
 // Widgets drawn on the clock face layer, in two passes around the hands: the icons
 // and units below them, the values (with their shadow) above them together with the

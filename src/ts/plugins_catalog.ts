@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* The plugin catalogue shown on the config page: what Pebble.enumeratePlugins() offers,
    reduced to what Aika can display and kept small, because it is baked into the Clay

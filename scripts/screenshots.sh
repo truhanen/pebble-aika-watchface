@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Tuukka Ruhanen
 # Regenerates the README / appstore screenshots on the emery emulator: the animated overview
 # GIF (screenshots/readme/01-overview.gif, 01-overview@2x.gif) and the stills, which are frames of it
 # copied under descriptive names (STILLS below; native 200x228, unframed). The output is

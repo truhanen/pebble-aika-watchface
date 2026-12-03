@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 #include "alarm_calc.h"
 
 bool AlarmCalc_active(uint8_t op, int32_t threshold_milli, bool has_value, int32_t value_milli) {

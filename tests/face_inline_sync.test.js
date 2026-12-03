@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Clay's toSource() cannot import, so the face preview's pure modules are copied into the components that need
 // them (scripts/inline_widget_dialog.py: BEGIN/END blocks, `export ` dropped). This fails when someone edited

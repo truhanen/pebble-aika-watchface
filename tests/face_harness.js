@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Shared jsdom harness for the widgetFace tests and the browser preview: one page with the widgetFace component
 // and the three face-mode widgetList components, mounted the way Clay does it (templates, initialize in config

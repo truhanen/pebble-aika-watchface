@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 // C side of the C/TS layout parity test (tests/face_layout_parity.test.js): reads commands from stdin, runs the
 // real layout code and prints one JSON object per command, which the node test compares with src/ts/face_layout.ts.
 //   gcc -std=c11 -Wall -I src/c -o /tmp/p tests/parity_widget_layout.c src/c/widget_layout_calc.c src/c/alarm_place.c src/c/alarm_calc.c

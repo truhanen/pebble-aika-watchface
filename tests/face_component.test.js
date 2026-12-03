@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The widgetList face registry (window.__aikaWl[pos], config option face: true) and the widgetFace component
 // that draws and edits the lists through it.

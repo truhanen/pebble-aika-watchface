@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 // Host tests for src/c/clock_face_calc.c (hand geometry + edge ticks).
 #include <assert.h>
 #include <string.h>

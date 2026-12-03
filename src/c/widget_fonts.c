@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #include "widget_fonts.h"
 
 static const char *const FONT_KEYS[WIDGET_FONT_COUNT] = {

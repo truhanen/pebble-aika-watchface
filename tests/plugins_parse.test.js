@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Pure plugin-widget helpers: selection parsing, instance picking, value formatting,
 // the PluginData wire string and the placed-widget gate.

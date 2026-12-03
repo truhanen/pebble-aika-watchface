@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Live widget headers: the "Which" part of a plugin row's header is the instance name (a weather widget on the
    phone's current location: the nearest place, which changes as the user moves). The config save stores every

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The phone side of the widget headers: the `header` of a plain row (clean / normalize, text composition with the
 // 16-byte UTF-8 cut, the widget dialog's Header chips and Header font dropdown, the row summary marker) and the

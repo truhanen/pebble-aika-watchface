@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The last plugin icons stored at fetch time (plugin_last_values.ts), baked into the catalogue (`li`), drawn by
 // the face preview (face_values.ts faceIconPaths / bmp) and shown inline in the dialog's Now line.

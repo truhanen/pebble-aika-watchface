@@ -87,4 +87,5 @@ This is a combined work distributed under the **GNU General Public License v3.0 
 
 - The Nyquist clock face is GPL-3.0.
 - The Sykerö TimeStyle additions are GPL-3.0-only, © 2026 Tuomas Airaksinen.
+- Aika's own code (the clock face, widget layout, alarms, headers, plugin widgets and the config page's face preview) is GPL-3.0-only, © 2026 Tuukka Ruhanen.
 - The upstream TimeStyle code by Dan Tilden and the original TimeStyle contributors is under the **MIT License**. Its copyright and permission notice is kept in [`LICENSE.MIT`](LICENSE.MIT).

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Font indices are PERSISTED: the config page stores each widget's font as an index, the
 // watch stores it in the widget-list flags (bits 0-4). An index must therefore always mean

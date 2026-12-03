@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Shared jsdom harness for the widgetList component tests: mounts the component like Clay
 // does (template + initialize + manipulator.set) with an optional plugin catalogue behind the

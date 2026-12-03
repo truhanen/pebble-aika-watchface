@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Slot allocation at save time (plugin_slots_alloc.ts), the 1.x -> merged-picker migration of
 // the stored lists, and the save path from widget lists to the watch payload.

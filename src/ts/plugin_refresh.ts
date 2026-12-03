@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Per-widget refresh of the plugin widgets (pure; tests/plugin_refresh.test.js).
    Every plugin source declares a `suggestedRefreshIntervalSec` (default 300) in

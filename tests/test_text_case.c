@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 // Test the text_case module with UTF-8 handling
 //
 // Compile and run: gcc -std=c11 -Wall -I src/c -o t_text_case tests/test_text_case.c src/c/text_case.c && ./t_text_case

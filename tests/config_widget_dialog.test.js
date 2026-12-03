@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The widget picker dialog (config_widget_dialog.ts, inlined into the widgetList component):
 // the entry list, search, detail chips, identifier modes, the 32-selection limit and the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* The one-time migration of the 1.x / early 2.0 settings of the auto-battery widget, the Bluetooth
    disconnect icon / vibration and the warning border into alarm rows (docs/widget_contract.md,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Series statistics (hi / lo / avg / sum over the next N hours of a series property) and the
 // per-widget number format (decimals, dropped digits): plugins_parse.ts seriesStat / formatValue /

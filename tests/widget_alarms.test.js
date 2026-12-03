@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The phone side of the per-widget alarms: the `alarm` of a plain row (model + widget dialog block +
 // row summary) and the WidgetAlarms bytes built next to the widget lists (widget_list_payload.ts,

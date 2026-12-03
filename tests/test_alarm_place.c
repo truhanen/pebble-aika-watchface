@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 // gcc -std=c11 -Wall -I src/c -o /tmp/t tests/test_alarm_place.c src/c/alarm_place.c src/c/alarm_calc.c
 #include "alarm_place.h"
 #include "alarm_calc.h"

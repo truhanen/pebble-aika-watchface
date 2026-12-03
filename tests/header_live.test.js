@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The header "Which" part follows the live instance name (src/ts/header_live.ts, plugins.ts): the config save stores
 // the specs and the last sent bytes; a plugin poll rebuilds the headers and sends them alone on change.

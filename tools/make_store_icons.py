@@ -1,4 +1,6 @@
 #!/usr/bin/env python3 -I
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Tuukka Ruhanen
 """Render the Nyquist launcher-icon design at arbitrary sizes.
 
 Draws a white clock disc with 12 faint tick marks and two thick black hands

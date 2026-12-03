@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // All-day calendar events: their timestamp is UTC midnight, so a timestamp reading of an item with a boolean
 // `all_day` shows the event's date (a date mark "D<id><yyyymmdd>" the watch formats like a DATE widget) instead of a

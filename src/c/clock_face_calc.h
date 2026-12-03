@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #pragma once
 // Pure geometry for the clock face (hands + edge tick strip). Pebble-free
 // (stdint/stdbool only) so tests/test_clock_face_calc.c can host-compile it.

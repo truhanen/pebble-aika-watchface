@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Features that were removed leave config keys and cached data in the phone's storage:
 //   Tuya (1.1.0: a third-party plugin provides it now), the built-in weather (2.0:

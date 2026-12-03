@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #include "widget_text.h"
 #include "widget_fonts.h"
 #include "widget_layout_calc.h"

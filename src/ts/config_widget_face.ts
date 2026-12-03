@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Clay custom component "widgetFace": a face-shaped preview (Aika's 200x228 screen) of the three widget
    lists, where the widgets are chosen, ordered, added and removed. The three `widgetList` components

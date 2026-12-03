@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
+// Parts adapted from TimeStyle's sidebar_widgets.c (MIT, see LICENSE.MIT).
 // Widgets, on the measure / draw_icon / draw_value API (see widgets.h).
 //
 // Every widget is a WidgetDesc: how to format its value, and what stands beside it (an

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The default lists and their default alarms agree: Clay (config_clay.ts) = defaultWidgetLists
 // (plugin_defaults.ts) = the watch (src/c/settings.c lists, src/c/alarms.c DEFAULT_ALARMS), and a

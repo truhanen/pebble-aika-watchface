@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Plugin slot allocation, run on the phone when the config page is saved. The widget lists
    hold plugin rows as { id: 'p', sel, ident, font } (config_widget_dialog.ts); the watch only

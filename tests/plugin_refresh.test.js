@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Per-widget refresh of the plugin widgets: the pure interval / due-group computation
 // (plugin_refresh.ts) and updatePlugins fetching only the due groups (plugins.ts).

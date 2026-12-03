@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* The pure model of the config page's face preview (the widgetFace component): which slots of a column are drawn,
    where (face_layout.ts, the port of the watch's layout maths) and with what (face_values.ts). It builds the

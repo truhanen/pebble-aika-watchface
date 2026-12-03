@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // updatePlugins with a value + icon selection (iconProperty): one subscription asking for
 // iconPixelSize and both properties, PluginData with the icon flag, then the icon message of

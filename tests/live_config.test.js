@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Live config, the PKJS side: the 'configmessage' handler (live_config.ts) applies the page's settings
 // through the SAME path as a Save (config_dict.ts / index.ts), sends only what changed, one message at a

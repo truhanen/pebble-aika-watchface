@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Tuukka Ruhanen
 # Emulator helper for Aika (emery). Every emulator-facing call uses --vnc
 # consistently (mixing --vnc and non---vnc restarts QEMU; see the
 # pebble-emulator skill).

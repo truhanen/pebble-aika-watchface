@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* The widget picker dialog of the widgetList Clay component, plus the pure widget-row model
    it works on (entries, plugin selections, detail chips, identifier modes, labels, legacy

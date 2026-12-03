@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // What a widget row shows on the config page's face preview (src/ts/face_values.ts, mirroring
 // src/c/widgets.c) and the phone-side bake of the last plugin values (plugin_last_values.ts).

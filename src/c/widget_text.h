@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #pragma once
 // Text and unit drawing for widgets: mixed-font runs on a shared baseline (a font's
 // missing glyphs come from its measured fallback font, see widget_font_metrics.h),

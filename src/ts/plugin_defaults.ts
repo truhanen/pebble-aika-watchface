@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* The default left-edge weather widgets of a fresh install, in the three places that must
    agree (tests/plugin_defaults.test.js checks them):

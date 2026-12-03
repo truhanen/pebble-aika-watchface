@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 // Ambient declarations for the phone-side plugin API (Pebble SDK 4.44+). Both
 // methods are optional: an older phone app lacks them, so callers feature-detect.
 

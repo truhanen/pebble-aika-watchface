@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #include "shadow_skip_calc.h"
 
 SsRect ss_rect(int x, int y, int w, int h) {

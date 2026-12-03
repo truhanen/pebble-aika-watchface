@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* The shape of the series properties the phone has received (step in seconds, number of points),
    remembered in localStorage `series_meta` so the config page can offer a Window in the right unit

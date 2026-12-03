@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Alarm placement port (flAlarmPlaceResolve / flApplyAlarms), mirroring tests/test_alarm_place.c.
 const { test } = require('node:test');

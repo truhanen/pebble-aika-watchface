@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* The text of a widget header (the optional line above a value, docs/widget_contract.md): the chosen parts in
    the order Category, Name, Which, Reading, joined by a space and cut to 16 UTF-8 bytes without splitting a

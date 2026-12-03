@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 // Host tests for src/c/shadow_skip_calc.c (when a widget shadow can change a pixel).
 // gcc -std=c11 -Wall -I src/c tests/test_shadow_skip_calc.c src/c/shadow_skip_calc.c src/c/clock_face_calc.c -lm
 #include <assert.h>

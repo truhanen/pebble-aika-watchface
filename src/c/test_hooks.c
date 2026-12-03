@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 #define TEST_HOOKS_IMPL
 #include "test_hooks.h"
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Tuukka Ruhanen
 # Copies the BEGIN/END blocks of the canonical modules (src/ts/*.ts) into the Clay components that
 # need them (Clay's toSource() cannot import): `export ` dropped, indented two spaces. Run after every
 # edit of a block; tests/config_widget_dialog_sync.test.js and tests/face_inline_sync.test.js fail when

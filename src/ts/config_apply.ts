@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* The phone-side effect of a widget configuration, shared by the config save (webviewclosed)
    and the automatic push after the 1.x -> 2.0 migration at 'ready' (index.ts): migrate any 1.x

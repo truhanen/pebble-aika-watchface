@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The built-in weather was dropped in 2.0: 1.x weather widgets (ids 7, 8, 13, 37, 40..44) in the
 // saved config become plugin rows bound to the phone's Weather plugin, the Clay default, the

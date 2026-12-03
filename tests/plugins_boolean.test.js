@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The boolean plugin shape end to end (catalogue letter b, selection shape 'b', On / Off with
 // raw 1 / 0, the widget dialog's rows) and the raw field of PluginData for numbers and statistics.

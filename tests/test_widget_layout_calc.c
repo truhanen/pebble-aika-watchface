@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
 // Host tests for src/c/widget_layout_calc.c (font runs, edge columns, placement).
 //   gcc -std=c11 -Wall -I src/c tests/test_widget_layout_calc.c src/c/widget_layout_calc.c
 #include <assert.h>

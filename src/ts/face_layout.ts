@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Pure TypeScript port of the watch's widget layout maths: src/c/widget_layout_calc.c (placement of values, icons,
    units, headers and edge columns), the column handling of src/c/widget_layer.c (place_column / place /

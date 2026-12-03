@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 // gcc -std=c11 -Wall -I src/c -o /tmp/t tests/test_alarm_list.c src/c/alarm_list.c src/c/alarm_calc.c src/c/widget_list.c
 #include "alarm_list.h"
 #include <assert.h>

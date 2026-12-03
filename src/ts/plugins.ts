@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 /* Plugin-sourced widgets (ids 144..175): numeric properties of phone-side plugins
    (Pebble SDK 4.44+ Pebble.subscribeToSource), e.g. the built-in weather plugin.

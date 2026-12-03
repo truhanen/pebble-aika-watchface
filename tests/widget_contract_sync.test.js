@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // Sync guard between the TS widget model and the C side, per docs/widget_contract.md:
 //   - every widget id offered on the config page (STATIC_WIDGETS, except Empty 0 and

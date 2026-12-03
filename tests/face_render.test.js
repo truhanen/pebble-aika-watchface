@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The pure model of the face preview (src/ts/face_render.ts): widget dims from what a row shows, the column
 // build with the alarm placement, selection stepping.

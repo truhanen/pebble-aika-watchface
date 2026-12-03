@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The widget part of a config save / of the auto-push after the 1.x migration (config_apply.ts),
 // the migration of the 1.x crypto / currency widgets to rows of Aika's plugin (the electricity ones become Empty),

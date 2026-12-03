@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Tuukka Ruhanen
 """Check the 60 edge ticks in a 200x228 screenshot.
 
 Tick b (b = 0..59) sits at the point where the ray from the screen centre at

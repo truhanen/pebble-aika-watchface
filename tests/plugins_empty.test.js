@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // With plugins enabled but no selections, updatePlugins still sends an all '--'
 // PluginData (once, deduped) so the watch's cold-poll loop ends and stale values clear.

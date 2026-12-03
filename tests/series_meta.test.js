@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The recorded shape of received series (plugin_series_meta.ts): recording, and baking into the catalogue
 // as `sm` per item (read by the dialog's Window row, tests/config_widget_dialog.test.js).

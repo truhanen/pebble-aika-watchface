@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // The selectable value shape of a plugin property: short text (x), long text (l), numeric (n), boolean,
 // timestamp. Catalogue letters, the dialog's Shape row, the stored form and the phone's text value.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuomas Airaksinen
+// Copyright (c) 2026 Tuukka Ruhanen
 
 // C/TS parity of the widget layout: tests/parity_widget_layout.c (built with the real src/c layout and alarm
 // placement code) and src/ts/face_layout.ts must agree on hand-written and seeded random fixtures.

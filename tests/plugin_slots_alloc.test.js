@@ -156,3 +156,25 @@ test('first save after the update keeps the old slots (migration + allocation ro
   assert.deepStrictEqual(r.lists[1].map((e) => e.id), [147, 144, 146], 'the same ids the 1.x list had');
   assert.deepStrictEqual(r.selections.map((s) => s && s.property), ['temperature', null, 'condition', 'high']);
 });
+
+test('widgets of one reading with different refresh share a slot; the slot stores the shortest refresh', () => {
+  const r = allocatePluginSlots([[prow(sel('a', { refresh: 20 })), prow(sel('a', { refresh: 7 }))], [prow(sel('a', { refresh: 30 }))]], []);
+  assert.strictEqual(r.selections.length, 1);
+  assert.strictEqual(r.selections[0].refresh, 7);
+  assert.strictEqual(r.selections[0].refreshDef, undefined);
+  assert.deepStrictEqual(r.lists[1][0].id, 144);
+  const m = allocatePluginSlots([[prow(sel('a', { refresh: 20 })), prow(sel('a'))]], []);
+  assert.strictEqual(m.selections.length, 1);
+  assert.strictEqual(m.selections[0].refresh, 20);
+  assert.strictEqual(m.selections[0].refreshDef, true);
+  const d = allocatePluginSlots([[prow(sel('a')), prow(sel('a'))]], []);
+  assert.strictEqual(d.selections[0].refresh, undefined);
+  assert.strictEqual(d.selections[0].refreshDef, undefined);
+});
+
+test('changing only a refresh keeps the slot', () => {
+  const first = allocatePluginSlots([[prow(sel('b')), prow(sel('a'))]], []);
+  const again = allocatePluginSlots([[prow(sel('a', { refresh: 9 })), prow(sel('b'))]], first.selections);
+  assert.deepStrictEqual(again.selections.map((s) => s.property), ['b', 'a']);
+  assert.strictEqual(again.selections[1].refresh, 9);
+});

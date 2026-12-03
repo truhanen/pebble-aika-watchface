@@ -970,9 +970,9 @@ test('Refresh: Custom starts at the plugin\'s interval; digits set the minutes (
   assert.strictEqual(dlg.applyDetail(r, 'refresh', '', cat).sel.refresh, 7, 'not a number: unchanged');
   assert.strictEqual(dlg.applyDetail(r, 'refresh', 'plugin', cat).sel.refresh, undefined);
   assert.strictEqual(dlg.applyDetail(plug(TEMP), 'refresh', '5', cat).sel.refresh, undefined, 'digits without Custom are ignored');
-  // part of the selection's identity (a reading at two intervals is two selections) and kept by cleanSel
+  // not part of the selection's identity (a reading at two intervals shares one slot) and kept by cleanSel
   assert.strictEqual(dlg.cleanSel(r.sel).refresh, 7);
-  assert.notStrictEqual(dlg.selKey(dlg.cleanSel(r.sel)), dlg.selKey(dlg.cleanSel(TEMP)));
+  assert.strictEqual(dlg.selKey(dlg.cleanSel(r.sel)), dlg.selKey(dlg.cleanSel(TEMP)));
   assert.strictEqual(dlg.selKey(dlg.cleanSel(TEMP)), dlg.selKey(dlg.cleanSel(Object.assign({}, TEMP, { refresh: 0 }))));
   assert.strictEqual(dlg.cleanSel(Object.assign({}, TEMP, { refresh: 1000 })).refresh, 240);
 });

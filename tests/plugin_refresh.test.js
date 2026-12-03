@@ -49,6 +49,12 @@ test('cleanRefresh: an integer 1..240, digits accepted, clamped; anything else i
 const I = R.sourceIntervals(ENUM);
 const S = (o) => normalizeSelection(Object.assign({ category: 'weather', item: 'location', property: 'temperature' }, o));
 
+test('selectionRefreshMin: a slot shared with a default-interval widget takes the shorter of its custom refresh and the plugin\'s', () => {
+  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'slow', refresh: 2, refreshDef: true }), I), 2);
+  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'slow', refresh: 30, refreshDef: true }), I), 5);
+  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'slow', refresh: 30 }), I), 30);
+});
+
 test('selectionRefreshMin: its own refresh, else the plugin\'s interval; old selections without it use the plugin\'s', () => {
   assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'slow' }), I), 5);
   assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'other' }), I), 15);
@@ -101,8 +107,10 @@ test('dueFlags: a group is also due when a slot has no kept result for its curre
   assert.deepStrictEqual(R.dueFlags(groups, sels, I, stamps, full, 1010, false), [false, false]);
   assert.deepStrictEqual(R.dueFlags(groups, sels, I, stamps, full, 1010, true), [true, true], 'forced: all');
   assert.deepStrictEqual(R.dueFlags(groups, sels, I, stamps, full, 1000 + 290, false), [true, false], 'only the 5 min group');
-  const changed = [S({ plugin: 'slow', refresh: 9 }), sels[1]];   // slot 0's selection changed: its kept result is stale
+  const changed = [S({ plugin: 'slow', category: 'x2' }), sels[1]];   // slot 0's selection changed: its kept result is stale
   assert.deepStrictEqual(R.dueFlags(groupSelections(changed), changed, I, stamps, full, 1010, false), [true, false]);
+  const retimed = [S({ plugin: 'slow', refresh: 9 }), sels[1]];   // only a refresh changed: the kept result stays
+  assert.deepStrictEqual(R.dueFlags(groupSelections(retimed), retimed, I, stamps, full, 1010, false), [false, false]);
 });
 
 test('updatedCache: keeps the results of the slots still placed, fetched ones win, removed slots drop', () => {
@@ -114,7 +122,8 @@ test('updatedCache: keeps the results of the slots still placed, fetched ones wi
   assert.strictEqual(next['1'].r.value, '2');
   const only0 = R.updatedCache(groupSelections([sels[0]]), [sels[0]], next, []);
   assert.deepStrictEqual(Object.keys(only0), ['0']);
-  assert.strictEqual(R.cachedResult(next, 1, S({ plugin: 'other', refresh: 3 })), null, 'another selection: not reused');
+  assert.strictEqual(R.cachedResult(next, 1, S({ plugin: 'other', property: 'zz' })), null, 'another selection: not reused');
+  assert.deepStrictEqual(R.cachedResult(next, 1, S({ plugin: 'other', refresh: 3, refreshDef: true })), { slot: 1, value: '2', unit: '' }, 'a refresh change keeps it');
   assert.deepStrictEqual(R.cachedResult(next, 1, sels[1]), { slot: 1, value: '2', unit: '' });
   assert.deepStrictEqual(noData(3), { slot: 3, value: '--', unit: '' });
 });

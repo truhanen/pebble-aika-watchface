@@ -274,7 +274,7 @@ function fvPluginKey(row: any, opts: any): string {
     sh, sel.iconProperty || '',
     sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
     sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-    big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : ''].join('|') + (sel.refresh ? '|r' + sel.refresh : '');
+    big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : ''].join('|');
 }
 
 // c/widgets.c format_plugin_time: "T<epoch>" -> H:MM ("+" on a later day than `now`), or null.

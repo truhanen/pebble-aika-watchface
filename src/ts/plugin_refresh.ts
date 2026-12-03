@@ -69,10 +69,13 @@ export function pluginIntervalSec(sel: PluginSelection, intervals: Record<string
   return v === undefined ? DEFAULT_SOURCE_REFRESH_S : v;
 }
 
-// The refresh of one selection in minutes: its own custom value, else the plugin's interval.
+// The refresh of one slot's selection in minutes: its custom value, else the plugin's interval. Widgets
+// sharing a slot are merged at save time into the shortest custom `refresh` plus `refreshDef` (one of them
+// uses the plugin's interval): then the slot takes the shorter of the two.
 export function selectionRefreshMin(sel: PluginSelection, intervals: Record<string, number>): number {
   const own = cleanRefresh(sel.refresh);
-  return own !== undefined ? own : secToMin(pluginIntervalSec(sel, intervals));
+  if (own === undefined) { return secToMin(pluginIntervalSec(sel, intervals)); }
+  return sel.refreshDef === true ? Math.min(own, secToMin(pluginIntervalSec(sel, intervals))) : own;
 }
 
 // The stamp key of a subscription group (the grouping key of groupSelections).
@@ -112,8 +115,12 @@ export function groupDue(lastFetchS: number | undefined, nowS: number, intervalM
 // selection never reuses it.
 export interface CachedResult { k: string; r: PluginResult; }
 
+// The refresh fields are left out: changing only a refresh keeps the kept result.
 export function selSig(sel: PluginSelection | null): string {
-  return JSON.stringify(sel);
+  if (!sel) { return JSON.stringify(sel); }
+  const c: any = {};
+  Object.keys(sel).forEach((key) => { if (key !== 'refresh' && key !== 'refreshDef') { c[key] = (sel as any)[key]; } });
+  return JSON.stringify(c);
 }
 
 // The kept result of a slot for its current selection, or null (none / another selection).

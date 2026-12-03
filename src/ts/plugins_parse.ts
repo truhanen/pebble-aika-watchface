@@ -46,6 +46,7 @@ export interface PluginSelection {
   px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
   refresh?: number;       // custom refresh interval in minutes (1..240); absent = the plugin's own interval (plugin_refresh.ts)
+  refreshDef?: true;      // with `refresh`: another widget on this slot uses the plugin's own interval (the slot refreshes at the shorter of the two)
 }
 
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
@@ -107,7 +108,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   }
   if (raw.px === ICON_PIXEL_SIZE_LARGE && (sel.shape === 'icon' || sel.iconProperty)) { sel.px = ICON_PIXEL_SIZE_LARGE; }
   const refresh = cleanRefresh(raw.refresh);
-  if (refresh !== undefined) { sel.refresh = refresh; }
+  if (refresh !== undefined) { sel.refresh = refresh; if (raw.refreshDef === true) { sel.refreshDef = true; } }
   return sel;
 }
 

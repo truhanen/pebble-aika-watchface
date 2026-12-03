@@ -33,7 +33,10 @@ export function toStoredSelection(sel: any): PluginSelection {
   if (sel.px === ICON_PX_LARGE) { out.px = ICON_PX_LARGE; }   // 46 px icon (absent = 23)
   const fmt = (sel.shape === 'n' || sel.shape === 's') ? normalizeFmt(sel.fmt) : null;
   if (fmt) { out.fmt = fmt; }
-  if (sel.refresh) { out.refresh = sel.refresh; }   // custom refresh in minutes (absent = the plugin's own)
+  // refresh: the shortest custom refresh (minutes) of the widgets sharing the slot; refreshDef: one of them uses the
+  // plugin's own interval, so the slot refreshes at min(refresh, plugin interval), resolved at fetch time (plugin_refresh.ts)
+  if (sel.refresh) { out.refresh = sel.refresh; }
+  if (sel.refreshDef && sel.refresh) { out.refreshDef = true; }
   return out;
 }
 

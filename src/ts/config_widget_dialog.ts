@@ -260,7 +260,7 @@ export function selKey(sel: any): string {
     sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
     sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
     sel.px === ICON_PX_LARGE ? String(ICON_PX_LARGE) : '',
-    sel.dfmt ? 'd' + sel.dfmt : ''].join('|') + (sel.refresh ? '|r' + sel.refresh : '');
+    sel.dfmt ? 'd' + sel.dfmt : ''].join('|');
 }
 // The selection of a plugin row as placed: cleaned, with the icon size (px 46) its font gives
 // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
@@ -285,7 +285,16 @@ export function collectSels(lists: any[], defaults?: number[]): any[] {
     const s = placedSel(e, def);
     if (!s) { return; }
     const k = selKey(s);
-    if (!seen[k]) { seen[k] = true; out.push(s); }
+    if (!seen[k]) {
+      seen[k] = s; out.push(s);
+      if (s.refresh === undefined) { s.refreshDef = true; }
+      return;
+    }
+    // The same reading placed again shares the slot, whatever its refresh (not part of selKey): the slot
+    // keeps the shortest custom refresh; `refreshDef` = some widget uses the plugin's own interval (resolved at fetch time).
+    const first = seen[k];
+    if (s.refresh === undefined) { first.refreshDef = true; }
+    else if (first.refresh === undefined || s.refresh < first.refresh) { first.refresh = s.refresh; }
   }
   for (let a = 0; a < lists.length; a++) {
     const list = Array.isArray(lists[a]) ? lists[a] : [];

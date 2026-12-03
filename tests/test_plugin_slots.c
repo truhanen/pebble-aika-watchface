@@ -227,17 +227,45 @@ int main(void) {
     PluginTime_format(48, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "08 Ti 9:30") == 0);
     PluginTime_format(34, true, 13, 40, true, 2026, 12, 18, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "2026-12-18 13:40") == 0);
     PluginTime_format(47 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "8 Ti") == 0);
-    // marks: T weekday, U plus, a..m date + time, n..z date alone
+    // the US formats, and the longest combination of all (24-byte buffer)
+    PluginTime_format(49, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "12/8 9:30") == 0);
+    PluginTime_format(50, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "12/08 9:30") == 0);
+    PluginTime_format(51, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "12/8/2026 9:30") == 0);
+    PluginTime_format(52, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "Jou 8 9:30") == 0);
+    PluginTime_format(53, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b));   assert(strcmp(b, "Ti 12/8 9:30") == 0);
+    PluginTime_format(51, true, 12, 40, true, 2026, 12, 28, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "12/28/2026 12:40") == 0 && strlen(b) == 16);
+    PluginTime_format(51 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "12/8/2026") == 0);
+    PluginTime_format(52 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "Jou 8") == 0);
+    PluginTime_format(53 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, true, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "Ti 12/8") == 0);
+    PluginTime_format(53 | PLUGIN_TIME_DATE_ONLY, true, 9, 30, false, 2026, 12, 8, "TI", "JOU", b, sizeof(b)); assert(strcmp(b, "9:30") == 0);
+    // marks: T weekday, U plus, a..r date + time, ABCEFGHIJKLMNOPQRS (no D, T, U) date alone
     assert(PluginTime_mode("T1") == PLUGIN_TIME_WEEKDAY && PluginTime_mode("U1") == PLUGIN_TIME_PLUS);
     assert(PluginTime_mode("a1") == 26 && PluginTime_mode("i1") == 34 && PluginTime_mode("j1") == 45);
     assert(PluginTime_mode("k1") == 46 && PluginTime_mode("l1") == 47 && PluginTime_mode("m1") == 48);
-    assert(PluginTime_mode("n1") == (26 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("v1") == (34 | PLUGIN_TIME_DATE_ONLY));
-    assert(PluginTime_mode("w1") == (45 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("z1") == (48 | PLUGIN_TIME_DATE_ONLY));
-    assert(PluginTime_mode("A1") == -1 && PluginTime_mode("S1") == -1 && PluginTime_mode("D1") == -1 && PluginTime_mode("1") == -1 && PluginTime_mode(NULL) == -1);
+    assert(PluginTime_mode("n1") == 49 && PluginTime_mode("o1") == 50 && PluginTime_mode("p1") == 51);
+    assert(PluginTime_mode("q1") == 52 && PluginTime_mode("r1") == 53 && PluginTime_mode("s1") == -1 && PluginTime_mode("z1") == -1);
+    assert(PluginTime_mode("A1") == (26 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("C1") == (28 | PLUGIN_TIME_DATE_ONLY));
+    assert(PluginTime_mode("E1") == (29 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("J1") == (34 | PLUGIN_TIME_DATE_ONLY));
+    assert(PluginTime_mode("K1") == (45 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("N1") == (48 | PLUGIN_TIME_DATE_ONLY));
+    assert(PluginTime_mode("O1") == (49 | PLUGIN_TIME_DATE_ONLY) && PluginTime_mode("S1") == (53 | PLUGIN_TIME_DATE_ONLY));
+    assert(PluginTime_mode("D1") == -1 && PluginTime_mode("V1") == -1 && PluginTime_mode("Z1") == -1 && PluginTime_mode("@") == -1);
+    assert(PluginTime_mode("1") == -1 && PluginTime_mode("") == -1 && PluginTime_mode(NULL) == -1);
+    // every mark is unique: 18 lowercase + 18 uppercase + T + U, all distinct modes
+    {
+      static const char all[] = "abcdefghijklmnopqrABCEFGHIJKLMNOPQRS";
+      for (unsigned i = 0; i < sizeof(all) - 1; i++) {
+        char v[3] = { all[i], '1', 0 };
+        int mi = PluginTime_mode(v);
+        assert(mi >= 26);
+        for (unsigned j = 0; j < i; j++) { char w[3] = { all[j], '1', 0 }; assert(PluginTime_mode(w) != mi); }
+      }
+    }
     assert(PluginTime_parse("U1781787680", &e) && e == 1781787680LL);
     assert(PluginTime_parse("b1781787680", &e) && e == 1781787680LL);
-    assert(!PluginTime_parse("b", &e) && !PluginTime_parse("U12x", &e) && !PluginTime_parse("A123", &e));
-    assert(PluginTime_parse("z1781787680", &e) && e == 1781787680LL);
+    assert(!PluginTime_parse("b", &e) && !PluginTime_parse("U12x", &e) && !PluginTime_parse("V123", &e) && PluginTime_parse("A123", &e));
+    assert(PluginTime_parse("S1781787680", &e) && e == 1781787680LL && PluginTime_parse("r1781787680", &e));
+    assert(!PluginTime_parse("D1781787680", &e));   // D is the all-day mark
+    assert(PluginTime_parse("a1781787680", &e) && e == 1781787680LL);
     PluginSlots_parse("8" US "U1781787680" US "" US "0", slots);
     assert(slots[8].kind == PLUGIN_KIND_TIME);
     PluginSlots_parse("8" US "a1781787680" US "" US "0", slots);

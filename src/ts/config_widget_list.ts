@@ -189,8 +189,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The date formats of a timestamp reading (all-day dates and later-day dates): the native DATE widgets' ids and labels
   // (without "DATE "), the same list in the same order as the widget picker's (widget_options.ts STATIC_WIDGETS; a test
   // compares them). KEEP IN SYNC with it and with the date widgets in src/c/date_format.c.
-  const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [32, 'wkday'], [48, 'dd wkday'],
-    [47, 'd wkday'], [26, 'd.m.'], [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [33, 'dd mon'], [46, 'd mon'], [34, 'yyyy-mm-dd']];
+  const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [53, 'wkday m/d'], [32, 'wkday'], [48, 'dd wkday'],
+    [47, 'd wkday'], [26, 'd.m.'], [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [49, 'm/d'], [50, 'mm/dd'], [51, 'm/d/yyyy'], [33, 'dd mon'], [46, 'd mon'], [52, 'mon d'], [34, 'yyyy-mm-dd']];
   const DATE_FORMAT_DEFAULT = 26;
   // What a timestamp reading shows for a time on a later day (sel.later; today's is always the time, also for 'd'): the
   // options as [value, label]; 'wd' (the default) is stored as no `later`. KEEP IN SYNC with plugins_parse.ts LATER_MODES.
@@ -1716,7 +1716,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // The date widget ids in the order of the timestamp marks' letters (plugins_parse.ts DATE_IDS).
-  const FV_DATE_IDS: number[] = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48];
+  const FV_DATE_IDS: number[] = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51, 52, 53];
 
   function fvDate(id: number, now: Date, lang: number): string {
     const d = now.getDate(), m = now.getMonth() + 1, y = now.getFullYear();
@@ -1733,6 +1733,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       case 46: return d + ' ' + mon;
       case 47: return d + ' ' + wd;
       case 48: return fvPad2(d) + ' ' + wd;
+      case 49: return m + '/' + d;
+      case 50: return fvPad2(m) + '/' + fvPad2(d);
+      case 51: return m + '/' + d + '/' + y;
+      case 52: return mon + ' ' + d;
+      case 53: return wd + ' ' + m + '/' + d;
       case 31: return wd + ' ' + d + '.' + m + '.';
       case 32: return wd;
       case 33: return fvPad2(d) + ' ' + mon;
@@ -1765,9 +1770,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // c/widgets.c format_plugin_time: "<mark><epoch>" -> H:MM today; a later day than `now` by the mark (plugins_parse.ts
-  // timestampValue): T weekday + time, U "H:MM+", a..m date + time, n..z the date alone (today: always the time). Or null.
+  // timestampValue): T weekday + time, U "H:MM+", a..r date + time, FV_DATE_ONLY_MARKS the date alone (today: always the time). Or null.
+  // The marks of the date alone, in the order of FV_DATE_IDS (plugins_parse.ts DATE_ONLY_MARKS).
+  const FV_DATE_ONLY_MARKS = 'ABCEFGHIJKLMNOPQRS';
+
   function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): string | null {
-    if (!/^[TUa-z][0-9]+$/.test(value)) { return null; }
+    if (!/^[TUa-rABCE-S][0-9]+$/.test(value)) { return null; }
     const t = new Date(parseInt(value.substring(1), 10) * 1000);
     const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
       > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
@@ -1778,8 +1786,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const c = value.charAt(0);
     if (c === 'U') { return hm + '+'; }
     if (c === 'T') { return fvDate(32, t, lang) + ' ' + hm; }
-    const only = c >= 'n';
-    const id = FV_DATE_IDS[c.charCodeAt(0) - (only ? 110 : 97)];
+    const only = c < 'a';
+    const id = FV_DATE_IDS[only ? FV_DATE_ONLY_MARKS.indexOf(c) : c.charCodeAt(0) - 97];
     return only ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
   }
 
@@ -1788,7 +1796,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const m = /^D([0-9]{2})([0-9]{4})([0-9]{2})([0-9]{2})$/.exec(value);
     if (!m) { return null; }
     const id = parseInt(m[1], 10);
-    if (!((id >= 26 && id <= 34) || (id >= 45 && id <= 48))) { return null; }
+    if (!((id >= 26 && id <= 34) || (id >= 45 && id <= 53))) { return null; }
     const day = new Date(parseInt(m[2], 10), parseInt(m[3], 10) - 1, parseInt(m[4], 10));
     return fvDate(id, day, parseInt(opts && opts.lang, 10) || 0);
   }
@@ -1920,7 +1928,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         unit = WEEK_WORDS[(lang >= 0 && lang < WEEK_WORDS.length) ? lang : 0];
         break;
       }
-      case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45: case 46: case 47: case 48:
+      case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45: case 46: case 47: case 48: case 49: case 50: case 51: case 52: case 53:
         value = fvDate(id, now, lang);
         break;
       case 10: {
@@ -2073,6 +2081,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 30, label: 'DATE wkday dd' },
     { id: 45, label: 'DATE wkday d' },
     { id: 31, label: 'DATE wkday d.m.' },
+    { id: 53, label: 'DATE wkday m/d' },
     { id: 32, label: 'DATE wkday' },
     { id: 48, label: 'DATE dd wkday' },
     { id: 47, label: 'DATE d wkday' },
@@ -2080,8 +2089,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 27, label: 'DATE dd.mm.' },
     { id: 28, label: 'DATE dd.mm' },
     { id: 29, label: 'DATE d.m.yyyy' },
+    { id: 49, label: 'DATE m/d' },
+    { id: 50, label: 'DATE mm/dd' },
+    { id: 51, label: 'DATE m/d/yyyy' },
     { id: 33, label: 'DATE dd mon' },
     { id: 46, label: 'DATE d mon' },
+    { id: 52, label: 'DATE mon d' },
     { id: 34, label: 'DATE yyyy-mm-dd' },
     { id: 6, label: 'DATE week number' },
     { id: 10, label: 'HEALTH steps' },

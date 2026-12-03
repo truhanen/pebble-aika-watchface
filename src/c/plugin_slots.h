@@ -30,11 +30,14 @@
 #define PLUGIN_ICON_MARK   "@"
 #define PLUGIN_TIME_MARK   'T'   // "T<epoch>": a later day shows weekday + time (the default)
 #define PLUGIN_TIME_MARK_PLUS 'U' // "U<epoch>": a later day shows "H:MM+"
-                                  // 'a'..'m' + <epoch>: a later day shows date + time; 'n'..'z' + <epoch>: the date alone.
-                                  // The letter is the index of the DATE widget id in 26..34, 45..48 (date_format.h): a / n = 26
-                                  // ... i / v = 34, j / w = 45 ... m / z = 48. One byte, so a 10-digit epoch fits 11.
+                                  // 'a'..'r' + <epoch>: a later day shows date + time; the marks of PLUGIN_TIME_DATE_ONLY_MARKS
+                                  // + <epoch>: the date alone. The position is the index of the DATE widget id in
+                                  // 26..34, 45..53 (date_format.h): a / A = 26 ... i / J = 34, j / K = 45 ... r / S = 53.
+                                  // One byte, so a 10-digit epoch fits 11. Uppercase skips D (all-day "D<id><date>"), T and U.
+#define PLUGIN_TIME_DATE_COUNT 18
+#define PLUGIN_TIME_DATE_ONLY_MARKS "ABCEFGHIJKLMNOPQRS"   // 18 marks, in the order of the ids
 #define PLUGIN_TIME_WEEKDAY 0
-#define PLUGIN_TIME_PLUS    1     // (other modes: a DATE widget id 26..34, 45..48, | PLUGIN_TIME_DATE_ONLY for the date alone)
+#define PLUGIN_TIME_PLUS    1     // (other modes: a DATE widget id 26..34, 45..53, | PLUGIN_TIME_DATE_ONLY for the date alone)
 #define PLUGIN_TIME_DATE_ONLY 0x100
 
 typedef struct {
@@ -60,7 +63,7 @@ bool PluginRaw_parse(const char *s, int32_t *milli);
 uint8_t PluginSlots_parse(const char *data, PluginSlot *slots);
 
 // The later-day mode of a timestamp mark (first byte): PLUGIN_TIME_WEEKDAY, PLUGIN_TIME_PLUS, a DATE widget id
-// (26..34, 45..48: date + time) or such an id | PLUGIN_TIME_DATE_ONLY (the date alone); -1 when `value` does not start with a timestamp mark.
+// (26..34, 45..53: date + time) or such an id | PLUGIN_TIME_DATE_ONLY (the date alone); -1 when `value` does not start with a timestamp mark.
 int PluginTime_mode(const char *value);
 
 // True iff `value` is a timestamp "<mark><digits>"; sets *epoch (seconds, UTC) when non-NULL.

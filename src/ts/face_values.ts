@@ -237,7 +237,7 @@ function fvBuild(value: string, unitText: string, iconKey: string | null, hasUni
 }
 
 // The date widget ids in the order of the timestamp marks' letters (plugins_parse.ts DATE_IDS).
-const FV_DATE_IDS: number[] = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48];
+const FV_DATE_IDS: number[] = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51, 52, 53];
 
 function fvDate(id: number, now: Date, lang: number): string {
   const d = now.getDate(), m = now.getMonth() + 1, y = now.getFullYear();
@@ -254,6 +254,11 @@ function fvDate(id: number, now: Date, lang: number): string {
     case 46: return d + ' ' + mon;
     case 47: return d + ' ' + wd;
     case 48: return fvPad2(d) + ' ' + wd;
+    case 49: return m + '/' + d;
+    case 50: return fvPad2(m) + '/' + fvPad2(d);
+    case 51: return m + '/' + d + '/' + y;
+    case 52: return mon + ' ' + d;
+    case 53: return wd + ' ' + m + '/' + d;
     case 31: return wd + ' ' + d + '.' + m + '.';
     case 32: return wd;
     case 33: return fvPad2(d) + ' ' + mon;
@@ -286,9 +291,12 @@ function fvPluginKey(row: any, opts: any): string {
 }
 
 // c/widgets.c format_plugin_time: "<mark><epoch>" -> H:MM today; a later day than `now` by the mark (plugins_parse.ts
-// timestampValue): T weekday + time, U "H:MM+", a..m date + time, n..z the date alone (today: always the time). Or null.
+// timestampValue): T weekday + time, U "H:MM+", a..r date + time, FV_DATE_ONLY_MARKS the date alone (today: always the time). Or null.
+// The marks of the date alone, in the order of FV_DATE_IDS (plugins_parse.ts DATE_ONLY_MARKS).
+const FV_DATE_ONLY_MARKS = 'ABCEFGHIJKLMNOPQRS';
+
 function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): string | null {
-  if (!/^[TUa-z][0-9]+$/.test(value)) { return null; }
+  if (!/^[TUa-rABCE-S][0-9]+$/.test(value)) { return null; }
   const t = new Date(parseInt(value.substring(1), 10) * 1000);
   const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
     > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
@@ -299,8 +307,8 @@ function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): 
   const c = value.charAt(0);
   if (c === 'U') { return hm + '+'; }
   if (c === 'T') { return fvDate(32, t, lang) + ' ' + hm; }
-  const only = c >= 'n';
-  const id = FV_DATE_IDS[c.charCodeAt(0) - (only ? 110 : 97)];
+  const only = c < 'a';
+  const id = FV_DATE_IDS[only ? FV_DATE_ONLY_MARKS.indexOf(c) : c.charCodeAt(0) - 97];
   return only ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
 }
 
@@ -309,7 +317,7 @@ function fvPluginAllDay(value: string, opts: any): string | null {
   const m = /^D([0-9]{2})([0-9]{4})([0-9]{2})([0-9]{2})$/.exec(value);
   if (!m) { return null; }
   const id = parseInt(m[1], 10);
-  if (!((id >= 26 && id <= 34) || (id >= 45 && id <= 48))) { return null; }
+  if (!((id >= 26 && id <= 34) || (id >= 45 && id <= 53))) { return null; }
   const day = new Date(parseInt(m[2], 10), parseInt(m[3], 10) - 1, parseInt(m[4], 10));
   return fvDate(id, day, parseInt(opts && opts.lang, 10) || 0);
 }
@@ -441,7 +449,7 @@ export function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
       unit = WEEK_WORDS[(lang >= 0 && lang < WEEK_WORDS.length) ? lang : 0];
       break;
     }
-    case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45: case 46: case 47: case 48:
+    case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45: case 46: case 47: case 48: case 49: case 50: case 51: case 52: case 53:
       value = fvDate(id, now, lang);
       break;
     case 10: {

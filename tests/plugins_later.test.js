@@ -30,12 +30,21 @@ test('timestampValue: the mark is the first byte, always at most 11 bytes', () =
   assert.strictEqual(P.timestampValue(1781787680, 'dt', 46), 'k1781787680');
   assert.strictEqual(P.timestampValue(1781787680, 'dt', 47), 'l1781787680');
   assert.strictEqual(P.timestampValue(1781787680, 'dt', 48), 'm1781787680');
-  assert.strictEqual(P.timestampValue(1781787680, 'd'), 'n1781787680');
-  assert.strictEqual(P.timestampValue(1781787680, 'd', 26), 'n1781787680');
-  assert.strictEqual(P.timestampValue(1781787680, 'd', 33), 'u1781787680');
-  assert.strictEqual(P.timestampValue(1781787680, 'd', 34), 'v1781787680');
-  assert.strictEqual(P.timestampValue(1781787680, 'd', 45), 'w1781787680');
-  assert.strictEqual(P.timestampValue(1781787680, 'd', 48), 'z1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'dt', 49), 'n1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'dt', 50), 'o1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'dt', 51), 'p1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'dt', 52), 'q1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'dt', 53), 'r1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd'), 'A1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 26), 'A1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 28), 'C1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 29), 'E1781787680', 'D is the all-day mark: skipped');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 33), 'I1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 34), 'J1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 45), 'K1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 48), 'N1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 49), 'O1781787680');
+  assert.strictEqual(P.timestampValue(1781787680, 'd', 53), 'S1781787680');
   assert.strictEqual(P.timestampValue(1781787680, 'x'), 'T1781787680', 'unknown mode: default');
   assert.strictEqual(P.timestampValue(1781787680, 'dt', 99), 'a1781787680', 'unknown format: d.m.');
   assert.strictEqual(P.timestampValue(NaN, 'dt', 26), '--');
@@ -44,18 +53,24 @@ test('timestampValue: the mark is the first byte, always at most 11 bytes', () =
   [undefined, 'plus', 'dt', 'd'].forEach((l) => P.DATE_IDS.forEach((f) => {
     const v = P.timestampValue(9999999999, l, f);
     assert.ok(Buffer.byteLength(v) <= 11);
-    assert.ok(/^[TUa-z]9999999999$/.test(v));
+    assert.ok(/^[TUa-rABCE-S]9999999999$/.test(v));
     if (l === 'dt' || l === 'd') { marks.add(v[0]); }
   }));
-  assert.strictEqual(marks.size, 26, 'a..z, each once');
+  assert.strictEqual(P.DATE_IDS.length, 18);
+  assert.strictEqual(marks.size, 36, '18 formats x (date + time, date), each mark once');
+  ['T', 'U', 'D', '@'].forEach((c) => assert.ok(!marks.has(c), c + ' is not a date mark'));
 });
 
 test('textValue never yields a timestamp mark', () => {
   assert.strictEqual(P.textValue('U123'), 'U123 ');
   assert.strictEqual(P.textValue('a1781787680'), 'a178178768 ');
-  assert.strictEqual(P.textValue('z123'), 'z123 ');
+  assert.strictEqual(P.textValue('r123'), 'r123 ');
+  assert.strictEqual(P.textValue('z123'), 'z123', 'z is no mark');
   assert.strictEqual(P.textValue('n1781787680'), 'n178178768 ');
-  assert.strictEqual(P.textValue('A123'), 'A123');
+  assert.strictEqual(P.textValue('A123'), 'A123 ');
+  assert.strictEqual(P.textValue('S1781787680'), 'S178178768 ');
+  assert.strictEqual(P.textValue('T5'), 'T5 ');
+  assert.strictEqual(P.textValue('V123'), 'V123');
   assert.strictEqual(P.textValue('k12x'), 'k12x');
 });
 
@@ -100,8 +115,8 @@ test('resultFor: the mark follows sel.later and sel.dfmt; an all-day event is un
   assert.strictEqual(r({ later: 'plus' }).value, 'U1781787680');
   assert.strictEqual(r({ later: 'dt' }).value, 'a1781787680');
   assert.strictEqual(r({ later: 'dt', dfmt: 27 }).value, 'b1781787680');
-  assert.strictEqual(r({ later: 'd', dfmt: 46 }).value, 'x1781787680');
-  assert.strictEqual(r({ later: 'd' }).value, 'n1781787680');
+  assert.strictEqual(r({ later: 'd', dfmt: 46 }).value, 'L1781787680');
+  assert.strictEqual(r({ later: 'd' }).value, 'A1781787680');
   const day = Date.UTC(2026, 11, 6) / 1000;
   const allDay = { instances: [{ instanceId: '1', properties: { starts_at: { timestamp: { value: day } }, all_day: { boolean: { value: true } } } }] };
   assert.strictEqual(r({ later: 'plus' }, allDay).value, 'D2620261206');
@@ -172,6 +187,14 @@ test('face preview and Now line: the mark picks the later-day format (language t
   assert.strictEqual(show('dt', mon, undefined, 47), '7 Mon 9:30');
   assert.strictEqual(show('dt', mon, undefined, 48), '07 Mon 9:30');
   assert.strictEqual(show('dt', tue, undefined, 34), '2026-12-08 21:30');
+  assert.strictEqual(show('dt', mon, undefined, 49), '12/7 9:30');
+  assert.strictEqual(show('dt', mon, undefined, 50), '12/07 9:30');
+  assert.strictEqual(show('dt', tue, undefined, 51), '12/8/2026 21:30');
+  assert.strictEqual(show('dt', mon, undefined, 52), 'Dec 7 9:30');
+  assert.strictEqual(show('dt', mon, undefined, 53), 'Mon 12/7 9:30');
+  assert.strictEqual(show('d', tue, undefined, 51), '12/8/2026');
+  assert.strictEqual(show('d', mon, undefined, 53), 'Mon 12/7');
+  assert.strictEqual(show('d', today, undefined, 53), '9:30');
   assert.strictEqual(show('dt', today), '9:30');
   assert.strictEqual(show('d', tue), '8.12.');
   assert.strictEqual(show('d', tue, undefined, 46), '8 Dec');

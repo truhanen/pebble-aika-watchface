@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// The text of the date widgets (ids 26..34 and 45..48, see widgets.h DATE_*), shared by the DATE widgets and
+// The text of the date widgets (ids 26..34 and 45..53, see widgets.h DATE_*), shared by the DATE widgets and
 // by the all-day dates of plugin timestamps. Pebble-free: tests/test_date_format.c.
 
 // The weekday (0 = Sunday) of a proleptic Gregorian date; month 1..12.

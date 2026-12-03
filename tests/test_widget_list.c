@@ -31,7 +31,8 @@ int main(void) {
   for (int r = 39; r <= 44; r++) { assert(!WidgetList_isDrawableId((uint8_t)r)); }   // retired: Battery %, max-rain weather
   assert(WidgetList_isDrawableId(45));      // DATE_WKDAY_D
   assert(WidgetList_isDrawableId(46) && WidgetList_isDrawableId(47) && WidgetList_isDrawableId(48));   // d mon, d wkday, dd wkday
-  assert(!WidgetList_isDrawableId(49));
+  for (int r = 49; r <= 53; r++) { assert(WidgetList_isDrawableId((uint8_t)r)); }   // m/d, mm/dd, m/d/yyyy, mon d, wkday m/d
+  assert(!WidgetList_isDrawableId(54));
   assert(!WidgetList_isDrawableId(40) && !WidgetList_isDrawableId(44));   // rain max 1 h .. 12 h: retired with the built-in weather
   assert(!WidgetList_isDrawableId(7) && !WidgetList_isDrawableId(8) && !WidgetList_isDrawableId(13) && !WidgetList_isDrawableId(37));   // weather ids: retired too (now plugin rows)
   assert(WidgetList_isDrawableId(5) && WidgetList_isDrawableId(6) && WidgetList_isDrawableId(9) && WidgetList_isDrawableId(12) && WidgetList_isDrawableId(36));   // their neighbours stay

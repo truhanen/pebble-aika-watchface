@@ -53,13 +53,18 @@ test('Empty (0) is a valid slot', () => {
 
 test('every contract id is accepted, in order', () => {
   const ok = [0, 2, 3, 5, 6, 9, 10, 11, 12, 20, 21, 22, 24,
-    25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 38, 45, 46, 47, 48];   // 36 = legacy input, sent as 2
+    25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 38, 45, 46, 47, 48, 49, 50, 51, 52, 53];   // 36 = legacy input, sent as 2
   const sent = ok.map((id) => (id === 36 ? 2 : id));
   // list in two halves so the 64-byte cap does not truncate
   const half = widgetListToPayload(ok.slice(0, 16).map((id) => w(id)));
   assert.deepStrictEqual(half.filter((_, i) => i % 2 === 0), sent.slice(0, 16));
   const rest = widgetListToPayload(ok.slice(16).map((id) => w(id)));
   assert.deepStrictEqual(rest.filter((_, i) => i % 2 === 0), sent.slice(16));
+});
+
+test('the last DATE id is 53; 54 and above (to 143) are dropped', () => {
+  assert.deepStrictEqual(widgetListToPayload([w(53)]), [53, 31]);
+  [54, 60, 143].forEach((id) => assert.deepStrictEqual(widgetListToPayload([w(id)]), [], 'id ' + id));
 });
 
 test('accepts the dynamic range: plugins 144..175', () => {
@@ -81,8 +86,8 @@ test('drops the retired Tuya ids: 23 (LEDs) and 128..143 (sensors)', () => {
   });
 });
 
-test('drops ids outside the contract: 1 (internal), 4 (retired), 39..44 (retired), 49+, gaps, 176..199, 223+', () => {
-  [1, 4, 39, 40, 41, 44, 49, 63, 64, 100, 127, 176, 187, 199, 223, 254, 255, 256, -1].forEach((id) => {
+test('drops ids outside the contract: 1 (internal), 4 (retired), 39..44 (retired), 54+, gaps, 176..199, 223+', () => {
+  [1, 4, 39, 40, 41, 44, 54, 63, 64, 100, 127, 176, 187, 199, 223, 254, 255, 256, -1].forEach((id) => {
     assert.deepStrictEqual(widgetListToPayload([w(id)]), [], 'id ' + id + ' must be dropped');
   });
   assert.deepStrictEqual(widgetListToPayload([w(9), w(99), w(10)]), [9, 31, 10, 31]);

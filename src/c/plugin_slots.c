@@ -68,9 +68,12 @@ int PluginTime_mode(const char *value) {
   char c = value[0];
   if (c == PLUGIN_TIME_MARK) { return PLUGIN_TIME_WEEKDAY; }
   if (c == PLUGIN_TIME_MARK_PLUS) { return PLUGIN_TIME_PLUS; }
-  static const uint8_t ids[13] = { 26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48 };
-  if (c >= 'a' && c <= 'm') { return ids[c - 'a']; }
-  if (c >= 'n' && c <= 'z') { return ids[c - 'n'] | PLUGIN_TIME_DATE_ONLY; }
+  static const uint8_t ids[PLUGIN_TIME_DATE_COUNT] = { 26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51, 52, 53 };
+  if (c >= 'a' && c < 'a' + PLUGIN_TIME_DATE_COUNT) { return ids[c - 'a']; }
+  if (c != '\0') {
+    const char *q = strchr(PLUGIN_TIME_DATE_ONLY_MARKS, c);
+    if (q) { return ids[q - PLUGIN_TIME_DATE_ONLY_MARKS] | PLUGIN_TIME_DATE_ONLY; }
+  }
   return -1;
 }
 

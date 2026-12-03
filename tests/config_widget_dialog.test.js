@@ -804,9 +804,9 @@ test('buildEntries: natives of a category collapse into one entry with their rea
   assert.deepStrictEqual(labels, ['EMPTY', '🔁 Rotating', 'TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY', 'MISC bluetooth']);
   const date = es.find((e) => e.key === 'gDATE');
   assert.strictEqual(date.id, 30, 'the first member');
-  assert.strictEqual(date.members.length, 14);
+  assert.strictEqual(date.members.length, 19);
   assert.deepStrictEqual(date.members[0], { id: 30, label: 'wkday dd' });
-  assert.deepStrictEqual(date.members[13], { id: 6, label: 'week number' });
+  assert.deepStrictEqual(date.members[18], { id: 6, label: 'week number' });
   assert.deepStrictEqual(es.find((e) => e.key === 'gTIME').members.map((m) => m.label), ['digital', 'alt time zone', 'seconds', 'swatch beats']);
   assert.strictEqual(es.find((e) => e.key === 'gSLEEP').members.length, 4);
   assert.strictEqual(es.find((e) => e.key === 'gBATTERY').members.length, 2);
@@ -881,7 +881,7 @@ test('Reading detail row of a native: the members, the current marked; absent fo
   assert.strictEqual(rd.kind, 'dropdown');
   assert.strictEqual(rd.label, 'Reading');
   assert.strictEqual(rd.group, 'reading');
-  assert.strictEqual(rd.options.length, 14);
+  assert.strictEqual(rd.options.length, 19);
   assert.deepStrictEqual(rd.options.filter((o) => o.on).map((o) => o.label), ['wkday d']);
   assert.strictEqual(rd.options[0].value, '30');
   assert.strictEqual(rows[0].key, 'nreading', 'first in the sheet');

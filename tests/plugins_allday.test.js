@@ -73,8 +73,8 @@ test('dialog: "All-day date" row for a timestamp of an item with a boolean all_d
   const r = rows.filter((x) => x.key === 'dfmt')[0];
   assert.ok(r);
   assert.strictEqual(r.label, 'Date format');
-  assert.deepStrictEqual(r.options.map((o) => o.label), ['wkday dd', 'wkday d', 'wkday d.m.', 'wkday', 'dd wkday', 'd wkday', 'd.m.', 'dd.mm.', 'dd.mm', 'd.m.yyyy', 'dd mon', 'd mon', 'yyyy-mm-dd']);
-  assert.deepStrictEqual(r.options.map((o) => +o.value), [30, 45, 31, 32, 48, 47, 26, 27, 28, 29, 33, 46, 34]);
+  assert.deepStrictEqual(r.options.map((o) => o.label), ['wkday dd', 'wkday d', 'wkday d.m.', 'wkday m/d', 'wkday', 'dd wkday', 'd wkday', 'd.m.', 'dd.mm.', 'dd.mm', 'd.m.yyyy', 'm/d', 'mm/dd', 'm/d/yyyy', 'dd mon', 'd mon', 'mon d', 'yyyy-mm-dd']);
+  assert.deepStrictEqual(r.options.map((o) => +o.value), [30, 45, 31, 53, 32, 48, 47, 26, 27, 28, 29, 49, 50, 51, 33, 46, 52, 34]);
   assert.deepStrictEqual(r.options.filter((o) => o.on).map((o) => o.label), ['d.m.']);
   assert.strictEqual(dlg.pluginDetailRows(Object.assign({}, row, { sel: Object.assign({}, SEL, { item: 'plain', property: 'at' }) }), CAT).filter((x) => x.key === 'dfmt').length, 0);
   assert.strictEqual(dlg.pluginDetailRows(Object.assign({}, row, { sel: Object.assign({}, SEL, { shape: 'x', property: 'starts_at' }) }), CAT).filter((x) => x.key === 'dfmt').length, 0, 'not for a text shape');

@@ -310,7 +310,7 @@ static bool value_beats(const WidgetCtx *c, char *buf, size_t n) {
   return true;
 }
 
-// The date widgets 26..34 and 45..48. Weekday and month come from the language tables.
+// The date widgets 26..34 and 45..53. Weekday and month come from the language tables.
 static bool value_date(const WidgetCtx *c, char *buf, size_t n) {
   DateFormat_format(c->id, s_tm.tm_year + 1900, s_tm.tm_mon + 1, s_tm.tm_mday, s_tm.tm_wday,
                     dayNames[settings.languageId][(unsigned)s_tm.tm_wday % 7],
@@ -439,7 +439,7 @@ static const WidgetDesc *desc_for(uint8_t id) {
     if (Plugin_isIconWid(id)) { return &DESC_PLUGIN_ICON; }
     return Plugin_icon(id) ? &DESC_PLUGIN_VALUE_ICON : &DESC_PLUGIN;
   }
-  if ((id >= DATE_D_M_DOT && id <= DATE_ISO) || (id >= DATE_WKDAY_D && id <= DATE_DD_WKDAY)) { return &DESC_DATE; }
+  if ((id >= DATE_D_M_DOT && id <= DATE_ISO) || (id >= DATE_WKDAY_D && id <= DATE_WKDAY_M_D)) { return &DESC_DATE; }
   switch (id) {
     case EMPTY:                return &DESC_EMPTY;
     case BLUETOOTH_DISCONNECT: return &DESC_BT;

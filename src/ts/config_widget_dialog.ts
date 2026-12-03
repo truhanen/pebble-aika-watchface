@@ -170,8 +170,8 @@ export function normShape(raw: any): string {
 // The date formats of a timestamp reading (all-day dates and later-day dates): the native DATE widgets' ids and labels
 // (without "DATE "), the same list in the same order as the widget picker's (widget_options.ts STATIC_WIDGETS; a test
 // compares them). KEEP IN SYNC with it and with the date widgets in src/c/date_format.c.
-export const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [32, 'wkday'], [48, 'dd wkday'],
-  [47, 'd wkday'], [26, 'd.m.'], [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [33, 'dd mon'], [46, 'd mon'], [34, 'yyyy-mm-dd']];
+export const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [53, 'wkday m/d'], [32, 'wkday'], [48, 'dd wkday'],
+  [47, 'd wkday'], [26, 'd.m.'], [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [49, 'm/d'], [50, 'mm/dd'], [51, 'm/d/yyyy'], [33, 'dd mon'], [46, 'd mon'], [52, 'mon d'], [34, 'yyyy-mm-dd']];
 export const DATE_FORMAT_DEFAULT = 26;
 // What a timestamp reading shows for a time on a later day (sel.later; today's is always the time, also for 'd'): the
 // options as [value, label]; 'wd' (the default) is stored as no `later`. KEEP IN SYNC with plugins_parse.ts LATER_MODES.

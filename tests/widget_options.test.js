@@ -28,7 +28,7 @@ test('STATIC_WIDGETS includes the Distance widget (id 21)', () => {
 test('STATIC_WIDGETS offers exactly the contract ids (no 1, no retired 4, no retired electricity / crypto ids)', () => {
   const ids = STATIC_WIDGETS.map((o) => o.id).sort((a, b) => a - b);
   assert.deepStrictEqual(ids, [0, 2, 3, 5, 6, 9, 10, 11, 12, 20, 21, 22, 24, 25,
-    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 38, 45, 46, 47, 48, 255]);
+    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 38, 45, 46, 47, 48, 49, 50, 51, 52, 53, 255]);
   assert.strictEqual(new Set(ids).size, ids.length, 'ids are unique');
 });
 
@@ -36,9 +36,9 @@ test('STATIC_WIDGETS labels for the Phase 4 widgets', () => {
   const label = (id) => STATIC_WIDGETS.find((o) => o.id === id).label;
   assert.strictEqual(label(2), 'BATTERY percentage');
   assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 39), undefined, 'Battery % (39) was merged into 2');
-  assert.deepStrictEqual([26, 27, 28, 29, 30, 45, 31, 32, 33, 34, 46, 47, 48].map(label), [
+  assert.deepStrictEqual([26, 27, 28, 29, 30, 45, 31, 32, 33, 34, 46, 47, 48, 49, 50, 51, 52, 53].map(label), [
     'DATE d.m.', 'DATE dd.mm.', 'DATE dd.mm', 'DATE d.m.yyyy', 'DATE wkday dd', 'DATE wkday d',
-    'DATE wkday d.m.', 'DATE wkday', 'DATE dd mon', 'DATE yyyy-mm-dd', 'DATE d mon', 'DATE d wkday', 'DATE dd wkday']);
+    'DATE wkday d.m.', 'DATE wkday', 'DATE dd mon', 'DATE yyyy-mm-dd', 'DATE d mon', 'DATE d wkday', 'DATE dd wkday', 'DATE m/d', 'DATE mm/dd', 'DATE m/d/yyyy', 'DATE mon d', 'DATE wkday m/d']);
   // the timestamp reading's Date format dropdown is the very same list (same ids, order, labels)
   const dlg = require('../src/pkjs/config_widget_dialog');
   assert.deepStrictEqual(dlg.DATE_FORMATS.map((f) => [f[0], 'DATE ' + f[1]]),

@@ -22,9 +22,10 @@ export const NO_DATA = '--';
 export const ICON_MARK = '@';        // PluginData value of a slot that shows a bitmap
 export const TIME_MARK = 'T';        // PluginData value prefix of a timestamp slot: "T<epoch seconds>" (a later day shows weekday + time)
 // The later-day mode of a timestamp (sel.later; absent = weekday + time) is the mark's first byte, so the value stays
-// 11 bytes: 'T' weekday + time, 'U' "H:MM+" (sel.later 'plus'), 'a'..'m' date + time (sel.later 'dt') and 'n'..'z' the
-// date alone (sel.later 'd'); the letter is the index of sel.dfmt (the date format) in DATE_IDS. KEEP IN SYNC with
-// src/c/plugin_slots.c PluginTime_mode.
+// 11 bytes: 'T' weekday + time, 'U' "H:MM+" (sel.later 'plus'), 'a'..'r' date + time (sel.later 'dt') and
+// DATE_ONLY_MARKS the date alone (sel.later 'd'); the position is the index of sel.dfmt (the date format) in DATE_IDS.
+// The uppercase marks skip D (the all-day mark), T and U. KEEP IN SYNC with src/c/plugin_slots.c PluginTime_mode.
+export const DATE_ONLY_MARKS = 'ABCEFGHIJKLMNOPQRS';
 export const LATER_MODES = ['plus', 'dt', 'd'];
 export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the iconPixelSize requested for small / medium fonts
 export const ICON_PIXEL_SIZE_LARGE = 46;   // for XL and bigger fonts (config_widget_dialog.ts LARGE_ICON_FONTS)
@@ -36,7 +37,7 @@ const STAT_FNS = ['hi', 'lo', 'avg', 'sum', 'nth'];
 const MAX_STAT_HOURS = 744;          // 31 days: the longest statistic window
 const DAY_S = 86400;
 // The date widget ids a timestamp's dates can use (src/c/date_format.c), in the order of the wire marks' letters.
-export const DATE_IDS = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48];
+export const DATE_IDS = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51, 52, 53];
 
 // A stored `later` as { later, dfmt }: the mode names, or the first 5b299d1 form (never released; numbers: 1 = 'plus',
 // 26 / 27 / 28 / 33 = date + time in that format, which becomes the date format). KEEP IN SYNC with config_widget_dialog.ts cleanSel.
@@ -58,7 +59,7 @@ export interface PluginSelection {
   shape?: 'icon' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1..744) of a series property, or (nth) the point `hours` of a unit ahead (seriesStat)
   later?: 'plus' | 'dt' | 'd';   // timestamps: what a time on a later day shows: 'plus' ("9:30+"), 'dt' (date + time), 'd' (the date); absent = weekday + time
-  dfmt?: number;          // timestamps: the date widget id (27..34, 45..48; absent = 26, d.m.) an all-day event's date, and a later day's date (later 'dt' / 'd'), is shown in
+  dfmt?: number;          // timestamps: the date widget id (27..34, 45..53; absent = 26, d.m.) an all-day event's date, and a later day's date (later 'dt' / 'd'), is shown in
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
@@ -531,7 +532,7 @@ export function timestampValue(epochSec: any, later?: string, dfmt?: number): st
   if (later === 'plus') { mark = 'U'; }
   else if (later === 'dt' || later === 'd') {
     const i = (dfmt !== undefined) ? DATE_IDS.indexOf(dfmt) : -1;
-    mark = String.fromCharCode((later === 'dt' ? 97 : 110) + (i === -1 ? 0 : i));
+    mark = later === 'dt' ? String.fromCharCode(97 + (i === -1 ? 0 : i)) : DATE_ONLY_MARKS.charAt(i === -1 ? 0 : i);
   }
   return mark + Math.floor(epochSec);
 }
@@ -545,7 +546,7 @@ export function textValue(text: any): string {
   const clean = text.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/^ +| +$/g, '');
   if (clean === '') { return NO_DATA; }
   let out = truncateUtf8(clean, MAX_VALUE_BYTES).replace(/ +$/, '');
-  if (out === ICON_MARK || /^[TUa-z][0-9]+$/.test(out) || /^D[0-9]{10}$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
+  if (out === ICON_MARK || /^[TUa-rABCE-S][0-9]+$/.test(out) || /^D[0-9]{10}$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
   return out === '' ? NO_DATA : out;
 }
 

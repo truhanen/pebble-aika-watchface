@@ -45,12 +45,17 @@ typedef enum {
   DATE_WKDAY_D              = 45,   // Fr 4 (39..44 stay retired: 39 Battery %, 40..44 max-rain weather)
   DATE_D_MON                = 46,   // 4 Jul
   DATE_D_WKDAY              = 47,   // 4 Fr
-  DATE_DD_WKDAY             = 48    // 04 Fr
+  DATE_DD_WKDAY             = 48,   // 04 Fr
+  DATE_M_D                  = 49,   // 12/8
+  DATE_MM_DD                = 50,   // 12/08
+  DATE_M_D_YYYY             = 51,   // 12/8/2026
+  DATE_MON_D                = 52,   // Dec 8
+  DATE_WKDAY_M_D            = 53    // Mon 12/8
 } WidgetType;
 
 // Highest valid widget id; bump when appending a widget type. Used for the
 // settings clamp and the config-message bounds checks.
-#define MAX_WIDGET_TYPE DATE_DD_WKDAY
+#define MAX_WIDGET_TYPE DATE_WKDAY_M_D
 
 // Byte budget of a left / right widget list (storage + protocol buffer). The layer
 // shows as many slots as fit by height; this only bounds the buffer.

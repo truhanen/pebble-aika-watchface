@@ -76,6 +76,13 @@ test('DATE formats (English): every id', () => {
   assert.strictEqual(v(46), '4 Jul');
   assert.strictEqual(v(47), '4 Sat');
   assert.strictEqual(v(48), '04 Sat');
+  assert.strictEqual(v(49), '7/4');
+  assert.strictEqual(v(50), '07/04');
+  assert.strictEqual(v(51), '7/4/2026');
+  assert.strictEqual(v(52), 'Jul 4');
+  assert.strictEqual(v(53), 'Sat 7/4');
+  assert.strictEqual(v(51, new Date(2026, 11, 28, 9)), '12/28/2026');
+  assert.strictEqual(v(53, new Date(2026, 11, 25, 9)), 'Fri 12/25');
   assert.strictEqual(v(48, new Date(2026, 11, 25, 9)), '25 Fri');
   assert.strictEqual(v(30, new Date(2026, 11, 25, 9)), 'Fri 25');
   assert.strictEqual(v(34, new Date(2026, 0, 9, 9)), '2026-01-09');

@@ -6,9 +6,8 @@
    messageKeys list; every option `value` matches the integer/string the C side
    expects (cross-checked against the historical index.js webviewclosed mapping).
 
-   Phone-only settings (decimal electricity thresholds) use NON-watch messageKey labels and are handled entirely in the
-   index.js webviewclosed handler (written to localStorage; never sent to the
-   watch). */
+   Phone-only settings use NON-watch messageKey labels and are handled entirely in the
+   index.js webviewclosed handler (never sent to the watch). */
 
 import { defaultWidgetLists } from './plugin_defaults';
 
@@ -234,51 +233,6 @@ const config = [
     ],
   },
 
-  // ----------------------------------------------------------- Electricity
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', id: 'heading-electricity', defaultValue: 'Electricity plugin' },
-      { type: 'text', id: 'elec-plugin-help', defaultValue:
-        'These settings configure Aika\'s own phone plugin (Finnish spot prices from ' +
-        'porssisahko.net); other watchfaces that use Aika\'s plugin see the same data. ' +
-        'Add its readings to a widget list from the widget picker (ELECTR Aika: spot price). ' +
-        'Needs a Pebble app with plugin support and plugins switched on.' },
-      { type: 'input', messageKey: 'SettingElecQuietStart', label: 'Quiet hours start (0-23)',
-        attributes: { type: 'number', min: 0, max: 23, placeholder: '23' }, defaultValue: '23' },
-      { type: 'input', messageKey: 'SettingElecQuietEnd', label: 'Quiet hours end (0-23)',
-        attributes: { type: 'number', min: 0, max: 23, placeholder: '7' }, defaultValue: '7' },
-      { type: 'text', id: 'elec-cheap-help', defaultValue:
-        'The plugin\'s “next cheap” and “cheapest hour” readings ' +
-        'find upcoming low-price hours. An hour counts as ' +
-        '<b>cheap</b> when its price is below a threshold worked out from the ' +
-        'three settings below:<br>' +
-        'threshold = <b>average</b> upcoming price × <b>Cheap factor</b>, then ' +
-        'kept within <b>Cheap floor … Cheap ceiling</b>.<br><br>' +
-        '<b>Cheap factor</b> — the threshold as a percentage of the average ' +
-        'upcoming price (quiet hours excluded). 70 % means “below 70 % of the ' +
-        'average”. Lower = stricter (fewer hours qualify), higher = more ' +
-        'lenient.<br>' +
-        '<b>Cheap floor</b> (snt/kWh) — the lowest the threshold can ever go. ' +
-        'When prices are low across the board this stops the threshold ' +
-        'collapsing, so a genuinely cheap hour is still found instead of ' +
-        'none.<br>' +
-        '<b>Cheap ceiling</b> (snt/kWh) — the highest the threshold can ever go. ' +
-        'During an expensive period nothing above the ceiling is called cheap, so ' +
-        'the widget honestly shows “--” rather than a merely “less bad” ' +
-        'hour.<br><br>' +
-        'Examples with factor 70 %, floor 2, ceiling 8: average 2 → threshold ' +
-        '2.0 · average 10 → 7.0 · average 30 → 8.0 (so usually nothing ' +
-        'qualifies).' },
-      { type: 'input', messageKey: 'SettingElecCheapFactorPct', label: 'Cheap factor (% of average)',
-        attributes: { type: 'number', min: 1, max: 100, placeholder: '70' }, defaultValue: '70' },
-      { type: 'input', messageKey: 'elec_cheap_floor', label: 'Cheap floor (snt/kWh)',
-        attributes: { type: 'number', step: 0.1, placeholder: '2.0' }, defaultValue: '2.0' },
-      { type: 'input', messageKey: 'elec_cheap_ceiling', label: 'Cheap ceiling (snt/kWh)',
-        attributes: { type: 'number', step: 0.1, placeholder: '8.0' }, defaultValue: '8.0' },
-    ],
-  },
-
   // ------------------------------------------------- Crypto and currency
   {
     type: 'section',
@@ -324,7 +278,7 @@ const config = [
       { type: 'heading', defaultValue: 'Data Refresh' },
       { type: 'text', defaultValue:
         'How often the watch asks the phone for fresh online data: plugin ' +
-        'readings (weather, electricity, crypto, currency, ...). Lower = more ' +
+        'readings (weather, crypto, currency, ...). Lower = more ' +
         'up-to-date but more battery/Bluetooth use. Data is sent to the watch only when it changed.' },
       { type: 'input', messageKey: 'SettingPollIntervalMin', label: 'Data refresh interval (min)',
         attributes: { type: 'number', min: 5, max: 240, step: 1, placeholder: '30' }, defaultValue: '30' },

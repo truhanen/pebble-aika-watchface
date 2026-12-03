@@ -142,7 +142,7 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     if (v >= 5 && v <= 240) { settings.pollIntervalMin = (uint8_t)v; }
   }
 
-  // Night window: apply only in-range values, like the electricity quiet hours. An
+  // Night window: apply only in-range values. An
   // out-of-range mode is dropped rather than defaulted, so a garbled dict cannot silently
   // freeze the sidebar.
   if(nightRotMode_tuple != NULL) {

@@ -54,12 +54,12 @@ Pebble.addEventListener('ready', () => {
 
   // Aika's own plugin (plugin.js) reads its settings from localStorage, which only this PKJS
   // writes: refresh them from the saved Clay settings so an upgraded 1.x user's coin / pair
-  // lists and electricity parameters work before the first config save.
+  // lists work before the first config save.
   writeStoredPluginConfig();
 
   // 1.x plugin rows (widget id 144+n), weather widgets (ids 7, 8, 13, 37, 40..44) and
-  // electricity / crypto / currency widgets (14, 15..19, 200..222) in the saved config become
-  // plugin rows of the merged picker. The migrated lists go to the watch right away (the same
+  // crypto / currency widgets (15..17, 200..222) in the saved config become plugin rows of the
+  // merged picker; the electricity ones (14, 18, 19) become Empty. The migrated lists go to the watch right away (the same
   // path as a config save), else an upgraded user would lose those widgets until the config page
   // is opened again.
   const migrated = migrateStoredConfig();
@@ -126,7 +126,7 @@ function writeStoredPluginConfig() {
 
 // Rewrites the widget lists saved in clay-settings from 1.x plugin rows (id 144+n, the
 // selection in the old Plugins section / plugin_selections), 1.x weather widgets and the 1.x
-// electricity / crypto / currency widgets to plugin rows { id: 'p', sel }, so the config page
+// crypto / currency widgets to plugin rows { id: 'p', sel } (electricity ones to Empty), so the config page
 // and the lists sent to the watch agree. The slots stay valid: the allocation gives every
 // selection its old slot again (plugin_slots_alloc.ts). Returns the migrated settings object
 // when anything changed, else null.
@@ -268,9 +268,8 @@ Pebble.addEventListener('webviewclosed', (e) => {
     dict.SettingPollIntervalMin = 30;
   }
 
-  // Aika's own plugin (plugin.js) reads its coin / pair lists and electricity parameters from
-  // localStorage (plugin_config.ts): write them from the saved settings. The decimal electricity
-  // fields (snt/kWh, phone-only messageKeys) are converted there.
+  // Aika's own plugin (plugin.js) reads its coin / pair lists from
+  // localStorage (plugin_config.ts): write them from the saved settings.
   writePluginConfig(s, window.localStorage);
 
   // widget lists -> three v2 byte-array keys the watch draws (centre column, left / right

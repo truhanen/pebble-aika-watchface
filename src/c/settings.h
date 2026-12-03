@@ -51,7 +51,7 @@ typedef struct {
   uint8_t reserved_fallbackColumn;
   uint8_t reserved_fallbackPosition;
 
-  // Unused since the electricity logic moved into Aika's phone plugin (2.0); the fields stay (same
+  // Unused since the electricity logic left the watch (2.0); the fields stay (same
   // types, same order) so the persisted layout is unchanged (no CURRENT_SETTINGS_VERSION bump),
   // as reserved_useMetric.
   uint8_t reserved_elecQuietStart;

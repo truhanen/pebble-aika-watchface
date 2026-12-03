@@ -40,7 +40,6 @@
 #                           `A B | C D` = group A B at the top, C D at the bottom, `empty`
 #                           spacers added automatically (autopad in the python helper)
 #   rain A B C D E        (no-op: the built-in rain widgets were removed; see the TODO in the python helper)
-#   elec N                flat electricity price, 1/100 c/kWh
 #   crypto WID,LABEL,VALUE ...      CryptoData slots (wid 200..215), e.g. 200,BTC/USD,62
 #   currency WID,LABEL,VALUE ...    CurrencyData slots (wid 216..222), e.g. 216,EUR/USD,1.08
 #   colors 0xFG 0xBG      time colour and background colour (SettingColorTime/BG)
@@ -64,7 +63,6 @@ left
 right
 center
 rain 0 0 0 0 0
-elec 630
 
 scene default
 caption Default layout: weather and battery on the left, steps and heart rate on the right
@@ -89,11 +87,10 @@ left weather:i weather:u weather:n
 right steps:i steps:u steps:n
 
 scene weather
-caption Weather: max rain in the next 3 h (mm/h), electricity price (c/kWh) and forecast low/high
+caption Weather: max rain in the next 3 h (mm/h) and forecast low/high
 left rain3:i rain3:u forecast
-right elec:u uv
+right uv
 rain 40 140 140 140 140
-elec 630
 
 scene dark-theme
 caption Dark theme with custom colours
@@ -284,7 +281,7 @@ import sys
 ALIASES = {
   'empty': 0, 'battery': 2, 'bat': 2, 'altclock': 3, 'seconds': 5, 'week': 6,
   'weather': 7, 'forecast': 8, 'sleep': 9, 'steps': 10, 'beats': 11, 'hr': 12,
-  'uv': 13, 'elec': 14, 'cheap_next': 18, 'cheapest': 19, 'distance': 21,
+  'uv': 13, 'distance': 21,
   'battery_days': 22, 'date_d_m': 26, 'date_dd_mm': 27, 'date_wkday_dd': 30,
   'date_wkday_d_m': 31, 'date_wkday': 32, 'date_dd_mon': 33, 'date_iso': 34,
   'digital': 35, 'bat_icon': 2, 'weather_icon': 7, 'bt_icon': 38,
@@ -404,11 +401,6 @@ print(bytes(out).hex())
 PY
 }
 
-# Little-endian uint16 values -> hex (WeatherRainMax / ElecPrices).
-le16_hex() {
-  python3 -I -c 'import sys;print("".join(int(v).to_bytes(2,"little").hex() for v in sys.argv[1:]))' "$@"
-}
-
 send_int()   { "$EMU" int "$@"; }
 send_bytes() { "$EMU" bytes "$@"; }
 
@@ -453,13 +445,6 @@ apply_line() {
       # plugin, so there is no message to pin it with. TODO (phase 7): a PluginData / plugin icon
       # path for the weather scenes; until then the weather / forecast / uv / rain tokens draw nothing.
       : ;;
-    elec)
-      # 96 flat quarters starting 8 h before now (the price is read for the current time)
-      local now start vals=()
-      now=$(date +%s); start=$((now - now % 900 - 8 * 3600))
-      for ((i = 0; i < 96; i++)); do vals+=("$rest"); done
-      send_int ElecStartEpoch="$start"
-      send_bytes "ElecPrices=$(le16_hex "${vals[@]}")" ;;
     night)
       # The night window follows the watch's REAL hour (not TestTime): a custom window
       # of [hour, hour+2) is active right now whenever the screenshot is taken.

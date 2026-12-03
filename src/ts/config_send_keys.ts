@@ -18,14 +18,6 @@ export const STRAIGHT_THROUGH_KEYS: string[] = [
   'SettingMovingCentre', 'SettingMinuteOffscreen',
 ];
 
-// Clay settings that are NOT sent to the watch: they configure Aika's own phone plugin (the
-// electricity parameters; plugin_config.ts stores them in localStorage). Their messageKey names
-// stay `Setting*` so the values 1.x users already saved keep loading; they are not declared in
-// package.json messageKeys either.
-export const PHONE_ONLY_KEYS: string[] = [
-  'SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct',
-];
-
 // Clay keys of the retired Bluetooth / auto-battery / warning-border features. The watch no longer
 // reads them (the alarms replace them: docs/widget_contract.md), so they are NOT sent, and their
 // items are gone from the config page. Their stored values stay in clay-settings for the migration

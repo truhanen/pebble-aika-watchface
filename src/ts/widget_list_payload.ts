@@ -30,9 +30,10 @@ export const MAX_LIST_BYTES = 64;
 const MAX_WIDGET_TYPE = 45;         // DATE_WKDAY_D. Retired inside the range: 4 (date), 7, 8, 13, 37, 39..44 (the 1.x weather
                                     // widgets: they migrate to Weather plugin rows, config_widget_dialog.ts), 23 (Tuya)
 const RETIRED_WEATHER_IDS: number[] = [7, 8, 13, 37, 39, 40, 41, 42, 43, 44];   // 39 = the short-lived Battery %
-// Electricity (14, 18, 19) and the legacy crypto ids (15, 16, 17) lie inside the range; crypto
-// 200..215 and currency 216..222 above it. All are plugin rows of Aika's own plugin now (the
-// migration in config_widget_dialog.ts rewrites saved lists) and are not accepted as widget ids.
+// Electricity (14, 18, 19; migrated to Empty) and the legacy crypto ids (15, 16, 17) lie inside the
+// range; crypto 200..215 and currency 216..222 above it. The crypto / currency ones are plugin rows
+// of Aika's own plugin now (the migration in config_widget_dialog.ts rewrites saved lists); none is
+// accepted as a widget id.
 const RETIRED_AIKA_SOURCE_IDS: number[] = [14, 15, 16, 17, 18, 19];
 const RETIRED_TUYA_LEDS = 23;       // retired with Tuya support (128..143 are retired too: not accepted)
 const PLUGIN_WID_BASE = 144;

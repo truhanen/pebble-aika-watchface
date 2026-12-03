@@ -17,8 +17,7 @@ bool night_window_active(int mode, int hour, int startHour, int endHour,
     case NIGHT_WINDOW_QUIET_TIME:
       return quietTimeActive;
     case NIGHT_WINDOW_CUSTOM:
-      // Half-open, midnight-wrapping window (the same convention as the quiet hours of
-      // Aika's electricity plugin, electricity_calc.ts).
+      // Half-open, midnight-wrapping window.
       return hour_in_window(hour, startHour, endHour);
     case NIGHT_WINDOW_OFF:
     default:

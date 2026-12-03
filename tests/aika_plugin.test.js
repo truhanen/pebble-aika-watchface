@@ -13,16 +13,12 @@ const root = path.join(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const plugin = pkg.pebble.plugin;
 
-test('the manifest: script plugin.js, the three sources with their properties and refresh intervals', () => {
+test('the manifest: script plugin.js, the two sources with their properties and refresh intervals', () => {
   assert.strictEqual(plugin.script, 'plugin.js');
   assert.ok(plugin.description.length > 20);
   const by = (cat, item) => plugin.sources.find((s) => s.category === cat && s.items.indexOf(item) !== -1);
-  const e = by('electricity', 'spot_price');
-  assert.deepStrictEqual(e.properties, {
-    price: ['numericValue'], next_cheap: ['timestamp'], next_cheap_price: ['numericValue'],
-    cheapest_hour: ['timestamp'], cheapest_hour_price: ['numericValue'], prices: ['series.numericValue'] });
-  assert.strictEqual(e.suggestedRefreshIntervalSec, 900);
-  assert.ok(!e.supportsMultiple);
+  assert.strictEqual(plugin.sources.length, 2);
+  assert.ok(!by('electricity', 'spot_price'), 'electricity moved to the separate spot price plugin');
   const c = by('finance', 'crypto');
   assert.deepStrictEqual(c.properties, { name: ['shortText'], price: ['numericValue'] });
   assert.ok(c.supportsMultiple);
@@ -33,9 +29,9 @@ test('the manifest: script plugin.js, the three sources with their properties an
   assert.strictEqual(u.suggestedRefreshIntervalSec, 3600);
 });
 
-test('the Internet permission keeps exactly the three source domains', () => {
+test('the Internet permission keeps exactly the two source domains', () => {
   const net = pkg.pebble.usesPermissions.find((p) => p && p.name === 'Internet');
-  assert.deepStrictEqual(net.parameters.domains.sort(), ['api.coingecko.com', 'api.porssisahko.net', 'open.er-api.com']);
+  assert.deepStrictEqual(net.parameters.domains.sort(), ['api.coingecko.com', 'open.er-api.com']);
 });
 
 test('the removed watch messages are gone from messageKeys', () => {
@@ -73,16 +69,18 @@ test('plugin.js never touches XMLHttpRequest (the plugin host has none): it fetc
   assert.ok(!/XMLHttpRequest/.test(src));
   let handler = null;
   const urls = [];
-  const fakeFetch = (url) => { urls.push(url); return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify({ prices: [] })) }); };
+  const fakeFetch = (url) => { urls.push(url); return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify({ bitcoin: { usd: 1 } })) }); };
+  const cfg = JSON.stringify({ v: 1, crypto: [{ wid: 200, coin: 'bitcoin', vs: 'usd', p: 0, t: 0, label: '' }], currency: [] });
   // XMLHttpRequest is not a parameter: a use would be a ReferenceError in node, as in the plugin host
   new Function('Pebble', 'localStorage', 'console', 'fetch', src)(
-    { registerSourceHandler(fn) { handler = fn; } }, { getItem: () => null, setItem() {} }, { log() {} }, fakeFetch);
+    { registerSourceHandler(fn) { handler = fn; } }, { getItem: (k) => (k === 'aika_plugin_config' ? cfg : null), setItem() {} }, { log() {} }, fakeFetch);
   assert.strictEqual(typeof globalThis.XMLHttpRequest, 'undefined');
   const out = await new Promise((resolve) => {
-    handler({ kind: 'source', category: 'electricity', item: 'spot_price' }, { data(e) { resolve({ data: e }); }, error(c) { resolve({ error: c }); } });
+    handler({ kind: 'source', category: 'finance', item: 'crypto' }, { data(e) { resolve({ data: e }); }, error(c) { resolve({ error: c }); } });
   });
-  assert.deepStrictEqual(urls, ['https://api.porssisahko.net/v2/latest-prices.json']);
-  assert.ok(out.error, 'an empty price table is an error, but the request went through fetch');
+  assert.strictEqual(urls.length, 1);
+  assert.ok(/coingecko/.test(urls[0]));
+  assert.ok(out.data, 'the request went through fetch');
 });
 
 test('the build hooks: wscript bundles plugin.js, plugin.js is gitignored, the Makefile has the target', () => {
@@ -94,8 +92,7 @@ test('the build hooks: wscript bundles plugin.js, plugin.js is gitignored, the M
 
 test('the catalogue lists Aika\'s own plugin (its uuid is not filtered out of Pebble.enumeratePlugins)', () => {
   const cat = buildCatalogue([{ uuid: pkg.pebble.uuid, name: 'Aika', sources: plugin.sources, actions: [] }]);
-  const el = cat.c.find((c) => c.c === 'electricity');
-  assert.deepStrictEqual(el.p[0].i[0].s, [['price', 'n'], ['next_cheap', 't'], ['next_cheap_price', 'n'], ['cheapest_hour', 't'], ['cheapest_hour_price', 'n'], ['prices', 's']]);
+  assert.ok(!cat.c.find((c) => c.c === 'electricity'));
   const fin = cat.c.find((c) => c.c === 'finance');
   assert.deepStrictEqual(fin.p[0].i.map((i) => [i.i, i.m, i.s.map((s) => s.join(':'))]), [['crypto', 1, ['name:x', 'price:n']], ['currency', 1, ['name:x', 'rate:n']]]);
   assert.strictEqual(fin.p[0].n, 'Aika');

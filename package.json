@@ -23,7 +23,6 @@
         "name": "Internet",
         "parameters": {
           "domains": [
-            "api.porssisahko.net",
             "api.coingecko.com",
             "open.er-api.com"
           ]
@@ -31,36 +30,9 @@
       }
     ],
     "plugin": {
-      "description": "Aika's phone-side data sources: Finnish spot electricity prices (porssisahko.net), crypto prices (CoinGecko) and currency rates (ExchangeRate-API). The coins and currency pairs are configured on Aika's settings page.",
+      "description": "Aika's phone-side data sources: crypto prices (CoinGecko) and currency rates (ExchangeRate-API). The coins and currency pairs are configured on Aika's settings page.",
       "script": "plugin.js",
       "sources": [
-        {
-          "category": "electricity",
-          "items": [
-            "spot_price"
-          ],
-          "properties": {
-            "price": [
-              "numericValue"
-            ],
-            "next_cheap": [
-              "timestamp"
-            ],
-            "next_cheap_price": [
-              "numericValue"
-            ],
-            "cheapest_hour": [
-              "timestamp"
-            ],
-            "cheapest_hour_price": [
-              "numericValue"
-            ],
-            "prices": [
-              "series.numericValue"
-            ]
-          },
-          "suggestedRefreshIntervalSec": 900
-        },
         {
           "category": "finance",
           "items": [

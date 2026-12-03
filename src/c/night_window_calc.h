@@ -27,7 +27,7 @@ typedef enum {
 //
 // `hour` is the local hour (0-23). `startHour`/`endHour` describe a half-open window
 // [start, end) that may wrap past midnight; start == end is an EMPTY window (never
-// night), matching the electricity quiet-hours convention. `quietTimeActive` is the
+// night). `quietTimeActive` is the
 // caller's quiet_time_is_active() reading, passed in so this file stays Pebble-free.
 //
 // An unrecognised mode returns false: failing safe means rotating normally, never

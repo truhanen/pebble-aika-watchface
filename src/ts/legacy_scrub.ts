@@ -2,19 +2,22 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 
 // Features that were removed leave config keys and cached data in the phone's storage:
-//   Tuya (1.1.0: a third-party plugin provides it now) and the built-in weather (2.0:
+//   Tuya (1.1.0: a third-party plugin provides it now), the built-in weather (2.0:
 //   the phone's Weather plugin provides it, see the widget migration in
-//   config_widget_dialog.ts). This drops those leftovers from clay-settings and
+//   config_widget_dialog.ts) and Aika's own electricity plugin source (2.0: the separate
+//   spot price plugin provides it; its widget rows become Empty, same file). This drops those leftovers from clay-settings and
 //   localStorage. Idempotent and cheap; run at every 'ready'.
 const LEGACY_CLAY_KEYS = [
   'TuyaAccessId', 'TuyaAccessSecret', 'TuyaRegion', 'TuyaCatalog', 'TuyaList', 'TuyaLedList',
   'SettingUseMetric', 'SettingPrecipUnit', 'weather_loc_mode', 'weather_loc', 'weather_loc_lat',
   'weather_loc_lng', 'weather_datasource',
+  'SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct', 'elec_cheap_floor', 'elec_cheap_ceiling',
 ];
 const LEGACY_STORAGE_KEYS = [
   'disable_tuya', 'tuya_last_sent', 'tuya_leds_last_sent', 'tuya_last_fetch', 'tuya-catalog', 'tuya-token',
   'disable_weather', 'weather_loc', 'weather_loc_lat', 'weather_loc_lng', 'weather_datasource',
   'weather_api_key', 'weather_last_sent', 'weather_loc_cache_time',
+  'aika_elec_cache',
 ];
 export function scrubLegacy() {
   try {

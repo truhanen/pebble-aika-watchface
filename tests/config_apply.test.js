@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 
 // The widget part of a config save / of the auto-push after the 1.x migration (config_apply.ts),
-// the migration of the 1.x electricity / crypto / currency widgets to rows of Aika's plugin,
+// the migration of the 1.x crypto / currency widgets to rows of Aika's plugin (the electricity ones become Empty),
 // and the PKJS entry points that use them (ready push, fresh resubscribe after a save).
 const { test, after } = require('node:test');
 const assert = require('node:assert');
@@ -25,13 +25,32 @@ test('Aika\'s plugin uuid is the app uuid of package.json (one constant)', () =>
 
 /***** migration table *****/
 
-test('migration: 14 / 18 / 19 -> electricity/spot_price price / next_cheap / cheapest_hour (timestamps)', () => {
-  const rows = [14, 18, 19].map((id) => migrateLegacyEntry(old(id, 'unit', 5), []));
-  assert.deepStrictEqual(rows.map((r) => [r.id, r.sel.plugin, r.sel.category, r.sel.item, r.sel.instanceId, r.sel.property, r.sel.shape, r.font, r.ident]), [
-    ['p', AIKA_PLUGIN, 'electricity', 'spot_price', undefined, 'price', 'n', 5, 'unit'],
-    ['p', AIKA_PLUGIN, 'electricity', 'spot_price', undefined, 'next_cheap', 't', 5, 'unit'],
-    ['p', AIKA_PLUGIN, 'electricity', 'spot_price', undefined, 'cheapest_hour', 't', 5, 'unit']]);
-  assert.deepStrictEqual(rows.map((r) => r.sel.label), ['ELECTR Price', 'ELECTR Next cheap', 'ELECTR Cheapest hour']);
+test('migration: 14 / 18 / 19 (electricity) -> Empty, the font kept', () => {
+  [14, 18, 19].forEach((id) => {
+    assert.deepStrictEqual(migrateLegacyEntry(old(id, 'unit', 5), []), { id: 0, font: 5 });
+  });
+});
+
+const spotRow = (plugin, font) => ({ id: 'p', sel: { plugin, category: 'electricity', item: 'spot_price', property: 'price', shape: 'n' }, ident: 'unit', font });
+
+test('migration: a row of Aika\'s own electricity source -> Empty (font kept); any other plugin\'s electricity row is untouched', () => {
+  assert.deepStrictEqual(migrateLegacyEntry(spotRow(AIKA_PLUGIN, 7), []), { id: 0, font: 7 });
+  const sep = spotRow('3240b8ae-14fb-48ee-a1c0-690bd6dd2bfc', 7);
+  assert.strictEqual(migrateLegacyEntry(sep, []), sep);
+  const anyPlugin = { id: 'p', sel: { category: 'electricity', item: 'spot_price', property: 'price', shape: 'n' }, ident: 'unit', font: 7 };
+  assert.strictEqual(migrateLegacyEntry(anyPlugin, []), anyPlugin);
+});
+
+test('migration: electricity -> Empty keeps positions (also in rotating groups), is idempotent, and scrubs nothing else', () => {
+  const sep = spotRow('3240b8ae-14fb-48ee-a1c0-690bd6dd2bfc', 31);
+  const stored = { WidgetListCenter: [], WidgetList: [old(10, 'icon'), spotRow(AIKA_PLUGIN, 5), old(14, 'unit', 6), sep,
+    { rotating: true, interval: 3, members: [old(19), old(10, 'icon')] }], WidgetListRight: [] };
+  assert.strictEqual(migrateClaySettings(stored, []), true);
+  assert.deepStrictEqual(stored.WidgetList.slice(0, 3).map((e) => [e.id, e.font]), [[10, 31], [0, 5], [0, 6]]);
+  assert.strictEqual(stored.WidgetList[3], sep);
+  assert.deepStrictEqual(stored.WidgetList[4].members.map((e) => e.id), [0, 10]);
+  assert.strictEqual(stored.WidgetList.length, 5);
+  assert.strictEqual(migrateClaySettings(stored, []), false, 'idempotent');
 });
 
 test('migration: crypto 200..215 and legacy 15/16/17 -> finance/crypto instance String(id) price; currency 216..222 -> finance/currency rate', () => {
@@ -55,7 +74,7 @@ test('migration: idempotent, inside rotating groups, and an unrelated list is no
   const stored = { WidgetListCenter: [], WidgetList: [old(14), { rotating: true, interval: 3, members: [old(200), old(10, 'icon')] }], WidgetListRight: [old(10, 'icon')],
     CryptoList: [{ wid: 200, coin: 'bitcoin', vs: 'usd', p: 0, t: 0, label: 'BTC' }] };
   assert.strictEqual(migrateClaySettings(stored, []), true);
-  assert.strictEqual(stored.WidgetList[0].sel.item, 'spot_price');
+  assert.strictEqual(stored.WidgetList[0].id, 0);
   assert.strictEqual(stored.WidgetList[1].members[0].sel.label, 'FINANCE Price · BTC/USD');
   assert.strictEqual(stored.WidgetListRight[0].id, 10);
   assert.strictEqual(migrateClaySettings(stored, []), false);
@@ -66,12 +85,10 @@ test('migration: idempotent, inside rotating groups, and an unrelated list is no
 test('applyWidgetLists: the migrated rows get plugin slots, the watch gets plain ids; selections and flags are stored', () => {
   const store = memStore();
   const r = applyWidgetLists({ WidgetListCenter: [], WidgetList: [old(14, 'unit', 7), old(18), old(200, 'none'), old(10, 'icon')], WidgetListRight: [] }, store);
-  assert.deepStrictEqual(r.dict.SettingWidgetList, [144, 0x40 | 7, 145, 0x40 | 31, 146, 0x20 | 31, 10, 31]);
+  assert.deepStrictEqual(r.dict.SettingWidgetList, [0, 7, 0, 31, 144, 0x20 | 31, 10, 31]);
   assert.deepStrictEqual(r.dict.SettingCenterWidgetList, []);
   const sels = parseSelections(store.m.plugin_selections);
   assert.deepStrictEqual(sels.map((s) => [s.plugin, s.category, s.item, s.instanceId, s.property, s.shape]), [
-    [AIKA_PLUGIN, 'electricity', 'spot_price', undefined, 'price', undefined],
-    [AIKA_PLUGIN, 'electricity', 'spot_price', undefined, 'next_cheap', 't'],
     [AIKA_PLUGIN, 'finance', 'crypto', '200', 'price', undefined]]);
   assert.strictEqual(store.m.disable_plugins, 'no');
   assert.strictEqual(r.dropped, 0);
@@ -96,7 +113,7 @@ test('writePluginConfig stores the plugin config under aika_plugin_config', () =
   writePluginConfig({ CryptoList: [{ wid: 200, coin: 'bitcoin', vs: 'usd', p: 0, t: 0, label: '' }], SettingElecQuietStart: '20' }, store);
   const cfg = parsePluginConfig(store.m[PLUGIN_CONFIG_KEY]);
   assert.strictEqual(cfg.crypto.length, 1);
-  assert.strictEqual(cfg.elec.quietStart, 20);
+  assert.strictEqual(cfg.elec, undefined);
 });
 
 /***** the PKJS: auto-push at ready, fresh resubscribe after a save *****/
@@ -129,22 +146,23 @@ test('ready after a 1.x upgrade: the migrated lists are pushed to the watch at o
   const msg = p.sent[0].msg;
   assert.deepStrictEqual(Object.keys(msg).sort(), ['SettingAlarmBgColor', 'SettingAlarmFgColor', 'SettingCenterWidgetList',
     'SettingRightWidgetList', 'SettingWidgetList', 'WidgetAlarms']);
-  // weather temperature + condition icon (slot 0), electricity price (slot 1), steps; then the migrated
+  // weather temperature + condition icon (slot 0), an Empty slot (the electricity price), steps; then the migrated
   // battery (<= 10 %, Only on alarm) and Bluetooth (= Off, Only on alarm) rows of the old defaults (docs/widget_contract.md)
-  assert.deepStrictEqual(msg.SettingWidgetList, [144, 31, 145, 0x40 | 31, 10, 31, 2, 0x80 | 31, 38, 0x80 | 31]);
+  assert.deepStrictEqual(msg.SettingWidgetList, [144, 31, 0, 31, 10, 31, 2, 0x80 | 31, 38, 0x80 | 31]);
   assert.deepStrictEqual(msg.WidgetAlarms, [1, 3, (1 << 5) | 4, 10000 & 255, 10000 >> 8, 0, 0, 1, 4, (2 << 5) | 4, 0, 0, 0, 0]);
   assert.strictEqual(msg.SettingAlarmBgColor, 0xFF0000);
   assert.strictEqual(msg.SettingAlarmFgColor, 0xFFFFFF);
-  assert.deepStrictEqual(msg.SettingRightWidgetList, [146, 0x40 | 31]);
+  assert.deepStrictEqual(msg.SettingRightWidgetList, [145, 0x40 | 31]);
   assert.deepStrictEqual(msg.SettingCenterWidgetList, []);
   const sels = parseSelections(p.ls.plugin_selections);
-  assert.strictEqual(sels.length, 3);
-  assert.strictEqual(sels[2].instanceId, '200');
+  assert.strictEqual(sels.length, 2);
+  assert.strictEqual(sels[1].instanceId, '200');
   assert.strictEqual(p.ls.disable_plugins, 'no');
   // the migrated lists are what the config page will load, the plugin settings are written
   const clay = JSON.parse(p.ls['clay-settings']);
   assert.strictEqual(clay.WidgetList[0].id, 'p');
-  assert.strictEqual(parsePluginConfig(p.ls[PLUGIN_CONFIG_KEY]).elec.quietStart, 22);
+  assert.strictEqual(clay.SettingElecQuietStart, undefined, 'the retired electricity settings are scrubbed');
+  assert.strictEqual(clay.WidgetList[1].id, 0, 'the electricity widget is an Empty slot');
   assert.strictEqual(parsePluginConfig(p.ls[PLUGIN_CONFIG_KEY]).crypto[0].wid, 200);
   // the next ready finds nothing to migrate: no second push
   const again = loadIndex(p.ls);
@@ -242,7 +260,7 @@ test('migrateClaySettings: idempotent; a format the user cleared afterwards is n
 
 test('migrateClaySettings: other plugins\' rows and non-finance Aika rows are untouched', () => {
   const other = { id: 'p', sel: { plugin: 'x', category: 'finance', item: 'crypto', instanceId: '203', property: 'price', shape: 'n' }, ident: 'unit', font: 31 };
-  const spot = { id: 'p', sel: { plugin: AIKA_PLUGIN, category: 'electricity', item: 'spot_price', property: 'price', shape: 'n' }, ident: 'unit', font: 31 };
+  const spot = { id: 'p', sel: { plugin: AIKA_PLUGIN, category: 'finance', item: 'other', property: 'price', shape: 'n' }, ident: 'unit', font: 31 };
   const stored = Object.assign(fmtClay(), { WidgetList: [other, spot], WidgetListCenter: [], WidgetListRight: [] });
   migrateClaySettings(stored, []);
   assert.strictEqual(stored.WidgetList[0].sel.fmt, undefined);

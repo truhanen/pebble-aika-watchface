@@ -46,7 +46,7 @@ test('every config toggle setting is wired into the straight-through send path',
 // (Colours, widget lists and the crypto/currency custom components are deliberately
 // NOT covered: they are not scalars and index.ts handles them on their own paths.)
 test('every scalar config setting is wired into the straight-through send path', () => {
-  const set = new Set(STRAIGHT_THROUGH_KEYS.concat(PHONE_ONLY_KEYS, RETIRED_WATCH_KEYS));
+  const set = new Set(STRAIGHT_THROUGH_KEYS.concat(RETIRED_WATCH_KEYS));
   const SCALAR_TYPES = ['toggle', 'select', 'radiogroup', 'input'];
   const scalars = flattenConfig(configArr)
     .filter((it) => it && SCALAR_TYPES.indexOf(it.type) !== -1
@@ -170,16 +170,12 @@ test('SettingMinuteOffscreen is a toggle, ON (hand runs off the screen) by defau
 });
 
 // Every key sent to the watch is a declared message key (the C side reads MESSAGE_KEY_*). The
-// electricity settings are phone-only since 2.0 (they configure Aika's plugin, plugin_config.ts):
-// they must be neither sent nor declared.
-test('straight-through keys are all declared messageKeys; the Aika plugin settings are phone-only', () => {
+// electricity settings are gone since the electricity source moved to a separate plugin.
+test('straight-through keys are all declared messageKeys; no electricity settings remain', () => {
   const pkg = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'package.json'), 'utf8'));
   const declared = new Set(pkg.pebble.messageKeys);
   STRAIGHT_THROUGH_KEYS.forEach((k) => assert.ok(declared.has(k), k + ' must be a declared messageKey'));
-  assert.deepStrictEqual(PHONE_ONLY_KEYS, ['SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct']);
-  PHONE_ONLY_KEYS.forEach((k) => {
-    assert.ok(!STRAIGHT_THROUGH_KEYS.includes(k) && !declared.has(k), k);
-  });
+  assert.strictEqual(PHONE_ONLY_KEYS, undefined);
 });
 
 test('restoreRetiredKeys puts the retired keys back after a Clay save dropped them (the alarm migration reads them)', () => {

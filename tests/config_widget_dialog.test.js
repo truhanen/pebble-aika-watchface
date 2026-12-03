@@ -35,7 +35,7 @@ test('list: one plugin entry per (plugin, category, item) with a n / i / t prope
   assert.ok(items.indexOf('WEATHER Weather: location') !== -1);
   assert.ok(items.indexOf('PHONE Phone: phone state') !== -1, 'item humanised');
   assert.ok(items.indexOf('CALENDAR Calendar: event') !== -1);
-  assert.ok(items.indexOf('ELECTR Aika: spot price') !== -1, 'electricity category word is ELECTR');
+  assert.ok(items.indexOf('ELECTR Spot price: spot price') !== -1, 'electricity category word is ELECTR');
   assert.ok(items.indexOf('FINANCE Aika: crypto') !== -1 && items.indexOf('FINANCE Aika: currency') !== -1, 'Aika\'s own plugin is listed like any other');
   assert.ok(!items.some((l) => /Prefs|units/.test(l)), 'preferences skipped');
   assert.ok(items.indexOf('MISC Misc: series only') !== -1, 'a series-only item is listed: its reading is a statistic');
@@ -45,8 +45,8 @@ test('list: a plugin entry follows the last native entry of its category; other 
   const items = open().d.items();
   const at = (l) => items.indexOf(l);
   assert.ok(items.indexOf('WEATHER condition') === -1 && !items.some((l) => /max rain/.test(l)), 'no native weather entries any more');
-  assert.ok(items.indexOf('ELECTR price') === -1, 'no native electricity entries any more: Aika\'s plugin entry replaces them');
-  assert.ok(at('CALENDAR Calendar: event') < at('ELECTR Aika: spot price') && at('ELECTR Aika: spot price') < at('PHONE Phone: phone state'), 'A-Z with the other plugin categories');
+  assert.ok(items.indexOf('ELECTR price') === -1, 'no native electricity entries any more: a plugin entry replaces them');
+  assert.ok(at('CALENDAR Calendar: event') < at('ELECTR Spot price: spot price') && at('ELECTR Spot price: spot price') < at('PHONE Phone: phone state'), 'A-Z with the other plugin categories');
   const lastNative = Math.max.apply(null, STATIC_WIDGETS.map((o) => at(o.label)));
   assert.ok(at('CALENDAR Calendar: event') > lastNative && at('PHONE Phone: phone state') > lastNative);
   assert.ok(at('CALENDAR Calendar: event') < at('PHONE Phone: phone state'), 'A-Z');
@@ -103,7 +103,7 @@ test('search filters on any word, case-insensitively', () => {
   d.search('  phone  ');
   assert.deepStrictEqual(d.items(), ['PHONE Phone: phone state']);
   d.search('aika');
-  assert.deepStrictEqual(d.items(), ['ELECTR Aika: spot price', 'FINANCE Aika: crypto', 'FINANCE Aika: currency']);
+  assert.deepStrictEqual(d.items(), ['FINANCE Aika: crypto', 'FINANCE Aika: currency']);
   d.search('nonexistentzz');
   assert.deepStrictEqual(d.items(), []);
   assert.ok(/No match/.test(d.overlay.querySelector('.wd-list').textContent));
@@ -156,7 +156,7 @@ test('Reading: numeric, timestamp and icon and series properties (icon "Name ico
   d.pick('WEATHER Weather: location');
   assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition icon', 'Hourly temperature series']);
   assert.deepStrictEqual(d.on('reading'), ['Temperature'], 'first property');
-  d.pick('ELECTR Aika: spot price');
+  d.pick('ELECTR Spot price: spot price');
   assert.deepStrictEqual(d.chips('reading'), ['Price', 'Next cheap']);
 });
 

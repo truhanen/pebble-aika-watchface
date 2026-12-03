@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuomas Airaksinen
 
-// Aika's own phone plugin (src/ts/plugin/source.ts): the three sources, their caching, and that
+// Aika's own phone plugin (src/ts/plugin/source.ts): the two sources, their caching, and that
 // every property / shape they emit is declared in package.json `pebble.plugin`.
-process.env.TZ = 'Europe/Helsinki';   // local-hour logic (quiet hours) is deterministic
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { handleSource, ELEC_CACHE_KEY, CRYPTO_CACHE_KEY, CURRENCY_CACHE_KEY } = require('../src/pkjs/plugin/source');
+const { handleSource, CRYPTO_CACHE_KEY, CURRENCY_CACHE_KEY } = require('../src/pkjs/plugin/source');
 const { buildPluginConfig, serializePluginConfig, PLUGIN_CONFIG_KEY } = require('../src/pkjs/plugin_config');
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).pebble.plugin;
 
@@ -38,69 +37,7 @@ function run(env, category, item) {
 const cfgStore = (clay) => ({ [PLUGIN_CONFIG_KEY]: serializePluginConfig(buildPluginConfig(clay)) });
 const props = (inst) => inst.properties;
 
-/***** electricity *****/
-
-const ELEC_URL = 'https://api.porssisahko.net/v2/latest-prices.json';
-const NOW_MS = Date.UTC(2026, 5, 1, 12, 20, 0);            // 12:20 UTC, in quarter 1 of the table below
-const T0 = Date.UTC(2026, 5, 1, 12, 0, 0);
-// 12 quarters from 12:00 UTC: cheap hour = quarters 5..8 (4 x 1.0 snt); everything else 5.0 snt
-const elecJson = () => ({ prices: [5, 5, 5, 5, 5, 1, 1, 1, 1, 5, 5, 5].map((p, i) => ({ price: p, startDate: new Date(T0 + i * 900000).toISOString() })) });
-const noQuiet = { SettingElecQuietStart: '0', SettingElecQuietEnd: '0', SettingElecCheapFactorPct: '70', elec_cheap_floor: '2.0', elec_cheap_ceiling: '8.0' };
-
-test('electricity/spot_price: now price, next cheap and cheapest hour (timestamps), their window prices, the series', () => {
-  const env = makeEnv({ now: NOW_MS, store: cfgStore(noQuiet), responses: { [ELEC_URL]: elecJson() } });
-  const r = run(env, 'electricity', 'spot_price');
-  assert.ok(r.data, JSON.stringify(r));
-  assert.strictEqual(r.data.instances.length, 1);
-  assert.strictEqual(r.data.instances[0].instanceId, 'default');
-  const p = props(r.data.instances[0]);
-  assert.deepStrictEqual(p.price, { numericValue: { value: 5, unit: 'c/kWh' } });
-  const cheapStart = (T0 + 5 * 900000) / 1000;
-  assert.deepStrictEqual(p.next_cheap, { timestamp: { value: cheapStart } });
-  assert.deepStrictEqual(p.cheapest_hour, { timestamp: { value: cheapStart } });
-  assert.deepStrictEqual(p.next_cheap_price, { numericValue: { value: 1, unit: 'c/kWh' } });
-  assert.deepStrictEqual(p.cheapest_hour_price, { numericValue: { value: 1, unit: 'c/kWh' } });
-  // series: from the current quarter (12:15) on, 900 s step, c/kWh
-  assert.strictEqual(p.prices.series.start, (T0 + 900000) / 1000);
-  assert.strictEqual(p.prices.series.stepSec, 900);
-  assert.deepStrictEqual(p.prices.series.numericValue.values, [5, 5, 5, 5, 1, 1, 1, 1, 5, 5, 5]);
-  assert.strictEqual(p.prices.series.numericValue.unit, 'c/kWh');
-  assert.strictEqual(r.data.validUntilMs, T0 + 2 * 900000, 'the now price is valid until the next quarter');
-});
-
-test('electricity: the quiet hours (from the plugin config) are excluded from the windows', () => {
-  // the cheap quarters 5..8 start 13:15 UTC = 16:15 Helsinki: quiet 16:00-17:00 makes quarters 5..7 ineligible
-  const clay = Object.assign({}, noQuiet, { SettingElecQuietStart: '16', SettingElecQuietEnd: '17' });
-  const env = makeEnv({ now: NOW_MS, store: cfgStore(clay), responses: { [ELEC_URL]: elecJson() } });
-  const p = props(run(env, 'electricity', 'spot_price').data.instances[0]);
-  // the best fully eligible hour is quarters 8..11 (1 + 5 + 5 + 5)
-  assert.strictEqual(p.cheapest_hour.timestamp.value, (T0 + 8 * 900000) / 1000);
-  assert.strictEqual(p.cheapest_hour_price.numericValue.value, 4);
-});
-
-test('electricity: the table is cached (no second fetch inside the interval); a failed refresh falls back to the cache', () => {
-  const env = makeEnv({ now: NOW_MS, store: cfgStore(noQuiet), responses: { [ELEC_URL]: elecJson() } });
-  assert.ok(run(env, 'electricity', 'spot_price').data);
-  assert.strictEqual(env.calls.length, 1);
-  assert.ok(env.store[ELEC_CACHE_KEY]);
-  env.t = NOW_MS + 60 * 1000;
-  assert.ok(run(env, 'electricity', 'spot_price').data);
-  assert.strictEqual(env.calls.length, 1, 'served from the cache');
-  // a day later the cache is due; the network is down: the cached table (if it still covers "now") is served
-  env.t = NOW_MS + 30 * 60 * 1000;          // 12:50: still inside the table
-  env.store[ELEC_CACHE_KEY] = JSON.stringify(Object.assign(JSON.parse(env.store[ELEC_CACHE_KEY]), { at: 0 }));
-  env.responses = {};
-  const r = run(env, 'electricity', 'spot_price');
-  assert.strictEqual(env.calls.length, 2, 'a refresh was attempted');
-  assert.ok(r.data, 'the stale cache still answers');
-});
-
-test('electricity: no data at all, or "now" outside the table -> an error', () => {
-  const env = makeEnv({ now: NOW_MS, store: cfgStore(noQuiet), responses: {} });
-  assert.ok(run(env, 'electricity', 'spot_price').error);
-  const env2 = makeEnv({ now: T0 + 30 * 3600 * 1000, store: cfgStore(noQuiet), responses: { [ELEC_URL]: elecJson() } });
-  assert.ok(run(env2, 'electricity', 'spot_price').error);
-});
+const NOW_MS = Date.UTC(2026, 5, 1, 12, 20, 0);
 
 /***** crypto *****/
 
@@ -184,6 +121,10 @@ test('finance/currency: every base failing and nothing cached -> error; no pairs
   assert.deepStrictEqual(run(makeEnv({ now: NOW_MS }), 'finance', 'currency').data, { instances: [] });
 });
 
+test('electricity moved to the separate spot price plugin: Aika no longer serves it', () => {
+  assert.ok(run(makeEnv({ now: NOW_MS }), 'electricity', 'spot_price').error);
+});
+
 test('an unknown source is an error', () => {
   assert.ok(run(makeEnv({ now: NOW_MS }), 'weather', 'location').error);
 });
@@ -207,7 +148,6 @@ test('every property and shape the sources emit is declared in package.json pebb
     }));
     Object.keys(src.properties).forEach((prop) => assert.ok(envelope.instances.some((i) => i.properties[prop]), 'declared but never emitted: ' + prop));
   };
-  check('electricity', 'spot_price', run(makeEnv({ now: NOW_MS, store: cfgStore(noQuiet), responses: { [ELEC_URL]: elecJson() } }), 'electricity', 'spot_price').data);
   check('finance', 'crypto', run(makeEnv({ now: NOW_MS, store: cfgStore(coinClay), responses: { [COIN_URL]: { bitcoin: { usd: 1 }, monero: { eur: 1 } } } }), 'finance', 'crypto').data);
   check('finance', 'currency', run(makeEnv({ now: NOW_MS, store: cfgStore(clayCur), responses: {
     'https://open.er-api.com/v6/latest/EUR': { rates: { USD: 1, SEK: 1 } }, 'https://open.er-api.com/v6/latest/USD': { rates: { JPY: 1 } } } }), 'finance', 'currency').data);

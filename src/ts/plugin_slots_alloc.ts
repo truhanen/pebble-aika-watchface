@@ -180,8 +180,8 @@ export function migrateBluetoothRune(stored: any): boolean {
   return changed;
 }
 
-// Migrates 1.x plugin rows (id 144+n), weather widgets and electricity / crypto / currency
-// widgets of a clay-settings object to plugin rows, in place.
+// Migrates 1.x plugin rows (id 144+n), weather widgets and crypto / currency
+// widgets (the electricity ones become Empty) of a clay-settings object to plugin rows, in place.
 // The slot-n selections come from the 1.x PluginList value when it is there, else from
 // `selections` (plugin_selections). Removes the obsolete PluginList key. Returns whether
 // anything changed. Idempotent.

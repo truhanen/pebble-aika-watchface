@@ -11,7 +11,7 @@
    code must not reference TS downlevel helpers (__spreadArray / _this etc.), which
    live in module scope and would be undefined once re-evaluated in the webview.
    Keep to native array methods; NO spread / destructuring / for...of. Widget-id
-   gating: the Aika plugin sections (electricity, crypto & currency) are always shown, since
+   gating: the Aika plugin sections (crypto & currency) are always shown, since
    the plugin serves other watchfaces too and each list is the only place to add its rows. */
 
 interface ClayElement {
@@ -122,8 +122,8 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     gk.SettingNightFgColor = nightOn && nightColors;
     gi['night-rotation-help'] = nightOn;
     gi['night-help'] = nightOn;
-    // NOTE: the electricity and crypto & currency headings are deliberately NOT gated — they
-    // configure Aika's plugin (other watchfaces use it too), and the crypto / currency sections are the only
+    // NOTE: the crypto & currency headings are deliberately NOT gated — they
+    // configure Aika's plugin (other watchfaces use it too), and those sections are the only
     // place to create their rows, so gating on placement would deadlock adding the first coin/pair
     // (fb27e08 / 5553520 bug).
     return { gk: gk, gi: gi };

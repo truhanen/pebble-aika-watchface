@@ -98,8 +98,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The built-in Weather plugin of the phone app (the 1.x weather widgets migrate to it).
   const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
   // Aika's own plugin (plugin.js in the pbw): its uuid is the app uuid, package.json `pebble.uuid`
-  // (tests/aika_plugin.test.js keeps the two equal). The 1.x electricity / crypto / currency
-  // widgets migrate to it.
+  // (tests/aika_plugin.test.js keeps the two equal). The 1.x crypto / currency widgets migrate to it.
   const AIKA_PLUGIN = '55a7038e-c87b-432a-8816-50108f72670c';
   // Button labels: V = the value is shown, I = the icon symbol, U = the unit.
   const IDENT_GLYPH: any = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
@@ -346,10 +345,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.ident = id === 37 || sel.shape === 'i' ? 'iconly' : resolveIdentOf(out, ident);
     return out;
   }
-  // A 1.x electricity / crypto / currency widget -> the row bound to Aika's own plugin (null for
+  // A 1.x crypto / currency widget -> the row bound to Aika's own plugin (null for
   // another id). `names` = { c: { wid: 'BTC/USD' }, u: { wid: 'EUR/USD' } }, the display names of
   // the configured coins / pairs (the label snapshot; optional).
-  //   14 -> electricity/spot_price price   18 -> next_cheap   19 -> cheapest_hour (timestamps)
   //   15, 16, 17 (legacy) and 200..215 -> finance/crypto, instanceId String(id), price
   //   216..222 -> finance/currency, instanceId String(id), rate
   // names.cf / names.uf = { wid: {dp?, trim?} }: the number format of the 1.x coin / pair rows
@@ -357,11 +355,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function migrateAikaEntry(raw: any, names: any): any {
     const id = parseInt(raw.id, 10);
     let sel: any = null;
-    if (id === 14) {
-      sel = { plugin: AIKA_PLUGIN, category: 'electricity', item: 'spot_price', property: 'price', shape: 'n' };
-    } else if (id === 18 || id === 19) {
-      sel = { plugin: AIKA_PLUGIN, category: 'electricity', item: 'spot_price', property: id === 18 ? 'next_cheap' : 'cheapest_hour', shape: 't' };
-    } else if ((id >= 15 && id <= 17) || (id >= 200 && id <= 215)) {
+    if ((id >= 15 && id <= 17) || (id >= 200 && id <= 215)) {
       sel = { plugin: AIKA_PLUGIN, category: 'finance', item: 'crypto', instanceId: String(id), property: 'price', shape: 'n' };
     } else if (id >= 216 && id <= 222) {
       sel = { plugin: AIKA_PLUGIN, category: 'finance', item: 'currency', instanceId: String(id), property: 'rate', shape: 'n' };
@@ -416,15 +410,24 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.sel.fmt = fmt;
     return out;
   }
+  // A row bound to Aika's own (removed) electricity source -> an Empty slot of the same font,
+  // same position. Idempotent (an Empty slot is no such row); any other row is returned as is.
+  function migrateAikaElectricity(raw: any): any {
+    const sel = raw.sel;
+    if (!sel || sel.plugin !== AIKA_PLUGIN || sel.category !== 'electricity') { return raw; }
+    return { id: 0, font: normFont(raw.font) };
+  }
   // A 1.x entry -> its 2.0 form. Weather ids (see migrateWeatherEntry) become Weather plugin
-  // rows; electricity / crypto / currency ids (see migrateAikaEntry) rows of Aika's plugin; id
+  // rows; crypto / currency ids (see migrateAikaEntry) rows of Aika's plugin; the retired
+  // electricity ids 14, 18, 19 and rows of Aika's electricity source become EMPTY; id
   // 144+n (slot n of the old Plugins section) -> the plugin row of that selection, or EMPTY when
   // no selection is known for n. Anything else is returned as is.
   function migrateLegacyEntry(raw: any, legacy: any, names?: any): any {
     if (!raw || typeof raw !== 'object') { return raw; }
-    if (raw.id === 'p') { return migrateAikaFormat(migrateRainPreset(raw), names); }
+    if (raw.id === 'p') { return migrateAikaFormat(migrateRainPreset(migrateAikaElectricity(raw)), names); }
     const id = parseInt(raw.id, 10);
-    if (raw.id !== 'p' && (id === 14 || id === 18 || id === 19 || (id >= 15 && id <= 17) || (id >= 200 && id <= 222))) {
+    if (id === 14 || id === 18 || id === 19) { return { id: 0, font: normFont(raw.font) }; }
+    if (raw.id !== 'p' && ((id >= 15 && id <= 17) || (id >= 200 && id <= 222))) {
       const a = migrateAikaEntry(raw, names);
       if (a) { return a; }
     }
@@ -472,7 +475,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // ---- catalogue lookups and labels
 
-  // The upper-case category word of labels ("electricity" is ELECTR like the native entries).
+  // The upper-case category word of labels ("electricity" is abbreviated to ELECTR).
   function catWord(category: string): string {
     return category === 'electricity' ? 'ELECTR' : String(category).toUpperCase();
   }

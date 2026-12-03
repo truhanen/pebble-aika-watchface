@@ -366,23 +366,21 @@ test('an unknown id is labelled "Unknown #N"', () => {
   assert.ok(/Unknown #99/.test(m.root.innerHTML));
 });
 
-test('1.x electricity / crypto / currency widgets load as rows of Aika\'s plugin, with their label snapshot', () => {
+test('1.x crypto / currency widgets load as rows of Aika\'s plugin, with their label snapshot; electricity ones load as Empty', () => {
   const nm = { c: { 200: 'BTC/USD' }, u: { 216: 'EUR/USD' } };
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   cat.nm = nm;
   const m = mount([{ id: 14, ident: 'unit', font: 31 }, { id: 18, ident: 'unit', font: 5 }, { id: 200, ident: 'unit', font: 31 },
     { id: 216, ident: 'none', font: 31 }, { id: 16, ident: 'unit', font: 31 }], { catalogue: cat });
   const v = m.value();
-  assert.deepStrictEqual(v.map((e) => e.id), ['p', 'p', 'p', 'p', 'p']);
-  assert.deepStrictEqual(v.map((e) => [e.sel.plugin, e.sel.category, e.sel.item, e.sel.instanceId, e.sel.property, e.sel.shape]), [
-    [AIKA, 'electricity', 'spot_price', undefined, 'price', 'n'],
-    [AIKA, 'electricity', 'spot_price', undefined, 'next_cheap', 't'],
+  assert.deepStrictEqual(v.map((e) => e.id), [0, 0, 'p', 'p', 'p']);
+  assert.strictEqual(v[1].font, 5);
+  assert.deepStrictEqual(v.slice(2).map((e) => [e.sel.plugin, e.sel.category, e.sel.item, e.sel.instanceId, e.sel.property, e.sel.shape]), [
     [AIKA, 'finance', 'crypto', '200', 'price', 'n'],
     [AIKA, 'finance', 'currency', '216', 'rate', 'n'],
     [AIKA, 'finance', 'crypto', '16', 'price', 'n']]);
-  assert.strictEqual(v[1].font, 5);
   assert.strictEqual(v[3].ident, 'none');
-  assert.deepStrictEqual([0, 1, 2, 3].map((i) => m.label(i)), ['ELECTR Price', 'ELECTR Next cheap', 'FINANCE Price · BTC/USD', 'FINANCE Rate · EUR/USD']);
+  assert.deepStrictEqual([2, 3].map((i) => m.label(i)), ['FINANCE Price · BTC/USD', 'FINANCE Rate · EUR/USD']);
 });
 
 // -------------------------------------------------- 1.x plugin rows (id 144+n) migration

@@ -152,10 +152,10 @@ function openSectionFor(c, keyOrId) {
   return head;
 }
 
-test('no widgets: alt clock hidden; the Aika plugin electricity section is always there', () => {
+test('no widgets: alt clock hidden; the Aika plugin crypto & currency section is always there', () => {
   const c = render([]);
   openSectionFor(c, 'WidgetList');
-  assert.strictEqual(c.byId['heading-electricity'].shown, true);
+  assert.strictEqual(c.byId['heading-crypto'].shown, true);
   assert.strictEqual(c.byKey['SettingAltClockName'].shown, false);
   assert.strictEqual(c.byKey['WidgetList'].shown, true);
 });
@@ -187,12 +187,12 @@ test('rotating-group members gate settings', () => {
   assert.strictEqual(c.byKey['SettingAltClockName'].shown, true);
 });
 
-test('the Aika plugin electricity settings are always shown in their section, whatever is placed', () => {
+test('the Aika plugin crypto & currency lists are always shown in their section, whatever is placed', () => {
   [[], [3], [10]].forEach((ids) => {
     const c = render(ids);
-    assert.strictEqual(c.byId['heading-electricity'].shown, true);
-    openSectionFor(c, 'SettingElecQuietStart');
-    ['SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct', 'elec_cheap_floor', 'elec_cheap_ceiling']
+    assert.strictEqual(c.byId['heading-crypto'].shown, true);
+    openSectionFor(c, 'CryptoList');
+    ['CryptoList', 'CurrencyList']
       .forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
   });
 });
@@ -248,7 +248,7 @@ test('accordion: all section items collapsed on open; non-gated headings shown',
   const items = c.getAllItems();
   const firstHeading = items.filter((it) => it.config.type === 'heading')[0];
   assert.strictEqual(firstHeading.shown, true, 'first heading (Clock) visible');
-  assert.strictEqual(c.byId['heading-electricity'].shown, true, 'the plugin heading is always visible');
+  assert.strictEqual(c.byId['heading-crypto'].shown, true, 'the plugin heading is always visible');
   // Every non-heading, non-submit item starts hidden (nothing open).
   items.forEach((it) => {
     if (it.config.type !== 'heading' && it.config.type !== 'submit') {
@@ -266,41 +266,41 @@ test('accordion: submit (Save) stays visible while collapsed', () => {
 
 test('accordion: clicking a heading opens only that section', () => {
   const c = render([]);
-  openSectionFor(c, 'SettingElecCheapFactorPct');   // opens Electricity
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true, 'opened section item shown');
+  openSectionFor(c, 'CryptoList');   // opens Crypto & currency
+  assert.strictEqual(c.byKey['CryptoList'].shown, true, 'opened section item shown');
   assert.strictEqual(c.byKey['SettingHourlyVibe'].shown, false, 'other section stays collapsed');
 });
 
 test('accordion: opening a second section closes the first (one open at a time)', () => {
   const c = render([]);
-  openSectionFor(c, 'SettingElecCheapFactorPct');    // Electricity open
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
-  openSectionFor(c, 'SettingHourlyVibe');   // Clock open -> Electricity closes
+  openSectionFor(c, 'CryptoList');    // Crypto & currency open
+  assert.strictEqual(c.byKey['CryptoList'].shown, true);
+  openSectionFor(c, 'SettingHourlyVibe');   // Clock open -> Crypto & currency closes
   assert.strictEqual(c.byKey['SettingHourlyVibe'].shown, true);
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false, 'previously-open section closed');
+  assert.strictEqual(c.byKey['CryptoList'].shown, false, 'previously-open section closed');
 });
 
 test('accordion: clicking an open heading again collapses it', () => {
   const c = render([]);
-  openSectionFor(c, 'SettingElecCheapFactorPct');   // open
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, true);
-  openSectionFor(c, 'SettingElecCheapFactorPct');   // toggle closed
-  assert.strictEqual(c.byKey['SettingElecCheapFactorPct'].shown, false);
+  openSectionFor(c, 'CryptoList');   // open
+  assert.strictEqual(c.byKey['CryptoList'].shown, true);
+  openSectionFor(c, 'CryptoList');   // toggle closed
+  assert.strictEqual(c.byKey['CryptoList'].shown, false);
 });
 
 test('accordion: chevron flips ▸ -> ▾ when a section opens', () => {
   const c = render([]);
-  const w = c.byId['heading-electricity'];
-  openSectionFor(c, 'SettingHourlyVibe');  // Electricity collapsed
+  const w = c.byId['heading-crypto'];
+  openSectionFor(c, 'SettingHourlyVibe');  // Crypto & currency collapsed
   assert.match(w.$manipulatorTarget.innerHTML, /▸/, 'collapsed shows ▸');
-  openSectionFor(c, 'SettingElecCheapFactorPct');   // Electricity open
+  openSectionFor(c, 'CryptoList');   // Crypto & currency open
   assert.match(w.$manipulatorTarget.innerHTML, /▾/, 'open shows ▾');
 });
 
-test('accordion: Widgets & alarms is a single group (8 rows, not split by sub-labels)', () => {
+test('accordion: Widgets & alarms is a single group (7 rows, not split by sub-labels)', () => {
   const c = render([]);
   const headings = c.getAllItems().filter((it) => it.config.type === 'heading');
-  assert.strictEqual(headings.length, 8, 'exactly 8 accordion heading rows (8 sections 1:1)');
+  assert.strictEqual(headings.length, 7, 'exactly 7 accordion heading rows (7 sections 1:1)');
   const head = openSectionFor(c, 'WidgetListCenter');
   assert.strictEqual(head.config.defaultValue, 'Widgets & alarms',
     'the lists open under the "Widgets & alarms" heading, not a sub-label');
@@ -321,8 +321,7 @@ test('accordion: custom-component sections collapse (widgetList/cryptoList/... h
   assert.strictEqual(c.byKey['CryptoList'].shown, false);
   assert.strictEqual(c.byKey['CurrencyList'].shown, false);
   // Sections AFTER the first custom component must also collapse (the abort left
-  // Electricity..Data Refresh stuck visible).
-  assert.strictEqual(c.byKey['SettingElecQuietStart'].shown, false, 'Electricity collapses (after widgetList)');
+  // Crypto..Data Refresh stuck visible).
   assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, false, 'Data Refresh collapses');
 });
 

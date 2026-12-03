@@ -9,9 +9,10 @@ const { JSDOM } = require('jsdom');
 const component = require('../src/pkjs/config_widget_list');
 
 const WEATHER = '00000000-0000-0000-0001-000000000002';
+const SPOT = '3240b8ae-14fb-48ee-a1c0-690bd6dd2bfc';   // the separate spot price plugin (not Aika's own)
 const AIKA = '55a7038e-c87b-432a-8816-50108f72670c';   // Aika's own plugin (= package.json pebble.uuid)
 // Weather (multi-instance location: temperature / high / low / UV numeric, condition icon, an
-// hourly series), Phone, Calendar (timestamp), Aika's electricity (value + timestamp), a
+// hourly series), Phone, Calendar (timestamp), the spot price plugin's electricity (value + timestamp), a
 // preferences source (never listed) and a series-only item (no usable reading).
 const SAMPLE_CATALOGUE = {
   v: 2,
@@ -22,7 +23,7 @@ const SAMPLE_CATALOGUE = {
       n: [{ i: 'u-jkl', n: 'Jyväskylä' }, { i: 'u-hki', n: 'Helsinki' }] }] }] },
     { c: 'phone', p: [{ u: 'phone-uuid', n: 'Phone', i: [{ i: 'phone_state', s: [['battery_level', 'n']] }] }] },
     { c: 'calendar', p: [{ u: 'cal-uuid', n: 'Calendar', i: [{ i: 'event', s: [['starts_at', 't']] }] }] },
-    { c: 'electricity', p: [{ u: AIKA, n: 'Aika', i: [{ i: 'spot_price', s: [['price', 'n'], ['next_cheap', 't']] }] }] },
+    { c: 'electricity', p: [{ u: SPOT, n: 'Spot price', i: [{ i: 'spot_price', s: [['price', 'n'], ['next_cheap', 't']] }] }] },
     { c: 'finance', p: [{ u: AIKA, n: 'Aika', i: [
       { i: 'crypto', m: 1, s: [['price', 'n']], n: [{ i: '200', n: 'BTC/USD' }, { i: '201', n: 'ETH/USD' }] },
       { i: 'currency', m: 1, s: [['rate', 'n']], n: [{ i: '216', n: 'EUR/USD' }] }] }] },

@@ -23,9 +23,9 @@
 #define WL_RETIRED_RAIN_FIRST_ID   40   // 40..44: the max-rain weather windows
 #define WL_RETIRED_RAIN_LAST_ID    44
 #define WL_RETIRED_DATE_ID   4     // the old DATE widget, replaced by 26..34
-// Retired with the move of electricity, crypto and currency into Aika's own phone plugin (their
-// successors are plugin rows with Aika's uuid; the phone migrates saved lists, the watch drops
-// these ids): 14, 15, 16, 17, 18, 19 inside the range, 200..222 above it.
+// Retired: electricity (the phone migrates saved lists to Empty slots) and, with the move into
+// Aika's own phone plugin, crypto and currency (successors are plugin rows with Aika's uuid; the
+// phone migrates saved lists, the watch drops these ids): 14, 15, 16, 17, 18, 19 inside the range, 200..222 above it.
 #define WL_RETIRED_ELEC_PRICE_ID  14
 #define WL_RETIRED_CRYPTO_FIRST_ID 15   // 15, 16, 17 (legacy crypto ids)
 #define WL_RETIRED_CRYPTO_LAST_ID  17

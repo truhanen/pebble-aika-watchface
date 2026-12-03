@@ -24,7 +24,7 @@ export interface WidgetListsResult {
   dropped: number;                  // distinct selections that did not fit the 32 plugin slots
 }
 
-// Aika's own plugin reads its settings (coin / pair lists, electricity parameters) from one
+// Aika's own plugin reads its settings (coin / pair lists) from one
 // localStorage key; see plugin_config.ts. `settings` = the Clay settings (flat messageKey -> value).
 export function writePluginConfig(settings: any, store: KeyValueStore): void {
   store.setItem(PLUGIN_CONFIG_KEY, serializePluginConfig(buildPluginConfig(settings)));

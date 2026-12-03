@@ -36,7 +36,7 @@ test('a missing part reads "--"; both missing, or more than 11 bytes -> "--" for
   const sel = P.normalizeSelection(base);
   assert.strictEqual(P.resultFor(0, sel, envOf({ high: nv(8) })).value, '--/8');
   assert.strictEqual(P.resultFor(0, sel, envOf({ low: nv(1) })).value, '1/--');
-  assert.deepStrictEqual(P.resultFor(0, sel, envOf({})), P.noData(0));
+  assert.deepStrictEqual(P.resultFor(0, sel, envOf({})), P.emptyResult(0));   // both absent: the plugin has nothing
   const wide = P.normalizeSelection(Object.assign({}, base, { fmt: { dp: 3 } }));
   assert.deepStrictEqual(P.resultFor(0, wide, envOf({ low: nv(-12.3456), high: nv(-100.5) })), P.noData(0));   // "-12.346/-100.500" > 11
   assert.strictEqual(P.resultFor(0, wide, envOf({ low: nv(1.5), high: nv(2) })).value, '1.500/2.000');         // 11 bytes: fits

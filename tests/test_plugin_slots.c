@@ -23,6 +23,15 @@ int main(void) {
   assert(PluginSlots_get(slots, 1) == NULL);          // never received
   assert(PluginSlots_get(slots, 32) == NULL);         // out of range
 
+  // an EMPTY value (the plugin had nothing) is a received slot: get() is non-NULL, so no cold poll
+  assert(PluginSlots_parse("4" US "" US "" US "0" US "", slots) == 1);
+  assert(PluginSlots_get(slots, 4) == &slots[4]);
+  assert(slots[4].value[0] == '\0' && slots[4].unit[0] == '\0' && slots[4].kind == PLUGIN_KIND_NUMBER && !slots[4].has_raw);
+  // ...also as the last record of a message (the phone ends it with the empty raw field)
+  assert(PluginSlots_parse("0" US "1" US "" US "0" US "" US "31" US "" US "" US "0" US "", slots) == 2);
+  assert(PluginSlots_get(slots, 31) == &slots[31] && slots[31].value[0] == '\0');
+  assert(strcmp(slots[0].value, "1") == 0);
+
   // unused tail bytes are zero, so persisted blobs are deterministic
   {
     PluginSlot dirty[PLUGIN_SLOT_COUNT];

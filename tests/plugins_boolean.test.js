@@ -52,7 +52,7 @@ test('resultFor: boolean -> On / Off, no unit, raw 1 / 0; missing or non-boolean
   const sel = P.normalizeSelection(SEL);
   assert.deepStrictEqual(P.resultFor(2, sel, envOf({ dnd: { boolean: { value: true } } })), { slot: 2, value: 'On', unit: '', raw: '1' });
   assert.deepStrictEqual(P.resultFor(2, sel, envOf({ dnd: { boolean: { value: false } } })), { slot: 2, value: 'Off', unit: '', raw: '0' });
-  assert.deepStrictEqual(P.resultFor(2, sel, envOf({})), P.noData(2));
+  assert.deepStrictEqual(P.resultFor(2, sel, envOf({})), P.emptyResult(2));   // absent property: empty
   assert.deepStrictEqual(P.resultFor(2, sel, envOf({ dnd: { boolean: { value: 'yes' } } })), P.noData(2));
   assert.deepStrictEqual(P.resultFor(2, sel, envOf({ dnd: { numericValue: { value: 1 } } })), P.noData(2));
   const rec = P.packPluginData([P.resultFor(2, sel, envOf({ dnd: { boolean: { value: true } } }))]).split('\x1f');

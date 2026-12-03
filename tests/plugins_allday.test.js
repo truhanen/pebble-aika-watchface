@@ -39,7 +39,7 @@ test('resultFor: an all-day event sends the date mark (whatever the time zone), 
   assert.strictEqual(P.resultFor(0, f, env({ starts_at: ts(INDEPENDENCE_DAY_UTC), all_day: flag(true) })).value, 'D3120261206');
   assert.strictEqual(P.resultFor(0, sel, env({ starts_at: ts(1781787680), all_day: flag(false) })).value, 'T1781787680');
   assert.strictEqual(P.resultFor(0, sel, env({ starts_at: ts(1781787680) })).value, 'T1781787680', 'no all_day property: as before');
-  assert.deepStrictEqual(P.resultFor(0, sel, env({ all_day: flag(true) })), P.noData(0));
+  assert.deepStrictEqual(P.resultFor(0, sel, env({ all_day: flag(true) })), P.emptyResult(0));   // no start property: the plugin has nothing
 });
 
 test('a timestamp selection also subscribes to all_day', () => {

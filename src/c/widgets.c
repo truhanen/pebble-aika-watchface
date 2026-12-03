@@ -391,6 +391,7 @@ static bool value_plugin(const WidgetCtx *c, char *buf, size_t n) {
   PluginSlot *s = Plugin_find(c->id);
   if (s && s->kind == PLUGIN_KIND_DATE && format_plugin_date(s, buf, n)) { return true; }
   if (s && s->kind == PLUGIN_KIND_TIME && format_plugin_time(s, buf, n)) { return true; }
+  if (s && s->value[0] == '\0') { return false; }   // the plugin had nothing: draw nothing
   snprintf(buf, n, "%s", s ? s->value : "--");
   return true;
 }

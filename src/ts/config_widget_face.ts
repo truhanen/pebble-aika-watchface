@@ -691,6 +691,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const rec = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv[key] : undefined;
     const iconSlot = sel.shape === 'i' || sel.shape === 'icon';
     let value = '--', unit = '';
+    if (rec && typeof rec.value === 'string' && rec.value === '') {
+      // the plugin answered without the selected reading: the watch draws nothing
+      return fvBuild('', '', null, true, ident, false);
+    }
     if (rec && typeof rec.value === 'string' && rec.value !== '') {
       value = rec.value;
       unit = typeof rec.unit === 'string' ? rec.unit : '';

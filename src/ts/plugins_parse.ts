@@ -337,6 +337,12 @@ export function noData(slot: number): PluginResult {
   return { slot: slot, value: NO_DATA, unit: '' };
 }
 
+// The plugin answered but has nothing for the slot (no instance, no such property): an EMPTY
+// value, no unit. The watch draws nothing, yet the slot counts as received (no cold polling).
+export function emptyResult(slot: number): PluginResult {
+  return { slot: slot, value: '', unit: '' };
+}
+
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 // Base64 (padding optional, whitespace ignored) -> bytes, or null on any other character.
@@ -520,12 +526,18 @@ function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
 }
 
 // The slot's result for a selection, read from the fetched envelope: formatted value
-// + unit, or "--" / "" when the instance, property or shape is missing. A timestamp selection
+// + unit; EMPTY (emptyResult) when the plugin answered without the selected instance or
+// property; "--" when the property is there but unusable (wrong shape, unformattable). A timestamp selection
 // carries "T<epoch>" (timestampValue), formatted on the watch. A numeric selection with an iconProperty also carries that
 // property's icon when it decoded (else the slot is a plain value slot).
 export function resultFor(slot: number, sel: PluginSelection, envelope: any, nowS?: number): PluginResult {
   const inst = pickInstance(envelope, sel.instanceId);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
+  if (!prop) {
+    // "first/second" still shows the second reading when only the first is absent
+    const p2 = (sel.property2 && sel.shape === undefined && inst && inst.properties) ? inst.properties[sel.property2] : undefined;
+    if (!p2) { return emptyResult(slot); }
+  }
   if (sel.shape === 's') {
     const st = sel.stat ? seriesStat(prop, sel.stat, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) : null;
     const text = st ? formatValue(st.value, sel.fmt) : NO_DATA;

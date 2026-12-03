@@ -288,6 +288,15 @@ test('plugin icon size: 46 in an XL or bigger font (also via the list default); 
   assert.strictEqual(k.value, '7');
 });
 
+test('a baked EMPTY value (the plugin had nothing) draws nothing; a slot never baked still reads "--"', () => {
+  const row = prow(TEMP, 'unit', 11);
+  const cat = catOf([[row, { value: '', unit: '' }]]);
+  const e = faceValue(row, NOW, O24, cat);
+  assert.strictEqual(e.value, '');
+  assert.strictEqual(e.unit, '');
+  assert.strictEqual(faceValue(row, NOW, O24, { v: 2, c: [], lv: {} }).value, '--');
+});
+
 test('faceSelKey equals config_widget_dialog selKey(placedSel(row, def)) for a range of rows', () => {
   const sels = [
     TEMP, COND,

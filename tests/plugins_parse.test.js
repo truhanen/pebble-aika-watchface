@@ -78,13 +78,13 @@ test('truncateUtf8 never splits a character', () => {
   assert.strictEqual(P.truncateUtf8('abcdef', 3), 'abc');
 });
 
-test('resultFor reads the chosen instance; missing data -> "--"', () => {
+test('resultFor reads the chosen instance; missing instance / property -> empty, unusable -> "--"', () => {
   const sel = { category: 'weather', item: 'location', property: 'temperature', instanceId: 'bbb' };
   assert.deepStrictEqual(P.resultFor(3, sel, env), { slot: 3, value: '-4', unit: '°C', raw: '-4' });
   assert.deepStrictEqual(P.resultFor(0, { category: 'weather', item: 'location', property: 'temperature' }, env),
     { slot: 0, value: '18.3', unit: '°C', raw: '18.3' });
-  assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'nope' }, env), P.noData(1));
-  assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'temperature', instanceId: 'zzz' }, env), P.noData(1));
+  assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'nope' }, env), P.emptyResult(1));   // the plugin answered without it: empty
+  assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'temperature', instanceId: 'zzz' }, env), P.emptyResult(1));
   assert.deepStrictEqual(P.resultFor(1, sel, { instances: [{ instanceId: 'bbb', properties: { temperature: { shortText: { text: '1' } } } }] }), P.noData(1));
 });
 
@@ -249,7 +249,7 @@ test('resultFor an icon selection: ICON_MARK value + decoded bitmap; missing ico
   assert.strictEqual(r.unit, '');
   assert.strictEqual(r.icon.width, 23);
   assert.deepStrictEqual(r.icon.pixels, px23);
-  assert.deepStrictEqual(P.resultFor(3, ICON_SEL, { instances: [{ instanceId: 'i1', properties: {} }] }), P.noData(3));
+  assert.deepStrictEqual(P.resultFor(3, ICON_SEL, { instances: [{ instanceId: 'i1', properties: {} }] }), P.emptyResult(3));
   assert.deepStrictEqual(P.resultFor(3, ICON_SEL, iconEnv(px23.slice(5), pal, 23, 23)), P.noData(3));
   // an icon slot's PluginData record is just the marker
   const packed = P.packPluginData([r]).split('\x1f');
@@ -360,7 +360,7 @@ test('timestamp selections: shape t survives parse, resultFor sends T<epoch> wit
   const mk = (v) => ({ instances: [{ instanceId: '1', properties: { next_cheap: { timestamp: { value: v } } } }] });
   assert.deepStrictEqual(P.resultFor(2, sel, mk(1781787680)), { slot: 2, value: 'T1781787680', unit: '' });
   assert.deepStrictEqual(P.resultFor(2, sel, mk('soon')), P.noData(2));
-  assert.deepStrictEqual(P.resultFor(2, sel, { instances: [{ instanceId: '1', properties: {} }] }), P.noData(2));
+  assert.deepStrictEqual(P.resultFor(2, sel, { instances: [{ instanceId: '1', properties: {} }] }), P.emptyResult(2));
   // on the wire, in the slot's record
   assert.deepStrictEqual(P.packPluginData([P.resultFor(2, sel, mk(1781787680))]).split('\x1f').slice(10, 15), ['2', 'T1781787680', '', '0', '']);
   // a timestamp with an icon property carries the icon flag
@@ -407,4 +407,16 @@ test('trimDigits: drops leading digits and the orphaned separator, keeps zeros, 
   assert.strictEqual(P.trimDigits('1.160', 4), '--');
   assert.strictEqual(P.trimDigits('1.160', 0), '1.160');
   assert.strictEqual(P.trimDigits('1.160', -2), '1.160');
+});
+
+test('empty result: absent instance / property is an empty value (still a received slot); unusable data stays "--"', () => {
+  const sel = { category: 'notifications', item: 'latest', property: 'text', shape: 'x' };
+  assert.deepStrictEqual(P.emptyResult(4), { slot: 4, value: '', unit: '' });
+  assert.deepStrictEqual(P.resultFor(4, sel, { instances: [] }), P.emptyResult(4));    // the envelope arrives with no instances
+  assert.deepStrictEqual(P.resultFor(4, sel, {}), P.emptyResult(4));
+  assert.deepStrictEqual(P.resultFor(4, { category: 'c', item: 'i', property: 'p' }, { instances: [{ instanceId: 'a', properties: { p: { numericValue: {} } } }] }), P.noData(4));   // malformed
+  // the wire record carries the empty value and unit; an empty result is real data (no "failed fetch" retry)
+  assert.deepStrictEqual(P.packPluginData([P.emptyResult(1)]).split('\x1f').slice(5, 10), ['1', '', '', '0', '']);
+  assert.strictEqual(P.allNoData([P.emptyResult(0)]), false);
+  assert.strictEqual(P.allNoData([P.noData(0)]), true);
 });

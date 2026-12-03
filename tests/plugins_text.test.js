@@ -157,7 +157,7 @@ test('resultFor: shortText / longText selections read the text, no unit, no raw;
   assert.deepStrictEqual(P.resultFor(1, l, env), { slot: 1, value: 'Rain shower', unit: '' });
   assert.deepStrictEqual(P.resultFor(2, x, envOf({ desc: { longText: { text: 'only long' } } })), P.noData(2));   // the chosen shape is absent
   assert.deepStrictEqual(P.resultFor(2, x, envOf({ desc: { shortText: { text: '' } } })), P.noData(2));
-  assert.deepStrictEqual(P.resultFor(2, x, envOf({})), P.noData(2));
+  assert.deepStrictEqual(P.resultFor(2, x, envOf({})), P.emptyResult(2));
   const withIcon = P.normalizeSelection({ plugin: 'P', category: 'c', item: 'i', property: 'desc', shape: 'x', iconProperty: 'ico' });
   const px = Array.from({ length: 23 * 12 }, (_, i) => i % 3);
   const b64 = (a) => Buffer.from(a).toString('base64');

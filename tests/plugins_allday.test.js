@@ -113,3 +113,10 @@ test('textValue never yields a date mark (a text "D2620261206" gets a trailing s
   assert.strictEqual(P.textValue('D2620261206'), 'D262026120 ');
   assert.strictEqual(P.textValue('D262026120x'), 'D262026120x');
 });
+
+test('resultFor: an all-day end at UTC midnight (exclusive) shows the last day of the event', () => {
+  const sel = { category: 'calendar', item: 'event', property: 'ends_at', shape: 't' };
+  assert.strictEqual(P.resultFor(0, sel, env({ ends_at: ts(INDEPENDENCE_DAY_UTC + 86400), all_day: flag(true) })).value, 'D2620261206');
+  const start = { category: 'calendar', item: 'event', property: 'starts_at', shape: 't' };
+  assert.strictEqual(P.resultFor(0, start, env({ starts_at: ts(INDEPENDENCE_DAY_UTC), all_day: flag(true) })).value, 'D2620261206', 'a start is not shifted');
+});

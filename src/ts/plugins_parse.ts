@@ -538,7 +538,10 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     const ts = prop ? (prop as any).timestamp : undefined;
     const ad = inst && inst.properties ? inst.properties[ALL_DAY] : undefined;
     const allDay = !!ad && !!(ad as any).boolean && (ad as any).boolean.value === true;
-    const text = ts ? (allDay ? allDayValue(ts.value, sel.dfmt) : timestampValue(ts.value)) : NO_DATA;
+    // An all-day end is exclusive (Android's DTEND = midnight after the last day): an end property at
+    // exact UTC midnight shows the day before, the event's last day.
+    const endMidnight = allDay && /end/i.test(sel.property) && typeof ts.value === 'number' && ts.value > DAY_S && ts.value % DAY_S === 0;
+    const text = ts ? (allDay ? allDayValue(endMidnight ? ts.value - DAY_S : ts.value, sel.dfmt) : timestampValue(ts.value)) : NO_DATA;
     if (text === NO_DATA) { return noData(slot); }
     const tres: PluginResult = { slot: slot, value: text, unit: '' };
     const ticon = iconOf(inst, sel);

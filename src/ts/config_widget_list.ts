@@ -2677,7 +2677,7 @@ const widgetListComponent = {
     '.wd-note{display:none;margin:.2rem 0;font-size:.8rem;color:#f0c674}' +
     '.wd-note-on{display:block}' +
     '.wd-note-bad{color:#ff8a80}' +
-    '.wd-now{margin:.1rem 0 .25rem;color:#bbb;font-size:.72rem}' +
+    '.wd-now{margin:.1rem 0 .25rem 3.9rem;color:#bbb;font-size:.72rem}' +
     '.wd-drow{display:flex;align-items:flex-start;margin:.15rem 0}' +
     '.wd-dlbl{flex:0 0 3.9rem;padding-top:.4rem;color:#bbb;font-size:.78rem}' +
     '.wd-chips{display:flex;flex-wrap:wrap;flex:1 1 0;min-width:0;max-width:100%}' +

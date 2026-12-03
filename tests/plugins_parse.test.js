@@ -398,3 +398,13 @@ test('a timestamp selection keeps its iconProperty and the result carries the de
   // an icon selection never has a second icon
   assert.strictEqual(P.parseSelections(JSON.stringify([Object.assign({}, S, { shape: 'icon' })]))[0].iconProperty, undefined);
 });
+
+test('trimDigits: drops leading digits and the orphaned separator, keeps zeros, over-trimming gives --', () => {
+  assert.strictEqual(P.trimDigits('1.160', 1), '160');
+  assert.strictEqual(P.trimDigits('1.160', 2), '60');
+  assert.strictEqual(P.trimDigits('1.060', 1), '060');
+  assert.strictEqual(P.trimDigits('1234.56', 2), '34.56');
+  assert.strictEqual(P.trimDigits('1.160', 4), '--');
+  assert.strictEqual(P.trimDigits('1.160', 0), '1.160');
+  assert.strictEqual(P.trimDigits('1.160', -2), '1.160');
+});

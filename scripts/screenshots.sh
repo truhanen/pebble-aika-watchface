@@ -40,8 +40,6 @@
 #                           `A B | C D` = group A B at the top, C D at the bottom, `empty`
 #                           spacers added automatically (autopad in the python helper)
 #   rain A B C D E        (no-op: the built-in rain widgets were removed; see the TODO in the python helper)
-#   crypto WID,LABEL,VALUE ...      CryptoData slots (wid 200..215), e.g. 200,BTC/USD,62
-#   currency WID,LABEL,VALUE ...    CurrencyData slots (wid 216..222), e.g. 216,EUR/USD,1.08
 #   colors 0xFG 0xBG      time colour and background colour (SettingColorTime/BG)
 #   delay CS              overview GIF frames only: frame delay in 1/100 s
 #   clock HHMM            overview GIF frames only: this frame shows HH:MM:00 and the running
@@ -158,8 +156,6 @@ color3 night"
 
 GIFFRAMES=$(cat <<'EOF'
 gifdefaults
-crypto 200,BTC/USD,62
-currency 216,EUR/USD,1.08
 gifeach
 rain 0 0 0 0 40
 frame still
@@ -325,8 +321,6 @@ INFO = {0: (0, 0, None), 2: (1, 1, '%'), 3: (1, 0, None), 5: (1, 0, None), 6: (1
         40: (1, 1, 'mm/h'), 41: (1, 1, 'hi mm/3 h'), 42: (1, 1, 'hi mm/6 h'),
         43: (1, 1, 'hi mm/9 h'), 44: (1, 1, 'hi mm/12 h')}
 for w in range(26, 35): INFO[w] = (1, 0, None)
-for w in range(200, 216): INFO[w] = (1, 0, 'BTC/USD')   # crypto / currency: a fraction label
-for w in range(216, 223): INFO[w] = (1, 0, 'EUR/USD')
 def center_offset(outer, inner):
   d = outer - inner
   return d // 2 if d >= 0 else -((-d + 1) // 2)
@@ -421,12 +415,6 @@ apply_line() {
     clock)   ;;   # handled by the GIF loop before the frame is applied
     colors)  send_int SettingColorTime=$((${rest% *})) SettingColorBG=$((${rest#* })) ;;
     sleep)   send_int TestSleepMin="${rest% *}" TestDeepSleepMin="${rest#* }" ;;
-    crypto|currency)
-             # "WID,LABEL,VALUE ..." -> the phone's wid<US>label<US>value<US>... string
-             local key=CryptoData packed="" t
-             [ "$kw" = currency ] && key=CurrencyData
-             for t in $rest; do packed+="${packed:+$'\x1f'}${t//,/$'\x1f'}"; done
-             "$EMU" string "$key=$packed" ;;
     int)     # shellcheck disable=SC2086
              send_int $rest ;;
     left|right|center)

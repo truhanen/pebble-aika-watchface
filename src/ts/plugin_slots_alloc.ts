@@ -13,11 +13,9 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, selHasIcon, iconPxFor, normFont, ICON_PX_LARGE, migrateLegacyList, fmtFromLegacy, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { cleanSel, selKey, collectSels, selHasIcon, iconPxFor, normFont, ICON_PX_LARGE, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
-import { normalizeRows as normalizeCoinRows, labelFor as coinLabel } from './crypto_parse';
-import { normalizeRows as normalizeCurrencyRows, labelFor as pairLabel } from './currency_parse';
 
 // A row selection -> the phone-side stored form (shape 'icon' / 't' / 'b' / 'x' / 'l' / 's' + stat / absent = numeric, no label).
 export function toStoredSelection(sel: any): PluginSelection {
@@ -124,42 +122,6 @@ export function allocatePluginSlots(lists: any[], prev: (PluginSelection | null)
 
 export const LIST_KEYS = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'];
 
-// The display names of the configured coins / pairs ({ c: { wid: 'BTC/USD' }, u: { wid: 'EUR/USD' } }
-// from the Clay CryptoList / CurrencyList), the label snapshots of the migrated 1.x
-// crypto / currency rows (migrateAikaEntry in config_widget_dialog.ts), plus the number format
-// the rows' 1.x precision / trim become ({ cf: { wid: {dp?, trim?} }, uf: ... }, only for rows that
-// still carry p / t: legacyFormats).
-export function legacyNames(stored: any): { c: Record<string, string>; u: Record<string, string>; cf: Record<string, any>; uf: Record<string, any> } {
-  const out = { c: {} as Record<string, string>, u: {} as Record<string, string>, cf: {} as Record<string, any>, uf: {} as Record<string, any> };
-  if (!stored || typeof stored !== 'object') { return out; }
-  normalizeCoinRows(stored.CryptoList).forEach((r) => { out.c[String(r.wid)] = coinLabel(r); });
-  normalizeCurrencyRows(stored.CurrencyList).forEach((r) => { out.u[String(r.wid)] = pairLabel(r); });
-  out.cf = legacyFormats(stored.CryptoList);
-  out.uf = legacyFormats(stored.CurrencyList);
-  return out;
-}
-
-// { wid: {dp?, trim?} } from the raw coin / pair rows that still hold the 1.x `p` / `t` fields.
-function legacyFormats(rows: any): Record<string, any> {
-  const out: Record<string, any> = {};
-  (Array.isArray(rows) ? rows : []).forEach((r: any) => {
-    if (!r || typeof r !== 'object' || (r.p === undefined && r.t === undefined)) { return; }
-    const f = fmtFromLegacy(r.p, r.t);
-    if (f) { out[String(parseInt(r.wid, 10))] = f; }
-  });
-  return out;
-}
-
-// Drops the 1.x precision / trim fields of the raw coin / pair rows once the widgets carry the
-// format; true when any row had one.
-function dropLegacyFormats(rows: any): boolean {
-  let changed = false;
-  (Array.isArray(rows) ? rows : []).forEach((r: any) => {
-    if (r && typeof r === 'object' && (r.p !== undefined || r.t !== undefined)) { delete r.p; delete r.t; changed = true; }
-  });
-  return changed;
-}
-
 // Widget 38 (Bluetooth) was an icon-only widget with no identifier switch, so every saved row of
 // it stores ident 'icon'; it is a boolean now (On / Off + the rune) and 'icon' means Value + icon.
 // Once, when the 2.0 phone app first runs (the caller keeps the done flag), such rows become 'iconly'
@@ -180,24 +142,21 @@ export function migrateBluetoothRune(stored: any): boolean {
   return changed;
 }
 
-// Migrates 1.x plugin rows (id 144+n), weather widgets and crypto / currency
-// widgets (the electricity ones become Empty) of a clay-settings object to plugin rows, in place.
+// Migrates 1.x plugin rows (id 144+n) and weather widgets of a clay-settings object to plugin rows,
+// in place; the electricity / crypto / currency widgets and the rows of Aika's former own plugin
+// become Empty.
 // The slot-n selections come from the 1.x PluginList value when it is there, else from
 // `selections` (plugin_selections). Removes the obsolete PluginList key. Returns whether
 // anything changed. Idempotent.
 export function migrateClaySettings(stored: any, selections: (PluginSelection | null)[]): boolean {
   if (!stored || typeof stored !== 'object') { return false; }
   const legacy: any = (Array.isArray(stored.PluginList) && stored.PluginList.length > 0) ? stored.PluginList : selections;
-  const names = legacyNames(stored);
   let changed = false;
   LIST_KEYS.forEach((k) => {
     if (!Array.isArray(stored[k])) { return; }
-    const r = migrateLegacyList(stored[k], legacy, names);
+    const r = migrateLegacyList(stored[k], legacy);
     if (r.changed) { stored[k] = r.list; changed = true; }
   });
   if (stored.PluginList !== undefined) { delete stored.PluginList; changed = true; }
-  // the rows' precision / trim live on the widgets now (sel.fmt); dropping them keeps this idempotent
-  if (dropLegacyFormats(stored.CryptoList)) { changed = true; }
-  if (dropLegacyFormats(stored.CurrencyList)) { changed = true; }
   return changed;
 }

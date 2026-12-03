@@ -7,8 +7,8 @@
  * we'll give them numbers so that we can index them in settings.
  * Retired and unused ids: 4 (the old DATE widget), 7 / 8 / 13 / 37 / 40..44 (the built-in weather
  * and rain widgets, replaced by plugin rows of the phone's Weather plugin), 23 (Tuya LEDs),
- * 14 / 18 / 19 (electricity; the phone migrates them to Empty slots, a separate plugin provides the data) and
- * 15..17 / 200..222 (crypto, currency): Aika's own phone plugin serves these now,
+ * 14 / 15..19 / 200..222 (electricity, crypto, currency; the phone migrates them to Empty slots, separate
+ * phone plugins provide the data),
  * 39 (Battery %). See widget_list.h.
  */
 typedef enum {

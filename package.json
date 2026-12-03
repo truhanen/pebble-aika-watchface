@@ -18,55 +18,8 @@
     "uuid": "55a7038e-c87b-432a-8816-50108f72670c",
     "sdkVersion": "3",
     "usesPermissions": [
-      "Location",
-      {
-        "name": "Internet",
-        "parameters": {
-          "domains": [
-            "api.coingecko.com",
-            "open.er-api.com"
-          ]
-        }
-      }
+      "Location"
     ],
-    "plugin": {
-      "description": "Aika's phone-side data sources: crypto prices (CoinGecko) and currency rates (ExchangeRate-API). The coins and currency pairs are configured on Aika's settings page.",
-      "script": "plugin.js",
-      "sources": [
-        {
-          "category": "finance",
-          "items": [
-            "crypto"
-          ],
-          "properties": {
-            "name": [
-              "shortText"
-            ],
-            "price": [
-              "numericValue"
-            ]
-          },
-          "supportsMultiple": true,
-          "suggestedRefreshIntervalSec": 240
-        },
-        {
-          "category": "finance",
-          "items": [
-            "currency"
-          ],
-          "properties": {
-            "name": [
-              "shortText"
-            ],
-            "rate": [
-              "numericValue"
-            ]
-          },
-          "supportsMultiple": true,
-          "suggestedRefreshIntervalSec": 3600
-        }
-      ]
-    },
     "enableMultiJS": true,
     "targetPlatforms": [
       "emery"
@@ -159,15 +112,11 @@
     }
   },
   "devDependencies": {
-    "esbuild": "^0.28.2",
     "jsdom": "^30.0.0",
     "typescript": "^6.0.3"
   },
   "scripts": {
-    "build:plugin": "tsc && esbuild src/pkjs/plugin/index.js --bundle --format=iife --target=es5 --outfile=plugin.js",
-    "build": "npm run build:plugin",
     "typecheck": "tsc --noEmit",
-    "pretest": "npm run build:plugin",
     "test": "node --test tests/*.test.js && npm run test:c",
     "test:c": "bash tests/run_c_tests.sh"
   }

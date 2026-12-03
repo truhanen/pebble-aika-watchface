@@ -209,7 +209,7 @@ static void main_window_unload(Window *window) {
 
 
 // Widgets whose data comes from the phone JS on the shared poll: the plugin slots (the phone
-// app's plugins, Aika's own included).
+// app's plugins).
 static bool isPhoneDataWidget(WidgetType w) {
   return Plugin_isWid((uint8_t)w);
 }
@@ -266,7 +266,7 @@ void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   }
 
   // One watch-driven request per configured interval serves ALL phone-fetched
-  // data (the plugin slots, Aika's own plugin's crypto / currency included).
+  // data (the plugin slots).
   // This is the documented Pebble pattern: the tick service is always running and the
   // AppMessage wakes the phone JS out of power-save. The JS side throttles and sends only
   // on change, so a short interval does not over-fetch slow sources.
@@ -413,7 +413,7 @@ static void init() {
   // a phone plugin: free its space. Deleting an absent key is a no-op.
   persist_delete(223);
   // Likewise the electricity table (310..312), crypto (313) and currency (316) blobs: those sources are
-  // phone plugins now. Deleting an absent key is a no-op.
+  // separate phone plugins now. Deleting an absent key is a no-op.
   persist_delete(310);
   persist_delete(311);
   persist_delete(312);

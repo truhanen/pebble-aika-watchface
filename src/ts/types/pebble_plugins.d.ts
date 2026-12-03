@@ -41,26 +41,3 @@ interface Pebble {
   enumeratePlugins?(): any[];
   subscribeToSource?(req: PebbleSourceRequest): PebbleSourceSubscription;
 }
-
-// ---- provider side: the API of a plugin script (Aika's own plugin.js, src/ts/plugin/) ----
-// Evaluated by the phone app's plugin host, cold-started per request (20 s timeout), with
-// fetch / XMLHttpRequest / localStorage available (localStorage is shared with the same app's PKJS).
-
-interface PebbleSourceRequestIn {
-  kind: 'source';
-  category: string;
-  item: string;
-  properties?: string[];                  // a hint of what the subscriber reads
-  iconPixelSize?: { w: number; h: number };
-  trigger?: { category: string; item: string };
-}
-
-interface PebbleSourceResponder {
-  // envelope: { validUntilMs?, instances: [{ instanceId, properties: { prop: { shape: payload } } }] }
-  data(envelope: { validUntilMs?: number; instances: any[] }): void;
-  error(code: string, message?: string): void;
-}
-
-interface Pebble {
-  registerSourceHandler?(handler: (request: PebbleSourceRequestIn, respond: PebbleSourceResponder) => void): void;
-}

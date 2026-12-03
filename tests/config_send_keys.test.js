@@ -43,7 +43,7 @@ test('every config toggle setting is wired into the straight-through send path',
 // missing from the send path — it renders and gates perfectly in the webview while the
 // watch keeps its C default. Verified at the time of writing that no existing Setting*
 // item of these types is absent, so this starts green and only catches new mistakes.
-// (Colours, widget lists and the crypto/currency custom components are deliberately
+// (Colours, widget lists and the custom components are deliberately
 // NOT covered: they are not scalars and index.ts handles them on their own paths.)
 test('every scalar config setting is wired into the straight-through send path', () => {
   const set = new Set(STRAIGHT_THROUGH_KEYS.concat(RETIRED_WATCH_KEYS));
@@ -136,12 +136,10 @@ test('message keys: the test hooks and the plugin keys end the list', () => {
       'PluginIconHeight', 'PluginIconPalette', 'PluginIconPixels']);
 });
 
-test('the package no longer asks for weather data: no FMI / Open-Meteo domains, no location capability; Location stays', () => {
+test('the package no longer asks for weather data: no Internet permission, no location capability; Location stays', () => {
   const pebble = require('../package.json').pebble;
   const internet = pebble.usesPermissions.find((p) => p && p.name === 'Internet');
-  assert.ok(internet);
-  const domains = internet.parameters.domains;
-  assert.ok(!domains.some((d) => /fmi|open-meteo/.test(d)), 'weather domains removed');
+  assert.strictEqual(internet, undefined, 'no Internet permission: the watchface fetches nothing itself');
   assert.ok(pebble.capabilities.indexOf('location') === -1, 'location capability removed');
   assert.ok(pebble.usesPermissions.indexOf('Location') !== -1,
     'the Location permission stays: the phone app\'s Weather plugin (callerPermissions Location) needs it');

@@ -36,7 +36,7 @@ test('list: one plugin entry per (plugin, category, item) with a n / i / t prope
   assert.ok(items.indexOf('PHONE Phone: phone state') !== -1, 'item humanised');
   assert.ok(items.indexOf('CALENDAR Calendar: event') !== -1);
   assert.ok(items.indexOf('ELECTR Spot price: spot price') !== -1, 'electricity category word is ELECTR');
-  assert.ok(items.indexOf('FINANCE Aika: crypto') !== -1 && items.indexOf('FINANCE Aika: currency') !== -1, 'Aika\'s own plugin is listed like any other');
+  assert.ok(items.indexOf('FINANCE Prices: crypto') !== -1 && items.indexOf('FINANCE Prices: currency') !== -1, 'a finance plugin is listed like any other');
   assert.ok(!items.some((l) => /Prefs|units/.test(l)), 'preferences skipped');
   assert.ok(items.indexOf('MISC Misc: series only') !== -1, 'a series-only item is listed: its reading is a statistic');
 });
@@ -102,8 +102,8 @@ test('search filters on any word, case-insensitively', () => {
   assert.deepStrictEqual(d.items(), ['WEATHER Weather: location']);
   d.search('  phone  ');
   assert.deepStrictEqual(d.items(), ['PHONE Phone: phone state']);
-  d.search('aika');
-  assert.deepStrictEqual(d.items(), ['FINANCE Aika: crypto', 'FINANCE Aika: currency']);
+  d.search('prices');
+  assert.deepStrictEqual(d.items(), ['FINANCE Prices: crypto', 'FINANCE Prices: currency']);
   d.search('nonexistentzz');
   assert.deepStrictEqual(d.items(), []);
   assert.ok(/No match/.test(d.overlay.querySelector('.wd-list').textContent));
@@ -585,13 +585,13 @@ test('Decimals (auto, 0..4) and Drop digits (0..3) chips exist for numeric and s
   assert.ok(d.rowKeys().indexOf('dp') === -1 && d.rowKeys().indexOf('trim') === -1, 'no format for an icon');
   d.pick('CALENDAR Calendar: event');
   assert.ok(d.rowKeys().indexOf('dp') === -1, 'no format for a timestamp');
-  d.pick('FINANCE Aika: crypto');
+  d.pick('FINANCE Prices: crypto');
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
 });
 
 test('the format chips write sel.fmt (omitted when default); different formats are different selections', () => {
   const { m, d } = open();
-  d.pick('FINANCE Aika: crypto');
+  d.pick('FINANCE Prices: crypto');
   d.tap('dp', '2');
   d.tap('trim', '1');
   assert.deepStrictEqual(d.on('dp'), ['2']);
@@ -621,19 +621,6 @@ test('cleanFmt: dp 0..4 (0 counts), trim 1..3 (clamped); anything else is droppe
   assert.strictEqual(dlg.cleanFmt({ dp: 7, trim: 0 }), null);
   assert.strictEqual(dlg.cleanFmt({ dp: null }), null);
   assert.strictEqual(dlg.cleanFmt('x'), null);
-});
-
-test('migration: precision / trim of the 1.x coin and pair rows become sel.fmt (p < 0 stays auto, p capped at 4, trim at 3)', () => {
-  const names = { c: { 200: 'BTC/USD', 201: 'XRP/USD' }, u: { 216: 'EUR/USD' },
-    cf: { 200: { dp: 2, trim: 1 } }, uf: { 216: { dp: 4 } } };
-  const r = [200, 201, 216].map((id) => dlg.migrateLegacyEntry({ id, ident: 'unit', font: 31 }, null, names));
-  assert.deepStrictEqual(r[0].sel.fmt, { dp: 2, trim: 1 });
-  assert.strictEqual(r[1].sel.fmt, undefined);
-  assert.deepStrictEqual(r[2].sel.fmt, { dp: 4 });
-  assert.deepStrictEqual(dlg.fmtFromLegacy(-3, 0), null);
-  assert.deepStrictEqual(dlg.fmtFromLegacy(8, 5), { dp: 4, trim: 3 });
-  assert.deepStrictEqual(dlg.fmtFromLegacy(0, 0), { dp: 0 });
-  assert.deepStrictEqual(dlg.fmtFromLegacy(-1, 2), { trim: 2 });
 });
 
 // ------------------------------------------------------------ second reading

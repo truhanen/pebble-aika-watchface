@@ -6,14 +6,11 @@ import { parseSelections } from './plugins_parse';
 import { bakeLastValues } from './plugin_last_values';
 import { bakeSeriesMeta, SERIES_META_KEY } from './plugin_series_meta';
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
-import { migrateClaySettings, migrateBluetoothRune, legacyNames } from './plugin_slots_alloc';
-import { applyWidgetLists, writePluginConfig } from './config_apply';
+import { migrateClaySettings, migrateBluetoothRune } from './plugin_slots_alloc';
+import { applyWidgetLists } from './config_apply';
 import pluginCatalogComponent from './config_plugin_catalog';
-import cryptoListComponent from './config_crypto_list';
-import currencyListComponent from './config_currency_list';
 import { scrubLegacy } from './legacy_scrub';
 import { defaultPluginSelections } from './plugin_defaults';
-import { migrateCryptoList } from './crypto_migrate';
 
 import Clay from 'pebble-clay';
 import clayConfig from './config_clay';
@@ -29,8 +26,6 @@ import { defaultWidgetLists } from './plugin_defaults';
 const clay = new Clay(clayConfig, clayConfigCustom, { autoHandleEvents: false });
 clay.registerComponent(widgetListComponent);
 clay.registerComponent(widgetFaceComponent);
-clay.registerComponent(cryptoListComponent);
-clay.registerComponent(currencyListComponent);
 clay.registerComponent(pluginCatalogComponent);
 
 // Listen for when the watchface is opened.
@@ -48,19 +43,10 @@ Pebble.addEventListener('ready', () => {
   // caches (idempotent).
   scrubLegacy();
 
-  // A 1.x user from before the configurable coin list: seed CryptoList from the legacy coin flags
-  // (once), so the plugin and the 15/16/17 widget migration see the coins.
-  migrateCryptoList();
-
-  // Aika's own plugin (plugin.js) reads its settings from localStorage, which only this PKJS
-  // writes: refresh them from the saved Clay settings so an upgraded 1.x user's coin / pair
-  // lists work before the first config save.
-  writeStoredPluginConfig();
-
-  // 1.x plugin rows (widget id 144+n), weather widgets (ids 7, 8, 13, 37, 40..44) and
-  // crypto / currency widgets (15..17, 200..222) in the saved config become plugin rows of the
-  // merged picker; the electricity ones (14, 18, 19) become Empty. The migrated lists go to the watch right away (the same
-  // path as a config save), else an upgraded user would lose those widgets until the config page
+  // 1.x plugin rows (widget id 144+n) and weather widgets (ids 7, 8, 13, 37, 40..44) in the saved
+  // config become plugin rows of the merged picker; the electricity / crypto / currency widgets
+  // (14..19, 200..222) and the rows of Aika's former own plugin become Empty. The migrated lists
+  // go to the watch right away (the same path as a config save), else an upgraded user would lose those widgets until the config page
   // is opened again.
   const migrated = migrateStoredConfig();
   if (migrated) { pushWidgetLists(migrated); }
@@ -82,7 +68,7 @@ Pebble.addEventListener('ready', () => {
 
 // Listen for incoming messages
 // when one is received, we treat it as the watch's request for fresh phone data (the plugin
-// slots, Aika's own plugin's sources included) -- this is the single shared, watch-driven poll.
+// slots) -- this is the single shared, watch-driven poll.
 Pebble.addEventListener('appmessage', (msg) => {
   console.log('Recieved message: ' + JSON.stringify(msg.payload));
 
@@ -116,17 +102,9 @@ function defaultListInUse(): boolean {
   } catch (e) { return false; }
 }
 
-// Writes the settings of Aika's own plugin from the saved Clay settings (plugin_config.ts).
-function writeStoredPluginConfig() {
-  try {
-    const stored = JSON.parse(window.localStorage.getItem('clay-settings') || '{}') || {};
-    writePluginConfig(stored, window.localStorage);
-  } catch (e) { console.log('plugin config: writing failed ' + e); }
-}
-
 // Rewrites the widget lists saved in clay-settings from 1.x plugin rows (id 144+n, the
-// selection in the old Plugins section / plugin_selections), 1.x weather widgets and the 1.x
-// crypto / currency widgets to plugin rows { id: 'p', sel } (electricity ones to Empty), so the config page
+// selection in the old Plugins section / plugin_selections), 1.x weather widgets to
+// plugin rows { id: 'p', sel } (the 1.x electricity / crypto / currency ones to Empty), so the config page
 // and the lists sent to the watch agree. The slots stay valid: the allocation gives every
 // selection its old slot again (plugin_slots_alloc.ts). Returns the migrated settings object
 // when anything changed, else null.
@@ -205,7 +183,6 @@ function seedPluginCatalog(done: () => void) {
       if (sels.length > 0) { withLegacy.l = sels; }
       const lastValues = bakeLastValues(window.localStorage.getItem('plugins_last_sent'), window.localStorage.getItem('plugin_selections'));
       if (lastValues) { withLegacy.lv = lastValues; }   // (`v` is the catalogue version) the config-page preview's plugin values (face_values.ts)
-      withLegacy.nm = legacyNames(stored);   // names of the 1.x coins / pairs, for the row label snapshots
       stored.PluginCatalog = JSON.stringify(withLegacy);
       window.localStorage.setItem('clay-settings', JSON.stringify(stored));
     } catch (e) { console.log('plugins: seeding catalogue failed ' + e); }
@@ -214,7 +191,6 @@ function seedPluginCatalog(done: () => void) {
 }
 
 Pebble.addEventListener('showConfiguration', () => {
-  migrateCryptoList();
   migrateStoredConfig();
   let opened = false;
   const openConfig = () => {
@@ -268,10 +244,6 @@ Pebble.addEventListener('webviewclosed', (e) => {
     dict.SettingPollIntervalMin = 30;
   }
 
-  // Aika's own plugin (plugin.js) reads its coin / pair lists from
-  // localStorage (plugin_config.ts): write them from the saved settings.
-  writePluginConfig(s, window.localStorage);
-
   // widget lists -> three v2 byte-array keys the watch draws (centre column, left / right
   // edge; see docs/widget_contract.md). Plugin rows ({id:'p', sel}) get their slots first
   // (config_apply.ts); plugin_selections (read by plugins.ts) is rewritten to match.
@@ -285,9 +257,7 @@ Pebble.addEventListener('webviewclosed', (e) => {
 
   console.log('Preparing message: ' + JSON.stringify(dict));
   Pebble.sendAppMessage(dict, () => {
-    // The plugin data may be stale (new coins, other parameters): after a save read Aika's own
-    // plugin's sources fresh. The one-shot subscriptions of plugins.ts ask for maxStalenessMs 0.
-    plugins.updatePlugins(true, true);
+    plugins.updatePlugins(true);
   }, () => {
     console.log('Failed to send config data!');
     window.localStorage.removeItem('header_last_sent');   // not delivered: let the next plugin poll resend the headers

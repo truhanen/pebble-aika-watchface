@@ -78,8 +78,9 @@ export const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25,
 export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
 // The built-in Weather plugin of the phone app (the 1.x weather widgets migrate to it).
 export const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
-// Aika's own plugin (plugin.js in the pbw): its uuid is the app uuid, package.json `pebble.uuid`
-// (tests/aika_plugin.test.js keeps the two equal). The 1.x crypto / currency widgets migrate to it.
+// Aika's former own plugin (plugin.js in the pbw): its uuid is the app uuid, package.json `pebble.uuid`
+// (tests/config_apply.test.js keeps the two equal). Aika no longer ships a plugin: rows with this uuid
+// and the 1.x electricity / crypto / currency widgets migrate to Empty.
 export const AIKA_PLUGIN = '55a7038e-c87b-432a-8816-50108f72670c';
 // Button labels: V = the value is shown, I = the icon symbol, U = the unit.
 export const IDENT_GLYPH: any = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
@@ -326,43 +327,6 @@ export function migrateWeatherEntry(raw: any): any {
   out.ident = id === 37 || sel.shape === 'i' ? 'iconly' : resolveIdentOf(out, ident);
   return out;
 }
-// A 1.x crypto / currency widget -> the row bound to Aika's own plugin (null for
-// another id). `names` = { c: { wid: 'BTC/USD' }, u: { wid: 'EUR/USD' } }, the display names of
-// the configured coins / pairs (the label snapshot; optional).
-//   15, 16, 17 (legacy) and 200..215 -> finance/crypto, instanceId String(id), price
-//   216..222 -> finance/currency, instanceId String(id), rate
-// names.cf / names.uf = { wid: {dp?, trim?} }: the number format of the 1.x coin / pair rows
-// (their old precision / trim, see fmtFromLegacy).
-export function migrateAikaEntry(raw: any, names: any): any {
-  const id = parseInt(raw.id, 10);
-  let sel: any = null;
-  if ((id >= 15 && id <= 17) || (id >= 200 && id <= 215)) {
-    sel = { plugin: AIKA_PLUGIN, category: 'finance', item: 'crypto', instanceId: String(id), property: 'price', shape: 'n' };
-  } else if (id >= 216 && id <= 222) {
-    sel = { plugin: AIKA_PLUGIN, category: 'finance', item: 'currency', instanceId: String(id), property: 'rate', shape: 'n' };
-  } else {
-    return null;
-  }
-  sel.label = selLabel(sel, null);
-  const nm = names ? (sel.item === 'crypto' ? names.c : (sel.item === 'currency' ? names.u : null)) : null;
-  if (nm && typeof nm[String(id)] === 'string' && nm[String(id)] !== '') { sel.label += ' · ' + nm[String(id)]; }
-  const fm = names ? (sel.item === 'crypto' ? names.cf : (sel.item === 'currency' ? names.uf : null)) : null;
-  const fmt = fm ? cleanFmt(fm[String(id)]) : null;
-  if (fmt) { sel.fmt = fmt; }
-  const out: any = { id: 'p', sel: sel, ident: normIdent(raw), font: normFont(raw.font) };
-  out.ident = resolveIdentOf(out, out.ident);
-  return out;
-}
-// The 2.0 number format of a 1.x coin / pair row's precision `p` and trim `t`: p >= 0 -> that many
-// decimals (at most 4), p < 0 (round to tens, thousands) stays auto; t -> drop that many leading
-// digits (at most 3). null when both are default / unusable.
-export function fmtFromLegacy(p: any, t: any): any {
-  const pn = parseInt(p, 10), tn = parseInt(t, 10);
-  const raw: any = {};
-  if (!isNaN(pn) && pn >= 0) { raw.dp = pn > 4 ? 4 : pn; }
-  if (!isNaN(tn) && tn > 0) { raw.trim = tn > 3 ? 3 : tn; }
-  return cleanFmt(raw);
-}
 // A saved row of the old rain preset (no plugin, hourly_precipitation = the probability) -> the
 // same row reading hourly_precipitation_amount. Idempotent; any other row is returned as is.
 function migrateRainPreset(raw: any): any {
@@ -376,42 +340,24 @@ function migrateRainPreset(raw: any): any {
   out.sel.property = RAIN_PROPERTY;
   return out;
 }
-// A phase-5 row of Aika's crypto / currency plugin items (instanceId = the coin / pair wid) gets
-// the number format of that coin / pair row (names.cf / names.uf) when it has none yet.
-function migrateAikaFormat(raw: any, names: any): any {
+// A row bound to Aika's own (removed) phone plugin (any category: it served electricity, crypto
+// and currency) -> an Empty slot of the same font, same position. Idempotent (an Empty slot is no
+// such row); any other row is returned as is.
+function migrateAikaRow(raw: any): any {
   const sel = raw.sel;
-  if (!sel || sel.plugin !== AIKA_PLUGIN || sel.category !== 'finance' || sel.fmt || !names) { return raw; }
-  const fm = sel.item === 'crypto' ? names.cf : (sel.item === 'currency' ? names.uf : null);
-  const fmt = (fm && sel.instanceId !== undefined) ? cleanFmt(fm[String(sel.instanceId)]) : null;
-  if (!fmt || sel.shape === 'icon' || sel.shape === 'i' || sel.shape === 't') { return raw; }
-  const out: any = {};
-  for (const k in raw) { if (Object.prototype.hasOwnProperty.call(raw, k)) { out[k] = raw[k]; } }
-  out.sel = {};
-  for (const k in sel) { if (Object.prototype.hasOwnProperty.call(sel, k)) { out.sel[k] = sel[k]; } }
-  out.sel.fmt = fmt;
-  return out;
-}
-// A row bound to Aika's own (removed) electricity source -> an Empty slot of the same font,
-// same position. Idempotent (an Empty slot is no such row); any other row is returned as is.
-function migrateAikaElectricity(raw: any): any {
-  const sel = raw.sel;
-  if (!sel || sel.plugin !== AIKA_PLUGIN || sel.category !== 'electricity') { return raw; }
+  if (!sel || sel.plugin !== AIKA_PLUGIN) { return raw; }
   return { id: 0, font: normFont(raw.font) };
 }
 // A 1.x entry -> its 2.0 form. Weather ids (see migrateWeatherEntry) become Weather plugin
-// rows; crypto / currency ids (see migrateAikaEntry) rows of Aika's plugin; the retired
-// electricity ids 14, 18, 19 and rows of Aika's electricity source become EMPTY; id
-// 144+n (slot n of the old Plugins section) -> the plugin row of that selection, or EMPTY when
-// no selection is known for n. Anything else is returned as is.
-export function migrateLegacyEntry(raw: any, legacy: any, names?: any): any {
+// rows; the retired electricity, crypto and currency ids (14, 15..19, 200..222) and the rows of
+// Aika's own (removed) plugin become EMPTY; id 144+n (slot n of the old Plugins section) -> the
+// plugin row of that selection, or EMPTY when no selection is known for n (or it is one of Aika's
+// own plugin's). Anything else is returned as is.
+export function migrateLegacyEntry(raw: any, legacy: any): any {
   if (!raw || typeof raw !== 'object') { return raw; }
-  if (raw.id === 'p') { return migrateAikaFormat(migrateRainPreset(migrateAikaElectricity(raw)), names); }
+  if (raw.id === 'p') { return migrateRainPreset(migrateAikaRow(raw)); }
   const id = parseInt(raw.id, 10);
-  if (id === 14 || id === 18 || id === 19) { return { id: 0, font: normFont(raw.font) }; }
-  if (raw.id !== 'p' && ((id >= 15 && id <= 17) || (id >= 200 && id <= 222))) {
-    const a = migrateAikaEntry(raw, names);
-    if (a) { return a; }
-  }
+  if (id === 14 || (id >= 15 && id <= 19) || (id >= 200 && id <= 222)) { return { id: 0, font: normFont(raw.font) }; }
   if (raw.id !== 'p' && (id === 7 || id === 8 || id === 13 || id === 37 || (id >= 40 && id <= 44))) {
     const w = migrateWeatherEntry(raw);
     if (w) { return w; }
@@ -421,13 +367,13 @@ export function migrateLegacyEntry(raw: any, legacy: any, names?: any): any {
   const sel = src ? selFromStored(src) : null;
   const out: any = {};
   for (const k in raw) { if (Object.prototype.hasOwnProperty.call(raw, k)) { out[k] = raw[k]; } }
-  if (!sel) { out.id = 0; delete out.ident; return out; }
+  if (!sel || sel.plugin === AIKA_PLUGIN) { out.id = 0; delete out.ident; return out; }
   out.id = 'p';
   out.sel = sel;
   return out;
 }
 // A whole list (rows and rotating members) migrated; `changed` says whether anything moved.
-export function migrateLegacyList(list: any, legacy: any, names?: any): { list: any[]; changed: boolean } {
+export function migrateLegacyList(list: any, legacy: any): { list: any[]; changed: boolean } {
   const arr: any[] = Array.isArray(list) ? list : [];
   const out: any[] = [];
   let changed = false;
@@ -437,7 +383,7 @@ export function migrateLegacyList(list: any, legacy: any, names?: any): { list: 
       const mems: any[] = [];
       const src: any[] = Array.isArray(s.members) ? s.members : [];
       for (let m = 0; m < src.length; m++) {
-        const n = migrateLegacyEntry(src[m], legacy, names);
+        const n = migrateLegacyEntry(src[m], legacy);
         if (n !== src[m]) { changed = true; }
         mems.push(n);
       }
@@ -446,7 +392,7 @@ export function migrateLegacyList(list: any, legacy: any, names?: any): { list: 
       g.members = mems;
       out.push(g);
     } else {
-      const n = migrateLegacyEntry(s, legacy, names);
+      const n = migrateLegacyEntry(s, legacy);
       if (n !== s) { changed = true; }
       out.push(n);
     }

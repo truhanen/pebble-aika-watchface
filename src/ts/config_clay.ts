@@ -233,29 +233,6 @@ const config = [
     ],
   },
 
-  // ------------------------------------------------- Crypto and currency
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', id: 'heading-crypto', defaultValue: 'Crypto & currency plugin' },
-      { type: 'text', id: 'finance-plugin-help', defaultValue:
-        'These lists configure Aika\'s own phone plugin (also usable by other watchfaces): ' +
-        'each coin or pair becomes an instance of FINANCE Aika: crypto / currency in the widget picker. ' +
-        'The Data Refresh interval (bottom of this page) sets how often the watch asks for new data. ' +
-        'Needs a Pebble app with plugin support and plugins switched on.' },
-      { type: 'text', defaultValue:
-        '<b>Crypto</b> prices load from CoinGecko. Add coins, then place each in a widget list. ' +
-        'Number format (decimals, dropped digits) is set per widget in the widget picker.' },
-      { type: 'cryptoList', messageKey: 'CryptoList', defaultValue: [] },
-      { type: 'text', id: 'currency-help', defaultValue:
-        '<b>Currency pairs</b>: live fiat exchange rates from ExchangeRate-API (open access, no key). ' +
-        'Add pairs (base / quote), then place each in a widget list. ' +
-        'Number format (decimals, dropped digits) is set per widget in the widget picker. ' +
-        'Leave the label empty to show BASE/QUOTE; short labels fit best.' },
-      { type: 'currencyList', messageKey: 'CurrencyList', defaultValue: [] },
-    ],
-  },
-
   // -------------------------------------------------------------- Regional
   {
     type: 'section',
@@ -278,7 +255,7 @@ const config = [
       { type: 'heading', defaultValue: 'Data Refresh' },
       { type: 'text', defaultValue:
         'How often the watch asks the phone for fresh online data: plugin ' +
-        'readings (weather, crypto, currency, ...). Lower = more ' +
+        'readings (weather, calendar, ...). Lower = more ' +
         'up-to-date but more battery/Bluetooth use. Data is sent to the watch only when it changed.' },
       { type: 'input', messageKey: 'SettingPollIntervalMin', label: 'Data refresh interval (min)',
         attributes: { type: 'number', min: 5, max: 240, step: 1, placeholder: '30' }, defaultValue: '30' },

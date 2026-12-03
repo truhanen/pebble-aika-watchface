@@ -29,7 +29,7 @@ test("the 'ready' handler performs no data fetches", () => {
   assert.ok(src.indexOf('updatePlugins') === -1,
     "'ready' must not call updatePlugins (it runs on every watchface relaunch)");
   ['updateElectricity', 'updateCrypto', 'updateCurrency'].forEach((c) =>
-    assert.ok(src.indexOf(c) === -1, c + ' no longer exists: those sources are Aika\'s plugin now'));
+    assert.ok(src.indexOf(c) === -1, c + ' no longer exists: those sources are gone from Aika'));
 });
 
 test("the 'ready' handler still seeds the disable_plugins default; the per-source flags are gone", () => {

@@ -37,7 +37,7 @@ int main(void) {
   assert(!WidgetList_isDrawableId(23));     // Tuya LEDs: retired with Tuya support
   for (int id = 128; id <= 143; id++) { assert(!WidgetList_isDrawableId((uint8_t)id)); }   // Tuya sensors: retired
   assert(WidgetList_isDrawableId(144) && WidgetList_isDrawableId(175) && !WidgetList_isDrawableId(176) && !WidgetList_isDrawableId(199));   // plugins: 32 slots
-  // electricity (14, 18, 19), crypto (15..17, 200..215) and currency (216..222): retired (electricity is Empty on the phone, crypto / currency are Aika plugin rows)
+  // electricity (14, 18, 19), crypto (15..17, 200..215) and currency (216..222): retired (the phone migrates them to Empty)
   assert(!WidgetList_isDrawableId(14) && !WidgetList_isDrawableId(18) && !WidgetList_isDrawableId(19));
   assert(!WidgetList_isDrawableId(15) && !WidgetList_isDrawableId(16) && !WidgetList_isDrawableId(17));
   for (int id = 200; id <= 223; id++) { assert(!WidgetList_isDrawableId((uint8_t)id)); }

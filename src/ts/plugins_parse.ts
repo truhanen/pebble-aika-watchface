@@ -13,7 +13,6 @@
    ("@"); a timestamp slot's value is "T" + epoch seconds (TIME_MARK, formatted by the watch); a bitmap follows in one AppMessage per slot (buildIconMessage: PluginIconSlot / Width / Height / Palette /
    Pixels, byte arrays), so it never competes with PluginData. */
 
-import { trimDigits } from './crypto_format';
 
 export const MAX_PLUGINS = 32;       // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 export const PLUGIN_WID_BASE = 144;  // matches WL_PLUGIN_WID_BASE in src/c/widget_list.h
@@ -207,9 +206,32 @@ export function formatNumber(n: any): string {
   return s.length > MAX_VALUE_BYTES ? NO_DATA : s;
 }
 
+/* Cuts the first `t` DIGIT characters off the left of a rendered number (a separator or sign
+   passed while still owing digits is dropped but does not count toward t) and strips an orphaned
+   leading separator: "1.160", 1 -> "160"; 2 -> "60". Leading zeros are kept; nothing left -> "--".
+   t <= 0 returns `s` unchanged. Used by the per-widget "Drop digits" format
+   (formatValue). */
+export function trimDigits(s: string, t: number): string {
+  if (!t || t <= 0) {
+    return s;
+  }
+  let i = 0;
+  let dropped = 0;
+  while (i < s.length && dropped < t) {
+    const c = s.charAt(i);
+    if (c >= '0' && c <= '9') { dropped++; }
+    i++;
+  }
+  while (i < s.length && !(s.charAt(i) >= '0' && s.charAt(i) <= '9')) {
+    i++;
+  }
+  const rest = s.substring(i);
+  return rest === '' ? '--' : rest;
+}
+
 // A reading as text per the selection's number format: auto (no fmt) = formatNumber; `dp` =
 // that many decimals, trailing zeros kept; `trim` drops that many leading digit characters
-// (crypto_format.ts trimDigits: "1.160" -> "160"; nothing left -> "--"). More than 11 bytes -> "--".
+// (trimDigits: "1.160" -> "160"; nothing left -> "--"). More than 11 bytes -> "--".
 export function formatValue(n: any, fmt?: { dp?: number; trim?: number } | null): string {
   if (typeof n !== 'number' || !isFinite(n)) { return NO_DATA; }
   if (!fmt || (fmt.dp === undefined && !fmt.trim)) { return formatNumber(n); }

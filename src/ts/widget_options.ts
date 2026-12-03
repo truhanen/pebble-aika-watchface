@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Tuomas Airaksinen
 
 /* Pure widget-picker option model: the native (watch-local) widgets, fixed. Everything that
-   comes from a phone plugin, Aika's own electricity / crypto / currency sources included, is a
+   comes from a phone plugin is a
    plugin entry built from the catalogue (config_widget_dialog.ts). The unit tests use these as
    the reference for what config_widget_list.ts (which cannot import: Clay serialises it with
    toSource()) inlines; the sync tests compare the two. */
@@ -13,9 +13,8 @@ export interface WidgetOption { id: number; label: string; }
 // inlined STATIC_OPTIONS copy in config_widget_list.ts (tests/widget_options_sync).
 // Id 1 (BT disconnect, internal), 4 (retired date), 36 (the old battery icon, merged into 2 as
 // its icon-only mode, see ICONLY below) and the retired weather ids 7, 8, 13, 37, 40..44 (their
-// successors are rows bound to the phone's Weather plugin) and the retired electricity (14, 18, 19: now
-// Empty), crypto and currency ids 15..17, 200..222 (rows bound to Aika's own plugin: "FINANCE Aika:
-// crypto" / "currency") are deliberately not listed.
+// successors are rows bound to the phone's Weather plugin) and the retired electricity, crypto and
+// currency ids 14, 15..19, 200..222 (they migrate to Empty) are deliberately not listed.
 export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 0, label: 'EMPTY' },
   { id: 255, label: '🔁 Rotating' },

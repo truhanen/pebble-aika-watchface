@@ -16,7 +16,6 @@
 
 import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots, withNameProperty, liveHeaderUpdate } from './header_live';
 import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
-import { AIKA_PLUGIN } from './config_widget_dialog';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
   buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 
@@ -32,10 +31,7 @@ export function readSelections(): (PluginSelection | null)[] {
   return parseSelections(window.localStorage.getItem('plugin_selections'));
 }
 
-// `fresh`: read Aika's own plugin without a cached envelope (maxStalenessMs 0): after a config
-// save its coins / pairs / parameters changed, so the data the phone app cached is stale. Other
-// plugins' data is not Aika's to force.
-function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], fresh: boolean,
+function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
                     done: (results: PluginResult[], names: Record<string, string>) => void): void {
   let finished = false;
   let sub: PebbleSourceSubscription | undefined;
@@ -52,7 +48,6 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], fresh: 
   try {
     sub = Pebble.subscribeToSource!({
       plugin: g.plugin, category: g.category, item: g.item, properties: g.properties,
-      maxStalenessMs: (fresh && g.plugin === AIKA_PLUGIN) ? 0 : undefined,
       iconPixelSize: g.icons ? { w: g.iconPx, h: g.iconPx } : undefined,
       onData: (env) => {
         // the live instance names, for the headers that follow them (header_live.ts)
@@ -78,7 +73,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], fresh: 
   }
 }
 
-export function updatePlugins(forceUpdate?: boolean, fresh?: boolean): void {
+export function updatePlugins(forceUpdate?: boolean): void {
   if (window.localStorage.getItem('disable_plugins') !== 'no') { return; }
   if (typeof Pebble.subscribeToSource !== 'function') { return; }   // old phone app
   const sels = readSelections();
@@ -108,7 +103,7 @@ export function updatePlugins(forceUpdate?: boolean, fresh?: boolean): void {
   let names: Record<string, string> = {};
   let pending = groups.length;
   groups.forEach((g) => {
-    fetchGroup(g, sels, !!fresh, (r, n) => {
+    fetchGroup(g, sels, (r, n) => {
       results = results.concat(r);
       Object.keys(n).forEach((k) => { names[k] = n[k]; });
       if (--pending > 0) { return; }

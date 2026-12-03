@@ -78,8 +78,10 @@
       "PluginIconHeight",
       "PluginIconPalette",
       "PluginIconPixels",
-      "SettingHandWidthPct",
-      "SettingHandLengthPct"
+      "SettingHourWidthPct",
+      "SettingHourLengthPct",
+      "SettingMinuteWidthPct",
+      "SettingMinuteLengthPct"
     ],
     "resources": {
       "media": [

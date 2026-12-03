@@ -672,31 +672,61 @@ static void test_band_rects(void) {
   assert(!cf_in_band(200, 228, 10, 6, 100, 6) && !cf_in_band(200, 228, 10, 100, 6, 6));
 }
 
-// Scaled hands (settings handWidthPct / handLengthPct). 100 % is the identity.
+// Scaled hands (settings hour/minute Width/Length Pct). 100 % is the identity.
 static CfHandPose scaled_minute(int shoulder, int wp, int lp, double m) {
   CfHandPose p;
   double a = rad_of_minute(m);
   cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), cf_scale_pct(shoulder, lp),
                cf_scale_pct(CF_MINUTE_WIDTH, wp), cf_scale_pct(CF_MINUTE_APEX_EXT, wp),
-               CF_HAND_TAIL, &p);
+               cf_scale_pct(CF_HAND_TAIL, lp), &p);
   return p;
 }
 
 static void test_hand_scaling(void) {
   assert(cf_scale_pct(25, 100) == 25 && cf_scale_pct(54, 100) == 54);
   assert(cf_scale_pct(25, 150) == 38 && cf_scale_pct(25, 50) == 13 && cf_scale_pct(10, 200) == 20);
+  assert(CF_HAND_WIDTH_PCT_MIN == 20 && CF_HAND_LENGTH_PCT_MIN == 20);
   // 100 % reproduces the unscaled pose exactly, at every minute.
   for (int m = 0; m < 60; m++) {
     CfHandPose a = minute_pose(CF_MINUTE_SHOULDER_OFFSCREEN, m);
     CfHandPose b = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, 100, 100, m);
     assert(memcmp(&a, &b, sizeof a) == 0);
   }
-  // Hour hand at 12 o'clock, width 200 % / length 150 %: tail unchanged, shoulder and apex scale.
+  // Hour hand at 12 o'clock, width 200 % / length 150 %: shoulder, apex and tail all scale.
   CfHandPose p;
   cf_hand_pose(CX, CY, 0.0f, 1.0f, cf_scale_pct(CF_HOUR_SHOULDER, 150), cf_scale_pct(CF_HOUR_WIDTH, 200),
-               cf_scale_pct(CF_HOUR_APEX_EXT, 200), CF_HAND_TAIL, &p);
-  assert(p.inner_left.x - CX == -25 && p.inner_right.x - CX == 25 && p.inner_left.y - CY == CF_HAND_TAIL);
+               cf_scale_pct(CF_HOUR_APEX_EXT, 200), cf_scale_pct(CF_HAND_TAIL, 150), &p);
+  assert(p.inner_left.x - CX == -25 && p.inner_right.x - CX == 25 && p.inner_left.y - CY == 27);
   assert(p.outer_left.y - CY == -81 && p.apex.y - CY == -101);
+  // Tail scales with the length alone: 18 -> 4 at 20 %, 18 at 100 %, 27 at 150 %, width-independent.
+  for (int lp = CF_HAND_LENGTH_PCT_MIN; lp <= CF_HAND_LENGTH_PCT_MAX; lp += 5) {
+    for (int wp = CF_HAND_WIDTH_PCT_MIN; wp <= CF_HAND_WIDTH_PCT_MAX; wp += 90) {
+      CfHandPose q = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, wp, lp, 0);
+      assert(q.inner_left.y - CY == cf_scale_pct(CF_HAND_TAIL, lp));
+      assert(q.inner_left.y - CY >= 4);
+    }
+  }
+  // Degenerate-geometry guard over the whole range, both hands, at every angle step: width,
+  // apex extension, shoulder and tail stay >= 1, the head stays beyond the shoulder, and the
+  // polygon spans the pivot (tail end behind it, shoulder in front).
+  for (int pct = CF_HAND_WIDTH_PCT_MIN; pct <= CF_HAND_WIDTH_PCT_MAX; pct += 5) {
+    assert(cf_scale_pct(CF_HOUR_WIDTH, pct) >= 3 && cf_scale_pct(CF_MINUTE_WIDTH, pct) >= 3);
+    assert(cf_scale_pct(CF_HOUR_APEX_EXT, pct) >= 1 && cf_scale_pct(CF_MINUTE_APEX_EXT, pct) >= 1);
+  }
+  for (int pct = CF_HAND_LENGTH_PCT_MIN; pct <= CF_HAND_LENGTH_PCT_MAX; pct += 5) {
+    assert(cf_scale_pct(CF_HOUR_SHOULDER, pct) >= 11 && cf_scale_pct(CF_HAND_TAIL, pct) >= 4);
+    assert(cf_scale_pct(CF_MINUTE_SHOULDER_FINITE, pct) >= 1 && cf_scale_pct(CF_MINUTE_SHOULDER_OFFSCREEN, pct) >= 1);
+  }
+  {
+    CfHandPose q = scaled_minute(CF_MINUTE_SHOULDER_FINITE, 20, 20, 0);   // pointing up, smallest
+    assert(q.outer_right.x - q.outer_left.x == 3 && q.inner_right.x - q.inner_left.x == 3);
+    assert(q.apex.y < q.outer_left.y && q.outer_left.y < CY && q.inner_left.y > CY);
+    CfHandPose h;
+    cf_hand_pose(CX, CY, 0.0f, 1.0f, cf_scale_pct(CF_HOUR_SHOULDER, 20), cf_scale_pct(CF_HOUR_WIDTH, 20),
+                 cf_scale_pct(CF_HOUR_APEX_EXT, 20), cf_scale_pct(CF_HAND_TAIL, 20), &h);
+    assert(h.outer_right.x - h.outer_left.x == 5 && h.apex.y < h.outer_left.y && h.outer_left.y < CY);
+    assert(h.inner_left.y > CY);
+  }
   // Width keeps the head's angle (apex extension scales with the half width) and never moves
   // the shoulder/apex distance along the axis for length.
   for (int wp = CF_HAND_WIDTH_PCT_MIN; wp <= CF_HAND_WIDTH_PCT_MAX; wp += 5) {
@@ -705,8 +735,8 @@ static void test_hand_scaling(void) {
     assert(q.outer_right.x - q.outer_left.x == cf_scale_pct(CF_MINUTE_WIDTH, wp));
     assert(CY - q.apex.y == CF_MINUTE_SHOULDER_OFFSCREEN + cf_scale_pct(CF_MINUTE_APEX_EXT, wp));
   }
-  // Off-screen style: the offscreen property holds at 100 % size and at every length >= 105 %
-  // with any width; at exactly 100 % length only the unscaled width is guaranteed (the shoulder
+  // Off-screen style: the offscreen property holds at 100 % size and at every minute length >= 105 %
+  // with any width; at exactly 100 % only the unscaled width is guaranteed (the shoulder
   // is minimal there, so a changed width can leave a corner a pixel short of the margin).
   // Below 100 % it is not guaranteed (documented in the header).
   for (int lp = 105; lp <= CF_HAND_LENGTH_PCT_MAX; lp += 5) {
@@ -723,7 +753,7 @@ static void test_hand_scaling(void) {
   }
   CfHandPose s = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, 100, CF_HAND_LENGTH_PCT_MIN, 0);
   assert(!offscreen(s.outer_left));   // the shortened hand ends on the screen
-  // Finite style: at length <= 100 % the ink stays on the screen for any width up to 100 % (the
+  // Finite style: at minute length <= 100 % the ink stays on the screen for any width up to 100 % (the
   // pose corners reach TIP_REACH past the polygon; wider hands push the shoulder corners out
   // sideways at the cardinal minutes, so only the head is checked for them).
   for (int lp = CF_HAND_LENGTH_PCT_MIN; lp <= 100; lp += 5) {
@@ -732,7 +762,7 @@ static void test_hand_scaling(void) {
         CfHandPose q;
         double a = rad_of_minute(m);
         cf_hand_pose(CX, cy, (float)sin(a), (float)cos(a), cf_scale_pct(CF_MINUTE_SHOULDER_FINITE, lp),
-                     CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &q);
+                     CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, cf_scale_pct(CF_HAND_TAIL, lp), &q);
         assert(q.apex.x - TIP_REACH >= 0 && q.apex.x + TIP_REACH <= W);
         assert(q.apex.y - TIP_REACH >= 0 && q.apex.y + TIP_REACH <= H);
       }

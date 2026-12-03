@@ -17,7 +17,7 @@ export const STRAIGHT_THROUGH_KEYS: string[] = [
   'SettingNightRotationMode', 'SettingNightRotationStart', 'SettingNightRotationEnd',
   'SettingNightSlowRotation', 'SettingNightColors',
   'SettingMovingCentre', 'SettingMinuteOffscreen',
-  'SettingHandWidthPct', 'SettingHandLengthPct',
+  'SettingHourWidthPct', 'SettingHourLengthPct', 'SettingMinuteWidthPct', 'SettingMinuteLengthPct',
 ];
 
 // Clay keys of the retired Bluetooth / auto-battery / warning-border features. The watch no longer

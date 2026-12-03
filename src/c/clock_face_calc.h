@@ -40,23 +40,26 @@
 #define CF_MINUTE_SHOULDER(offscreen) \
   ((offscreen) ? CF_MINUTE_SHOULDER_OFFSCREEN : CF_MINUTE_SHOULDER_FINITE)
 
-// User-set hand size, percent of the constants above (settings handWidthPct / handLengthPct,
-// shared by both hands). Width scales the polygon width and the apex extension (so the head keeps
-// its angle); length scales both shoulders (hour, and minute in either style); the tail, the
-// outline stroke, the halo and the pivot never scale. Settings range and default:
-#define CF_HAND_WIDTH_PCT_MIN    50
+// User-set hand size, percent of the constants above, per hand (settings hourWidthPct /
+// hourLengthPct / minuteWidthPct / minuteLengthPct). Width scales the polygon width and the apex
+// extension (so the head keeps its angle); length scales the shoulder and the tail (the part past
+// the pivot); the outline stroke, the halo and the pivot never scale. Even at the 20 % minimum
+// every scaled value stays positive (hour 5 wide, apex 2, shoulder 11, tail 4; minute 3 wide,
+// apex 1, finite shoulder 16, tail 4). Settings range and default:
+#define CF_HAND_WIDTH_PCT_MIN    20
 #define CF_HAND_WIDTH_PCT_MAX   200
-#define CF_HAND_LENGTH_PCT_MIN   50
+#define CF_HAND_LENGTH_PCT_MIN   20
 #define CF_HAND_LENGTH_PCT_MAX  150
 #define CF_HAND_PCT_DEFAULT     100
-// Consequences for the minute hand styles (tests/test_clock_face_calc.c):
+// Consequences for the minute hand styles (they depend only on the minute length; tests/
+// test_clock_face_calc.c):
 //  - OFF-SCREEN: the "head never visible, shoulder corners >= CF_OFFSCREEN_MARGIN px outside the
-//    screen at every minute" property holds for length >= 105 % at any width, and at 100 % length
+//    screen at every minute" property holds for minute length >= 105 % at any width, and at 100 %
 //    with the default width (CF_OFFSCREEN shoulder is the minimal one, so a different width can
 //    leave a corner a pixel inside the margin); below 100 % the hand is deliberately shorter and
 //    its head may show (the user chose to shorten it).
-//  - FINITE: the head touches the screen edge exactly at length 100 %; below it stops short, above
-//    it runs past the edge (clipped), so ink-stays-on-screen holds for length <= 100 % only.
+//  - FINITE: the head touches the screen edge exactly at minute length 100 %; below it stops
+//    short, above it runs past the edge (clipped), so ink-stays-on-screen holds for <= 100 % only.
 // The shadow-skip test (SS_HAND_REACH) is pose-based, so it is unaffected by the sizes.
 
 // v * pct / 100, rounded half up (v >= 0, pct >= 0).

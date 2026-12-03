@@ -37,11 +37,11 @@ static int pivot_y(void) {
 static GPoint to_gpoint(CfPoint p) { return GPoint(p.x, p.y); }
 
 static void hand_pose(GPoint center, int32_t angle, int shoulder, int width,
-                      int apex_ext, CfHandPose *out) {
+                      int apex_ext, int tail, CfHandPose *out) {
   float sin_a = (float)sin_lookup(angle) / TRIG_MAX_RATIO;
   float cos_a = (float)cos_lookup(angle) / TRIG_MAX_RATIO;
   cf_hand_pose(center.x, center.y, sin_a, cos_a, shoulder, width, apex_ext,
-               CF_HAND_TAIL, out);
+               tail, out);
 }
 
 static void draw_hand_border(GContext *ctx, const CfHandPose *p, int stroke_w, GColor color) {
@@ -198,11 +198,13 @@ static void face_update_proc(Layer *l, GContext *ctx) {
   int32_t hour_angle = (s_hours % 12) * TRIG_MAX_ANGLE / 12
                        + s_minutes * TRIG_MAX_ANGLE / 720;
   CfHandPose hour, minute;
-  int wp = settings.handWidthPct, lp = settings.handLengthPct;
-  hand_pose(center, hour_angle, cf_scale_pct(CF_HOUR_SHOULDER, lp), cf_scale_pct(CF_HOUR_WIDTH, wp),
-            cf_scale_pct(CF_HOUR_APEX_EXT, wp), &hour);
-  hand_pose(center, minute_angle, cf_scale_pct(CF_MINUTE_SHOULDER(!settings.minuteFinite), lp),
-            cf_scale_pct(CF_MINUTE_WIDTH, wp), cf_scale_pct(CF_MINUTE_APEX_EXT, wp), &minute);
+  int hw = settings.hourWidthPct, hl = settings.hourLengthPct;
+  int mw = settings.minuteWidthPct, ml = settings.minuteLengthPct;
+  hand_pose(center, hour_angle, cf_scale_pct(CF_HOUR_SHOULDER, hl), cf_scale_pct(CF_HOUR_WIDTH, hw),
+            cf_scale_pct(CF_HOUR_APEX_EXT, hw), cf_scale_pct(CF_HAND_TAIL, hl), &hour);
+  hand_pose(center, minute_angle, cf_scale_pct(CF_MINUTE_SHOULDER(!settings.minuteFinite), ml),
+            cf_scale_pct(CF_MINUTE_WIDTH, mw), cf_scale_pct(CF_MINUTE_APEX_EXT, mw),
+            cf_scale_pct(CF_HAND_TAIL, ml), &minute);
 
   // Both hands get a bg halo so they separate from the widget icons/units below them.
   draw_hand_border(ctx, &hour, CF_HAND_EDGE_W + 2 * CF_HAND_HALO_W, bg);

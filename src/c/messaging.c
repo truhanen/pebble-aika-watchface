@@ -90,8 +90,10 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *alarmFgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingAlarmFgColor);
   Tuple *movingCentre_tuple = dict_find(iterator, MESSAGE_KEY_SettingMovingCentre);
   Tuple *minuteOffscreen_tuple = dict_find(iterator, MESSAGE_KEY_SettingMinuteOffscreen);
-  Tuple *handWidth_tuple = dict_find(iterator, MESSAGE_KEY_SettingHandWidthPct);
-  Tuple *handLength_tuple = dict_find(iterator, MESSAGE_KEY_SettingHandLengthPct);
+  Tuple *hourWidth_tuple = dict_find(iterator, MESSAGE_KEY_SettingHourWidthPct);
+  Tuple *hourLength_tuple = dict_find(iterator, MESSAGE_KEY_SettingHourLengthPct);
+  Tuple *minuteWidth_tuple = dict_find(iterator, MESSAGE_KEY_SettingMinuteWidthPct);
+  Tuple *minuteLength_tuple = dict_find(iterator, MESSAGE_KEY_SettingMinuteLengthPct);
   Tuple *language_tuple = dict_find(iterator, MESSAGE_KEY_SettingLanguageID);
   Tuple *hourlyVibe_tuple = dict_find(iterator, MESSAGE_KEY_SettingHourlyVibe);
 
@@ -132,13 +134,21 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     settings.minuteFinite = minuteOffscreen_tuple->value->int32 ? 0 : 1;
   }
   // Out-of-range sizes are ignored, like the warning thresholds above.
-  if(handWidth_tuple != NULL) {
-    int v = handWidth_tuple->value->int32;
-    if (v >= CF_HAND_WIDTH_PCT_MIN && v <= CF_HAND_WIDTH_PCT_MAX) { settings.handWidthPct = (uint8_t)v; }
+  if(hourWidth_tuple != NULL) {
+    int v = hourWidth_tuple->value->int32;
+    if (v >= CF_HAND_WIDTH_PCT_MIN && v <= CF_HAND_WIDTH_PCT_MAX) { settings.hourWidthPct = (uint8_t)v; }
   }
-  if(handLength_tuple != NULL) {
-    int v = handLength_tuple->value->int32;
-    if (v >= CF_HAND_LENGTH_PCT_MIN && v <= CF_HAND_LENGTH_PCT_MAX) { settings.handLengthPct = (uint8_t)v; }
+  if(hourLength_tuple != NULL) {
+    int v = hourLength_tuple->value->int32;
+    if (v >= CF_HAND_LENGTH_PCT_MIN && v <= CF_HAND_LENGTH_PCT_MAX) { settings.hourLengthPct = (uint8_t)v; }
+  }
+  if(minuteWidth_tuple != NULL) {
+    int v = minuteWidth_tuple->value->int32;
+    if (v >= CF_HAND_WIDTH_PCT_MIN && v <= CF_HAND_WIDTH_PCT_MAX) { settings.minuteWidthPct = (uint8_t)v; }
+  }
+  if(minuteLength_tuple != NULL) {
+    int v = minuteLength_tuple->value->int32;
+    if (v >= CF_HAND_LENGTH_PCT_MIN && v <= CF_HAND_LENGTH_PCT_MAX) { settings.minuteLengthPct = (uint8_t)v; }
   }
 
 

@@ -15,16 +15,19 @@
 
 // Minute shoulder under test: main() runs every test for both minute hand styles.
 static int g_minute_shoulder;
-// Hand size percentages under test (settings handWidthPct / handLengthPct): main() runs every
-// test for several. The helpers below apply them like clock_face.c does, so the scene passed to
-// ss_needs_shadow has the scaled poses (SS_HAND_REACH itself stays fixed: stroke and halo do not scale).
-static int g_wp = 100, g_lp = 100;
+// Per-hand size percentages under test (settings hour/minute Width/Length Pct): main() runs every
+// test for several. The helpers below apply them like clock_face.c does (width, apex extension,
+// shoulder and tail scale), so the scene passed to ss_needs_shadow has the scaled poses
+// (SS_HAND_REACH itself stays fixed: stroke and halo do not scale).
+static int g_hw = 100, g_hl = 100, g_mw = 100, g_ml = 100;
 
 static CfHandPose pose(int shoulder, int width, int ext, double deg) {
   CfHandPose p;
   double a = deg * M_PI / 180.0;
-  cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), cf_scale_pct(shoulder, g_lp),
-               cf_scale_pct(width, g_wp), cf_scale_pct(ext, g_wp), CF_HAND_TAIL, &p);
+  int hour = (width == CF_HOUR_WIDTH);   // the hour and minute polygons differ in width
+  int wp = hour ? g_hw : g_mw, lp = hour ? g_hl : g_ml;
+  cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), cf_scale_pct(shoulder, lp),
+               cf_scale_pct(width, wp), cf_scale_pct(ext, wp), cf_scale_pct(CF_HAND_TAIL, lp), &p);
   return p;
 }
 
@@ -196,9 +199,11 @@ static void test_items(void) {
 
 int main(void) {
   int shoulders[2] = { CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_SHOULDER_OFFSCREEN };
-  int sizes[4][2] = { {100, 100}, {200, 150}, {50, 50}, {150, 100} };   // {width %, length %}
-  for (int k = 0; k < 4; k++) {
-    g_wp = sizes[k][0]; g_lp = sizes[k][1];
+  // {hour width, hour length, minute width, minute length} in %
+  int sizes[7][4] = { {100, 100, 100, 100}, {200, 150, 200, 150}, {50, 50, 50, 50}, {150, 100, 150, 100},
+                      {20, 20, 20, 20}, {20, 100, 100, 20}, {200, 20, 20, 150} };
+  for (int k = 0; k < 7; k++) {
+    g_hw = sizes[k][0]; g_hl = sizes[k][1]; g_mw = sizes[k][2]; g_ml = sizes[k][3];
     for (int i = 0; i < 2; i++) {
       g_minute_shoulder = shoulders[i];
       test_rect_inside_polygon();

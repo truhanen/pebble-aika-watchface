@@ -130,11 +130,11 @@ test('message keys: the test hooks and the plugin keys end the list', () => {
   const keys = require('../package.json').pebble.messageKeys;
   // TestDate and TestSeconds (emulator test hooks) and SettingMovingCentre were appended after the rain keys
   // (removed with the built-in weather); PluginData and the PluginIcon* keys (one bitmap per message) after them.
-  assert.deepStrictEqual(keys.slice(-12),
+  assert.deepStrictEqual(keys.slice(-14),
     ['TestDate', 'TestSeconds', 'SettingMovingCentre',
       'SettingMinuteOffscreen', 'PluginData', 'PluginIconSlot', 'PluginIconWidth',
       'PluginIconHeight', 'PluginIconPalette', 'PluginIconPixels',
-      'SettingHandWidthPct', 'SettingHandLengthPct']);
+      'SettingHourWidthPct', 'SettingHourLengthPct', 'SettingMinuteWidthPct', 'SettingMinuteLengthPct']);
 });
 
 test('the package no longer asks for weather data: no Internet permission, no location capability; Location stays', () => {

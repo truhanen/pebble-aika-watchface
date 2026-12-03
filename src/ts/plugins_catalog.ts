@@ -9,13 +9,15 @@
    Shape (short keys on purpose):
      { v: 2, c: [ { c: category, p: [ { u: pluginUuid, n: pluginName, i: [ item... ] } ] } ] }
      item = { i: itemId, m: 1 (supports multiple instances; omitted otherwise),
-              s: [ [propertyId, letters] ... ]   letters = any of n, b, i, t, s in that order,
+              s: [ [propertyId, letters] ... ]   letters = any of n, b, i, t, s, x, l in that order,
               n: [ { i: instanceId, n: name ('' = unnamed) } ... ] (multi-instance items only),
               sm: { propertyId: [stepSec, count] } (series properties seen by the phone; added by index.ts) }
    Shape letters: n = numericValue, i = icon (the 3-colour bitmap shape; `image` is not
    drawable by the watch), t = timestamp (epoch seconds; the watch formats it as H:MM),
-   s = series.numericValue (statistic input), b = boolean (On / Off; alarm-capable). Everything else (shortText, other series.*,
-   ...) is skipped. Version 2 added t and s (v 1 had n / i only); b rides on v 2 (an old page ignores letters it does not know). */
+   s = series.numericValue (statistic input), b = boolean (On / Off; alarm-capable), x = shortText, l = longText (both drawn as
+   plain text; the dialog's Shape row picks between a property's value shapes n, t, b, x, l). Everything else (other
+   series.*, image, ...) is skipped. Version 2 added t and s (v 1 had n / i only); b, x and l ride on v 2 (an old page
+   ignores letters it does not know). */
 
 export interface CatInstance { i: string; n: string; }
 export interface CatItem {
@@ -32,7 +34,7 @@ export interface PluginCatalog { v: 2; c: CatCategory[]; }
 const INSTANCE_NAME_MAX = 24;   // keep the injected payload small
 
 function shapeLetters(shapes: any): string {
-  let n = false, b = false, i = false, t = false, s = false;
+  let n = false, b = false, i = false, t = false, s = false, x = false, l = false;
   if (Array.isArray(shapes)) {
     for (let k = 0; k < shapes.length; k++) {
       if (shapes[k] === 'numericValue') { n = true; }
@@ -40,9 +42,11 @@ function shapeLetters(shapes: any): string {
       else if (shapes[k] === 'icon') { i = true; }
       else if (shapes[k] === 'timestamp') { t = true; }
       else if (shapes[k] === 'series.numericValue') { s = true; }
+      else if (shapes[k] === 'shortText') { x = true; }
+      else if (shapes[k] === 'longText') { l = true; }
     }
   }
-  return (n ? 'n' : '') + (b ? 'b' : '') + (i ? 'i' : '') + (t ? 't' : '') + (s ? 's' : '');
+  return (n ? 'n' : '') + (b ? 'b' : '') + (i ? 'i' : '') + (t ? 't' : '') + (s ? 's' : '') + (x ? 'x' : '') + (l ? 'l' : '');
 }
 
 // enumeratePlugins() result -> compact catalogue. Items without any supported property

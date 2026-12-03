@@ -97,7 +97,7 @@ test('the catalogue lists Aika\'s own plugin (its uuid is not filtered out of Pe
   const el = cat.c.find((c) => c.c === 'electricity');
   assert.deepStrictEqual(el.p[0].i[0].s, [['price', 'n'], ['next_cheap', 't'], ['next_cheap_price', 'n'], ['cheapest_hour', 't'], ['cheapest_hour_price', 'n'], ['prices', 's']]);
   const fin = cat.c.find((c) => c.c === 'finance');
-  assert.deepStrictEqual(fin.p[0].i.map((i) => [i.i, i.m, i.s.map((s) => s.join(':'))]), [['crypto', 1, ['price:n']], ['currency', 1, ['rate:n']]]);
+  assert.deepStrictEqual(fin.p[0].i.map((i) => [i.i, i.m, i.s.map((s) => s.join(':'))]), [['crypto', 1, ['name:x', 'price:n']], ['currency', 1, ['name:x', 'rate:n']]]);
   assert.strictEqual(fin.p[0].n, 'Aika');
   // the index.ts catalogue builder has no uuid filter
   const idx = fs.readFileSync(path.join(root, 'src', 'ts', 'index.ts'), 'utf8');

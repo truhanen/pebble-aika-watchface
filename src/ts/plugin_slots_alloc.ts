@@ -19,7 +19,7 @@ import { PluginSelection, normalizeFmt } from './plugins_parse';
 import { normalizeRows as normalizeCoinRows, labelFor as coinLabel } from './crypto_parse';
 import { normalizeRows as normalizeCurrencyRows, labelFor as pairLabel } from './currency_parse';
 
-// A row selection -> the phone-side stored form (shape 'icon' / 't' / 'b' / 's' + stat / absent = numeric, no label).
+// A row selection -> the phone-side stored form (shape 'icon' / 't' / 'b' / 'x' / 'l' / 's' + stat / absent = numeric, no label).
 export function toStoredSelection(sel: any): PluginSelection {
   const out: PluginSelection = { category: sel.category, item: sel.item, property: sel.property };
   if (sel.shape === 'n' && sel.property2) { out.property2 = sel.property2; }
@@ -28,6 +28,8 @@ export function toStoredSelection(sel: any): PluginSelection {
   if (sel.shape === 'i') { out.shape = 'icon'; }
   else if (sel.shape === 't') { out.shape = 't'; }
   else if (sel.shape === 'b') { out.shape = 'b'; }
+  else if (sel.shape === 'x') { out.shape = 'x'; }
+  else if (sel.shape === 'l') { out.shape = 'l'; }
   else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; }
   if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
   if (sel.px === ICON_PX_LARGE) { out.px = ICON_PX_LARGE; }   // 46 px icon (absent = 23)

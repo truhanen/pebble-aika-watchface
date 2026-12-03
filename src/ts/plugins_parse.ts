@@ -37,7 +37,7 @@ export interface PluginSelection {
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   property: string;
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
-  shape?: 'icon' | 't' | 's' | 'b';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`)
+  shape?: 'icon' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1..744) of a series property, or (nth) the point `hours` of a unit ahead (seriesStat)
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
@@ -81,6 +81,8 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
   else if (raw.shape === 't') { sel.shape = 't'; }
   else if (raw.shape === 'b') { sel.shape = 'b'; }
+  else if (raw.shape === 'x') { sel.shape = 'x'; }
+  else if (raw.shape === 'l') { sel.shape = 'l'; }
   else if (raw.shape === 's') {
     const st = raw.stat, hours = st ? parseInt(st.hours, 10) : NaN;
     if (!st || STAT_FNS.indexOf(st.fn) === -1 || isNaN(hours) || hours < 1 || hours > MAX_STAT_HOURS) { return null; }
@@ -88,7 +90,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     sel.stat = { fn: st.fn, hours: hours };
   }
   const iconProp = str(raw.iconProperty);
-  if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b') && iconProp !== property) { sel.iconProperty = iconProp; }
+  if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && iconProp !== property) { sel.iconProperty = iconProp; }
   const p2 = str(raw.property2);
   if (p2 && sel.shape === undefined && p2 !== property) { sel.property2 = p2; }
   if (sel.shape === undefined || sel.shape === 's') {
@@ -454,6 +456,19 @@ export function timestampValue(epochSec: any): string {
   return TIME_MARK + Math.floor(epochSec);
 }
 
+// The PluginData value of a shortText / longText: control characters (newlines, tabs, ...) become a space, the ends are
+// trimmed, and the text is cut to the watch's value width (11 bytes) without splitting a character. The watch draws it
+// like a number (plain text); a text that would read as the icon mark ("@") or a timestamp ("T123") gets a trailing space
+// so the watch does not take it for one. Empty / non-string -> "--".
+export function textValue(text: any): string {
+  if (typeof text !== 'string') { return NO_DATA; }
+  const clean = text.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/^ +| +$/g, '');
+  if (clean === '') { return NO_DATA; }
+  let out = truncateUtf8(clean, MAX_VALUE_BYTES).replace(/ +$/, '');
+  if (out === ICON_MARK || /^T[0-9]+$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
+  return out === '' ? NO_DATA : out;
+}
+
 // The decoded icon of a selection's iconProperty, or null (none chosen / not decodable).
 function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
   if (!sel.iconProperty) { return null; }
@@ -488,6 +503,15 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     const bicon = iconOf(inst, sel);
     if (bicon) { bres.icon = bicon; }
     return bres;
+  }
+  if (sel.shape === 'x' || sel.shape === 'l') {
+    const tv = prop ? (sel.shape === 'x' ? (prop as any).shortText : (prop as any).longText) : undefined;
+    const text = tv ? textValue(tv.text) : NO_DATA;
+    if (text === NO_DATA) { return noData(slot); }
+    const xres: PluginResult = { slot: slot, value: text, unit: '' };
+    const xicon = iconOf(inst, sel);
+    if (xicon) { xres.icon = xicon; }
+    return xres;
   }
   if (sel.shape === 't') {
     const ts = prop ? (prop as any).timestamp : undefined;

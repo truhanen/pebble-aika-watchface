@@ -28,12 +28,12 @@ const ENUM = [
 test('buildCatalogue keeps supported shapes only, skips series.* and unsupported', () => {
   const cat = buildCatalogue(ENUM);
   assert.strictEqual(cat.v, 2);
-  assert.deepStrictEqual(cat.c.map((c) => c.c), ['weather', 'health']);
+  assert.deepStrictEqual(cat.c.map((c) => c.c), ['weather', 'health', 'empty']);   // shortText is a reading now (x)
   const loc = cat.c[0].p[0];
   assert.strictEqual(loc.u, WEATHER);
   assert.strictEqual(loc.n, 'Weather');
   assert.deepStrictEqual(loc.i[0], { i: 'location', m: 1,
-    s: [['temperature', 'n'], ['condition', 'i'], ['pic', 'n']] });   // `image` is not drawable: 'pic' stays numeric only
+    s: [['temperature', 'nxl'], ['condition', 'ix'], ['name', 'x'], ['pic', 'n']] });   // shortText x, longText l; `image` is not drawable: 'pic' stays numeric only
   const steps = cat.c[1].p[0];
   assert.deepStrictEqual(steps.i.map((i) => i.i), ['steps', 'sleep']);
   assert.strictEqual(steps.i[0].m, undefined);
@@ -134,7 +134,7 @@ test('catalogue v2: t (timestamp) and s (series.numericValue) flags, m for suppo
   ] }]);
   assert.strictEqual(cat.v, 2);
   const spot = cat.c[0].p[0].i[0];
-  assert.deepStrictEqual(spot.s, [['price', 'n'], ['next_cheap', 't'], ['prices', 's'], ['both', 'nits'], ['flag', 'b'], ['both2', 'nbi']]);   // `other` has nothing drawable; boolean -> b
+  assert.deepStrictEqual(spot.s, [['price', 'n'], ['next_cheap', 't'], ['prices', 's'], ['both', 'nits'], ['other', 'x'], ['flag', 'b'], ['both2', 'nbi']]);   // `series.shortText` is skipped, shortText -> x; boolean -> b
   assert.strictEqual(spot.m, undefined);
   assert.strictEqual(cat.c[1].p[0].i[0].m, 1);
   assert.ok(JSON.stringify(cat).length < 400);

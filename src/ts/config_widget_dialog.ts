@@ -13,7 +13,7 @@
 
    Row model (what the widget lists store):
      native  { id, ident, font }
-     plugin  { id: 'p', sel: { plugin?, category, item, instanceId?, property, shape: 'n'|'i'|'t'|'s'|'b',
+     plugin  { id: 'p', sel: { plugin?, category, item, instanceId?, property, shape: 'n'|'i'|'t'|'s'|'b'|'x'|'l',
                                stat?: {fn, hours} (shape 's'), fmt?: {dp?, trim?} (shape 'n' / 's'),
                                iconProperty?, label? }, ident, font }
    A plain row (not a rotating group or member) of an alarmable reading may also carry
@@ -100,11 +100,11 @@ export function nativeIdentModes(id: number): string[] {
   return out;
 }
 // The modes a plugin selection offers: an icon property is just the icon; a value with an
-// icon property VI/VU/V/I; a value without one (and a series statistic) VU/V. A boolean has no
+// icon property VI/VU/V/I; a value without one (and a series statistic) VU/V. A boolean or a text has no
 // unit: V / VI / I with an icon property, just V without.
 export function selIdentModes(sel: any): string[] {
   if (sel && sel.shape === 'i') { return []; }
-  if (sel && sel.shape === 'b') { return sel.iconProperty ? ['icon', 'none', 'iconly'] : ['none']; }
+  if (sel && (sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l')) { return sel.iconProperty ? ['icon', 'none', 'iconly'] : ['none']; }
   if (sel && sel.iconProperty) { return ['icon', 'unit', 'none', 'iconly']; }
   return ['unit', 'none'];
 }
@@ -155,13 +155,16 @@ export function fontShort(f: number): string {
 
 // ---- plugin selections
 
-// 'n' numeric value (default), 'i' icon, 't' timestamp, 's' series statistic (sel.stat), 'b' boolean (On / Off).
+// 'n' numeric value (default), 'i' icon, 't' timestamp, 's' series statistic (sel.stat), 'b' boolean (On / Off),
+// 'x' short text, 'l' long text (both shown as plain text, cut to the watch's value width).
 // Stored selections of the phone side (plugin_selections) say 'icon' for 'i' and leave 'n' out.
 export function normShape(raw: any): string {
   if (raw === 'i' || raw === 'icon') { return 'i'; }
   if (raw === 't') { return 't'; }
   if (raw === 'b') { return 'b'; }
   if (raw === 's') { return 's'; }
+  if (raw === 'x') { return 'x'; }
+  if (raw === 'l') { return 'l'; }
   return 'n';
 }
 const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum', 'nth'];
@@ -215,7 +218,7 @@ export function cleanSel(raw: any): any {
   const inst = nonEmpty(raw.instanceId);
   if (inst !== '') { sel.instanceId = inst; }
   const ip = nonEmpty(raw.iconProperty);
-  if (ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b') && ip !== property) { sel.iconProperty = ip; }
+  if (ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && ip !== property) { sel.iconProperty = ip; }
   const p2 = nonEmpty(raw.property2);
   if (p2 !== '' && sel.shape === 'n' && p2 !== property) { sel.property2 = p2; }   // second reading: "first/second"
   if (sel.shape === 'n' || sel.shape === 's') {
@@ -503,19 +506,31 @@ export function defaultStat(it: any, property: string, fn?: string): any {
   if (windowUnit(it, property) === 'd') { st.hours = 24; st.unit = 'd'; }
   return st;
 }
-// The readings of an item: [{property, shape: 'n'|'i'|'t'|'s'|'b'}] (i = an icon, labelled "icon"; s = a series, labelled "series"; b = a boolean).
+// The value shapes a property can be read as, in the order a freshly picked reading chooses its default (the first
+// offered): n numeric, t timestamp, b boolean, x short text, l long text.
+export const VALUE_SHAPES: string[] = ['n', 't', 'b', 'x', 'l'];
+// The shape chips: label and display order (numeric first, then the texts).
+export const SHAPE_LABEL: any = { n: 'Numeric', x: 'Short text', l: 'Long text', b: 'On/Off', t: 'Time' };
+const SHAPE_CHIP_ORDER: string[] = ['n', 'x', 'l', 'b', 't'];
+// The readings of an item, one per property for its value shapes (`shape` = the default one, `shapes` = all it offers, see
+// VALUE_SHAPES; the Shape row switches between them) plus its icon (shape 'i', labelled "icon") and its series (shape 's',
+// labelled "series"): [{property, shape: 'n'|'t'|'b'|'x'|'l'|'i'|'s', shapes?: string[]}].
 export function itemProps(it: any): any[] {
   const out: any[] = [];
   const s = (it && Array.isArray(it.s)) ? it.s : [];
   for (let a = 0; a < s.length; a++) {
     const letters = String(s[a][1]);
-    if (letters.indexOf('n') !== -1) { out.push({ property: s[a][0], shape: 'n' }); }
-    if (letters.indexOf('b') !== -1) { out.push({ property: s[a][0], shape: 'b' }); }
+    const shapes: string[] = [];
+    for (let k = 0; k < VALUE_SHAPES.length; k++) { if (letters.indexOf(VALUE_SHAPES[k]) !== -1) { shapes.push(VALUE_SHAPES[k]); } }
+    if (shapes.length) { out.push({ property: s[a][0], shape: shapes[0], shapes: shapes }); }
     if (letters.indexOf('i') !== -1) { out.push({ property: s[a][0], shape: 'i' }); }
-    if (letters.indexOf('t') !== -1) { out.push({ property: s[a][0], shape: 't' }); }
     if (letters.indexOf('s') !== -1) { out.push({ property: s[a][0], shape: 's' }); }
   }
   return out;
+}
+// Is the shape one of a property's value shapes (not an icon or a series)?
+function isValueShape(shape: string): boolean {
+  return VALUE_SHAPES.indexOf(shape) !== -1;
 }
 // The instance chip label: its name, else 1st / 2nd / ...
 export function instanceLabel(it: any, idx: number): string {
@@ -545,7 +560,8 @@ export function selLabel(sel: any, cat: any): string {
   if (sel.shape === 's' && !sel.plugin) { return statLabel(sel); }
   const base = catWord(sel.category) + ' ' +
     (sel.shape === 's' && sel.stat ? sel.stat.fn + ' ' + capital(humanize(sel.property)) + ' ' + statWindowText(sel.stat)
-      : capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
+      : capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : '') +
+        (sel.shape === 'x' ? ' text' : (sel.shape === 'l' ? ' long text' : '')));
   const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
   if (!it) { return sel.label ? sel.label : base; }
   if (!it.m) { return base; }
@@ -667,8 +683,10 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
     return pr;
   }
   const props = itemProps(entry.it);
-  let first: any = props.length ? props[0] : null;   // a plain reading first; a series only when it is all there is
+  // a numeric reading first, else a plain one (text, timestamp, icon); a series only when it is all there is
+  let first: any = props.length ? props[0] : null;
   for (let i = 0; i < props.length; i++) { if (props[i].shape !== 's') { first = props[i]; break; } }
+  for (let i = 0; i < props.length; i++) { if (props[i].shape === 'n') { first = props[i]; break; } }
   const sel: any = { plugin: entry.plugin, category: entry.category, item: entry.item,
     property: first ? first.property : '', shape: first ? first.shape : 'n' };
   if (sel.shape === 's') { sel.stat = defaultStat(entry.it, sel.property); }
@@ -738,13 +756,24 @@ export function pluginDetailRows(row: any, cat: any): any[] {
   const rc: any[] = [];
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
+    const cur = normShape(sel.shape);
     rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' icon' : (p.shape === 's' ? ' series' : '')),
-      p.property === sel.property && p.shape === normShape(sel.shape)));
+      p.property === sel.property && (p.shape === cur || (p.shapes && isValueShape(cur)))));
   }
   out.push(dropdownRow('reading', 'Reading', 'reading', rc));
+  // the value shapes the chosen property offers (2 or more: a Shape row to pick between them)
+  for (let i = 0; i < props.length; i++) {
+    if (props[i].property === sel.property && props[i].shapes && props[i].shapes.length > 1 && isValueShape(normShape(sel.shape))) {
+      const shc: any[] = [];
+      for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
+        if (props[i].shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { shc.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], normShape(sel.shape) === SHAPE_CHIP_ORDER[k])); }
+      }
+      out.push(chipRow('shape', 'Shape', 'reading', shc));
+    }
+  }
   if (normShape(sel.shape) === 'n') {
     const nums: any[] = [];
-    for (let i = 0; i < props.length; i++) { if (props[i].shape === 'n' && props[i].property !== sel.property) { nums.push(props[i]); } }
+    for (let i = 0; i < props.length; i++) { if (props[i].shapes && props[i].shapes.indexOf('n') !== -1 && props[i].property !== sel.property) { nums.push(props[i]); } }
     if (nums.length) {
       const sc: any[] = [chip('', 'None', !sel.property2)];
       for (let i = 0; i < nums.length; i++) { sc.push(chip(nums[i].property, capital(humanize(nums[i].property)), sel.property2 === nums[i].property)); }
@@ -1022,10 +1051,15 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
   if (!sel) { return r; }
   if (key === 'which') {
     sel.instanceId = value;
-  } else if (key === 'reading') {
-    const k = value.lastIndexOf('|');
-    sel.property = value.substring(0, k);
-    sel.shape = value.substring(k + 1);
+  } else if (key === 'reading' || key === 'shape') {
+    if (key === 'shape') {   // another value shape of the same property
+      if (!isValueShape(value) || !isValueShape(normShape(sel.shape))) { return r; }
+      sel.shape = value;
+    } else {
+      const k = value.lastIndexOf('|');
+      sel.property = value.substring(0, k);
+      sel.shape = value.substring(k + 1);
+    }
     if (sel.shape === 's') {
       // another series may count in another unit: keep the function, restart the window when the unit differs
       const it = findItem(cat, sel.plugin, sel.category, sel.item);
@@ -1036,7 +1070,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     } else { delete sel.stat; }
     if (sel.shape === 'i' || sel.iconProperty === sel.property) { delete sel.iconProperty; }
     if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
-    if (sel.shape === 'i' || sel.shape === 't' || sel.shape === 'b') { delete sel.fmt; }
+    if (sel.shape === 'i' || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') { delete sel.fmt; }
     r.ident = resolveIdentOf(r, r.ident);
     if (r.alarm && alarmKind(r) !== alarmKind(row)) { delete r.alarm; }   // a number and an On/Off reading do not share a threshold
   } else if (key === 'second') {
@@ -1062,7 +1096,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
   } else if (key === 'icon') {
     if (value === '') {
       delete sel.iconProperty;
-      if (r.ident === 'icon' || r.ident === 'iconly') { r.ident = sel.shape === 'b' ? 'none' : 'unit'; }
+      if (r.ident === 'icon' || r.ident === 'iconly') { r.ident = (sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') ? 'none' : 'unit'; }
     } else {
       sel.iconProperty = value;
       r.ident = 'icon';

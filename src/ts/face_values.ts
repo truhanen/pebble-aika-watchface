@@ -269,7 +269,7 @@ function fvPluginBig(row: any, opts: any): boolean {
 function fvPluginKey(row: any, opts: any): string {
   const sel = row.sel;
   const big = fvPluginBig(row, opts);
-  const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's') ? sel.shape : 'n';
+  const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
   return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
     sh, sel.iconProperty || '',
     sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',

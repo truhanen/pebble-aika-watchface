@@ -1404,7 +1404,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       const api = registry(pos);
       if (!api) { return; }
       const ni = api.add();
-      if (ni >= 0) { selPos = pos; selIdx = ni; render(); api.edit(ni); }
+      if (ni >= 0) { selPos = pos; selIdx = ni; render(); }   // an Empty slot, selected: edit it from the panel / tap
       return;
     }
     const btn = t.closest('button[data-act]') as HTMLElement;
@@ -1439,15 +1439,17 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 const widgetFaceComponent = {
   name: 'widgetFace',
   template: '<div class="wf-root"><div class="wf-stage"></div>' +
-    '<label class="wf-sim"><input type="checkbox"> Show as if alarms are on</label><div class="wf-panel"></div></div>',
+    // the toggle is Clay's own toggle markup (component-toggle), so it looks like every other switch on the page
+    '<div class="component component-toggle wf-sim"><label class="tap-highlight"><span class="label">Show as if alarms are on</span>' +
+    '<span class="input"><input type="checkbox"><span class="graphic"><span class="slide"></span><span class="marker"></span></span></span>' +
+    '</label></div><div class="wf-panel"></div></div>',
   // Clay's base theme styles `button { min-width: 12rem; margin: 0 auto }`: the panel buttons override it.
   style:
     '.wf-root{margin:0 0 10px 0}' +
     '.wf-stage{text-align:center;line-height:0}' +
     '.wf-svg{max-width:100%;height:auto}' +
     '.wf-hit,.wf-add{cursor:pointer}' +
-    '.wf-sim{display:block;margin:6px 0 0 0;font-size:.8rem;cursor:pointer}' +
-    '.wf-sim input{margin:0 6px 0 0;vertical-align:middle}' +
+    '.wf-sim{margin:6px 0 0 0}' +
     '.wf-panel{margin:8px 0 0 0}' +
     '.wf-title{font-weight:bold;font-size:.8rem;margin:0 0 4px 0}' +
     '.wf-note{color:#ffd24d;font-size:.72rem;font-weight:normal}' +

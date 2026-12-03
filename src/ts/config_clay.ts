@@ -157,7 +157,7 @@ const config = [
         '<b>Tap a widget</b> to select it: the panel under the face shows it with ▲ / ▼ (move) and ✕ (remove); ' +
         'tap its name to change it. Widgets hidden until an alarm can be selected with <b>Show as if alarms ' +
         'are on</b>. <b>+ Left / Center / Right</b> add ' +
-        'a widget to that column. <b>Show as if alarms are on</b> under the face pretends every alarm is active: ' +
+        'an empty widget to that column (selected; tap its name to choose what it shows). <b>Show as if alarms are on</b> under the face pretends every alarm is active: ' +
         'Blank and Hidden widgets appear, replacers take their slots, highlights and the border are drawn. Each column is laid out top to bottom, spread ' +
         'evenly between the top and bottom of the screen (a single widget sits in the ' +
         'middle; add Empty widgets to push the others together or apart). In the center ' +
@@ -202,7 +202,7 @@ const config = [
         'and <b>Reading</b>, and pick its <b>Header font</b> (default 3XS Gothic). The text is cut to ' +
         '16 bytes; the row shows an H.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
-        '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">⚡ Battery note</summary>' +
+        '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">Battery note ⚡</summary>' +
         'The watchface redraws <i>everything</i> at once — ' +
         'there is no partial refresh — so anything that forces a faster refresh ' +
         'costs battery across the whole face, not just its own widget.<br><br>' +

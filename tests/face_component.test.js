@@ -301,13 +301,14 @@ test('face: a Hidden widget is not drawn until "Show as if alarms are on"; then 
   } finally { m.close(); }
 });
 
-test('face: "+ Left" appends an Empty slot, selects it and opens the dialog', () => {
+test('face: "+ Left" appends an Empty slot and selects it, without opening the dialog', () => {
   const m = fh.mount({ lists: { left: [nat(10)], right: [], center: [] } });
   try {
     fire(m, m.add('left'));
     assert.deepStrictEqual(m.value('left').map((e) => e.id), [10, 0]);
     assert.ok(/LEFT · 2 \/ 2/.test(m.title()) && /EMPTY/.test(m.sum()), m.title());
-    assert.ok(lh.dialogOf(m.doc), 'the dialog is open');
+    assert.ok(!lh.dialogOf(m.doc), 'no dialog');
+    apiOf(m).edit(1);   // as tapping the summary does
     lh.dialogOf(m.doc).pick('BATTERY percentage');
     lh.dialogOf(m.doc).done().click();
     assert.deepStrictEqual(m.value('left').map((e) => e.id), [10, 2]);

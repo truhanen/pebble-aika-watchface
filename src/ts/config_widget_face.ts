@@ -619,6 +619,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return out;
   }
 
+  // The date widget ids in the order of the timestamp marks' letters (plugins_parse.ts DATE_IDS).
+  const FV_DATE_IDS: number[] = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48];
+
   function fvDate(id: number, now: Date, lang: number): string {
     const d = now.getDate(), m = now.getMonth() + 1, y = now.getFullYear();
     const l = (lang >= 0 && lang < DAY_NAMES.length) ? lang : 0;
@@ -631,6 +634,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       case 29: return d + '.' + m + '.' + y;
       case 30: return wd + ' ' + fvPad2(d);
       case 45: return wd + ' ' + d;
+      case 46: return d + ' ' + mon;
+      case 47: return d + ' ' + wd;
+      case 48: return fvPad2(d) + ' ' + wd;
       case 31: return wd + ' ' + d + '.' + m + '.';
       case 32: return wd;
       case 33: return fvPad2(d) + ' ' + mon;
@@ -663,9 +669,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // c/widgets.c format_plugin_time: "<mark><epoch>" -> H:MM today; a later day than `now` by the mark (plugins_parse.ts
-  // timestampValue): T weekday + time, U "H:MM+", a..j date + time. Or null.
+  // timestampValue): T weekday + time, U "H:MM+", a..m date + time, n..z the date alone (today: always the time). Or null.
   function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): string | null {
-    if (!/^[TUa-j][0-9]+$/.test(value)) { return null; }
+    if (!/^[TUa-z][0-9]+$/.test(value)) { return null; }
     const t = new Date(parseInt(value.substring(1), 10) * 1000);
     const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
       > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
@@ -675,8 +681,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!later) { return hm; }
     const c = value.charAt(0);
     if (c === 'U') { return hm + '+'; }
-    const id = c === 'T' ? 32 : c === 'j' ? 45 : 26 + (c.charCodeAt(0) - 97);
-    return fvDate(id, t, lang) + ' ' + hm;
+    if (c === 'T') { return fvDate(32, t, lang) + ' ' + hm; }
+    const only = c >= 'n';
+    const id = FV_DATE_IDS[c.charCodeAt(0) - (only ? 110 : 97)];
+    return only ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
   }
 
   // The phone's all-day date mark "D<id><yyyymmdd>" (plugins_parse.ts allDayValue) as the date widget `id` writes it, or null.
@@ -684,7 +692,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const m = /^D([0-9]{2})([0-9]{4})([0-9]{2})([0-9]{2})$/.exec(value);
     if (!m) { return null; }
     const id = parseInt(m[1], 10);
-    if (!((id >= 26 && id <= 34) || id === 45)) { return null; }
+    if (!((id >= 26 && id <= 34) || (id >= 45 && id <= 48))) { return null; }
     const day = new Date(parseInt(m[2], 10), parseInt(m[3], 10) - 1, parseInt(m[4], 10));
     return fvDate(id, day, parseInt(opts && opts.lang, 10) || 0);
   }
@@ -816,7 +824,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         unit = WEEK_WORDS[(lang >= 0 && lang < WEEK_WORDS.length) ? lang : 0];
         break;
       }
-      case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45:
+      case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45: case 46: case 47: case 48:
         value = fvDate(id, now, lang);
         break;
       case 10: {

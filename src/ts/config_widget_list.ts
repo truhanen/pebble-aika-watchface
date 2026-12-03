@@ -186,16 +186,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (raw === 'l') { return 'l'; }
     return 'n';
   }
-  // The date formats of an all-day timestamp: the native DATE widgets' ids and labels (without "DATE "), in the order of
-  // widget_options.ts STATIC_WIDGETS. KEEP IN SYNC with it and with the date widgets in src/c/date_format.c.
-  const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [32, 'wkday'], [26, 'd.m.'],
-    [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [33, 'dd mon'], [34, 'yyyy-mm-dd']];
+  // The date formats of a timestamp reading (all-day dates and later-day dates): the native DATE widgets' ids and labels
+  // (without "DATE "), the same list in the same order as the widget picker's (widget_options.ts STATIC_WIDGETS; a test
+  // compares them). KEEP IN SYNC with it and with the date widgets in src/c/date_format.c.
+  const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [32, 'wkday'], [48, 'dd wkday'],
+    [47, 'd wkday'], [26, 'd.m.'], [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [33, 'dd mon'], [46, 'd mon'], [34, 'yyyy-mm-dd']];
   const DATE_FORMAT_DEFAULT = 26;
-  // What a timestamp reading shows for a time on a later day (sel.later; absent = weekday + time, today's is always the
-  // time): the options as [value, label]. KEEP IN SYNC with plugins_parse.ts (LATER_PLUS, LATER_DATE_IDS). 1 = "Time +".
-  const LATER_FORMATS: any[] = [[0, 'Weekday + time'], [1, 'Time +'], [26, 'd.m. + time'], [27, 'dd.mm. + time'],
-    [28, 'dd.mm + time'], [33, 'dd mon + time']];
-  const LATER_IDS: number[] = LATER_FORMATS.map(function(f: any) { return f[0]; });
+  // What a timestamp reading shows for a time on a later day (sel.later; today's is always the time, also for 'd'): the
+  // options as [value, label]; 'wd' (the default) is stored as no `later`. KEEP IN SYNC with plugins_parse.ts LATER_MODES.
+  const LATER_FORMATS: any[] = [['wd', 'Weekday + time'], ['plus', 'Time +'], ['dt', 'Date + time'], ['d', 'Date']];
+  const LATER_IDS: string[] = LATER_FORMATS.map(function(f: any) { return f[0]; });
   const DATE_FORMAT_IDS: number[] = DATE_FORMATS.map(function(f: any) { return f[0]; });
   const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum', 'nth'];
   const STAT_MAX_HOURS = 744;   // 31 days
@@ -268,10 +268,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const fmt = cleanFmt(raw.fmt);
       if (fmt) { sel.fmt = fmt; }
     }
-    const dfmt = parseInt(raw.dfmt, 10);
+    // A `later` of the first form (never released, numbers: 1 = 'plus', 26 / 27 / 28 / 33 = date + time in that format) is
+    // converted; its date format becomes sel.dfmt. KEEP IN SYNC with plugins_parse.ts migrateLater.
+    const laterNum = parseInt(raw.later, 10);
+    const laterOld = laterNum === 1 ? 'plus' : (laterNum === 26 || laterNum === 27 || laterNum === 28 || laterNum === 33) ? 'dt' : '';
+    const dfmt = laterOld === 'dt' ? laterNum : parseInt(raw.dfmt, 10);
     if (sel.shape === 't' && DATE_FORMAT_IDS.indexOf(dfmt) !== -1 && dfmt !== DATE_FORMAT_DEFAULT) { sel.dfmt = dfmt; }   // absent = d.m.
-    const later = parseInt(raw.later, 10);
-    if (sel.shape === 't' && later !== 0 && LATER_IDS.indexOf(later) !== -1) { sel.later = later; }   // absent = weekday + time
+    const later = laterOld !== '' ? laterOld : raw.later;
+    if (sel.shape === 't' && later !== 'wd' && LATER_IDS.indexOf(later) !== -1) { sel.later = later; }   // absent = weekday + time
     if (raw.px === ICON_PX_LARGE && selHasIcon(sel)) { sel.px = ICON_PX_LARGE; }   // the icon size; absent = 23
     const refresh = cleanRefreshMin(raw.refresh);
     if (refresh !== undefined) { sel.refresh = refresh; }   // absent = the plugin's own interval
@@ -808,13 +812,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     if (normShape(sel.shape) === 't') {
       const lopts: any[] = [];
-      for (let i = 0; i < LATER_FORMATS.length; i++) { lopts.push(chip(String(LATER_FORMATS[i][0]), LATER_FORMATS[i][1], (sel.later || 0) === LATER_FORMATS[i][0])); }
+      for (let i = 0; i < LATER_FORMATS.length; i++) { lopts.push(chip(LATER_FORMATS[i][0], LATER_FORMATS[i][1], (sel.later || 'wd') === LATER_FORMATS[i][0])); }
       out.push(dropdownRow('later', 'Later days', 'reading', lopts));
     }
-    if (normShape(sel.shape) === 't' && hasAllDay(it)) {
+    // The date format: for the dates of the later-day modes 'dt' / 'd', and of an all-day event (an item that has them).
+    if (normShape(sel.shape) === 't' && (sel.later === 'dt' || sel.later === 'd' || hasAllDay(it))) {
       const dopts: any[] = [];
       for (let i = 0; i < DATE_FORMATS.length; i++) { dopts.push(chip(String(DATE_FORMATS[i][0]), DATE_FORMATS[i][1], (sel.dfmt || DATE_FORMAT_DEFAULT) === DATE_FORMATS[i][0])); }
-      out.push(dropdownRow('dfmt', 'All-day date', 'reading', dopts));
+      out.push(dropdownRow('dfmt', 'Date format', 'reading', dopts));
     }
     if (normShape(sel.shape) === 's' && sel.stat) {
       const fc: any[] = [];
@@ -1115,8 +1120,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const id = parseInt(value, 10);
       if (normShape(sel.shape) === 't' && DATE_FORMAT_IDS.indexOf(id) !== -1 && id !== DATE_FORMAT_DEFAULT) { sel.dfmt = id; } else { delete sel.dfmt; }
     } else if (key === 'later') {
-      const id = parseInt(value, 10);
-      if (normShape(sel.shape) === 't' && id !== 0 && LATER_IDS.indexOf(id) !== -1) { sel.later = id; } else { delete sel.later; }
+      if (normShape(sel.shape) === 't' && value !== 'wd' && LATER_IDS.indexOf(value) !== -1) { sel.later = value; } else { delete sel.later; }
     } else if (key === 'second') {
       if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
     } else if (key === 'fn' && sel.stat) {
@@ -1711,6 +1715,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return out;
   }
 
+  // The date widget ids in the order of the timestamp marks' letters (plugins_parse.ts DATE_IDS).
+  const FV_DATE_IDS: number[] = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48];
+
   function fvDate(id: number, now: Date, lang: number): string {
     const d = now.getDate(), m = now.getMonth() + 1, y = now.getFullYear();
     const l = (lang >= 0 && lang < DAY_NAMES.length) ? lang : 0;
@@ -1723,6 +1730,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       case 29: return d + '.' + m + '.' + y;
       case 30: return wd + ' ' + fvPad2(d);
       case 45: return wd + ' ' + d;
+      case 46: return d + ' ' + mon;
+      case 47: return d + ' ' + wd;
+      case 48: return fvPad2(d) + ' ' + wd;
       case 31: return wd + ' ' + d + '.' + m + '.';
       case 32: return wd;
       case 33: return fvPad2(d) + ' ' + mon;
@@ -1755,9 +1765,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // c/widgets.c format_plugin_time: "<mark><epoch>" -> H:MM today; a later day than `now` by the mark (plugins_parse.ts
-  // timestampValue): T weekday + time, U "H:MM+", a..j date + time. Or null.
+  // timestampValue): T weekday + time, U "H:MM+", a..m date + time, n..z the date alone (today: always the time). Or null.
   function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): string | null {
-    if (!/^[TUa-j][0-9]+$/.test(value)) { return null; }
+    if (!/^[TUa-z][0-9]+$/.test(value)) { return null; }
     const t = new Date(parseInt(value.substring(1), 10) * 1000);
     const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
       > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
@@ -1767,8 +1777,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!later) { return hm; }
     const c = value.charAt(0);
     if (c === 'U') { return hm + '+'; }
-    const id = c === 'T' ? 32 : c === 'j' ? 45 : 26 + (c.charCodeAt(0) - 97);
-    return fvDate(id, t, lang) + ' ' + hm;
+    if (c === 'T') { return fvDate(32, t, lang) + ' ' + hm; }
+    const only = c >= 'n';
+    const id = FV_DATE_IDS[c.charCodeAt(0) - (only ? 110 : 97)];
+    return only ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
   }
 
   // The phone's all-day date mark "D<id><yyyymmdd>" (plugins_parse.ts allDayValue) as the date widget `id` writes it, or null.
@@ -1776,7 +1788,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const m = /^D([0-9]{2})([0-9]{4})([0-9]{2})([0-9]{2})$/.exec(value);
     if (!m) { return null; }
     const id = parseInt(m[1], 10);
-    if (!((id >= 26 && id <= 34) || id === 45)) { return null; }
+    if (!((id >= 26 && id <= 34) || (id >= 45 && id <= 48))) { return null; }
     const day = new Date(parseInt(m[2], 10), parseInt(m[3], 10) - 1, parseInt(m[4], 10));
     return fvDate(id, day, parseInt(opts && opts.lang, 10) || 0);
   }
@@ -1908,7 +1920,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         unit = WEEK_WORDS[(lang >= 0 && lang < WEEK_WORDS.length) ? lang : 0];
         break;
       }
-      case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45:
+      case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 45: case 46: case 47: case 48:
         value = fvDate(id, now, lang);
         break;
       case 10: {
@@ -2062,11 +2074,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 45, label: 'DATE wkday d' },
     { id: 31, label: 'DATE wkday d.m.' },
     { id: 32, label: 'DATE wkday' },
+    { id: 48, label: 'DATE dd wkday' },
+    { id: 47, label: 'DATE d wkday' },
     { id: 26, label: 'DATE d.m.' },
     { id: 27, label: 'DATE dd.mm.' },
     { id: 28, label: 'DATE dd.mm' },
     { id: 29, label: 'DATE d.m.yyyy' },
     { id: 33, label: 'DATE dd mon' },
+    { id: 46, label: 'DATE d mon' },
     { id: 34, label: 'DATE yyyy-mm-dd' },
     { id: 6, label: 'DATE week number' },
     { id: 10, label: 'HEALTH steps' },

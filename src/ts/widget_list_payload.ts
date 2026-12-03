@@ -27,7 +27,7 @@ import { ALARM_OPS, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader } from './config_w
 import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
-const MAX_WIDGET_TYPE = 45;         // DATE_WKDAY_D. Retired inside the range: 4 (date), 7, 8, 13, 37, 39..44 (the 1.x weather
+const MAX_WIDGET_TYPE = 48;         // DATE_DD_WKDAY. Retired inside the range: 4 (date), 7, 8, 13, 37, 39..44 (the 1.x weather
                                     // widgets: they migrate to Weather plugin rows, config_widget_dialog.ts), 23 (Tuya)
 const RETIRED_WEATHER_IDS: number[] = [7, 8, 13, 37, 39, 40, 41, 42, 43, 44];   // 39 = the short-lived Battery %
 // Electricity (14, 18, 19) and the legacy crypto ids (15, 16, 17) lie inside the range; crypto

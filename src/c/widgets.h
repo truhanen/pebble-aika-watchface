@@ -42,12 +42,15 @@ typedef enum {
   DIGITAL_TIME              = 35,
   BATTERY_ICON              = 36,   // retired id: saved lists read it as BATTERY_METER + WL_FLAG_ICONONLY
   BLUETOOTH_ICON            = 38,   // boolean "MISC bluetooth": On / Off, rune (crossed out when disconnected)
-  DATE_WKDAY_D              = 45    // Fr 4 (39..44 stay retired: 39 Battery %, 40..44 max-rain weather)
+  DATE_WKDAY_D              = 45,   // Fr 4 (39..44 stay retired: 39 Battery %, 40..44 max-rain weather)
+  DATE_D_MON                = 46,   // 4 Jul
+  DATE_D_WKDAY              = 47,   // 4 Fr
+  DATE_DD_WKDAY             = 48    // 04 Fr
 } WidgetType;
 
 // Highest valid widget id; bump when appending a widget type. Used for the
 // settings clamp and the config-message bounds checks.
-#define MAX_WIDGET_TYPE DATE_WKDAY_D
+#define MAX_WIDGET_TYPE DATE_DD_WKDAY
 
 // Byte budget of a left / right widget list (storage + protocol buffer). The layer
 // shows as many slots as fit by height; this only bounds the buffer.

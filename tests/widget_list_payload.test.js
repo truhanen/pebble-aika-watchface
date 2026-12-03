@@ -53,7 +53,7 @@ test('Empty (0) is a valid slot', () => {
 
 test('every contract id is accepted, in order', () => {
   const ok = [0, 2, 3, 5, 6, 9, 10, 11, 12, 20, 21, 22, 24,
-    25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 38, 45];   // 36 = legacy input, sent as 2
+    25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 38, 45, 46, 47, 48];   // 36 = legacy input, sent as 2
   const sent = ok.map((id) => (id === 36 ? 2 : id));
   // list in two halves so the 64-byte cap does not truncate
   const half = widgetListToPayload(ok.slice(0, 16).map((id) => w(id)));
@@ -81,8 +81,8 @@ test('drops the retired Tuya ids: 23 (LEDs) and 128..143 (sensors)', () => {
   });
 });
 
-test('drops ids outside the contract: 1 (internal), 4 (retired), 39..44 (retired), 46+, gaps, 176..199, 223+', () => {
-  [1, 4, 39, 40, 41, 44, 46, 63, 64, 100, 127, 176, 187, 199, 223, 254, 255, 256, -1].forEach((id) => {
+test('drops ids outside the contract: 1 (internal), 4 (retired), 39..44 (retired), 49+, gaps, 176..199, 223+', () => {
+  [1, 4, 39, 40, 41, 44, 49, 63, 64, 100, 127, 176, 187, 199, 223, 254, 255, 256, -1].forEach((id) => {
     assert.deepStrictEqual(widgetListToPayload([w(id)]), [], 'id ' + id + ' must be dropped');
   });
   assert.deepStrictEqual(widgetListToPayload([w(9), w(99), w(10)]), [9, 31, 10, 31]);

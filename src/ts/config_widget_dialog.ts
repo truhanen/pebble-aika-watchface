@@ -167,16 +167,16 @@ export function normShape(raw: any): string {
   if (raw === 'l') { return 'l'; }
   return 'n';
 }
-// The date formats of an all-day timestamp: the native DATE widgets' ids and labels (without "DATE "), in the order of
-// widget_options.ts STATIC_WIDGETS. KEEP IN SYNC with it and with the date widgets in src/c/date_format.c.
-export const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [32, 'wkday'], [26, 'd.m.'],
-  [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [33, 'dd mon'], [34, 'yyyy-mm-dd']];
+// The date formats of a timestamp reading (all-day dates and later-day dates): the native DATE widgets' ids and labels
+// (without "DATE "), the same list in the same order as the widget picker's (widget_options.ts STATIC_WIDGETS; a test
+// compares them). KEEP IN SYNC with it and with the date widgets in src/c/date_format.c.
+export const DATE_FORMATS: any[] = [[30, 'wkday dd'], [45, 'wkday d'], [31, 'wkday d.m.'], [32, 'wkday'], [48, 'dd wkday'],
+  [47, 'd wkday'], [26, 'd.m.'], [27, 'dd.mm.'], [28, 'dd.mm'], [29, 'd.m.yyyy'], [33, 'dd mon'], [46, 'd mon'], [34, 'yyyy-mm-dd']];
 export const DATE_FORMAT_DEFAULT = 26;
-// What a timestamp reading shows for a time on a later day (sel.later; absent = weekday + time, today's is always the
-// time): the options as [value, label]. KEEP IN SYNC with plugins_parse.ts (LATER_PLUS, LATER_DATE_IDS). 1 = "Time +".
-export const LATER_FORMATS: any[] = [[0, 'Weekday + time'], [1, 'Time +'], [26, 'd.m. + time'], [27, 'dd.mm. + time'],
-  [28, 'dd.mm + time'], [33, 'dd mon + time']];
-const LATER_IDS: number[] = LATER_FORMATS.map(function(f: any) { return f[0]; });
+// What a timestamp reading shows for a time on a later day (sel.later; today's is always the time, also for 'd'): the
+// options as [value, label]; 'wd' (the default) is stored as no `later`. KEEP IN SYNC with plugins_parse.ts LATER_MODES.
+export const LATER_FORMATS: any[] = [['wd', 'Weekday + time'], ['plus', 'Time +'], ['dt', 'Date + time'], ['d', 'Date']];
+const LATER_IDS: string[] = LATER_FORMATS.map(function(f: any) { return f[0]; });
 const DATE_FORMAT_IDS: number[] = DATE_FORMATS.map(function(f: any) { return f[0]; });
 const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum', 'nth'];
 export const STAT_MAX_HOURS = 744;   // 31 days
@@ -249,10 +249,14 @@ export function cleanSel(raw: any): any {
     const fmt = cleanFmt(raw.fmt);
     if (fmt) { sel.fmt = fmt; }
   }
-  const dfmt = parseInt(raw.dfmt, 10);
+  // A `later` of the first form (never released, numbers: 1 = 'plus', 26 / 27 / 28 / 33 = date + time in that format) is
+  // converted; its date format becomes sel.dfmt. KEEP IN SYNC with plugins_parse.ts migrateLater.
+  const laterNum = parseInt(raw.later, 10);
+  const laterOld = laterNum === 1 ? 'plus' : (laterNum === 26 || laterNum === 27 || laterNum === 28 || laterNum === 33) ? 'dt' : '';
+  const dfmt = laterOld === 'dt' ? laterNum : parseInt(raw.dfmt, 10);
   if (sel.shape === 't' && DATE_FORMAT_IDS.indexOf(dfmt) !== -1 && dfmt !== DATE_FORMAT_DEFAULT) { sel.dfmt = dfmt; }   // absent = d.m.
-  const later = parseInt(raw.later, 10);
-  if (sel.shape === 't' && later !== 0 && LATER_IDS.indexOf(later) !== -1) { sel.later = later; }   // absent = weekday + time
+  const later = laterOld !== '' ? laterOld : raw.later;
+  if (sel.shape === 't' && later !== 'wd' && LATER_IDS.indexOf(later) !== -1) { sel.later = later; }   // absent = weekday + time
   if (raw.px === ICON_PX_LARGE && selHasIcon(sel)) { sel.px = ICON_PX_LARGE; }   // the icon size; absent = 23
   const refresh = cleanRefreshMin(raw.refresh);
   if (refresh !== undefined) { sel.refresh = refresh; }   // absent = the plugin's own interval
@@ -789,13 +793,14 @@ export function pluginDetailRows(row: any, cat: any): any[] {
   }
   if (normShape(sel.shape) === 't') {
     const lopts: any[] = [];
-    for (let i = 0; i < LATER_FORMATS.length; i++) { lopts.push(chip(String(LATER_FORMATS[i][0]), LATER_FORMATS[i][1], (sel.later || 0) === LATER_FORMATS[i][0])); }
+    for (let i = 0; i < LATER_FORMATS.length; i++) { lopts.push(chip(LATER_FORMATS[i][0], LATER_FORMATS[i][1], (sel.later || 'wd') === LATER_FORMATS[i][0])); }
     out.push(dropdownRow('later', 'Later days', 'reading', lopts));
   }
-  if (normShape(sel.shape) === 't' && hasAllDay(it)) {
+  // The date format: for the dates of the later-day modes 'dt' / 'd', and of an all-day event (an item that has them).
+  if (normShape(sel.shape) === 't' && (sel.later === 'dt' || sel.later === 'd' || hasAllDay(it))) {
     const dopts: any[] = [];
     for (let i = 0; i < DATE_FORMATS.length; i++) { dopts.push(chip(String(DATE_FORMATS[i][0]), DATE_FORMATS[i][1], (sel.dfmt || DATE_FORMAT_DEFAULT) === DATE_FORMATS[i][0])); }
-    out.push(dropdownRow('dfmt', 'All-day date', 'reading', dopts));
+    out.push(dropdownRow('dfmt', 'Date format', 'reading', dopts));
   }
   if (normShape(sel.shape) === 's' && sel.stat) {
     const fc: any[] = [];
@@ -1096,8 +1101,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     const id = parseInt(value, 10);
     if (normShape(sel.shape) === 't' && DATE_FORMAT_IDS.indexOf(id) !== -1 && id !== DATE_FORMAT_DEFAULT) { sel.dfmt = id; } else { delete sel.dfmt; }
   } else if (key === 'later') {
-    const id = parseInt(value, 10);
-    if (normShape(sel.shape) === 't' && id !== 0 && LATER_IDS.indexOf(id) !== -1) { sel.later = id; } else { delete sel.later; }
+    if (normShape(sel.shape) === 't' && value !== 'wd' && LATER_IDS.indexOf(value) !== -1) { sel.later = value; } else { delete sel.later; }
   } else if (key === 'second') {
     if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
   } else if (key === 'fn' && sel.stat) {

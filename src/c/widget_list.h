@@ -17,7 +17,7 @@
    value, WidgetList_iconOnlyId: draws just that icon; it dominates bits 5/6; cleared on every other id). */
 
 // Numeric mirrors -- keep in sync with src/c/widgets.h (MAX_WIDGET_TYPE), src/ts/widget_list_payload.ts.
-#define WL_MAX_WIDGET_TYPE   45    // DATE_WKDAY_D; ids above it (46..143, 176..255) are unused; 39..44 inside the range are retired
+#define WL_MAX_WIDGET_TYPE   48    // DATE_DD_WKDAY; ids above it (49..143, 176..255) are unused; 39..44 inside the range are retired
 #define WL_RETIRED_TUYA_LEDS_ID 23 // the old Tuya LEDs widget (Tuya support removed; 128..143 retired too)
 #define WL_RETIRED_BATTERY_PCT_ID  39   // the short-lived separate Battery % widget (2 in unit mode replaces it)
 #define WL_RETIRED_RAIN_FIRST_ID   40   // 40..44: the max-rain weather windows

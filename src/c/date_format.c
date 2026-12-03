@@ -13,7 +13,7 @@ int DateFormat_weekday(int year, int month, int mday) {
 }
 
 static bool is_date_id(int id) {
-  return (id >= 26 && id <= 34) || id == 45;
+  return (id >= 26 && id <= 34) || (id >= 45 && id <= 48);
 }
 
 bool PluginDate_parse(const char *value, int *id, int *year, int *month, int *mday) {
@@ -47,6 +47,9 @@ void DateFormat_format(int id, int y, int m, int d, int wday, const char *wdUppe
     case 31: snprintf(buf, n, "%s %d.%d.", wd, d, m); break;
     case 32: snprintf(buf, n, "%s", wd); break;
     case 33: snprintf(buf, n, "%02d %s", d, mon); break;
+    case 46: snprintf(buf, n, "%d %s", d, mon); break;
+    case 47: snprintf(buf, n, "%d %s", d, wd); break;
+    case 48: snprintf(buf, n, "%02d %s", d, wd); break;
     default: snprintf(buf, n, "%04d-%02d-%02d", y, m, d); break;
   }
 }

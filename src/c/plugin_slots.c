@@ -68,8 +68,9 @@ int PluginTime_mode(const char *value) {
   char c = value[0];
   if (c == PLUGIN_TIME_MARK) { return PLUGIN_TIME_WEEKDAY; }
   if (c == PLUGIN_TIME_MARK_PLUS) { return PLUGIN_TIME_PLUS; }
-  if (c >= 'a' && c <= 'i') { return 26 + (c - 'a'); }
-  if (c == 'j') { return 45; }
+  static const uint8_t ids[13] = { 26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48 };
+  if (c >= 'a' && c <= 'm') { return ids[c - 'a']; }
+  if (c >= 'n' && c <= 'z') { return ids[c - 'n'] | PLUGIN_TIME_DATE_ONLY; }
   return -1;
 }
 
@@ -96,8 +97,9 @@ void PluginTime_format(int mode, bool is24h, int hour, int minute, bool laterDay
     snprintf(buf, n, "%s %d:%02d", wd, h, minute);
   } else {
     char d[24];
-    DateFormat_format(mode, year, month, mday, DateFormat_weekday(year, month, mday), wdUpper, monUpper, d, sizeof(d));
-    snprintf(buf, n, "%s %d:%02d", d, h, minute);
+    DateFormat_format(mode & 0xff, year, month, mday, DateFormat_weekday(year, month, mday), wdUpper, monUpper, d, sizeof(d));
+    if (mode & PLUGIN_TIME_DATE_ONLY) { snprintf(buf, n, "%s", d); }
+    else { snprintf(buf, n, "%s %d:%02d", d, h, minute); }
   }
 }
 

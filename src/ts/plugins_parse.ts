@@ -22,9 +22,10 @@ export const NO_DATA = '--';
 export const ICON_MARK = '@';        // PluginData value of a slot that shows a bitmap
 export const TIME_MARK = 'T';        // PluginData value prefix of a timestamp slot: "T<epoch seconds>" (a later day shows weekday + time)
 // The later-day mode of a timestamp (sel.later; absent = weekday + time) is the mark's first byte, so the value stays
-// 11 bytes: 'T' weekday + time, 'U' "H:MM+" (LATER_PLUS), 'a'..'j' date + time with the DATE widget id 26..34 / 45.
-export const LATER_PLUS = 1;
-export const LATER_DATE_IDS = [26, 27, 28, 33];   // the date formats offered with the time (dialog); the watch knows all date ids
+// 11 bytes: 'T' weekday + time, 'U' "H:MM+" (sel.later 'plus'), 'a'..'m' date + time (sel.later 'dt') and 'n'..'z' the
+// date alone (sel.later 'd'); the letter is the index of sel.dfmt (the date format) in DATE_IDS. KEEP IN SYNC with
+// src/c/plugin_slots.c PluginTime_mode.
+export const LATER_MODES = ['plus', 'dt', 'd'];
 export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the iconPixelSize requested for small / medium fonts
 export const ICON_PIXEL_SIZE_LARGE = 46;   // for XL and bigger fonts (config_widget_dialog.ts LARGE_ICON_FONTS)
 export const MAX_ICON_DIM = 46;      // matches PLUGIN_ICON_MAX_DIM in src/c/plugin_slots.h
@@ -34,7 +35,18 @@ const DELIM = '\x1f';
 const STAT_FNS = ['hi', 'lo', 'avg', 'sum', 'nth'];
 const MAX_STAT_HOURS = 744;          // 31 days: the longest statistic window
 const DAY_S = 86400;
-const DATE_IDS = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45];   // the date widget ids an all-day date can use (src/c/date_format.c)
+// The date widget ids a timestamp's dates can use (src/c/date_format.c), in the order of the wire marks' letters.
+export const DATE_IDS = [26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48];
+
+// A stored `later` as { later, dfmt }: the mode names, or the first 5b299d1 form (never released; numbers: 1 = 'plus',
+// 26 / 27 / 28 / 33 = date + time in that format, which becomes the date format). KEEP IN SYNC with config_widget_dialog.ts cleanSel.
+export function migrateLater(raw: any): { later?: string; dfmt?: number } {
+  if (typeof raw === 'string' && LATER_MODES.indexOf(raw) !== -1) { return { later: raw }; }
+  const n = parseInt(raw, 10);
+  if (n === 1) { return { later: 'plus' }; }
+  if (n === 26 || n === 27 || n === 28 || n === 33) { return { later: 'dt', dfmt: n }; }
+  return {};
+}
 
 export interface PluginSelection {
   plugin?: string;        // plugin uuid; absent = any plugin offering the source
@@ -45,8 +57,8 @@ export interface PluginSelection {
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
   shape?: 'icon' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<epoch>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1..744) of a series property, or (nth) the point `hours` of a unit ahead (seriesStat)
-  later?: number;         // timestamps: what a time on a later day shows: LATER_PLUS ("9:30+") or a date widget id (date + time); absent = weekday + time
-  dfmt?: number;          // timestamps: the date widget id (27..34, 45; absent = 26, d.m.) an all-day event's date is shown in (allDayValue)
+  later?: 'plus' | 'dt' | 'd';   // timestamps: what a time on a later day shows: 'plus' ("9:30+"), 'dt' (date + time), 'd' (the date); absent = weekday + time
+  dfmt?: number;          // timestamps: the date widget id (27..34, 45..48; absent = 26, d.m.) an all-day event's date, and a later day's date (later 'dt' / 'd'), is shown in
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
@@ -91,10 +103,10 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
   else if (raw.shape === 't') {
     sel.shape = 't';
-    const dfmt = parseInt(raw.dfmt, 10);
+    const ml = migrateLater(raw.later);
+    const dfmt = ml.dfmt !== undefined ? ml.dfmt : parseInt(raw.dfmt, 10);
     if (DATE_IDS.indexOf(dfmt) !== -1 && dfmt !== 26) { sel.dfmt = dfmt; }
-    const later = parseInt(raw.later, 10);
-    if (later === LATER_PLUS || LATER_DATE_IDS.indexOf(later) !== -1) { sel.later = later; }
+    if (ml.later) { sel.later = ml.later as 'plus' | 'dt' | 'd'; }
   }
   else if (raw.shape === 'b') { sel.shape = 'b'; }
   else if (raw.shape === 'x') { sel.shape = 'x'; }
@@ -513,12 +525,14 @@ export function rawText(n: any): string {
 // formats it at draw time (local time zone, its own 12 / 24 h style; src/c/plugin_slots.c
 // PluginTime_format), so the phone neither guesses the clock style nor needs to resend it as time
 // passes. Non-finite / absurd / non-integer-able values -> "--". At most 11 bytes (watch buffer).
-export function timestampValue(epochSec: any, later?: number): string {
+export function timestampValue(epochSec: any, later?: string, dfmt?: number): string {
   if (typeof epochSec !== 'number' || !isFinite(epochSec) || epochSec < 0 || epochSec > 9999999999) { return NO_DATA; }
   let mark = TIME_MARK;
-  if (later === LATER_PLUS) { mark = 'U'; }
-  else if (later !== undefined && later >= 26 && later <= 34) { mark = String.fromCharCode(97 + later - 26); }
-  else if (later === 45) { mark = 'j'; }
+  if (later === 'plus') { mark = 'U'; }
+  else if (later === 'dt' || later === 'd') {
+    const i = (dfmt !== undefined) ? DATE_IDS.indexOf(dfmt) : -1;
+    mark = String.fromCharCode((later === 'dt' ? 97 : 110) + (i === -1 ? 0 : i));
+  }
   return mark + Math.floor(epochSec);
 }
 
@@ -531,7 +545,7 @@ export function textValue(text: any): string {
   const clean = text.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/^ +| +$/g, '');
   if (clean === '') { return NO_DATA; }
   let out = truncateUtf8(clean, MAX_VALUE_BYTES).replace(/ +$/, '');
-  if (out === ICON_MARK || /^[TUa-j][0-9]+$/.test(out) || /^D[0-9]{10}$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
+  if (out === ICON_MARK || /^[TUa-z][0-9]+$/.test(out) || /^D[0-9]{10}$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
   return out === '' ? NO_DATA : out;
 }
 
@@ -592,7 +606,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     // An all-day end is exclusive (Android's DTEND = midnight after the last day): an end property at
     // exact UTC midnight shows the day before, the event's last day.
     const endMidnight = allDay && /end/i.test(sel.property) && typeof ts.value === 'number' && ts.value > DAY_S && ts.value % DAY_S === 0;
-    const text = ts ? (allDay ? allDayValue(endMidnight ? ts.value - DAY_S : ts.value, sel.dfmt) : timestampValue(ts.value, sel.later)) : NO_DATA;
+    const text = ts ? (allDay ? allDayValue(endMidnight ? ts.value - DAY_S : ts.value, sel.dfmt) : timestampValue(ts.value, sel.later, sel.dfmt)) : NO_DATA;
     if (text === NO_DATA) { return noData(slot); }
     const tres: PluginResult = { slot: slot, value: text, unit: '' };
     const ticon = iconOf(inst, sel);

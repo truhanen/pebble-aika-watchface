@@ -60,7 +60,7 @@ export interface PluginSelection {
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1..744) of a series property, or (nth) the point `hours` of a unit ahead (seriesStat)
   week?: 'w' | 'dt' | 'd' | 'plus';   // timestamps: what a time 1..6 days ahead shows: 'w' (the weekday), 'dt' (date + time), 'd' (the date), 'plus' ("9:30+"); absent = weekday + time
   far?: 'dt' | 'd';       // timestamps: what a time 7 or more days ahead shows: 'dt' (date + time), 'd' (the date); absent = same as `week`
-  dfmt?: number;          // timestamps: the date widget id (27..34, 45..53; absent = 26, d.m.) an all-day event's date, and a later day's date (week / far 'dt' / 'd'), is shown in
+  dfmt?: number;          // timestamps: the date widget id (27..34, 45..53; absent = 26, d.m.) the date of an all-day event and of a tier that shows a date (week / far 'dt' / 'd') is shown in
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
@@ -499,16 +499,15 @@ export function pruneIconKeys(sent: Record<string, string>, results: PluginResul
 
 const ALL_DAY = 'all_day';   // the calendar plugin's boolean beside starts_at / ends_at
 
-// The PluginData value of an all-day timestamp: "D" + the date widget id (2 digits, default 26) + yyyymmdd of the
-// timestamp's UTC calendar date ("D2620261206"; exactly 11 bytes), which the watch formats like that DATE widget
-// (src/c/date_format.c). All-day events are stored as UTC midnight, so the UTC date never slips a day with the time
-// zone. Bad input -> "--".
-export function allDayValue(epochSec: any, dfmt?: number): string {
+// The PluginData value of an all-day timestamp: "D<week><far><date><days>", 8 bytes: the same three format bytes as a
+// timestamp (timestampValue: sel.week, sel.far, sel.dfmt) and the timestamp's UTC calendar date as days since 1970-01-01 in
+// 4 base-36 digits ("D00a0g1l" = 2026-12-06). The watch has no clock time to show: today and the past show the date in
+// sel.dfmt, 1..6 local days ahead the week mode (weekday for the weekday modes, else the date), 7 or more the far mode
+// (src/c/plugin_slots.c PluginDate_format, src/c/date_format.c PluginDate_parse). All-day events are stored as UTC
+// midnight, so the UTC date never slips a day with the time zone. Bad input -> "--".
+export function allDayValue(epochSec: any, week?: string, far?: string, dfmt?: number): string {
   if (typeof epochSec !== 'number' || !isFinite(epochSec) || epochSec < 0 || epochSec > 9999999999) { return NO_DATA; }
-  const d = new Date(Math.floor(epochSec) * 1000);
-  const p = (n: number, w: number) => ('0000' + n).slice(-w);
-  const id = (dfmt !== undefined && DATE_IDS.indexOf(dfmt) !== -1) ? dfmt : 26;
-  return 'D' + id + p(d.getUTCFullYear(), 4) + p(d.getUTCMonth() + 1, 2) + p(d.getUTCDate(), 2);
+  return 'D' + tierFields(week, far, dfmt) + base36(Math.floor(epochSec / DAY_S), 4);
 }
 
 export const ON_TEXT = 'On';
@@ -532,12 +531,23 @@ export function rawText(n: any): string {
 // so the phone neither guesses the clock style nor needs to resend it as time passes. Non-finite / absurd values -> "--".
 export function timestampValue(epochSec: any, week?: string, far?: string, dfmt?: number): string {
   if (typeof epochSec !== 'number' || !isFinite(epochSec) || epochSec < 0 || epochSec > 9999999999) { return NO_DATA; }
+  return TIME_MARK + tierFields(week, far, dfmt) + base36(Math.floor(epochSec / 60), 6);
+}
+
+// The three format bytes both timestamp records start with: the digit of sel.week ('0' weekday + time, '1' weekday, '2' date
+// + time, '3' date, '4' "H:MM+"), the digit of sel.far ('0' same, '2' date + time, '3' date) and the letter of sel.dfmt in
+// DATE_IDS ('a' = 26 d.m.).
+function tierFields(week?: string, far?: string, dfmt?: number): string {
   const w = week === 'w' ? '1' : week === 'dt' ? '2' : week === 'd' ? '3' : week === 'plus' ? '4' : '0';
   const f = far === 'dt' ? '2' : far === 'd' ? '3' : '0';
   const i = (dfmt !== undefined) ? DATE_IDS.indexOf(dfmt) : -1;
-  let min = Math.floor(epochSec / 60).toString(36);
-  while (min.length < 6) { min = '0' + min; }
-  return TIME_MARK + w + f + String.fromCharCode(97 + (i === -1 ? 0 : i)) + min;
+  return w + f + String.fromCharCode(97 + (i === -1 ? 0 : i));
+}
+
+function base36(n: number, width: number): string {
+  let t = n.toString(36);
+  while (t.length < width) { t = '0' + t; }
+  return t;
 }
 
 // The PluginData value of a shortText / longText: control characters (newlines, tabs, ...) become a space, the ends are
@@ -549,7 +559,7 @@ export function textValue(text: any): string {
   const clean = text.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/^ +| +$/g, '');
   if (clean === '') { return NO_DATA; }
   let out = truncateUtf8(clean, MAX_VALUE_BYTES).replace(/ +$/, '');
-  if (out === ICON_MARK || /^T[0-4][023][a-r][0-9a-z]{6}$/.test(out) || /^D[0-9]{10}$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
+  if (out === ICON_MARK || /^T[0-4][023][a-r][0-9a-z]{6}$/.test(out) || /^D[0-4][023][a-r][0-9a-z]{4}$/.test(out)) { out = truncateUtf8(out, MAX_VALUE_BYTES - 1) + ' '; }
   return out === '' ? NO_DATA : out;
 }
 
@@ -610,7 +620,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     // An all-day end is exclusive (Android's DTEND = midnight after the last day): an end property at
     // exact UTC midnight shows the day before, the event's last day.
     const endMidnight = allDay && /end/i.test(sel.property) && typeof ts.value === 'number' && ts.value > DAY_S && ts.value % DAY_S === 0;
-    const text = ts ? (allDay ? allDayValue(endMidnight ? ts.value - DAY_S : ts.value, sel.dfmt) : timestampValue(ts.value, sel.week, sel.far, sel.dfmt)) : NO_DATA;
+    const text = ts ? (allDay ? allDayValue(endMidnight ? ts.value - DAY_S : ts.value, sel.week, sel.far, sel.dfmt) : timestampValue(ts.value, sel.week, sel.far, sel.dfmt)) : NO_DATA;
     if (text === NO_DATA) { return noData(slot); }
     const tres: PluginResult = { slot: slot, value: text, unit: '' };
     const ticon = iconOf(inst, sel);

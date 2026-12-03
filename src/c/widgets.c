@@ -385,13 +385,18 @@ static bool format_plugin_time(const PluginSlot *s, char *buf, size_t n) {
   return true;
 }
 
-// An all-day date ("D<id><yyyymmdd>", the UTC calendar date of the event): the date widget's text, no clock time.
+// An all-day mark ("D<week><later><date><days>", the UTC calendar date of the event; date_format.h): no clock time, "today" word,
+// weekday or the date by how many local calendar days ahead it is (plugin_slots.h PluginDate_format).
 static bool format_plugin_date(const PluginSlot *s, char *buf, size_t n) {
-  int id, y, m, d;
-  if (!PluginDate_parse(s->value, &id, &y, &m, &d)) { return false; }
+  int week, later, id, y, m, d;
+  if (!PluginDate_parse(s->value, &week, &later, &id, &y, &m, &d)) { return false; }
+  PluginTimeFmt fmt = { (uint8_t)week, (uint8_t)later, (uint8_t)id };
+  time_t nowT = time(NULL);
+  struct tm nowTm = *localtime(&nowT);
+  int ahead = PluginTime_daysAhead(nowTm.tm_year + 1900, nowTm.tm_mon + 1, nowTm.tm_mday, y, m, d);
   int wd = DateFormat_weekday(y, m, d);
-  DateFormat_format(id, y, m, d, wd, dayNames[settings.languageId][(unsigned)wd % 7],
-                    monthNames[settings.languageId][(unsigned)(m - 1) % 12], buf, n);
+  PluginDate_format(&fmt, ahead, y, m, d, dayNames[settings.languageId][(unsigned)wd % 7],
+                    monthNames[settings.languageId][(unsigned)(m - 1) % 12], todayNames[settings.languageId], buf, n);
   return true;
 }
 

@@ -26,7 +26,7 @@
 #define PLUGIN_KIND_NUMBER 0
 #define PLUGIN_KIND_ICON   1
 #define PLUGIN_KIND_TIME   2     // a timestamp: the value is "T<epoch seconds>", formatted at draw time
-#define PLUGIN_KIND_DATE   3     // an all-day date: the value is "D<id><yyyymmdd>" (date_format.h), formatted at draw time
+#define PLUGIN_KIND_DATE   3     // an all-day date: the value is "D<week><later><date><days>" (date_format.h PluginDate_parse), formatted at draw time
 #define PLUGIN_ICON_MARK   "@"
 #define PLUGIN_TIME_MARK   'T'   // a timestamp value: "T<week><later><date><minutes>" = 10 bytes, see PluginTimeFmt
                                   //   <week>  '0'..'4': what a time 1..6 days ahead shows (PLUGIN_TW_*)
@@ -84,6 +84,13 @@ int PluginTime_daysAhead(int ny, int nm, int nd, int ty, int tm, int td);
 // initial-caps here). buf >= 24 bytes.
 void PluginTime_format(const PluginTimeFmt *fmt, bool is24h, int hour, int minute, int daysAhead, int year, int month, int mday,
                        const char *wdUpper, const char *monUpper, char *buf, size_t n);
+
+// The text of an all-day event's date (no clock time): today or already under way (`daysAhead` <= 0: a start date in the past)
+// `today`, the language's word for it; 1..6 days ahead by fmt->week, 7 or more by fmt->later (SAME = fmt->week): the weekday alone
+// ("Mo") for PLUGIN_TW_WEEKDAY_TIME / PLUGIN_TW_WEEKDAY, the date for every other mode (DATE_TIME, DATE, PLUS: there is no
+// time to show). year / month (1..12) / mday is the event's date; wdUpper / monUpper its language-table names. buf >= 24 bytes.
+void PluginDate_format(const PluginTimeFmt *fmt, int daysAhead, int year, int month, int mday,
+                       const char *wdUpper, const char *monUpper, const char *today, char *buf, size_t n);
 
 // The slot with data, or NULL (index out of range or never received).
 PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index);

@@ -133,6 +133,10 @@ test('language tables are the watch tables (src/c/languages.c)', () => {
   assert.deepStrictEqual(ts('MONTH_NAMES'), parse('monthNames'));
   const wk = c.match(/wordForWeek\[[^=]*=\s*\{([\s\S]*?)\n\};/)[1].match(/"[^"]*"/g).map((s) => s.slice(1, -1));
   const wkTs = src.match(/const WEEK_WORDS: string\[\] = \[([^\]]*)\];/)[1].match(/'[^']*'/g).map((s) => s.slice(1, -1));
+  const td = c.match(/todayNames\[[^=]*=\s*\{([\s\S]*?)\n\};/)[1].match(/"[^"]*"/g).map((s) => s.slice(1, -1));
+  const tdTs = src.match(/const TODAY_WORDS: string\[\] = \[([^\]]*)\];/)[1].match(/'[^']*'/g).map((s) => s.slice(1, -1));
+  assert.strictEqual(td.length, 37);
+  assert.deepStrictEqual(tdTs, td);
   assert.strictEqual(wk.length, 37);
   assert.deepStrictEqual(wkTs, wk);
 });

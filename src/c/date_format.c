@@ -3,6 +3,7 @@
 
 #include "date_format.h"
 #include "text_case.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -12,23 +13,41 @@ int DateFormat_weekday(int year, int month, int mday) {
   return (y + y / 4 - y / 100 + y / 400 + t[(month - 1) % 12] + mday) % 7;
 }
 
-static bool is_date_id(int id) {
-  return (id >= 26 && id <= 34) || (id >= 45 && id <= 53);
+// Civil date of a day count since 1970-01-01 (proleptic Gregorian).
+static void civil_from_days(int z, int *y, int *m, int *d) {
+  z += 719468;
+  int era = (z >= 0 ? z : z - 146096) / 146097;
+  int doe = z - era * 146097;
+  int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  int doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  int mp = (5 * doy + 2) / 153;
+  *d = doy - (153 * mp + 2) / 5 + 1;
+  *m = mp < 10 ? mp + 3 : mp - 9;
+  *y = yoe + era * 400 + (*m <= 2 ? 1 : 0);
 }
 
-bool PluginDate_parse(const char *value, int *id, int *year, int *month, int *mday) {
-  if (!value || value[0] != 'D' || strlen(value) != 11) { return false; }
-  for (int i = 1; i < 11; i++) { if (value[i] < '0' || value[i] > '9') { return false; } }
-  int i2 = (value[1] - '0') * 10 + (value[2] - '0');
-  int y = 0, m, d;
-  for (int i = 3; i < 7; i++) { y = y * 10 + (value[i] - '0'); }
-  m = (value[7] - '0') * 10 + (value[8] - '0');
-  d = (value[9] - '0') * 10 + (value[10] - '0');
-  if (!is_date_id(i2) || m < 1 || m > 12 || d < 1 || d > 31) { return false; }
-  if (id) { *id = i2; }
-  if (year) { *year = y; }
-  if (month) { *month = m; }
-  if (mday) { *mday = d; }
+bool PluginDate_parse(const char *value, int *week, int *later, int *id, int *year, int *month, int *mday) {
+  if (!value || value[0] != 'D' || strlen(value) != 8) { return false; }
+  char w = value[1], l = value[2], dl = value[3];
+  if (w < '0' || w > '4' || (l != '0' && l != '2' && l != '3') || dl < 'a' || dl >= 'a' + 18) { return false; }
+  int days = 0;
+  for (int i = 4; i < 8; i++) {
+    char c = value[i];
+    int digit = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'z') ? c - 'a' + 10 : -1;
+    if (digit < 0) { return false; }
+    days = days * 36 + digit;
+  }
+  static const uint8_t ids[18] = { 26, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51, 52, 53 };
+  if (week) { *week = w - '0'; }
+  if (later) { *later = l - '0'; }
+  if (id) { *id = ids[dl - 'a']; }
+  if (year || month || mday) {
+    int y, m, d;
+    civil_from_days(days, &y, &m, &d);
+    if (year) { *year = y; }
+    if (month) { *month = m; }
+    if (mday) { *mday = d; }
+  }
   return true;
 }
 

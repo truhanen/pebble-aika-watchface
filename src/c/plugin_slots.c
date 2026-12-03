@@ -118,6 +118,16 @@ void PluginTime_format(const PluginTimeFmt *fmt, bool is24h, int hour, int minut
   }
 }
 
+void PluginDate_format(const PluginTimeFmt *fmt, int daysAhead, int year, int month, int mday,
+                       const char *wdUpper, const char *monUpper, const char *today, char *buf, size_t n) {
+  if (daysAhead <= 0) { snprintf(buf, n, "%s", today); return; }   // today, or a multi-day event already under way
+  int mode = PLUGIN_TW_DATE;
+  if (daysAhead >= 1 && fmt) { mode = (daysAhead >= 7 && fmt->later != PLUGIN_TW_SAME) ? fmt->later : fmt->week; }
+  int wday = DateFormat_weekday(year, month, mday);
+  int id = (mode == PLUGIN_TW_WEEKDAY_TIME || mode == PLUGIN_TW_WEEKDAY) ? 32 : (fmt ? fmt->dateId : 26);   // 32 = the weekday widget
+  DateFormat_format(id, year, month, mday, wday, wdUpper, monUpper, buf, n);
+}
+
 uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
   uint8_t applied = 0;
   if (!data) { return 0; }
@@ -152,7 +162,7 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
       memcpy(slot->unit, unit, PLUGIN_UNIT_LEN);
       slot->kind = (strcmp(value, PLUGIN_ICON_MARK) == 0) ? PLUGIN_KIND_ICON
                  : (PluginTime_parse(value, NULL, NULL) ? PLUGIN_KIND_TIME
-                 : (PluginDate_parse(value, NULL, NULL, NULL, NULL) ? PLUGIN_KIND_DATE : PLUGIN_KIND_NUMBER));
+                 : (PluginDate_parse(value, NULL, NULL, NULL, NULL, NULL, NULL) ? PLUGIN_KIND_DATE : PLUGIN_KIND_NUMBER));
       slot->hasIcon = (slot->kind == PLUGIN_KIND_ICON || iconBuf[0] == '1') ? 1 : 0;
       int32_t raw = 0;
       slot->has_raw = (rawField && PluginRaw_parse(rawBuf, &raw)) ? 1 : 0;

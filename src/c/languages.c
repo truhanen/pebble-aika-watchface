@@ -83,6 +83,47 @@ const char monthNames[37][12][8] = {
 	{"ינו", "פבר", "מרץ", "אפר", "מאי", "יונ", "יול", "אוג", "ספט", "אוק", "נוב", "דצמ"}
 };
 
+/* the word for "today" (an all-day plugin event of today), in the language of the watch */
+const char todayNames[37][20] = {
+	"Today",
+	"Auj.",
+	"Heute",
+	"Hoy",
+	"Oggi",
+	"Vandaag",
+	"Bugün",
+	"Dnes",
+	"Hoje",
+	"Σήμερα",
+	"Idag",
+	"Dziś",
+	"Dnes",
+	"Hôm nay",
+	"Azi",
+	"Avui",
+	"I dag",
+	"Сегодня",
+	"Täna",
+	"Gaur",
+	"Tänään",
+	"I dag",
+	"Šiandien",
+	"Danes",
+	"Ma",
+	"Danas",
+	"Inniu",
+	"Šodien",
+	"Danas",
+	"今天",
+	"Hari ini",
+	"Сьогодні",
+	"Heddiw",
+	"Hoxe",
+	"今日",
+	"오늘",
+	"היום"
+};
+
 // all of these are taken from:
 // http://www.unicode.org/cldr/charts/28/by_type/date_&_time.fields.html#521165cf49647551
 const char wordForWeek[37][12] = {

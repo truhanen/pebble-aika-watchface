@@ -121,7 +121,7 @@ test('selection: the earlier forms of `later` (plus / dt / d, numbers 1, 26, 27,
   assert.deepStrictEqual(P.normalizeSelection(onceP), onceP);
 });
 
-test('resultFor: the value follows sel.week, sel.far and sel.dfmt; an all-day event is unaffected', () => {
+test('resultFor: the value follows sel.week, sel.far and sel.dfmt; an all-day event carries the same fields', () => {
   const r = (extra, e) => P.resultFor(0, P.normalizeSelection(Object.assign({}, SEL, extra)), e || env(1781787680));
   assert.strictEqual(r({}).value, 'T00a0hohxp');
   assert.strictEqual(r({ week: 'plus' }).value, 'T40a0hohxp');
@@ -130,8 +130,8 @@ test('resultFor: the value follows sel.week, sel.far and sel.dfmt; an all-day ev
   assert.strictEqual(r({ later: 'd', dfmt: 46 }).value, 'T30k0hohxp', 'an old `later` is the week');
   const day = Date.UTC(2026, 11, 6) / 1000;
   const allDay = { instances: [{ instanceId: '1', properties: { starts_at: { timestamp: { value: day } }, all_day: { boolean: { value: true } } } }] };
-  assert.strictEqual(r({ week: 'plus', far: 'd' }, allDay).value, 'D2620261206');
-  assert.strictEqual(r({ week: 'd', far: 'd', dfmt: 46 }, allDay).value, 'D4620261206', 'the same date format dresses the all-day date');
+  assert.strictEqual(r({ week: 'plus', far: 'd' }, allDay).value, 'D43a0g1l');
+  assert.strictEqual(r({ week: 'd', far: 'd', dfmt: 46 }, allDay).value, 'D33k0g1l', 'the same date format dresses the all-day date');
 });
 
 const CAT = { v: 2, c: [{ c: 'calendar', p: [{ u: 'C', n: 'Calendar', i: [{ i: 'event', s: [['starts_at', 't'], ['title', 'x']] }] }] }] };

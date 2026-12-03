@@ -44,6 +44,9 @@ extern const char dayNames[37][7][8];
 /* month names in many different languages! */
 extern const char monthNames[37][12][8];
 
+/* the word for "today" in every language (an all-day plugin event of today); keep in sync with face_values.ts TODAY_WORDS */
+extern const char todayNames[37][20];
+
 // all of these are taken from:
 // http://www.unicode.org/cldr/charts/28/by_type/date_&_time.fields.html#521165cf49647551
 extern const char wordForWeek[37][12];

@@ -211,7 +211,7 @@ int main(void) {
     assert(!PluginTime_parse("T00a0hoHxp", &e, &f));     // uppercase digit
     assert(!PluginTime_parse("T00a0hoh-p", &e, &f));
     assert(!PluginTime_parse("T00a0hohxpp", &e, &f));    // 11 bytes
-    assert(!PluginTime_parse("U00a0hohxp", &e, &f) && !PluginTime_parse("D2620261206", &e, &f));
+    assert(!PluginTime_parse("U00a0hohxp", &e, &f) && !PluginTime_parse("D00a0g1l", &e, &f));
     assert(!PluginTime_parse("", &e, &f) && !PluginTime_parse("T", &e, &f) && !PluginTime_parse("1781787680", &e, &f));
     assert(!PluginTime_parse("T1781787680", &e, &f) && !PluginTime_parse("@", &e, &f) && !PluginTime_parse(NULL, &e, &f));
     PluginSlots_parse("8" US "T01a0hohxp" US "" US "0", slots);

@@ -42,6 +42,11 @@ export interface FaceValue {
   empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
 }
 
+// The word for "today" per language (src/c/languages.c todayNames; a test compares them).
+const TODAY_WORDS: string[] = [
+  'Today', 'Auj.', 'Heute', 'Hoy', 'Oggi', 'Vandaag', 'Bugün', 'Dnes', 'Hoje', 'Σήμερα', 'Idag', 'Dziś', 'Dnes', 'Hôm nay', 'Azi', 'Avui', 'I dag', 'Сегодня', 'Täna', 'Gaur', 'Tänään', 'I dag', 'Šiandien', 'Danes', 'Ma', 'Danas', 'Inniu', 'Šodien', 'Danas', '今天', 'Hari ini', 'Сьогодні', 'Heddiw', 'Hoxe', '今日', '오늘', 'היום'
+];
+
 const DAY_NAMES: string[][] = [
   ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
   ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'],
@@ -310,14 +315,21 @@ function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): 
   return mode === '3' ? fvDate(id, t, lang) : fvDate(id, t, lang) + ' ' + hm;
 }
 
-// The phone's all-day date mark "D<id><yyyymmdd>" (plugins_parse.ts allDayValue) as the date widget `id` writes it, or null.
-function fvPluginAllDay(value: string, opts: any): string | null {
-  const m = /^D([0-9]{2})([0-9]{4})([0-9]{2})([0-9]{2})$/.exec(value);
-  if (!m) { return null; }
-  const id = parseInt(m[1], 10);
-  if (!((id >= 26 && id <= 34) || (id >= 45 && id <= 53))) { return null; }
-  const day = new Date(parseInt(m[2], 10), parseInt(m[3], 10) - 1, parseInt(m[4], 10));
-  return fvDate(id, day, parseInt(opts && opts.lang, 10) || 0);
+// The phone's all-day mark "D<week><far><date><days>" (plugins_parse.ts allDayValue) as the watch writes it: no time, the date
+// "Today" (the language's word) for today and a start date in the past (an event under way), 1..6 local days ahead of `now` the `week` mode, 7 or more the `far` one
+// ('0' = same as `week`); the weekday modes show the weekday, every other mode the date. Or null.
+function fvPluginAllDay(value: string, now: Date, opts: any): string | null {
+  if (!/^D[0-4][023][a-r][0-9a-z]{4}$/.test(value)) { return null; }
+  const u = new Date(parseInt(value.substring(4), 36) * 86400000);
+  const day = new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate());
+  const lang = parseInt(opts && opts.lang, 10) || 0;
+  const ahead = Math.round((Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate())
+    - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  const w = value.charAt(1), f = value.charAt(2);
+  if (ahead <= 0) { return TODAY_WORDS[(lang >= 0 && lang < TODAY_WORDS.length) ? lang : 0]; }
+  const mode = (ahead >= 7 && f !== '0') ? f : w;
+  if (mode === '0' || mode === '1') { return fvDate(32, day, lang); }
+  return fvDate(FV_DATE_IDS[value.charCodeAt(3) - 97], day, lang);
 }
 
 function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
@@ -339,7 +351,7 @@ function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     value = rec.value;
     unit = typeof rec.unit === 'string' ? rec.unit : '';
     const tm = fvPluginTime(value, now, !!(opts && opts.hour12), parseInt(opts && opts.lang, 10) || 0);
-    const ad = fvPluginAllDay(value, opts);
+    const ad = fvPluginAllDay(value, now, opts);
     if (tm !== null) { value = tm; }
     else if (ad !== null) { value = ad; }
     else if (sel.shape === 'b') {

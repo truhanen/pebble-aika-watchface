@@ -112,7 +112,8 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
     unitDesc: false, headH: 0, headW: 0 };
   if (!fv.iconOnly) {
-    if (fv.value !== '' || fv.empty) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+    if (fv.value !== '' || fv.empty || fv.blank) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+    if (fv.blank) { d.valueW = ctx.measure('--', font); }   // a plugin with nothing: the extent of "--", nothing drawn
     if (fv.value !== '') {
       d.valueW = ctx.measure(fv.value, font);
       d.valueDesc = flTextHasDescender(fv.value);

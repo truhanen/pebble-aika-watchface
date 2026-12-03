@@ -420,6 +420,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
     iconPx?: number;             // plugin icon: 23 or 46
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
+    blank?: boolean;             // a plugin answered with nothing: draws no value, keeps the size of "--"
     empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
   }
 
@@ -693,7 +694,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     let value = '--', unit = '';
     if (rec && typeof rec.value === 'string' && rec.value === '') {
       // the plugin answered without the selected reading: the watch draws nothing
-      return fvBuild('', '', null, true, ident, false);
+      const bl = fvBuild('', '', null, true, ident, false);
+      if (!bl.iconOnly) { bl.blank = true; }
+      return bl;
     }
     if (rec && typeof rec.value === 'string' && rec.value !== '') {
       value = rec.value;
@@ -889,7 +892,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
       unitDesc: false, headH: 0, headW: 0 };
     if (!fv.iconOnly) {
-      if (fv.value !== '' || fv.empty) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+      if (fv.value !== '' || fv.empty || fv.blank) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+      if (fv.blank) { d.valueW = ctx.measure('--', font); }   // a plugin with nothing: the extent of "--", nothing drawn
       if (fv.value !== '') {
         d.valueW = ctx.measure(fv.value, font);
         d.valueDesc = flTextHasDescender(fv.value);

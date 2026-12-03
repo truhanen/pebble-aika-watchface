@@ -254,3 +254,23 @@ test('frBandRects: the 6 px band round the frame (cf_band_rects)', () => {
   assert.strictEqual(fr.frInBand(200, 228, 10, 100, 100, 6), false);
   assert.strictEqual(fr.frInBand(200, 228, 10, 0, 0, 6), false);   // the rounded corner
 });
+
+test('a plugin with nothing keeps the size and place of a plugin showing a value', () => {
+  const sel = { plugin: 'p', category: 'c', item: 'i', property: 'x', shape: 'x' };
+  const mk = (rec) => ({ ctx: ctx({ opts: Object.assign({}, ctx().opts, { keyOf: () => 'k' }), cat: { v: 2, c: [], lv: { k: rec } } }) });
+  const plug = row('p', 'none', 31, { sel });
+  const build = (rec) => fr.frBuildColumn([row(30, 'none'), plug, row(30, 'none')], fl.FL_LEFT, mk(rec).ctx, false, 0);
+  const shown = build({ value: '--', unit: '' }).items[1];
+  const nothing = build({ value: '', unit: '' }).items[1];
+  assert.strictEqual(nothing.fv.value, '');
+  assert.strictEqual(nothing.placed.slotH, shown.placed.slotH);
+  assert.strictEqual(nothing.placed.slotTop, shown.placed.slotTop);
+  assert.strictEqual(nothing.placed.valueY, shown.placed.valueY);
+  assert.strictEqual(nothing.box.h, shown.box.h);
+  assert.strictEqual(nothing.box.w, shown.box.w);   // the extent of "--"
+  assert.strictEqual(nothing.box.w, 16);
+  assert.ok(nothing.box.h >= 18);
+  // the slots below do not move either
+  const a = build({ value: '', unit: '' }).items, b = build({ value: '--', unit: '' }).items;
+  assert.strictEqual(a[2].placed.slotTop, b[2].placed.slotTop);
+});

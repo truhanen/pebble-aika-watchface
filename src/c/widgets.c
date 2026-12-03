@@ -630,6 +630,10 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
   if (!only && d->value && d->value(c, buf, sizeof(buf))) {
     out->value_w = (int16_t)WidgetText_width(buf, c->font);
     out->value_desc = wl_text_has_descender(buf);
+  } else if (!only && d->value == value_plugin) {
+    PluginSlot *ps = Plugin_find(c->id);
+    // the plugin had nothing: keep the extent of "--" (nothing is drawn), like the preview
+    if (ps && ps->value[0] == '\0') { out->value_w = (int16_t)WidgetText_width("--", c->font); }
   }
   WlIdent mode = ident_of(c);
   if (mode == WL_IDENT_NONE) { return; }

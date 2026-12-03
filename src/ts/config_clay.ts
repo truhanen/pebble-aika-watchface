@@ -92,6 +92,9 @@ const ALT_CLOCK_OFFSETS: ClayOption[] = [
 const DEFAULT_LISTS = defaultWidgetLists();
 
 const config = [
+  // Shown only where the phone app can apply changes live (config_clay_custom.ts hides it elsewhere).
+  { type: 'text', id: 'live-help', defaultValue:
+    'Changes apply to the watch as you make them. Save keeps the settings and closes this page.' },
   // ------------------------------------------------------------------ Clock
   {
     type: 'section',

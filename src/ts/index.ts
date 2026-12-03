@@ -18,8 +18,9 @@ import clayConfigCustom from './config_clay_custom';
 import widgetListComponent from './config_widget_list';
 import widgetFaceComponent from './config_widget_face';
 import { isWatchPollRequest, isColdPollRequest } from './poll_request';
-import { toAppMessageValue } from './app_message_value';
-import { STRAIGHT_THROUGH_KEYS, COLOR_KEYS, restoreRetiredKeys, colorInt, alarmColorDict } from './config_send_keys';
+import { restoreRetiredKeys, alarmColorDict } from './config_send_keys';
+import { buildConfigDict, flattenClayValues } from './config_dict';
+import { createLiveConfig } from './live_config';
 import { migrateAlarmSettings } from './alarm_migrate';
 import { defaultWidgetLists } from './plugin_defaults';
 
@@ -205,15 +206,15 @@ Pebble.addEventListener('showConfiguration', () => {
   seedPluginCatalog(openConfig);
 });
 
-Pebble.addEventListener('webviewclosed', (e) => {
-  if (!e || !e.response) { console.log('No settings changed!'); return; }
-
+// The Save path's apply, shared with the live one (live_config.ts): stores the page's settings the way
+// Clay does, restores the retired keys, migrates / allocates and returns the dict for the watch.
+// `response` is the page's JSON (or URI-encoded JSON) of Clay's serialize().
+function applyConfigResponse(response: string): Record<string, any> {
   // getSettings(response, false) returns the raw parsed config keyed by
   // messageKey, with each value wrapped as { value: X[, precision] } (Clay's
-  // serialize() shape). Flatten those wrappers into `s` so each `s[k]` is the
-  // bare value the rest of this handler expects.
+  // serialize() shape); flattenClayValues unwraps them so each `s[k]` is the bare value.
   const settingsBefore = window.localStorage.getItem('clay-settings');
-  const raw = clay.getSettings(e.response, false);
+  const raw = clay.getSettings(response, false);
   // The page no longer has the retired Bluetooth / auto-battery / warning-border items, so this
   // save dropped their stored values; the alarm migration still needs them.
   try {
@@ -221,48 +222,52 @@ Pebble.addEventListener('webviewclosed', (e) => {
     const restored = window.localStorage.getItem('alarms_migrated') === '1' ? null : restoreRetiredKeys(settingsBefore, window.localStorage.getItem('clay-settings'));
     if (restored !== null) { window.localStorage.setItem('clay-settings', restored); }
   } catch (err) { console.log('restoring the retired settings failed ' + err); }
-  const s: Record<string, any> = {};
-  Object.keys(raw).forEach((k) => {
-    const v = raw[k];
-    s[k] = (v && typeof v === 'object' && 'value' in v) ? v.value : v;
-  });
+  return buildConfigDict(flattenClayValues(raw), window.localStorage, plugins.pollIntervalMin, console.log);
+}
 
-  const dict: Record<string, any> = {};
+const live = createLiveConfig({
+  apply: (response) => {
+    // The live message leaves the (large, phone-seeded) plugin catalogue out: keep the stored one.
+    const settings = JSON.parse(response);
+    try {
+      const stored = JSON.parse(window.localStorage.getItem('clay-settings') || '{}') || {};
+      if (stored.PluginCatalog !== undefined && settings.PluginCatalog === undefined) {
+        settings.PluginCatalog = { value: stored.PluginCatalog };
+      }
+    } catch (e) { /* no stored catalogue */ }
+    return applyConfigResponse(JSON.stringify(settings));
+  },
+  selections: () => window.localStorage.getItem('plugin_selections'),
+  send: (dict, ok, fail) => {
+    console.log('Preparing live message: ' + JSON.stringify(dict));
+    Pebble.sendAppMessage(dict, ok, () => {
+      window.localStorage.removeItem('header_last_sent');   // not delivered: let the next plugin poll resend the headers
+      fail();
+    });
+  },
+  sent: (dict) => plugins.notePollIntervalSent(dict.SettingPollIntervalMin),
+  refresh: (force) => plugins.updatePlugins(force),
+  log: (m) => console.log(m),
+});
 
-  // colors: Clay returns a 24-bit RGB decimal int; C decodes via GColorFromHEX
-  COLOR_KEYS.forEach((k) => {
-    if (s[k] !== undefined && s[k] !== null) { dict[k] = colorInt(s[k]); }
-  });
+// A config page on a phone app with config messaging applies each change at once (config_clay_custom.ts).
+Pebble.addEventListener('configmessage', (e: any) => {
+  live.handle(e && e.data, (reply) => { if (e && typeof e.respond === 'function') { e.respond(reply); } });
+});
 
-  // Straight-through settings. Clay returns radiogroup/select/input values as
-  // strings (DOM values), so coerce every numeric watch key to int; only genuine
-  // string settings (alt-clock name, decimal separator char) stay as-is.
-  const STRING_KEYS: Record<string, boolean> = { SettingAltClockName: true, SettingDecimalSep: true };
-  STRAIGHT_THROUGH_KEYS.forEach((k) => {
-    if (s[k] === undefined || s[k] === null || s[k] === '') { return; }
-    dict[k] = toAppMessageValue(s[k], !!STRING_KEYS[k]);
-  });
+Pebble.addEventListener('webviewclosed', (e) => {
+  if (!e || !e.response) { console.log('No settings changed!'); return; }
 
-  // widget lists -> three v2 byte-array keys the watch draws (centre column, left / right
-  // edge; see docs/widget_contract.md). Plugin rows ({id:'p', sel}) get their slots first
-  // (config_apply.ts); plugin_selections (read by plugins.ts) is rewritten to match.
-  const applied = applyWidgetLists(s, window.localStorage);
-  if (applied.dropped > 0) { console.log('plugins: ' + applied.dropped + ' selections did not fit the 32 slots'); }
-  dict.SettingCenterWidgetList = applied.dict.SettingCenterWidgetList;
-  dict.SettingWidgetList = applied.dict.SettingWidgetList;
-  dict.SettingRightWidgetList = applied.dict.SettingRightWidgetList;
-  if (applied.dict.WidgetAlarms) { dict.WidgetAlarms = applied.dict.WidgetAlarms; }   // absent = no alarms
-  if (applied.dict.WidgetHeaders) { dict.WidgetHeaders = applied.dict.WidgetHeaders; }   // absent = no headers
-  // The watch's poll interval follows the placed plugin widgets: the shortest refresh of their groups
-  // (a widget's own, else its plugin's; 30 min with none), read from the selections just stored.
-  dict.SettingPollIntervalMin = plugins.pollIntervalMin();
+  const dict = applyConfigResponse(e.response);
 
   console.log('Preparing message: ' + JSON.stringify(dict));
   Pebble.sendAppMessage(dict, () => {
     plugins.notePollIntervalSent(dict.SettingPollIntervalMin);
+    live.noteSent(dict);
     plugins.updatePlugins(true);
   }, () => {
     console.log('Failed to send config data!');
+    live.noteFailed();
     window.localStorage.removeItem('header_last_sent');   // not delivered: let the next plugin poll resend the headers
   });
 });

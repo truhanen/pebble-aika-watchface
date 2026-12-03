@@ -43,6 +43,7 @@ interface ClayConfigThis {
   getItemByMessageKey(key: string): ClayItem;
   getItemById(id: string): ClayItem | undefined;
   getAllItems(): ClayItem[];
+  serialize(): { [k: string]: any };
   on(event: string, cb: () => void): void;
   EVENTS: { AFTER_BUILD: string };
 }
@@ -222,6 +223,59 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     document.head.appendChild(style);
   }
 
+  // ---- Live apply: on a phone app with config messaging (window.Pebble.sendMessage) every change is
+  // sent to the app's PKJS (index.ts 'configmessage' -> live_config.ts), debounced, one message in
+  // flight at a time (the latest settings win). Any failure (no running watchapp, an older app) just
+  // stops it: Save works as ever. The large plugin catalogue is left out of the message.
+  function startLive(): void {
+    const P = (typeof window !== 'undefined') ? (window as any).Pebble : undefined;
+    const help = clayConfig.getItemById('live-help');
+    if (!P || typeof P.sendMessage !== 'function') {
+      if (help) { help.$element.set('+hide'); }
+      return;
+    }
+    let timer: any = null;
+    let stopped = false;
+    let inFlight = false;
+    let again = false;
+    function stop(): void {
+      stopped = true;
+      if (help) { help.$element.set('+hide'); }
+    }
+    function schedule(): void {
+      if (stopped) { return; }
+      if (timer !== null) { clearTimeout(timer); }
+      timer = setTimeout(send, 500);
+    }
+    function send(): void {
+      timer = null;
+      if (stopped) { return; }
+      if (inFlight) { again = true; return; }
+      let pending: any;
+      try {
+        const settings = clayConfig.serialize();
+        delete settings.PluginCatalog;
+        inFlight = true;
+        pending = P.sendMessage('pkjs', { type: 'aikaLiveSettings', settings: settings });
+      } catch (e) { inFlight = false; stop(); return; }
+      Promise.resolve(pending).then((reply: any) => {
+        if (!reply || reply.error || reply.ok !== true) { stop(); }
+      }, () => { stop(); }).then(() => {
+        inFlight = false;
+        if (again && !stopped) { again = false; schedule(); }
+      });
+    }
+    clayConfig.getAllItems().forEach((it) => {
+      if (it.messageKey) { it.on('change', schedule); }
+    });
+    // A slider reports its change only on release; follow it while it is dragged.
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('input', (ev: any) => {
+        if (ev && ev.target && ev.target.type === 'range') { schedule(); }
+      });
+    }
+  }
+
   // AFTER_BUILD fires once items are built with initial values (Clay 1.0.4 has no
   // AFTER_RENDER); getItem*/show/hide/$element are all valid by then.
   clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, () => {
@@ -233,6 +287,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     applyVisibility();
     ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingNightRotationMode', 'SettingNightColors']
       .forEach((k) => { clayConfig.getItemByMessageKey(k).on('change', applyVisibility); });
+    startLive();
   });
 }
 

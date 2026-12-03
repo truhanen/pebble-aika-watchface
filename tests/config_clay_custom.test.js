@@ -116,6 +116,12 @@ function makeClay(widgetVals, opts) {
     getItemByMessageKey(k) { return byKey[k]; },
     getItemById(i) { return byId[i]; },
     getAllItems() { return items; },
+    serialize() {
+      const o = {};
+      items.forEach((it) => { if (it.messageKey) { o[it.messageKey] = { value: it.get() }; } });
+      o.PluginCatalog = { value: '{"big":1}' };
+      return o;
+    },
     on(ev, fn) {
       if (typeof ev !== 'string') {
         throw new TypeError("Cannot read properties of undefined (reading 'split')");
@@ -434,4 +440,85 @@ test('hand size sliders: one width and one length per hand, ranges, defaults, se
   }
   assert.strictEqual(c.byKey['SettingHandWidthPct'], undefined);
   assert.strictEqual(c.byId['hand-reset'], undefined);
+});
+
+/***** live apply (Pebble.sendMessage on the config page) *****/
+
+const { mock } = require('node:test');
+
+function renderLive(P) {
+  global.window = P ? { Pebble: P } : {};
+  mock.timers.enable({ apis: ['setTimeout'] });
+  return render([]);
+}
+function fire(c, key) { c.byKey[key].changeHandlers.forEach((fn) => fn()); }
+const flush = () => new Promise((r) => setImmediate(r));
+
+test('live: without window.Pebble.sendMessage nothing is wired and the help line is hidden', () => {
+  [undefined, {}, { sendMessage: 5 }].forEach((P) => {
+    const c = renderLive(P);
+    try {
+      assert.strictEqual(c.byId['live-help'].shown, false);
+      // only the visibility handlers exist (the gate keys), no live listener on a plain item
+      assert.strictEqual(c.byKey['SettingLanguageID'].changeHandlers.length, 0);
+    } finally { mock.timers.reset(); }
+  });
+});
+
+test('live: a change is sent after 500 ms of quiet, debounced, in the Save form without the plugin catalogue', async () => {
+  const calls = [];
+  const c = renderLive({ sendMessage: (t, m) => { calls.push([t, m]); return Promise.resolve({ ok: true }); } });
+  try {
+    assert.strictEqual(c.byId['live-help'].shown, true);
+    c.byKey['SettingHourlyVibe'].value = true;
+    fire(c, 'SettingHourlyVibe');
+    mock.timers.tick(400);
+    fire(c, 'WidgetList');   // a custom component's change (widgetList / face / dialog edits)
+    mock.timers.tick(400);
+    assert.strictEqual(calls.length, 0, 'still debouncing');
+    mock.timers.tick(100);
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0][0], 'pkjs');
+    assert.strictEqual(calls[0][1].type, 'aikaLiveSettings');
+    assert.deepStrictEqual(calls[0][1].settings.SettingHourlyVibe, { value: true });
+    assert.ok(calls[0][1].settings.WidgetList, 'the lists are included');
+    assert.ok(!('PluginCatalog' in calls[0][1].settings));
+  } finally { mock.timers.reset(); }
+});
+
+test('live: one message in flight; a change meanwhile is sent after the reply', async () => {
+  const calls = [];
+  let release;
+  const c = renderLive({ sendMessage: (t, m) => { calls.push(m); return new Promise((r) => { release = r; }); } });
+  try {
+    fire(c, 'SettingHourlyVibe');
+    mock.timers.tick(500);
+    fire(c, 'SettingHourlyVibe');
+    mock.timers.tick(500);
+    assert.strictEqual(calls.length, 1, 'the first is still unanswered');
+    release({ ok: true });
+    await flush();
+    mock.timers.tick(500);
+    assert.strictEqual(calls.length, 2);
+  } finally { mock.timers.reset(); }
+});
+
+test('live: an error reply, a rejection or a throw stops it quietly (Save still works)', async () => {
+  const replies = [() => Promise.resolve({ error: 'no script called pkjs' }), () => Promise.reject(new Error('x')),
+    () => { throw new Error('no bridge'); }, () => Promise.resolve(null)];
+  for (const mk of replies) {
+    let n = 0;
+    const c = renderLive({ sendMessage: () => { n += 1; return mk(); } });
+    try {
+      fire(c, 'SettingHourlyVibe');
+      mock.timers.tick(500);
+      await flush();
+      assert.strictEqual(n, 1);
+      assert.strictEqual(c.byId['live-help'].shown, false, 'the live help line goes');
+      fire(c, 'SettingHourlyVibe');
+      mock.timers.tick(500);
+      await flush();
+      assert.strictEqual(n, 1, 'no further attempts');
+    } finally { mock.timers.reset(); }
+  }
 });

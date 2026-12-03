@@ -139,3 +139,17 @@ test('catalogue v2: t (timestamp) and s (series.numericValue) flags, m for suppo
   assert.strictEqual(cat.c[1].p[0].i[0].m, 1);
   assert.ok(JSON.stringify(cat).length < 400);
 });
+
+test('buildCatalogue bakes a source\'s suggestedRefreshIntervalSec as `r` (only when it is not the default 300)', () => {
+  const cat = buildCatalogue([
+    { uuid: 'a', name: 'A', sources: [
+      { category: 'notifications', items: ['latest'], suggestedRefreshIntervalSec: 30, properties: { text: ['shortText'] } },
+      { category: 'weather', items: ['location'], properties: { t: ['numericValue'] } },
+      { category: 'weather2', items: ['location'], suggestedRefreshIntervalSec: 300, properties: { t: ['numericValue'] } },
+      { category: 'bad', items: ['x'], suggestedRefreshIntervalSec: 'soon', properties: { t: ['numericValue'] } } ] }]);
+  const r = (c) => cat.c.filter((x) => x.c === c)[0].p[0].i[0].r;
+  assert.strictEqual(r('notifications'), 30);
+  assert.strictEqual(r('weather'), undefined);
+  assert.strictEqual(r('weather2'), undefined);
+  assert.strictEqual(r('bad'), undefined);
+});

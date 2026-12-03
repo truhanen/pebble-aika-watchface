@@ -222,6 +222,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!isNaN(trim) && trim >= 1) { out.trim = trim > 3 ? 3 : trim; }
     return (out.dp === undefined && out.trim === undefined) ? null : out;
   }
+  // A custom refresh interval in minutes (1..240): an integer or digits; undefined = none (the plugin's own).
+  const REFRESH_MAX = 240;
+  function cleanRefreshMin(raw: any): number | undefined {
+    const n = (typeof raw === 'number') ? raw : (typeof raw === 'string' && /^\s*[0-9]+\s*$/.test(raw) ? parseInt(raw, 10) : NaN);
+    if (!isFinite(n) || n < 1) { return undefined; }
+    return n > REFRESH_MAX ? REFRESH_MAX : Math.floor(n);
+  }
+  // The plugin's own refresh interval of a catalogue item (`r`, seconds; absent = 300) in whole minutes, 1..240.
+  function itemRefreshMin(it: any): number {
+    const sec = (it && typeof it.r === 'number' && it.r > 0) ? it.r : 300;
+    const m = Math.ceil(sec / 60);
+    return m < 1 ? 1 : (m > REFRESH_MAX ? REFRESH_MAX : m);
+  }
   function nonEmpty(v: any): string {
     if (typeof v === 'number') { return String(v); }
     return (typeof v === 'string') ? v : '';
@@ -253,6 +266,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const dfmt = parseInt(raw.dfmt, 10);
     if (sel.shape === 't' && DATE_FORMAT_IDS.indexOf(dfmt) !== -1 && dfmt !== DATE_FORMAT_DEFAULT) { sel.dfmt = dfmt; }   // absent = d.m.
     if (raw.px === ICON_PX_LARGE && selHasIcon(sel)) { sel.px = ICON_PX_LARGE; }   // the icon size; absent = 23
+    const refresh = cleanRefreshMin(raw.refresh);
+    if (refresh !== undefined) { sel.refresh = refresh; }   // absent = the plugin's own interval
     const label = nonEmpty(raw.label);
     if (label !== '') { sel.label = label; }
     return sel;
@@ -264,7 +279,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       sel.px === ICON_PX_LARGE ? String(ICON_PX_LARGE) : '',
-      sel.dfmt ? 'd' + sel.dfmt : ''].join('|');
+      sel.dfmt ? 'd' + sel.dfmt : ''].join('|') + (sel.refresh ? '|r' + sel.refresh : '');
   }
   // The selection of a plugin row as placed: cleaned, with the icon size (px 46) its font gives
   // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
@@ -723,11 +738,21 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.push(chipRow('trim', 'Drop digits', 'number', tc));
     return out;
   }
+  // The Refresh row of a plugin reading: the plugin's own interval (the default) or a custom number of minutes.
+  function refreshRow(sel: any, it: any): any {
+    const custom = sel.refresh !== undefined;
+    const r: any = chipRow('refresh', 'Refresh', 'reading', [
+      chip('plugin', "Plugin's interval (" + itemRefreshMin(it) + ' min)', !custom), chip('custom', 'Custom', custom)]);
+    if (custom) { r.number = true; r.unit = 'min'; r.min = 1; r.max = REFRESH_MAX; r.text = String(sel.refresh); }
+    return r;
+  }
   function pluginDetailRows(row: any, cat: any): any[] {
     const out: any[] = [];
     if (!row || row.id !== 'p') { return out; }
     const sel = row.sel;
-    if (sel.shape === 's' && !sel.plugin) { return fmtRows(sel); }   // the preset: only the number format
+    if (sel.shape === 's' && !sel.plugin) {   // the preset: the refresh and the number format
+      return [refreshRow(sel, findItem(cat, '', sel.category, sel.item))].concat(fmtRows(sel));
+    }
     const it = findItem(cat, sel.plugin, sel.category, sel.item);
     if (!it) { return out; }
     if (it.m && it.n && it.n.length) {
@@ -789,6 +814,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       }
       out.push(chipRow('icon', 'Icon', 'reading', ic));
     }
+    out.push(refreshRow(sel, it));
     return out.concat(fmtRows(sel));
   }
   // The Reading dropdown of a native row whose id belongs to a group entry: one option per member.
@@ -1080,6 +1106,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         const w = n < 1 ? 1 : (n > max ? max : n);
         sel.stat.hours = days ? w * 24 : w;
         if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; }
+      }
+    } else if (key === 'refresh') {
+      // 'plugin' = the plugin's own interval; 'custom' starts at that interval; digits = a custom number of minutes (clamped 1..240)
+      if (value === 'plugin') { delete sel.refresh; }
+      else if (value === 'custom') { if (sel.refresh === undefined) { sel.refresh = itemRefreshMin(findItem(cat, sel.plugin, sel.category, sel.item)); } }
+      else if (sel.refresh !== undefined) {
+        const n = cleanRefreshMin(value);
+        if (n !== undefined) { sel.refresh = n; } else if (/^\s*0+\s*$/.test(String(value))) { sel.refresh = 1; }
       }
     } else if (key === 'dp' || key === 'trim') {
       const f: any = sel.fmt || {};

@@ -150,7 +150,7 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
 
   if(pollInterval_tuple != NULL) {
     int v = pollInterval_tuple->value->int32;
-    if (v >= 5 && v <= 240) { settings.pollIntervalMin = (uint8_t)v; }
+    if (v >= 1 && v <= 240) { settings.pollIntervalMin = (uint8_t)v; }   // the phone derives it from the plugin widgets' refresh intervals
   }
 
   // Night window: apply only in-range values. An

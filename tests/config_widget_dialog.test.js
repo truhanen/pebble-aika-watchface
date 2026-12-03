@@ -139,11 +139,11 @@ test('native entries show only Font and Shown as; Empty only Font; Rotating none
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.rowKeys(), ['reading', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['reading', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }, { i: 'c', n: '' }];
   const o = open([w(0)], { catalogue: cat });
@@ -420,7 +420,7 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
   d.tap('reading', 'Hourly temperature series');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'fn', 'window', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'refresh', 'fn', 'window', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum', 'Nth value']);
   assert.deepStrictEqual(d.on('fn'), ['hi']);
   assert.deepStrictEqual(d.chips('window'), [], 'no chips: a number input');
@@ -543,7 +543,7 @@ test('the preset entry "STAT hi rain 12 h" is the last list entry, always presen
   assert.ok(!/›/.test(d.item('STAT hi rain 12 h').textContent), 'no plugin detail marker');
   d.pick('STAT hi rain 12 h');
   assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h']);
-  assert.deepStrictEqual(d.rowKeys(), ['dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   d.done().click();
   const r = m.value()[0];
   assert.deepStrictEqual(r.sel, { category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
@@ -698,7 +698,7 @@ test('limit: an icon reading at 23 and at 46 px are two of the 32; Done is disab
 test('groups: headings only for the groups present, in the order Reading, Statistic, Number, Style, Alarm', () => {
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['Reading', 'Number', 'Style', 'Alarm']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   d.tap('reading', 'Hourly temperature series');
   assert.deepStrictEqual(d.groups(), ['Reading', 'Statistic', 'Number', 'Style', 'Alarm']);
   d.tap('reading', 'Condition icon');
@@ -710,11 +710,11 @@ test('groups: headings only for the groups present, in the order Reading, Statis
 
 test('groups: every row carries its group, and a heading precedes the first row of each group only', () => {
   const rows = dlg.detailRows(plug(Object.assign({}, TEMP, { shape: 's', property: 'hourly_temperature', stat: { fn: 'hi', hours: 12 } })), SAMPLE_CATALOGUE, 5, '');
-  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['reading:which', 'reading:reading', 'reading:icon',
+  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['reading:which', 'reading:reading', 'reading:icon', 'reading:refresh',
     'statistic:fn', 'statistic:window', 'number:dp', 'number:trim', 'style:ident', 'style:font', 'style:header', 'alarm:aop']);
   const { d } = open([plug(TEMP)]);
   const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (e.className === 'wd-grp' ? '#' + e.textContent : e.getAttribute('data-row')));
-  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'second', 'icon', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
+  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'second', 'icon', 'refresh', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {
@@ -937,4 +937,52 @@ test('the dialog: tapping the already selected category keeps the chosen reading
   const { d } = open([nat(26)]);
   d.pick('DATE');
   assert.deepStrictEqual(d.on('nreading'), ['d.m.']);
+});
+
+// ------------------------------------------------------------------ refresh (per-widget interval of a plugin reading)
+
+test('Refresh: the plugin\'s interval (from the catalogue, rounded up to minutes, 1 at least) or a custom number of minutes', () => {
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  const row = () => dlg.pluginDetailRows(plug(TEMP), cat).filter((r) => r.key === 'refresh')[0];
+  assert.deepStrictEqual(row().chips.map((c) => c.label), ["Plugin's interval (5 min)", 'Custom'], 'no `r`: the default 300 s');
+  cat.c[0].p[0].i[0].r = 30;
+  assert.strictEqual(row().chips[0].label, "Plugin's interval (1 min)");
+  cat.c[0].p[0].i[0].r = 7200;
+  assert.strictEqual(row().chips[0].label, "Plugin's interval (120 min)");
+  assert.strictEqual(row().chips[0].on, true);
+  assert.strictEqual(row().number, undefined);
+  const custom = dlg.pluginDetailRows(plug(Object.assign({}, TEMP, { refresh: 20 })), cat).filter((r) => r.key === 'refresh')[0];
+  assert.deepStrictEqual(custom.chips.map((c) => c.on), [false, true]);
+  assert.strictEqual(custom.number, true);
+  assert.strictEqual(custom.text, '20');
+  assert.strictEqual(custom.max, 240);
+});
+
+test('Refresh: Custom starts at the plugin\'s interval; digits set the minutes (clamped 1..240); Plugin\'s interval removes it', () => {
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.c[0].p[0].i[0].r = 900;
+  let r = dlg.applyDetail(plug(TEMP), 'refresh', 'custom', cat);
+  assert.strictEqual(r.sel.refresh, 15);
+  r = dlg.applyDetail(r, 'refresh', '7', cat);
+  assert.strictEqual(r.sel.refresh, 7);
+  assert.strictEqual(dlg.applyDetail(r, 'refresh', '900', cat).sel.refresh, 240);
+  assert.strictEqual(dlg.applyDetail(r, 'refresh', '0', cat).sel.refresh, 1);
+  assert.strictEqual(dlg.applyDetail(r, 'refresh', '', cat).sel.refresh, 7, 'not a number: unchanged');
+  assert.strictEqual(dlg.applyDetail(r, 'refresh', 'plugin', cat).sel.refresh, undefined);
+  assert.strictEqual(dlg.applyDetail(plug(TEMP), 'refresh', '5', cat).sel.refresh, undefined, 'digits without Custom are ignored');
+  // part of the selection's identity (a reading at two intervals is two selections) and kept by cleanSel
+  assert.strictEqual(dlg.cleanSel(r.sel).refresh, 7);
+  assert.notStrictEqual(dlg.selKey(dlg.cleanSel(r.sel)), dlg.selKey(dlg.cleanSel(TEMP)));
+  assert.strictEqual(dlg.selKey(dlg.cleanSel(TEMP)), dlg.selKey(dlg.cleanSel(Object.assign({}, TEMP, { refresh: 0 }))));
+  assert.strictEqual(dlg.cleanSel(Object.assign({}, TEMP, { refresh: 1000 })).refresh, 240);
+});
+
+test('Refresh: the dialog shows the row, Custom reveals the minutes field and stores the plugin\'s interval as the start', () => {
+  const { m, d } = open([plug(TEMP)]);
+  assert.ok(d.rowKeys().indexOf('refresh') !== -1);
+  assert.deepStrictEqual(d.chips('refresh'), ["Plugin's interval (5 min)", 'Custom']);
+  d.tap('refresh', 'Custom');
+  assert.ok(d.overlay.querySelector('[data-row="refresh"] .wd-num-val'));
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.refresh, 5);
 });

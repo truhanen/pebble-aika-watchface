@@ -108,7 +108,7 @@ const prow = (sel, ident) => ({ id: 'p', sel: Object.assign({}, sel), ident: ide
 test('dialog: boolean readings are listed in Reading and are not offered Decimals / Drop digits / Second', () => {
   const rows = dlg.pluginDetailRows(prow(SEL), CAT);
   const keys = rows.map((r) => r.key);
-  assert.deepStrictEqual(keys, ['reading', 'icon']);
+  assert.deepStrictEqual(keys, ['reading', 'icon', 'refresh']);
   assert.deepStrictEqual(rows[0].options.map((c) => c.label), ['Dnd', 'Charging', 'Battery', 'Ico icon']);
   assert.deepStrictEqual(rows[0].options.filter((c) => c.on).map((c) => c.value), ['dnd|b']);
 });

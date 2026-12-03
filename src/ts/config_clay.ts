@@ -180,6 +180,11 @@ const config = [
         '(Default = M Gothic at the edges, XL Bitham in the center column), reorder with ' +
         '▲ / ▼, remove with ✕, and add more with “+”. At most 32 different ' +
         'plugin readings can be used across the three lists.<br><br>' +
+        '<b>Refresh.</b> Each plugin widget has a <b>Refresh</b> choice in its dialog: the ' +
+        '<b>plugin\'s own interval</b> (the default: plugins suggest how often their data is worth ' +
+        'reading) or a <b>custom</b> number of minutes (1 to 240). The watch asks the phone as often as the ' +
+        'most frequent of your plugin widgets needs, and the phone reads each plugin only when its widgets are due. ' +
+        'Shorter = more up-to-date but more battery / Bluetooth use; data is sent to the watch only when it changed.<br><br>' +
         'The <b>Shown as</b> choice in the widget dialog picks what is shown with the value: ' +
         '<b>Value + icon</b> (battery, steps, heart rate, …), <b>Value + unit</b> ' +
         '(%, °C, h, bpm, a coin code, …), <b>Value</b> alone (shorter, so more fits along ' +
@@ -252,20 +257,6 @@ const config = [
         defaultValue: 0, options: ALT_CLOCK_OFFSETS },
       { type: 'radiogroup', messageKey: 'SettingDecimalSep', label: 'Decimal separator',
         defaultValue: '.', options: [{ label: '.', value: '.' }, { label: ',', value: ',' }] },
-    ],
-  },
-
-  // ---------------------------------------------------------- Data Refresh
-  {
-    type: 'section',
-    items: [
-      { type: 'heading', defaultValue: 'Data Refresh' },
-      { type: 'text', defaultValue:
-        'How often the watch asks the phone for fresh online data: plugin ' +
-        'readings (weather, calendar, ...). Lower = more ' +
-        'up-to-date but more battery/Bluetooth use. Data is sent to the watch only when it changed.' },
-      { type: 'input', messageKey: 'SettingPollIntervalMin', label: 'Data refresh interval (min)',
-        attributes: { type: 'number', min: 5, max: 240, step: 1, placeholder: '30' }, defaultValue: '30' },
     ],
   },
 

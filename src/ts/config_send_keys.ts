@@ -8,11 +8,12 @@
 // here, or its config value never reaches the watch and it silently stays at the C
 // default. Kept in its own module so tests can assert coverage without loading
 // index.ts's Pebble runtime.
+// (SettingPollIntervalMin is not here: it is no config item any more, the phone derives it from the
+// placed plugin widgets' refresh intervals, index.ts / plugin_refresh.ts watchPollMin.)
 export const STRAIGHT_THROUGH_KEYS: string[] = [
   'SettingLanguageID', 'SettingHourlyVibe',
   'SettingAltClockName', 'SettingAltClockOffset',
   'SettingDecimalSep',
-  'SettingPollIntervalMin',
   'SettingNightRotationMode', 'SettingNightRotationStart', 'SettingNightRotationEnd',
   'SettingNightSlowRotation', 'SettingNightColors',
   'SettingMovingCentre', 'SettingMinuteOffscreen',

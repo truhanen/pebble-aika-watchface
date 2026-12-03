@@ -245,41 +245,41 @@ test('accordion: submit (Save) stays visible while collapsed', () => {
 
 test('accordion: clicking a heading opens only that section', () => {
   const c = render([]);
-  openSectionFor(c, 'SettingPollIntervalMin');   // opens Data Refresh
-  assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, true, 'opened section item shown');
+  openSectionFor(c, 'SettingLanguageID');   // opens Regional
+  assert.strictEqual(c.byKey['SettingLanguageID'].shown, true, 'opened section item shown');
   assert.strictEqual(c.byKey['SettingHourlyVibe'].shown, false, 'other section stays collapsed');
 });
 
 test('accordion: opening a second section closes the first (one open at a time)', () => {
   const c = render([]);
-  openSectionFor(c, 'SettingPollIntervalMin');    // Data Refresh open
-  assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, true);
-  openSectionFor(c, 'SettingHourlyVibe');   // Clock open -> Data Refresh closes
+  openSectionFor(c, 'SettingLanguageID');    // Regional open
+  assert.strictEqual(c.byKey['SettingLanguageID'].shown, true);
+  openSectionFor(c, 'SettingHourlyVibe');   // Clock open -> Regional closes
   assert.strictEqual(c.byKey['SettingHourlyVibe'].shown, true);
-  assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, false, 'previously-open section closed');
+  assert.strictEqual(c.byKey['SettingLanguageID'].shown, false, 'previously-open section closed');
 });
 
 test('accordion: clicking an open heading again collapses it', () => {
   const c = render([]);
-  openSectionFor(c, 'SettingPollIntervalMin');   // open
-  assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, true);
-  openSectionFor(c, 'SettingPollIntervalMin');   // toggle closed
-  assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, false);
+  openSectionFor(c, 'SettingLanguageID');   // open
+  assert.strictEqual(c.byKey['SettingLanguageID'].shown, true);
+  openSectionFor(c, 'SettingLanguageID');   // toggle closed
+  assert.strictEqual(c.byKey['SettingLanguageID'].shown, false);
 });
 
 test('accordion: chevron flips ▸ -> ▾ when a section opens', () => {
   const c = render([]);
   const w = c.getAllItems().filter((it) => it.config.type === 'heading')[0];   // Clock
-  openSectionFor(c, 'SettingPollIntervalMin');  // Clock collapsed
+  openSectionFor(c, 'SettingLanguageID');  // Clock collapsed
   assert.match(w.$manipulatorTarget.innerHTML, /▸/, 'collapsed shows ▸');
   openSectionFor(c, 'SettingHourlyVibe');   // Clock open
   assert.match(w.$manipulatorTarget.innerHTML, /▾/, 'open shows ▾');
 });
 
-test('accordion: Widgets & alarms is a single group (6 rows, not split by sub-labels)', () => {
+test('accordion: Widgets & alarms is a single group (5 sections, not split by sub-labels)', () => {
   const c = render([]);
   const headings = c.getAllItems().filter((it) => it.config.type === 'heading');
-  assert.strictEqual(headings.length, 6, 'exactly 6 accordion heading rows (6 sections 1:1)');
+  assert.strictEqual(headings.length, 5, 'exactly 5 accordion heading rows (5 sections 1:1)');
   const head = openSectionFor(c, 'WidgetListCenter');
   assert.strictEqual(head.config.defaultValue, 'Widgets & alarms',
     'the lists open under the "Widgets & alarms" heading, not a sub-label');
@@ -299,7 +299,7 @@ test('accordion: custom-component sections collapse (widgetList has no hide/show
   assert.strictEqual(c.byKey['WidgetListCenter'].shown, false);
   // Sections AFTER the first custom component must also collapse (the abort left
   // Regional..Night stuck visible).
-  assert.strictEqual(c.byKey['SettingPollIntervalMin'].shown, false, 'Data Refresh collapses');
+  assert.strictEqual(c.byKey['SettingLanguageID'].shown, false, 'Regional collapses');
 });
 
 // ----------------------------------------------------------------- Night

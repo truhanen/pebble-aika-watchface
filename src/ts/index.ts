@@ -154,7 +154,9 @@ function pushWidgetLists(settings: any) {
   if (r.dropped > 0) { console.log('plugins: ' + r.dropped + ' selections did not fit the 32 slots'); }
   // the alarm colours ride along (the watch holds the old warning colours' bytes until it is told)
   const dict: Record<string, any> = Object.assign({}, r.dict, alarmColorDict(settings));
+  dict.SettingPollIntervalMin = plugins.pollIntervalMin();   // the placed plugin groups' shortest refresh
   Pebble.sendAppMessage(dict, () => {
+    plugins.notePollIntervalSent(dict.SettingPollIntervalMin);
     plugins.updatePlugins(true);
   }, () => {
     console.log('Failed to send the migrated widget lists!');
@@ -240,9 +242,6 @@ Pebble.addEventListener('webviewclosed', (e) => {
     if (s[k] === undefined || s[k] === null || s[k] === '') { return; }
     dict[k] = toAppMessageValue(s[k], !!STRING_KEYS[k]);
   });
-  if (dict.SettingPollIntervalMin === undefined || isNaN(dict.SettingPollIntervalMin)) {
-    dict.SettingPollIntervalMin = 30;
-  }
 
   // widget lists -> three v2 byte-array keys the watch draws (centre column, left / right
   // edge; see docs/widget_contract.md). Plugin rows ({id:'p', sel}) get their slots first
@@ -254,9 +253,13 @@ Pebble.addEventListener('webviewclosed', (e) => {
   dict.SettingRightWidgetList = applied.dict.SettingRightWidgetList;
   if (applied.dict.WidgetAlarms) { dict.WidgetAlarms = applied.dict.WidgetAlarms; }   // absent = no alarms
   if (applied.dict.WidgetHeaders) { dict.WidgetHeaders = applied.dict.WidgetHeaders; }   // absent = no headers
+  // The watch's poll interval follows the placed plugin widgets: the shortest refresh of their groups
+  // (a widget's own, else its plugin's; 30 min with none), read from the selections just stored.
+  dict.SettingPollIntervalMin = plugins.pollIntervalMin();
 
   console.log('Preparing message: ' + JSON.stringify(dict));
   Pebble.sendAppMessage(dict, () => {
+    plugins.notePollIntervalSent(dict.SettingPollIntervalMin);
     plugins.updatePlugins(true);
   }, () => {
     console.log('Failed to send config data!');

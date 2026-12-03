@@ -125,7 +125,8 @@ test('ready after a 1.x upgrade: the migrated lists are pushed to the watch at o
   assert.strictEqual(p.sent.length, 1, 'one AppMessage with the three lists');
   const msg = p.sent[0].msg;
   assert.deepStrictEqual(Object.keys(msg).sort(), ['SettingAlarmBgColor', 'SettingAlarmFgColor', 'SettingCenterWidgetList',
-    'SettingRightWidgetList', 'SettingWidgetList', 'WidgetAlarms']);
+    'SettingPollIntervalMin', 'SettingRightWidgetList', 'SettingWidgetList', 'WidgetAlarms']);
+  assert.strictEqual(msg.SettingPollIntervalMin, 5, 'the watch poll interval follows the placed plugin widgets (the default 300 s source = 5 min)');
   // weather temperature + condition icon (slot 0), an Empty slot (the electricity price), steps; then the migrated
   // battery (<= 10 %, Only on alarm) and Bluetooth (= Off, Only on alarm) rows of the old defaults (docs/widget_contract.md)
   assert.deepStrictEqual(msg.SettingWidgetList, [144, 31, 0, 31, 10, 31, 2, 0x80 | 31, 38, 0x80 | 31]);

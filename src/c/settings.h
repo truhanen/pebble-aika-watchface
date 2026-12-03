@@ -35,7 +35,7 @@ typedef struct {
   bool reserved_showLeadingZero; // unused since the leading-zero setting was removed; kept so the persisted layout is unchanged
   bool reserved_btVibe;          // unused since the alarms (alarm_list.h); kept so the persisted layout is unchanged
   VibeIntervalType hourlyVibe;
-  uint8_t pollIntervalMin;   // watch->phone data request interval (min)
+  uint8_t pollIntervalMin;   // watch->phone data request interval (min, 1..240): the shortest refresh of the placed plugin widgets, set by the phone
 
   // widget options
   bool reserved_activateDisconnectIcon;   // unused since the alarms; kept for the same reason

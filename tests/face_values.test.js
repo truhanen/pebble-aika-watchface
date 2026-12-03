@@ -307,6 +307,7 @@ test('faceSelKey equals config_widget_dialog selKey(placedSel(row, def)) for a r
     { plugin: 'P', category: 'calendar', item: 'event', property: 'starts_at', shape: 't', iconProperty: 'icon' },
     { plugin: 'P', category: 'phone', item: 'state', property: 'dnd', shape: 'b' },
     { category: 'x', item: 'y', property: 'z', shape: 's', stat: { fn: 'avg', hours: 6 } },
+    Object.assign({}, TEMP, { refresh: 15 }),
   ];
   sels.forEach((sel) => {
     [5, 7, 11, 31, 99].forEach((font) => {

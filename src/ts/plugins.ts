@@ -12,23 +12,57 @@
      localStorage.setItem('disable_plugins', 'no');
    One one-shot subscription per (plugin, category, item) group; the combined result
    is sent as one PluginData string, only when it changed (or on a cold request).
-   Pure logic lives in plugins_parse.ts (unit-tested). */
+   Each group refreshes at the shortest interval of its slots (a selection's own `refresh` minutes,
+   else the plugin's suggestedRefreshIntervalSec): a watch poll fetches only the groups that are due
+   and takes the others' results from the last ones kept (plugin_refresh.ts); a cold request / a
+   config save fetches all.
+   Pure logic lives in plugins_parse.ts and plugin_refresh.ts (unit-tested). */
 
 import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots, withNameProperty, liveHeaderUpdate } from './header_live';
 import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
   buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+import { sourceIntervals, groupKey, watchPollMin, dueFlags, updatedCache, cachedResult, CachedResult } from './plugin_refresh';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
-const LAST_FETCH_KEY = 'plugins_last_fetch';  // unix-seconds of the last fetch attempt
-// Plugin data is local to the phone, but each subscription can wake a plugin that hits
-// the network; coalesce bursts of watch polls.
-const MIN_FETCH_INTERVAL_S = 60;
+const GROUP_FETCH_KEY = 'plugins_group_fetch';  // JSON {groupKey: unix-seconds of the group's last fetch attempt}
+const POLL_SENT_KEY = 'plugins_poll_sent';      // the SettingPollIntervalMin the watch was last given
+const RESULTS_KEY = 'plugins_results';          // JSON {slot: {k: selection signature, r: PluginResult}}: the last results, for the groups not due
+// Plugin data is local to the phone, but each subscription can wake a plugin that hits the
+// network: a group is fetched only when due (plugin_refresh.ts groupDue), which also coalesces
+// bursts of watch polls.
 const GROUP_TIMEOUT_MS = 15000;               // a plugin that never answers reads "--"
 
 export function readSelections(): (PluginSelection | null)[] {
   return parseSelections(window.localStorage.getItem('plugin_selections'));
+}
+
+function readJson(key: string): any {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(key) || '{}');
+    return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  } catch (e) { return {}; }
+}
+
+// The sources' own intervals (seconds) as the phone app declares them now.
+export function readIntervals(): Record<string, number> {
+  try {
+    return (typeof Pebble.enumeratePlugins === 'function') ? sourceIntervals(Pebble.enumeratePlugins()) : {};
+  } catch (e) { return {}; }
+}
+
+// Records the poll interval a config save delivered to the watch.
+export function notePollIntervalSent(min: number): void {
+  window.localStorage.setItem(POLL_SENT_KEY, String(min));
+}
+
+// The watch's poll interval (minutes) for the stored selections: the shortest refresh of any placed
+// plugin group, 30 when there is none (sent as SettingPollIntervalMin on a config save).
+export function pollIntervalMin(): number {
+  const sels = readSelections();
+  const groups = groupSelections(sels);
+  return watchPollMin(groups, sels, readIntervals());
 }
 
 function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
@@ -91,25 +125,42 @@ export function updatePlugins(forceUpdate?: boolean): void {
     return;
   }
 
-  const last = parseInt(window.localStorage.getItem(LAST_FETCH_KEY) || '0', 10);
+  // Which groups are due: a forced update (cold request / config save) fetches all; a watch poll
+  // only those whose interval has passed (or that have no kept result yet).
   const now = Math.floor(Date.now() / 1000);
-  if (!forceUpdate && (now - last) < MIN_FETCH_INTERVAL_S) {
-    console.log('plugins: skipping fetch, last was ' + (now - last) + 's ago');
+  const intervals = readIntervals();
+  const cache: Record<string, CachedResult> = readJson(RESULTS_KEY);
+  const due = dueFlags(groups, sels, intervals, readJson(GROUP_FETCH_KEY), cache, now, !!forceUpdate);
+  if (due.indexOf(true) === -1) {
+    console.log('plugins: no group due, not fetching');
     return;
   }
-  window.localStorage.setItem(LAST_FETCH_KEY, String(now));
+  const stampGroups = (fn: (stamps: Record<string, number>) => void) => {
+    const stamps = readJson(GROUP_FETCH_KEY);
+    fn(stamps);
+    window.localStorage.setItem(GROUP_FETCH_KEY, JSON.stringify(stamps));
+  };
+  stampGroups((st) => { groups.forEach((g, i) => { if (due[i]) { st[groupKey(g)] = now; } }); });
 
-  let results: PluginResult[] = [];
+  let fetched: PluginResult[] = [];
+  let kept: PluginResult[] = [];
   let names: Record<string, string> = {};
-  let pending = groups.length;
-  groups.forEach((g) => {
+  groups.forEach((g, i) => {
+    if (due[i]) { return; }
+    g.slots.forEach((slot) => { const r = cachedResult(cache, slot, sels[slot]); if (r) { kept.push(r); } });
+  });
+  let pending = due.filter((d) => d).length;
+  groups.forEach((g, gi) => {
+    if (!due[gi]) { return; }
     fetchGroup(g, sels, (r, n) => {
-      results = results.concat(r);
+      fetched = fetched.concat(r);
       Object.keys(n).forEach((k) => { names[k] = n[k]; });
+      // A failed fetch must not hold off the group's retry for its interval.
+      if (allNoData(r)) { stampGroups((st) => { delete st[groupKey(g)]; }); }
       if (--pending > 0) { return; }
+      const results = kept.concat(fetched);
+      window.localStorage.setItem(RESULTS_KEY, JSON.stringify(updatedCache(groups, sels, cache, fetched)));
       const packed = packPluginData(results);
-      // A failed fetch must not hold off the retry for MIN_FETCH_INTERVAL_S.
-      if (allNoData(results)) { window.localStorage.removeItem(LAST_FETCH_KEY); }
       let sentIcons: Record<string, string> = {};
       try { sentIcons = JSON.parse(window.localStorage.getItem(ICONS_SENT_KEY) || '{}') || {}; } catch (e) { sentIcons = {}; }
       sentIcons = pruneIconKeys(sentIcons, results);
@@ -118,7 +169,10 @@ export function updatePlugins(forceUpdate?: boolean): void {
       const dataChanged = !!forceUpdate || window.localStorage.getItem(LAST_SENT_KEY) !== packed;
       // Headers whose Which is an instance name: rebuilt with the live names, sent on their own when they changed.
       const headers = liveHeaderUpdate(window.localStorage, names);
-      if (!dataChanged && icons.length === 0 && !headers) {
+      // The watch's poll interval follows the plugins' own intervals (a plugin update can change them): resent when it differs.
+      const pollMin = watchPollMin(groups, sels, intervals);
+      const pollChanged = window.localStorage.getItem(POLL_SENT_KEY) !== String(pollMin);
+      if (!dataChanged && icons.length === 0 && !headers && !pollChanged) {
         console.log('plugins: nothing changed, not sending');
         return;
       }
@@ -138,6 +192,12 @@ export function updatePlugins(forceUpdate?: boolean): void {
           console.log('plugins: sent icon for slot ' + m.slot);
         } });
       });
+      if (pollChanged) {
+        queue.push({ msg: { SettingPollIntervalMin: pollMin }, ok: () => {
+          notePollIntervalSent(pollMin);
+          console.log('plugins: poll interval ' + pollMin + ' min');
+        } });
+      }
       if (headers) {
         queue.push({ msg: { WidgetHeaders: headers.bytes }, ok: () => {
           window.localStorage.setItem(HEADER_LAST_SENT_KEY, headers.hex);

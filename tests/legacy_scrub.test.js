@@ -17,10 +17,10 @@ function withStorage(initial, fn) {
 
 test('removes the Tuya keys from clay-settings and keeps the rest', () => {
   const clay = { TuyaAccessId: 'a', TuyaAccessSecret: 's', TuyaRegion: 'eu', TuyaCatalog: '{}',
-    TuyaList: [1], TuyaLedList: [2], WidgetList: [{ id: 7 }], SettingPollIntervalMin: 30 };
+    TuyaList: [1], TuyaLedList: [2], WidgetList: [{ id: 7 }], SettingHourlyVibe: 1 };
   withStorage({ 'clay-settings': JSON.stringify(clay) }, (data) => {
     scrubLegacy();
-    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { WidgetList: [{ id: 7 }], SettingPollIntervalMin: 30 });
+    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { WidgetList: [{ id: 7 }], SettingHourlyVibe: 1 });
   });
 });
 
@@ -35,13 +35,13 @@ test('removes the tuya localStorage keys and leaves others alone', () => {
 
 test('removes the weather clay keys and localStorage keys', () => {
   const clay = { SettingUseMetric: 1, SettingPrecipUnit: 0, weather_loc_mode: 'manual', weather_loc: 'x',
-    weather_loc_lat: '1', weather_loc_lng: '2', weather_datasource: 'fmi', SettingPollIntervalMin: 30 };
+    weather_loc_lat: '1', weather_loc_lng: '2', weather_datasource: 'fmi', SettingHourlyVibe: 1 };
   const init = { 'clay-settings': JSON.stringify(clay), disable_weather: 'no', weather_loc: 'x', weather_loc_lat: '1',
     weather_loc_lng: '2', weather_datasource: 'fmi', weather_api_key: '', weather_last_sent: 'x',
     weather_loc_cache_time: '1', disable_plugins: 'yes' };
   withStorage(init, (data) => {
     scrubLegacy();
-    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { SettingPollIntervalMin: 30 });
+    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { SettingHourlyVibe: 1 });
     assert.deepStrictEqual(Object.keys(data).sort(), ['clay-settings', 'disable_plugins']);
   });
 });
@@ -54,10 +54,10 @@ test('is idempotent and tolerates missing or unparsable clay-settings', () => {
 
 test('removes the electricity plugin settings and cache (the source moved to a separate plugin); idempotent', () => {
   const clay = { SettingElecQuietStart: '23', SettingElecQuietEnd: '7', SettingElecCheapFactorPct: '70',
-    elec_cheap_floor: '2.0', elec_cheap_ceiling: '8.0', SettingNightRotationStart: 22, SettingPollIntervalMin: 30 };
+    elec_cheap_floor: '2.0', elec_cheap_ceiling: '8.0', SettingNightRotationStart: 22, SettingHourlyVibe: 1 };
   withStorage({ 'clay-settings': JSON.stringify(clay), aika_elec_cache: '{}', aika_crypto_cache: '{}' }, (data) => {
     scrubLegacy();
-    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { SettingNightRotationStart: 22, SettingPollIntervalMin: 30 });
+    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { SettingNightRotationStart: 22, SettingHourlyVibe: 1 });
     assert.deepStrictEqual(Object.keys(data).sort(), ['clay-settings']);
     const snap = JSON.stringify(data);
     scrubLegacy();
@@ -76,5 +76,12 @@ test('removes the crypto / currency settings, caches and flags of Aika\'s former
     const snap = JSON.stringify(data);
     scrubLegacy();
     assert.strictEqual(JSON.stringify(data), snap);
+  });
+});
+
+test('removes the retired Data refresh interval key (the phone derives the poll interval per plugin widget now)', () => {
+  withStorage({ 'clay-settings': JSON.stringify({ SettingPollIntervalMin: 30, SettingHourlyVibe: 1 }) }, (data) => {
+    scrubLegacy();
+    assert.deepStrictEqual(JSON.parse(data['clay-settings']), { SettingHourlyVibe: 1 });
   });
 });

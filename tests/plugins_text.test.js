@@ -37,7 +37,7 @@ test('itemProps: one reading per property for its value shapes (default n, else 
 test('dialog: the Reading dropdown lists a property once; a Shape row appears for 2+ value shapes only', () => {
   const rows = (sel) => dlg.pluginDetailRows(prow(sel), CAT);
   const r = rows({ property: 'temp', shape: 'n' });
-  assert.deepStrictEqual(r.map((x) => x.key), ['reading', 'shape', 'second', 'icon', 'dp', 'trim']);
+  assert.deepStrictEqual(r.map((x) => x.key), ['reading', 'shape', 'second', 'icon', 'refresh', 'dp', 'trim']);
   assert.deepStrictEqual(r[0].options.map((o) => o.label), ['Temp', 'Desc', 'Note', 'When', 'Ico icon', 'Flag', 'Plain']);
   assert.deepStrictEqual(r[1].chips.map((c) => c.label), ['Numeric', 'Short text', 'Long text']);
   assert.deepStrictEqual(r[1].chips.filter((c) => c.on).map((c) => c.value), ['n']);
@@ -52,7 +52,7 @@ test('dialog: the Reading dropdown lists a property once; a Shape row appears fo
 
 test('dialog: a text reading has no Second / Decimals / Drop digits / alarm; Shown as is V or V / VI / I', () => {
   const x = prow({ property: 'temp', shape: 'x' });
-  assert.deepStrictEqual(dlg.pluginDetailRows(x, CAT).map((r) => r.key), ['reading', 'shape', 'icon']);
+  assert.deepStrictEqual(dlg.pluginDetailRows(x, CAT).map((r) => r.key), ['reading', 'shape', 'icon', 'refresh']);
   assert.strictEqual(dlg.alarmKind(x), '');
   assert.deepStrictEqual(dlg.identRow(x).chips.map((c) => c.value), ['none']);
   assert.deepStrictEqual(dlg.identRow(prow({ property: 'temp', shape: 'l', iconProperty: 'ico' })).chips.map((c) => c.value), ['icon', 'none', 'iconly']);

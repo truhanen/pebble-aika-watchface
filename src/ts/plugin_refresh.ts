@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuomas Airaksinen
+
+/* Per-widget refresh of the plugin widgets (pure; tests/plugin_refresh.test.js).
+   Every plugin source declares a `suggestedRefreshIntervalSec` (default 300) in
+   Pebble.enumeratePlugins(). A plugin selection refreshes at its own `refresh` (minutes, 1..240)
+   or, when absent, at the plugin's interval (in minutes, rounded up, at least 1). A subscription
+   group (plugin + category + item + icon size) is fetched at the shortest interval of its slots.
+   The watch polls at the shortest interval of all groups (watchPollMin, sent as
+   SettingPollIntervalMin on a config save); on each poll the phone fetches only the groups that
+   are due (dueFlags) and fills the others from the last results it kept (cachedResult). */
+
+import { PluginSelection, PluginResult, SelectionGroup } from './plugins_parse';
+
+export const DEFAULT_SOURCE_REFRESH_S = 300;   // = SourceDeclaration.DEFAULT_REFRESH_SEC of the phone app
+export const MIN_REFRESH_MIN = 1;
+export const MAX_REFRESH_MIN = 240;
+export const DEFAULT_POLL_MIN = 30;            // the watch's poll interval when no plugin widget is placed
+export const DUE_SLACK_S = 30;                 // watch polls land on minute boundaries: due this early
+
+// The key of a source in the interval map: '' plugin = any plugin offering category / item.
+export function intervalKey(plugin: string | undefined, category: string, item: string): string {
+  return (plugin || '') + '|' + category + '|' + item;
+}
+
+// Pebble.enumeratePlugins() -> { 'plugin|category|item': seconds, '|category|item': seconds (the
+// shortest over the plugins offering it) }. A declaration without the field (or a bad one) is 300 s.
+export function sourceIntervals(enumerated: any): Record<string, number> {
+  const out: Record<string, number> = {};
+  const plugins: any[] = Array.isArray(enumerated) ? enumerated : [];
+  plugins.forEach((pl) => {
+    if (!pl || typeof pl.uuid !== 'string' || !Array.isArray(pl.sources)) { return; }
+    pl.sources.forEach((src: any) => {
+      if (!src || typeof src.category !== 'string' || !Array.isArray(src.items)) { return; }
+      const sec = sourceSeconds(src.suggestedRefreshIntervalSec);
+      src.items.forEach((item: any) => {
+        if (typeof item !== 'string') { return; }
+        const k = intervalKey(pl.uuid, src.category, item);
+        if (out[k] === undefined || sec < out[k]) { out[k] = sec; }
+        const any = intervalKey('', src.category, item);
+        if (out[any] === undefined || sec < out[any]) { out[any] = sec; }
+      });
+    });
+  });
+  return out;
+}
+
+// A declared interval in seconds; missing / not a positive number = the default.
+export function sourceSeconds(raw: any): number {
+  return (typeof raw === 'number' && isFinite(raw) && raw > 0) ? Math.round(raw) : DEFAULT_SOURCE_REFRESH_S;
+}
+
+// Seconds -> whole minutes, rounded up, within 1..240 (30 s reads as 1 min).
+export function secToMin(sec: number): number {
+  const m = Math.ceil(sec / 60);
+  return m < MIN_REFRESH_MIN ? MIN_REFRESH_MIN : (m > MAX_REFRESH_MIN ? MAX_REFRESH_MIN : m);
+}
+
+// A stored custom refresh (minutes) -> an integer 1..240, or undefined.
+export function cleanRefresh(raw: any): number | undefined {
+  const n = (typeof raw === 'number') ? raw : (typeof raw === 'string' && /^\s*[0-9]+\s*$/.test(raw) ? parseInt(raw, 10) : NaN);
+  if (!isFinite(n) || n < MIN_REFRESH_MIN) { return undefined; }
+  return n > MAX_REFRESH_MIN ? MAX_REFRESH_MIN : Math.floor(n);
+}
+
+// The plugin's own interval of a selection's source, in seconds (300 when unknown).
+export function pluginIntervalSec(sel: PluginSelection, intervals: Record<string, number>): number {
+  const v = intervals[intervalKey(sel.plugin, sel.category, sel.item)];
+  return v === undefined ? DEFAULT_SOURCE_REFRESH_S : v;
+}
+
+// The refresh of one selection in minutes: its own custom value, else the plugin's interval.
+export function selectionRefreshMin(sel: PluginSelection, intervals: Record<string, number>): number {
+  const own = cleanRefresh(sel.refresh);
+  return own !== undefined ? own : secToMin(pluginIntervalSec(sel, intervals));
+}
+
+// The stamp key of a subscription group (the grouping key of groupSelections).
+export function groupKey(g: SelectionGroup): string {
+  return (g.plugin || '') + '|' + g.category + '|' + g.item + '|' + g.iconPx;
+}
+
+// A group's interval in minutes: the shortest of its slots.
+export function groupIntervalMin(g: SelectionGroup, sels: (PluginSelection | null)[], intervals: Record<string, number>): number {
+  let best = MAX_REFRESH_MIN;
+  g.slots.forEach((slot) => {
+    const s = sels[slot];
+    if (!s) { return; }
+    const m = selectionRefreshMin(s, intervals);
+    if (m < best) { best = m; }
+  });
+  return best;
+}
+
+// The watch's poll interval in minutes: the shortest over all groups, 1..240; 30 with no group.
+export function watchPollMin(groups: SelectionGroup[], sels: (PluginSelection | null)[], intervals: Record<string, number>): number {
+  if (groups.length === 0) { return DEFAULT_POLL_MIN; }
+  let best = MAX_REFRESH_MIN;
+  groups.forEach((g) => { const m = groupIntervalMin(g, sels, intervals); if (m < best) { best = m; } });
+  return best;
+}
+
+// Is a group due? Never fetched (or a stamp from the future) = due; otherwise when its interval, less the
+// slack, has passed. `force` (a cold request / a config save) = always.
+export function groupDue(lastFetchS: number | undefined, nowS: number, intervalMin: number, force: boolean): boolean {
+  if (force) { return true; }
+  if (typeof lastFetchS !== 'number' || !(lastFetchS > 0) || lastFetchS > nowS) { return true; }
+  return (nowS - lastFetchS) >= intervalMin * 60 - DUE_SLACK_S;
+}
+
+// A last result as kept between polls: `k` = the selection it was read for (selSig), so a changed
+// selection never reuses it.
+export interface CachedResult { k: string; r: PluginResult; }
+
+export function selSig(sel: PluginSelection | null): string {
+  return JSON.stringify(sel);
+}
+
+// The kept result of a slot for its current selection, or null (none / another selection).
+export function cachedResult(cache: Record<string, CachedResult>, slot: number, sel: PluginSelection | null): PluginResult | null {
+  const c = cache ? cache[String(slot)] : undefined;
+  if (!c || typeof c !== 'object' || c.k !== selSig(sel) || !c.r || typeof c.r !== 'object') { return null; }
+  return c.r;
+}
+
+// Which groups to fetch now: forced, due by their stamp, or missing a kept result for some slot.
+export function dueFlags(groups: SelectionGroup[], sels: (PluginSelection | null)[], intervals: Record<string, number>,
+                         stamps: Record<string, number>, cache: Record<string, CachedResult>,
+                         nowS: number, force: boolean): boolean[] {
+  return groups.map((g) => {
+    if (groupDue(stamps[groupKey(g)], nowS, groupIntervalMin(g, sels, intervals), force)) { return true; }
+    return g.slots.some((slot) => cachedResult(cache, slot, sels[slot]) === null);
+  });
+}
+
+// The cache after a poll: the fetched results (of the due groups) over the kept ones, restricted to
+// the slots of the current groups.
+export function updatedCache(groups: SelectionGroup[], sels: (PluginSelection | null)[], old: Record<string, CachedResult>,
+                             fetched: PluginResult[]): Record<string, CachedResult> {
+  const out: Record<string, CachedResult> = {};
+  groups.forEach((g) => g.slots.forEach((slot) => {
+    const kept = cachedResult(old, slot, sels[slot]);
+    if (kept) { out[String(slot)] = { k: selSig(sels[slot]), r: kept }; }
+  }));
+  fetched.forEach((r) => { out[String(r.slot)] = { k: selSig(sels[r.slot]), r: r }; });
+  return out;
+}

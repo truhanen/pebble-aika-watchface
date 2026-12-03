@@ -29,7 +29,7 @@ function setup(selections, pixels) {
       } }] });
       return { unsubscribe() {} };
     },
-    sendAppMessage: (m, ok) => { sent.push(m); ok(); },
+    sendAppMessage: (m, ok) => { if (m.SettingPollIntervalMin === undefined) { sent.push(m); } ok(); },   // (the poll interval message is not counted here)
   };
   delete require.cache[require.resolve('../src/pkjs/plugins')];
   return { sent, requests, store, update: require('../src/pkjs/plugins').updatePlugins };
@@ -52,11 +52,11 @@ test('value + icon selection: icon size requested, value flagged, icon sent once
   // unchanged data and icon: nothing more is sent (throttle bypassed by force, dedup remains)
   t.update(true);
   assert.strictEqual(t.sent.length, 2 + 2);   // force resends everything (cold request)
-  t.store.plugins_last_fetch = '0';
+  t.store.plugins_group_fetch = '{}';   // every group due again
   const before = t.sent.length;
   t.update(false);
   assert.strictEqual(t.sent.length, before);  // not forced: unchanged
-  t.store.plugins_last_fetch = '0';
+  t.store.plugins_group_fetch = '{}';   // every group due again
   pixels.v = PX.map((v) => v ^ 0x22);          // the condition changed: only the icon goes out
   t.update(false);
   assert.strictEqual(t.sent.length, before + 1);

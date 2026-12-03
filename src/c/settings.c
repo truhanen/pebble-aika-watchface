@@ -91,7 +91,7 @@ void Settings_loadFromStorage() {
     settings.decimalSeparator = '.';
   }
   settings.altclockName[sizeof(settings.altclockName) - 1] = '\0';
-  if (settings.pollIntervalMin < 5 || settings.pollIntervalMin > 240) { settings.pollIntervalMin = 30; }
+  if (settings.pollIntervalMin < 1 || settings.pollIntervalMin > 240) { settings.pollIntervalMin = 30; }
   if (settings.nightMode > NIGHT_WINDOW_CUSTOM) { settings.nightMode = NIGHT_WINDOW_OFF; }
   if (settings.nightStartHour > 23) { settings.nightStartHour = 23; }
   if (settings.nightEndHour > 23) { settings.nightEndHour = 7; }

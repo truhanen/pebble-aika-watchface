@@ -14,6 +14,7 @@ const LEGACY_CLAY_KEYS = [
   'SettingElecQuietStart', 'SettingElecQuietEnd', 'SettingElecCheapFactorPct', 'elec_cheap_floor', 'elec_cheap_ceiling',
   'CryptoList', 'CurrencyList',
   'SettingShowLeadingZero',
+  'SettingPollIntervalMin',   // the Data refresh interval: derived per plugin widget now (plugin_refresh.ts)
 ];
 const LEGACY_STORAGE_KEYS = [
   'disable_tuya', 'tuya_last_sent', 'tuya_leds_last_sent', 'tuya_last_fetch', 'tuya-catalog', 'tuya-token',

@@ -33,6 +33,7 @@ export function toStoredSelection(sel: any): PluginSelection {
   if (sel.px === ICON_PX_LARGE) { out.px = ICON_PX_LARGE; }   // 46 px icon (absent = 23)
   const fmt = (sel.shape === 'n' || sel.shape === 's') ? normalizeFmt(sel.fmt) : null;
   if (fmt) { out.fmt = fmt; }
+  if (sel.refresh) { out.refresh = sel.refresh; }   // custom refresh in minutes (absent = the plugin's own)
   return out;
 }
 

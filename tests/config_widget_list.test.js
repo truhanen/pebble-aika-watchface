@@ -354,7 +354,7 @@ test('the preset row (a statistic without a plugin) opens its dialog without chi
   assert.strictEqual(m.label(0), 'STAT hi rain 12 h');
   const d = m.open(0);
   assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h'], 'the fixed preset entry is the marked one');
-  assert.deepStrictEqual(d.rowKeys(), ['dp', 'trim', 'ident', 'font', 'header', 'aop'], 'only the number format, Shown as, Font and the Alarm condition');
+  assert.deepStrictEqual(d.rowKeys(), ['refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop'], 'only the refresh, the number format, Shown as, Font and the Alarm condition');
   assert.ok(!/not available/.test(d.note()));
   assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
   d.done().click();

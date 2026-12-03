@@ -11,6 +11,7 @@
      item = { i: itemId, m: 1 (supports multiple instances; omitted otherwise),
               s: [ [propertyId, letters] ... ]   letters = any of n, b, i, t, s, x, l in that order,
               n: [ { i: instanceId, n: name ('' = unnamed) } ... ] (multi-instance items only),
+              r: the source's suggestedRefreshIntervalSec, only when it differs from the default 300,
               sm: { propertyId: [stepSec, count] } (series properties seen by the phone; added by index.ts) }
    Shape letters: n = numericValue, i = icon (the 3-colour bitmap shape; `image` is not
    drawable by the watch), t = timestamp (epoch seconds; the watch formats it as H:MM),
@@ -19,12 +20,15 @@
    series.*, image, ...) is skipped. Version 2 added t and s (v 1 had n / i only); b, x and l ride on v 2 (an old page
    ignores letters it does not know). */
 
+import { sourceSeconds, DEFAULT_SOURCE_REFRESH_S } from './plugin_refresh';
+
 export interface CatInstance { i: string; n: string; }
 export interface CatItem {
   i: string;
   m?: 1;
   s: [string, string][];
   n?: CatInstance[];
+  r?: number;   // the source's suggestedRefreshIntervalSec when it is not the default 300 (the dialog's "Plugin's interval")
   sm?: { [property: string]: [number, number] };   // series properties the phone has received: [stepSec, point count] (plugin_series_meta.ts)
 }
 export interface CatPlugin { u: string; n: string; i: CatItem[]; }
@@ -68,10 +72,12 @@ export function buildCatalogue(enumerated: any): PluginCatalog {
       });
       if (props.length === 0) { continue; }
       const items: CatItem[] = [];
+      const refreshSec = sourceSeconds(src.suggestedRefreshIntervalSec);
       for (let k = 0; k < src.items.length; k++) {
         if (typeof src.items[k] !== 'string') { continue; }
         const it: CatItem = { i: src.items[k], s: props };
         if (src.supportsMultiple) { it.m = 1; }
+        if (refreshSec !== DEFAULT_SOURCE_REFRESH_S) { it.r = refreshSec; }
         items.push(it);
       }
       if (items.length === 0) { continue; }

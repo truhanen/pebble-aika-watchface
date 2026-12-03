@@ -228,10 +228,14 @@ static bool needs_phone_data(void) {
   return needs;
 }
 
-// The effective poll interval in seconds, floored at 5 min.
+// The effective poll interval in seconds: the phone sets pollIntervalMin (1..240) from the placed plugin
+// widgets' refresh intervals. Less POLL_SLACK_S: the poll runs on minute ticks, and a tick that is a second
+// late must not push a 1-minute poll to the minute after (the phone only fetches the widgets that are due).
+#define POLL_SLACK_S 5
 static int poll_interval_sec(void) {
   int s = (int)settings.pollIntervalMin * 60;
-  return (s < 300) ? 300 : s;
+  if (s < 60) { s = 60; }
+  return s - POLL_SLACK_S;
 }
 
 // A placed widget whose data the watch does NOT have. Per-wid for the phone-data
@@ -303,7 +307,7 @@ void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     if (cold || poll_due((int32_t)lastDataRequest, (int32_t)now, (int32_t)intervalSec)) {
       // Kept deliberately: this is the one line that makes the relaunch-silence
       // behaviour observable in `pebble logs` on a real watch. Fires at most once
-      // per poll interval (>= 5 min), so it is not log spam.
+      // per poll interval (>= 1 min), so it is not log spam.
       APP_LOG(APP_LOG_LEVEL_INFO, "poll: requesting data (cold=%d backoff=%d)",
               cold ? 1 : 0, (int)coldBackoffLevel);
       messaging_requestData(cold);

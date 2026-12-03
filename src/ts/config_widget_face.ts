@@ -420,7 +420,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
     iconPx?: number;             // plugin icon: 23 or 46
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
-    blank?: boolean;             // a plugin answered with nothing: draws no value, keeps the size of "--"
+    blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
     empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
   }
 
@@ -694,9 +694,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     let value = '--', unit = '';
     if (rec && typeof rec.value === 'string' && rec.value === '') {
       // the plugin answered without the selected reading: the watch draws nothing
-      const bl = fvBuild('', '', null, true, ident, false);
-      if (!bl.iconOnly) { bl.blank = true; }
-      return bl;
+      // no icon (a plugin icon property, an icon slot, any identifier mode) and no unit either
+      return { value: '', unit: '', icon: null, sample: false, iconOnly: false, mode: 'none', blank: true };
     }
     if (rec && typeof rec.value === 'string' && rec.value !== '') {
       value = rec.value;

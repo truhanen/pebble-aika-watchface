@@ -618,10 +618,22 @@ static bool icon_only(const WidgetCtx *c, const WidgetDesc *d) {
   return c->ident == WL_IDENT_ICONONLY && d->icon != ICON_NONE;
 }
 
+// A plugin slot the plugin answered with nothing (no notification, ...): it draws nothing at all, no value, icon or
+// unit (the phone sends no icon for it, so Plugin_parse has dropped any bitmap; this also covers a stale record).
+static bool plugin_blank(const WidgetCtx *c) {
+  PluginSlot *ps = Plugin_find(c->id);
+  return ps && ps->has && ps->kind != PLUGIN_KIND_ICON && ps->value[0] == '\0';
+}
+
 static void measure(const WidgetCtx *c, WidgetSize *out) {
   memset(out, 0, sizeof(*out));
   const WidgetDesc *d = desc_for(c->id);
   if (!d) { return; }
+  if (plugin_blank(c)) {   // keep the font's ink height and the extent of "--" (nothing is drawn), like the preview
+    out->ink_h = (int16_t)WidgetText_inkHeight(c->font);
+    out->value_w = (int16_t)WidgetText_width("--", c->font);
+    return;
+  }
   char buf[24];
   bool only = icon_only(c, d);
   if (!only && (d->value || (d->icon == ICON_NONE && !d->unit))) {   // a value, or EMPTY: reserves the font's ink height
@@ -630,10 +642,6 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
   if (!only && d->value && d->value(c, buf, sizeof(buf))) {
     out->value_w = (int16_t)WidgetText_width(buf, c->font);
     out->value_desc = wl_text_has_descender(buf);
-  } else if (!only && d->value == value_plugin) {
-    PluginSlot *ps = Plugin_find(c->id);
-    // the plugin had nothing: keep the extent of "--" (nothing is drawn), like the preview
-    if (ps && ps->value[0] == '\0') { out->value_w = (int16_t)WidgetText_width("--", c->font); }
   }
   WlIdent mode = ident_of(c);
   if (mode == WL_IDENT_NONE) { return; }
@@ -688,7 +696,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
 // icon itself. A widget with a value or a unit keeps its icon below the hands.
 bool Widgets_iconOnTop(const WidgetCtx *c) {
   const WidgetDesc *d = desc_for(c->id);
-  return d && d->icon != ICON_NONE && (!d->value || icon_only(c, d));
+  return d && d->icon != ICON_NONE && !plugin_blank(c) && (!d->value || icon_only(c, d));
 }
 
 // The icon's shape in one colour (no per-frame allocation: the PDC images are recoloured
@@ -722,7 +730,7 @@ static void draw_icon_shadow(GContext *g, const WidgetCtx *c, GRect box, GColor 
 
 static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
   const WidgetDesc *d = desc_for(c->id);
-  if (!d || ident_of(c) == WL_IDENT_NONE) { return; }
+  if (!d || ident_of(c) == WL_IDENT_NONE || plugin_blank(c)) { return; }
   GColor fg = text_fg(), bg = text_bg();
   IconKind kind = d->icon;
   char buf[24];

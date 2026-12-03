@@ -274,3 +274,27 @@ test('a plugin with nothing keeps the size and place of a plugin showing a value
   const a = build({ value: '', unit: '' }).items, b = build({ value: '--', unit: '' }).items;
   assert.strictEqual(a[2].placed.slotTop, b[2].placed.slotTop);
 });
+
+test('a plugin with nothing draws no icon and no unit, whatever the identifier mode: the box is that of "--" alone', () => {
+  const mk = (rec) => ctx({ opts: Object.assign({}, ctx().opts, { keyOf: () => 'k' }), cat: { v: 2, c: [], lv: { k: rec } } });
+  const sels = [
+    { plugin: 'p', category: 'c', item: 'i', property: 'x', shape: 'x', iconProperty: 'icon' },   // value + icon property
+    { plugin: 'p', category: 'c', item: 'i', property: 'x', shape: 'i' },                           // an icon-only slot
+    { plugin: 'p', category: 'c', item: 'i', property: 'x', shape: 'x' },
+  ];
+  const ref = fr.frBuildColumn([row(30, 'none'), row('p', 'none', 31, { sel: sels[2] }), row(30, 'none')], fl.FL_LEFT, mk({ value: '--', unit: '' }), false, 0).items[1];
+  sels.forEach((sel) => {
+    ['icon', 'unit', 'none', 'iconly'].forEach((ident) => {
+      const col = fr.frBuildColumn([row(30, 'none'), row('p', ident, 31, { sel }), row(30, 'none')], fl.FL_LEFT, mk({ value: '', unit: '' }), false, 0);
+      const it = col.items[1];
+      const tag = JSON.stringify([sel.shape, sel.iconProperty, ident]);
+      assert.strictEqual(it.fv.icon, null, tag);
+      assert.strictEqual(it.fv.unit, '', tag);
+      assert.ok(!it.fv.iconOnly, tag);
+      assert.strictEqual(it.placed.iconW, 0, tag);
+      assert.strictEqual(it.box.w, 16, tag);
+      assert.strictEqual(it.box.w, ref.box.w, tag);
+      assert.strictEqual(it.box.h, ref.box.h, tag);
+    });
+  });
+});

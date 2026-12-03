@@ -14,7 +14,7 @@
               r: the source's suggestedRefreshIntervalSec, only when it differs from the default 300,
               sm: { propertyId: [stepSec, count] } (series properties seen by the phone; added by index.ts) }
    Shape letters: n = numericValue, i = icon (the 3-colour bitmap shape; `image` is not
-   drawable by the watch), t = timestamp (epoch seconds; the watch formats it as H:MM),
+   drawable by the watch), t = timestamp (epoch seconds; the watch formats it as H:MM, with the day on a later one),
    s = series.numericValue (statistic input), b = boolean (On / Off; alarm-capable), x = shortText, l = longText (both drawn as
    plain text; the dialog's Shape row picks between a property's value shapes n, t, b, x, l). Everything else (other
    series.*, image, ...) is skipped. Version 2 added t and s (v 1 had n / i only); b, x and l ride on v 2 (an old page

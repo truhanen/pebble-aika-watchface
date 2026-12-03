@@ -28,7 +28,12 @@
 #define PLUGIN_KIND_TIME   2     // a timestamp: the value is "T<epoch seconds>", formatted at draw time
 #define PLUGIN_KIND_DATE   3     // an all-day date: the value is "D<id><yyyymmdd>" (date_format.h), formatted at draw time
 #define PLUGIN_ICON_MARK   "@"
-#define PLUGIN_TIME_MARK   'T'
+#define PLUGIN_TIME_MARK   'T'   // "T<epoch>": a later day shows weekday + time (the default)
+#define PLUGIN_TIME_MARK_PLUS 'U' // "U<epoch>": a later day shows "H:MM+"
+                                  // 'a'..'j' + <epoch>: a later day shows date + time; the letter is the DATE widget id
+                                  // (a..i = 26..34, j = 45; date_format.h). The mark is one byte so a 10-digit epoch fits 11.
+#define PLUGIN_TIME_WEEKDAY 0
+#define PLUGIN_TIME_PLUS    1     // (modes 26..45 are DATE widget ids)
 
 typedef struct {
   char    value[PLUGIN_VALUE_LEN];
@@ -52,12 +57,19 @@ bool PluginRaw_parse(const char *s, int32_t *milli);
 // truncated trailing record is dropped). Returns the number of records applied.
 uint8_t PluginSlots_parse(const char *data, PluginSlot *slots);
 
-// True iff `value` is a timestamp marker "T<digits>"; sets *epoch (seconds, UTC) when non-NULL.
+// The later-day mode of a timestamp mark (first byte): PLUGIN_TIME_WEEKDAY, PLUGIN_TIME_PLUS or a DATE widget id
+// (26..34, 45); -1 when `value` does not start with a timestamp mark.
+int PluginTime_mode(const char *value);
+
+// True iff `value` is a timestamp "<mark><digits>"; sets *epoch (seconds, UTC) when non-NULL.
 bool PluginTime_parse(const char *value, int64_t *epoch);
 
-// "H:MM" of a local time: 24 h ("0:05", "13:40") or 12 h without a suffix ("12:05" at midnight,
-// "1:40" at 13:40); `laterDay` appends "+" (the time is on a later day than today). buf >= 8 bytes.
-void PluginTime_format(int hour, int minute, bool is24h, bool laterDay, char *buf, size_t n);
+// The text of a local time: today "H:MM" (24 h: "0:05", "13:40"; 12 h without a suffix: "12:05" at midnight);
+// on a later day (`laterDay`) by `mode`: weekday + time "Mo 9:30", "H:MM+", or the DATE widget `mode`'s text of
+// year / month (1..12) / mday + " H:MM" ("8.12. 9:30"). wdUpper / monUpper are the language tables' names of that
+// day (made initial-caps here). buf >= 24 bytes.
+void PluginTime_format(int mode, bool is24h, int hour, int minute, bool laterDay, int year, int month, int mday,
+                       const char *wdUpper, const char *monUpper, char *buf, size_t n);
 
 // The slot with data, or NULL (index out of range or never received).
 PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index);

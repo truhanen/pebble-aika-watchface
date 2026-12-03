@@ -367,7 +367,7 @@ static bool unit_hours(const WidgetCtx *c, char *buf, size_t n) { snprintf(buf, 
 /***** plugin slots (phone-side plugin properties, ids 144..175) *****/
 
 // A timestamp slot ("T<epoch>"): H:MM in local time, 12 h without a suffix or 24 h by the
-// watch's clock style, "+" when it is on a later day than today.
+// watch's clock style; on a later day than today weekday + time, "H:MM+" or date + time by the mark's mode.
 static bool format_plugin_time(const PluginSlot *s, char *buf, size_t n) {
   int64_t epoch;
   if (!PluginTime_parse(s->value, &epoch)) { return false; }
@@ -376,7 +376,10 @@ static bool format_plugin_time(const PluginSlot *s, char *buf, size_t n) {
   struct tm tm = *localtime(&t);
   struct tm nowTm = *localtime(&nowT);
   bool later = tm.tm_year > nowTm.tm_year || (tm.tm_year == nowTm.tm_year && tm.tm_yday > nowTm.tm_yday);
-  PluginTime_format(tm.tm_hour, tm.tm_min, clock_is_24h_style(), later, buf, n);
+  PluginTime_format(PluginTime_mode(s->value), clock_is_24h_style(), tm.tm_hour, tm.tm_min, later,
+                    tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                    dayNames[settings.languageId][(unsigned)tm.tm_wday % 7],
+                    monthNames[settings.languageId][(unsigned)tm.tm_mon % 12], buf, n);
   return true;
 }
 

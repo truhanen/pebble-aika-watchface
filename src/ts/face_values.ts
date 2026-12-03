@@ -276,18 +276,24 @@ function fvPluginKey(row: any, opts: any): string {
     sh, sel.iconProperty || '',
     sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
     sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-    big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : ''].join('|');
+    big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.later) ? 'l' + sel.later : ''].join('|');
 }
 
-// c/widgets.c format_plugin_time: "T<epoch>" -> H:MM ("+" on a later day than `now`), or null.
-function fvPluginTime(value: string, now: Date, hour12: boolean): string | null {
-  if (!/^T[0-9]+$/.test(value)) { return null; }
+// c/widgets.c format_plugin_time: "<mark><epoch>" -> H:MM today; a later day than `now` by the mark (plugins_parse.ts
+// timestampValue): T weekday + time, U "H:MM+", a..j date + time. Or null.
+function fvPluginTime(value: string, now: Date, hour12: boolean, lang: number): string | null {
+  if (!/^[TUa-j][0-9]+$/.test(value)) { return null; }
   const t = new Date(parseInt(value.substring(1), 10) * 1000);
   const later = (t.getFullYear() * 10000 + t.getMonth() * 100 + t.getDate())
     > (now.getFullYear() * 10000 + now.getMonth() * 100 + now.getDate());
   let h = t.getHours();
   if (hour12) { h = h % 12; if (h === 0) { h = 12; } }
-  return h + ':' + fvPad2(t.getMinutes()) + (later ? '+' : '');
+  const hm = h + ':' + fvPad2(t.getMinutes());
+  if (!later) { return hm; }
+  const c = value.charAt(0);
+  if (c === 'U') { return hm + '+'; }
+  const id = c === 'T' ? 32 : c === 'j' ? 45 : 26 + (c.charCodeAt(0) - 97);
+  return fvDate(id, t, lang) + ' ' + hm;
 }
 
 // The phone's all-day date mark "D<id><yyyymmdd>" (plugins_parse.ts allDayValue) as the date widget `id` writes it, or null.
@@ -318,7 +324,7 @@ function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
   if (rec && typeof rec.value === 'string' && rec.value !== '') {
     value = rec.value;
     unit = typeof rec.unit === 'string' ? rec.unit : '';
-    const tm = fvPluginTime(value, now, !!(opts && opts.hour12));
+    const tm = fvPluginTime(value, now, !!(opts && opts.hour12), parseInt(opts && opts.lang, 10) || 0);
     const ad = fvPluginAllDay(value, opts);
     if (tm !== null) { value = tm; }
     else if (ad !== null) { value = ad; }

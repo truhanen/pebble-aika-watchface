@@ -3,6 +3,7 @@
 
 #include "plugin_slots.h"
 #include "date_format.h"
+#include "text_case.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -62,8 +63,18 @@ bool PluginRaw_parse(const char *s, int32_t *milli) {
   return true;
 }
 
+int PluginTime_mode(const char *value) {
+  if (!value) { return -1; }
+  char c = value[0];
+  if (c == PLUGIN_TIME_MARK) { return PLUGIN_TIME_WEEKDAY; }
+  if (c == PLUGIN_TIME_MARK_PLUS) { return PLUGIN_TIME_PLUS; }
+  if (c >= 'a' && c <= 'i') { return 26 + (c - 'a'); }
+  if (c == 'j') { return 45; }
+  return -1;
+}
+
 bool PluginTime_parse(const char *value, int64_t *epoch) {
-  if (!value || value[0] != PLUGIN_TIME_MARK || value[1] == '\0') { return false; }
+  if (PluginTime_mode(value) < 0 || value[1] == '\0') { return false; }
   int64_t v = 0;
   for (const char *p = value + 1; *p; p++) {
     if (*p < '0' || *p > '9') { return false; }
@@ -73,10 +84,21 @@ bool PluginTime_parse(const char *value, int64_t *epoch) {
   return true;
 }
 
-void PluginTime_format(int hour, int minute, bool is24h, bool laterDay, char *buf, size_t n) {
+void PluginTime_format(int mode, bool is24h, int hour, int minute, bool laterDay, int year, int month, int mday,
+                       const char *wdUpper, const char *monUpper, char *buf, size_t n) {
   int h = hour;
   if (!is24h) { h = h % 12; if (h == 0) { h = 12; } }
-  snprintf(buf, n, "%d:%02d%s", h, minute, laterDay ? "+" : "");
+  if (!laterDay || mode == PLUGIN_TIME_PLUS) {
+    snprintf(buf, n, "%d:%02d%s", h, minute, laterDay ? "+" : "");
+  } else if (mode == PLUGIN_TIME_WEEKDAY) {
+    char wd[8];
+    text_initial_caps(wdUpper, wd, sizeof(wd));
+    snprintf(buf, n, "%s %d:%02d", wd, h, minute);
+  } else {
+    char d[24];
+    DateFormat_format(mode, year, month, mday, DateFormat_weekday(year, month, mday), wdUpper, monUpper, d, sizeof(d));
+    snprintf(buf, n, "%s %d:%02d", d, h, minute);
+  }
 }
 
 uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {

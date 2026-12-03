@@ -215,7 +215,7 @@ test('plugin row: a fraction unit is drawn stacked', () => {
   assert.strictEqual(half.unit, '/kWh'); assert.strictEqual(half.fraction, undefined);
 });
 
-test('plugin row: timestamp -> H:MM like the watch, "+" on a later day, 12 h without a suffix', () => {
+test('plugin row: timestamp -> H:MM like the watch, weekday + time on a later day (the "U" mark: "+"), 12 h without a suffix', () => {
   const sel = { plugin: 'P', category: 'calendar', item: 'event', property: 'starts_at', shape: 't' };
   const r = prow(sel, 'none');
   const at = (d) => catOf([[r, { value: 'T' + Math.floor(d.getTime() / 1000), unit: '' }]]);
@@ -223,9 +223,9 @@ test('plugin row: timestamp -> H:MM like the watch, "+" on a later day, 12 h wit
   assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2026, 6, 4, 15, 30))).value, '15:30');
   assert.strictEqual(faceValue(r, NOW, O12, at(new Date(2026, 6, 4, 15, 30))).value, '3:30');
   assert.strictEqual(faceValue(r, NOW, O12, at(new Date(2026, 6, 4, 0, 0))).value, '12:00');
-  assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2026, 6, 5, 7, 0))).value, '7:00+');
-  assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2026, 7, 1, 7, 0))).value, '7:00+', 'a later month');
-  assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2027, 0, 1, 7, 0))).value, '7:00+', 'a later year');
+  assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2026, 6, 5, 7, 0))).value, 'Sun 7:00');
+  assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2026, 7, 1, 7, 0))).value, 'Sat 7:00', 'a later month');
+  assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2027, 0, 1, 7, 0))).value, 'Fri 7:00', 'a later year');
   assert.strictEqual(faceValue(r, NOW, O24, at(new Date(2026, 6, 3, 23, 0))).value, '23:00', 'yesterday: no plus');
   const bad = catOf([[r, { value: 'T12x', unit: '' }]]);
   assert.strictEqual(faceValue(r, NOW, O24, bad).value, 'T12x', 'not a timestamp: as sent');

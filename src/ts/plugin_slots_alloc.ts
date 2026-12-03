@@ -24,7 +24,7 @@ export function toStoredSelection(sel: any): PluginSelection {
   if (sel.plugin) { out.plugin = sel.plugin; }
   if (sel.instanceId) { out.instanceId = sel.instanceId; }
   if (sel.shape === 'i') { out.shape = 'icon'; }
-  else if (sel.shape === 't') { out.shape = 't'; if (sel.dfmt) { out.dfmt = sel.dfmt; } }
+  else if (sel.shape === 't') { out.shape = 't'; if (sel.dfmt) { out.dfmt = sel.dfmt; } if (sel.later) { out.later = sel.later; } }
   else if (sel.shape === 'b') { out.shape = 'b'; }
   else if (sel.shape === 'x') { out.shape = 'x'; }
   else if (sel.shape === 'l') { out.shape = 'l'; }

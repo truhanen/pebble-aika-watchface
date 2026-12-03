@@ -24,6 +24,10 @@ int cf_pivot_y(int w, int h, int minute) {
   return top + (span * u * u * (90 - 2 * u) + 13500) / 27000;
 }
 
+int cf_scale_pct(int v, int pct) {
+  return (v * pct + 50) / 100;
+}
+
 void cf_hand_pose(float cx, float cy, float sin_a, float cos_a, int shoulder,
                   int width, int apex_ext, int tail, CfHandPose *out) {
   float inner_x = cx - tail * sin_a;

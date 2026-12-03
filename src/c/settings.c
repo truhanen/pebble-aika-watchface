@@ -2,6 +2,7 @@
 #include "languages.h"
 #include "widget_list.h"
 #include "widget_fonts.h"
+#include "clock_face_calc.h"
 #include "night_window_calc.h"
 #include <pebble.h>
 
@@ -40,6 +41,8 @@ static void set_defaults(void) {
 
   settings.fixedCentre = 0;   // moving clock centre ON
   settings.minuteFinite = 0;   // minute hand runs off the screen; 1 = finite with its head
+  settings.handWidthPct = CF_HAND_PCT_DEFAULT;
+  settings.handLengthPct = CF_HAND_PCT_DEFAULT;
 
   // A fresh install, every widget in its position's default font. Each edge groups an
   // icon over its value in the top corner (the Weather plugin's condition icon + temperature,
@@ -96,6 +99,12 @@ void Settings_loadFromStorage() {
   if (settings.nightColors > 1) { settings.nightColors = 0; }
   if (settings.fixedCentre > 1) { settings.fixedCentre = 0; }
   if (settings.minuteFinite > 1) { settings.minuteFinite = 0; }
+  if (settings.handWidthPct < CF_HAND_WIDTH_PCT_MIN || settings.handWidthPct > CF_HAND_WIDTH_PCT_MAX) {
+    settings.handWidthPct = CF_HAND_PCT_DEFAULT;
+  }
+  if (settings.handLengthPct < CF_HAND_LENGTH_PCT_MIN || settings.handLengthPct > CF_HAND_LENGTH_PCT_MAX) {
+    settings.handLengthPct = CF_HAND_PCT_DEFAULT;
+  }
 
 #ifdef SCREENSHOT_FIXTURES
   // Appstore screenshot scene config (no phone); not persisted.

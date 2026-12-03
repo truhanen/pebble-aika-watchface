@@ -15,11 +15,16 @@
 
 // Minute shoulder under test: main() runs every test for both minute hand styles.
 static int g_minute_shoulder;
+// Hand size percentages under test (settings handWidthPct / handLengthPct): main() runs every
+// test for several. The helpers below apply them like clock_face.c does, so the scene passed to
+// ss_needs_shadow has the scaled poses (SS_HAND_REACH itself stays fixed: stroke and halo do not scale).
+static int g_wp = 100, g_lp = 100;
 
 static CfHandPose pose(int shoulder, int width, int ext, double deg) {
   CfHandPose p;
   double a = deg * M_PI / 180.0;
-  cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), shoulder, width, ext, CF_HAND_TAIL, &p);
+  cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), cf_scale_pct(shoulder, g_lp),
+               cf_scale_pct(width, g_wp), cf_scale_pct(ext, g_wp), CF_HAND_TAIL, &p);
   return p;
 }
 
@@ -191,15 +196,21 @@ static void test_items(void) {
 
 int main(void) {
   int shoulders[2] = { CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_SHOULDER_OFFSCREEN };
-  for (int i = 0; i < 2; i++) {
-    g_minute_shoulder = shoulders[i];
-    test_clear();
-    test_edge_and_margin();
-    test_rect_inside_polygon();
-    test_rotations();
-    test_pivot();
-    test_items();
-    test_no_false_negatives();
+  int sizes[4][2] = { {100, 100}, {200, 150}, {50, 50}, {150, 100} };   // {width %, length %}
+  for (int k = 0; k < 4; k++) {
+    g_wp = sizes[k][0]; g_lp = sizes[k][1];
+    for (int i = 0; i < 2; i++) {
+      g_minute_shoulder = shoulders[i];
+      test_rect_inside_polygon();
+      test_no_false_negatives();   // the real property: no painted pixel is ever skipped
+      if (k == 0) {   // the rest hard-code the nominal 100 % geometry
+        test_clear();
+        test_edge_and_margin();
+        test_rotations();
+        test_pivot();
+        test_items();
+      }
+    }
   }
   printf("shadow_skip_calc: all tests passed\n");
   return 0;

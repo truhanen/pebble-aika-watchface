@@ -198,8 +198,11 @@ static void face_update_proc(Layer *l, GContext *ctx) {
   int32_t hour_angle = (s_hours % 12) * TRIG_MAX_ANGLE / 12
                        + s_minutes * TRIG_MAX_ANGLE / 720;
   CfHandPose hour, minute;
-  hand_pose(center, hour_angle, CF_HOUR_SHOULDER, CF_HOUR_WIDTH, CF_HOUR_APEX_EXT, &hour);
-  hand_pose(center, minute_angle, CF_MINUTE_SHOULDER(!settings.minuteFinite), CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, &minute);
+  int wp = settings.handWidthPct, lp = settings.handLengthPct;
+  hand_pose(center, hour_angle, cf_scale_pct(CF_HOUR_SHOULDER, lp), cf_scale_pct(CF_HOUR_WIDTH, wp),
+            cf_scale_pct(CF_HOUR_APEX_EXT, wp), &hour);
+  hand_pose(center, minute_angle, cf_scale_pct(CF_MINUTE_SHOULDER(!settings.minuteFinite), lp),
+            cf_scale_pct(CF_MINUTE_WIDTH, wp), cf_scale_pct(CF_MINUTE_APEX_EXT, wp), &minute);
 
   // Both hands get a bg halo so they separate from the widget icons/units below them.
   draw_hand_border(ctx, &hour, CF_HAND_EDGE_W + 2 * CF_HAND_HALO_W, bg);

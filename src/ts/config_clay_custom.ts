@@ -25,6 +25,7 @@ interface ClayItem {
   $element: ClayElement;
   $manipulatorTarget: ClayElement;
   get(): any;
+  set(value: unknown): void;
   on(event: string, cb: () => void): void;
 }
 
@@ -231,6 +232,14 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     openIndex = -1;
     wireHeadings();
     applyVisibility();
+    // "Reset to defaults" under the hand size sliders: both back to 100 %.
+    const resetBtn = clayConfig.getItemById('hand-reset');
+    if (resetBtn) {
+      resetBtn.on('click', () => {
+        clayConfig.getItemByMessageKey('SettingHandWidthPct').set(100);
+        clayConfig.getItemByMessageKey('SettingHandLengthPct').set(100);
+      });
+    }
     ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingNightRotationMode', 'SettingNightColors']
       .forEach((k) => { clayConfig.getItemByMessageKey(k).on('change', applyVisibility); });
   });

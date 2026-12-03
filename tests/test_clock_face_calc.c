@@ -672,8 +672,77 @@ static void test_band_rects(void) {
   assert(!cf_in_band(200, 228, 10, 6, 100, 6) && !cf_in_band(200, 228, 10, 100, 6, 6));
 }
 
+// Scaled hands (settings handWidthPct / handLengthPct). 100 % is the identity.
+static CfHandPose scaled_minute(int shoulder, int wp, int lp, double m) {
+  CfHandPose p;
+  double a = rad_of_minute(m);
+  cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), cf_scale_pct(shoulder, lp),
+               cf_scale_pct(CF_MINUTE_WIDTH, wp), cf_scale_pct(CF_MINUTE_APEX_EXT, wp),
+               CF_HAND_TAIL, &p);
+  return p;
+}
+
+static void test_hand_scaling(void) {
+  assert(cf_scale_pct(25, 100) == 25 && cf_scale_pct(54, 100) == 54);
+  assert(cf_scale_pct(25, 150) == 38 && cf_scale_pct(25, 50) == 13 && cf_scale_pct(10, 200) == 20);
+  // 100 % reproduces the unscaled pose exactly, at every minute.
+  for (int m = 0; m < 60; m++) {
+    CfHandPose a = minute_pose(CF_MINUTE_SHOULDER_OFFSCREEN, m);
+    CfHandPose b = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, 100, 100, m);
+    assert(memcmp(&a, &b, sizeof a) == 0);
+  }
+  // Hour hand at 12 o'clock, width 200 % / length 150 %: tail unchanged, shoulder and apex scale.
+  CfHandPose p;
+  cf_hand_pose(CX, CY, 0.0f, 1.0f, cf_scale_pct(CF_HOUR_SHOULDER, 150), cf_scale_pct(CF_HOUR_WIDTH, 200),
+               cf_scale_pct(CF_HOUR_APEX_EXT, 200), CF_HAND_TAIL, &p);
+  assert(p.inner_left.x - CX == -25 && p.inner_right.x - CX == 25 && p.inner_left.y - CY == CF_HAND_TAIL);
+  assert(p.outer_left.y - CY == -81 && p.apex.y - CY == -101);
+  // Width keeps the head's angle (apex extension scales with the half width) and never moves
+  // the shoulder/apex distance along the axis for length.
+  for (int wp = CF_HAND_WIDTH_PCT_MIN; wp <= CF_HAND_WIDTH_PCT_MAX; wp += 5) {
+    CfHandPose q = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, wp, 100, 0);
+    assert(q.outer_left.y == q.outer_right.y);
+    assert(q.outer_right.x - q.outer_left.x == cf_scale_pct(CF_MINUTE_WIDTH, wp));
+    assert(CY - q.apex.y == CF_MINUTE_SHOULDER_OFFSCREEN + cf_scale_pct(CF_MINUTE_APEX_EXT, wp));
+  }
+  // Off-screen style: the offscreen property holds at 100 % size and at every length >= 105 %
+  // with any width; at exactly 100 % length only the unscaled width is guaranteed (the shoulder
+  // is minimal there, so a changed width can leave a corner a pixel short of the margin).
+  // Below 100 % it is not guaranteed (documented in the header).
+  for (int lp = 105; lp <= CF_HAND_LENGTH_PCT_MAX; lp += 5) {
+    for (int wp = CF_HAND_WIDTH_PCT_MIN; wp <= CF_HAND_WIDTH_PCT_MAX; wp += 5) {
+      for (int m = 0; m < 60; m++) {
+        CfHandPose q = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, wp, lp, m);
+        assert(offscreen(q.outer_left) && offscreen(q.outer_right));
+      }
+    }
+  }
+  for (int m = 0; m < 60; m++) {
+    CfHandPose q = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, 100, 100, m);
+    assert(offscreen(q.outer_left) && offscreen(q.outer_right));
+  }
+  CfHandPose s = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, 100, CF_HAND_LENGTH_PCT_MIN, 0);
+  assert(!offscreen(s.outer_left));   // the shortened hand ends on the screen
+  // Finite style: at length <= 100 % the ink stays on the screen for any width up to 100 % (the
+  // pose corners reach TIP_REACH past the polygon; wider hands push the shoulder corners out
+  // sideways at the cardinal minutes, so only the head is checked for them).
+  for (int lp = CF_HAND_LENGTH_PCT_MIN; lp <= 100; lp += 5) {
+    for (int cy = 100; cy <= 128; cy++) {
+      for (int m = 0; m < 60; m++) {
+        CfHandPose q;
+        double a = rad_of_minute(m);
+        cf_hand_pose(CX, cy, (float)sin(a), (float)cos(a), cf_scale_pct(CF_MINUTE_SHOULDER_FINITE, lp),
+                     CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &q);
+        assert(q.apex.x - TIP_REACH >= 0 && q.apex.x + TIP_REACH <= W);
+        assert(q.apex.y - TIP_REACH >= 0 && q.apex.y + TIP_REACH <= H);
+      }
+    }
+  }
+}
+
 int main(void) {
   test_band_rects();
+  test_hand_scaling();
   test_band_build_matches_reference();
   test_moving_pivot();
   test_pivot_profile();

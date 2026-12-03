@@ -6,6 +6,7 @@
 #include "languages.h"
 #include "night_window_calc.h"
 #include "widget_list.h"
+#include "clock_face_calc.h"
 #include "test_hooks.h"
 #include "alarms.h"
 #include "headers.h"
@@ -89,6 +90,8 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *alarmFgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingAlarmFgColor);
   Tuple *movingCentre_tuple = dict_find(iterator, MESSAGE_KEY_SettingMovingCentre);
   Tuple *minuteOffscreen_tuple = dict_find(iterator, MESSAGE_KEY_SettingMinuteOffscreen);
+  Tuple *handWidth_tuple = dict_find(iterator, MESSAGE_KEY_SettingHandWidthPct);
+  Tuple *handLength_tuple = dict_find(iterator, MESSAGE_KEY_SettingHandLengthPct);
   Tuple *language_tuple = dict_find(iterator, MESSAGE_KEY_SettingLanguageID);
   Tuple *hourlyVibe_tuple = dict_find(iterator, MESSAGE_KEY_SettingHourlyVibe);
 
@@ -127,6 +130,15 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   }
   if(minuteOffscreen_tuple != NULL) {
     settings.minuteFinite = minuteOffscreen_tuple->value->int32 ? 0 : 1;
+  }
+  // Out-of-range sizes are ignored, like the warning thresholds above.
+  if(handWidth_tuple != NULL) {
+    int v = handWidth_tuple->value->int32;
+    if (v >= CF_HAND_WIDTH_PCT_MIN && v <= CF_HAND_WIDTH_PCT_MAX) { settings.handWidthPct = (uint8_t)v; }
+  }
+  if(handLength_tuple != NULL) {
+    int v = handLength_tuple->value->int32;
+    if (v >= CF_HAND_LENGTH_PCT_MIN && v <= CF_HAND_LENGTH_PCT_MAX) { settings.handLengthPct = (uint8_t)v; }
   }
 
 

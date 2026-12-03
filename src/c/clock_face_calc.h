@@ -40,6 +40,28 @@
 #define CF_MINUTE_SHOULDER(offscreen) \
   ((offscreen) ? CF_MINUTE_SHOULDER_OFFSCREEN : CF_MINUTE_SHOULDER_FINITE)
 
+// User-set hand size, percent of the constants above (settings handWidthPct / handLengthPct,
+// shared by both hands). Width scales the polygon width and the apex extension (so the head keeps
+// its angle); length scales both shoulders (hour, and minute in either style); the tail, the
+// outline stroke, the halo and the pivot never scale. Settings range and default:
+#define CF_HAND_WIDTH_PCT_MIN    50
+#define CF_HAND_WIDTH_PCT_MAX   200
+#define CF_HAND_LENGTH_PCT_MIN   50
+#define CF_HAND_LENGTH_PCT_MAX  150
+#define CF_HAND_PCT_DEFAULT     100
+// Consequences for the minute hand styles (tests/test_clock_face_calc.c):
+//  - OFF-SCREEN: the "head never visible, shoulder corners >= CF_OFFSCREEN_MARGIN px outside the
+//    screen at every minute" property holds for length >= 105 % at any width, and at 100 % length
+//    with the default width (CF_OFFSCREEN shoulder is the minimal one, so a different width can
+//    leave a corner a pixel inside the margin); below 100 % the hand is deliberately shorter and
+//    its head may show (the user chose to shorten it).
+//  - FINITE: the head touches the screen edge exactly at length 100 %; below it stops short, above
+//    it runs past the edge (clipped), so ink-stays-on-screen holds for length <= 100 % only.
+// The shadow-skip test (SS_HAND_REACH) is pose-based, so it is unaffected by the sizes.
+
+// v * pct / 100, rounded half up (v >= 0, pct >= 0).
+int cf_scale_pct(int v, int pct);
+
 // Edge ticks: one per minute boundary b = 0..59, CF_TICK_LEN px long on the outermost
 // pixel row, CF_STRIP_W px deep for 5-minute ticks, CF_MINOR_TICK_DEPTH px deep for
 // others (which also sit CF_MINOR_TICK_INSET px in from the edge), with sides along

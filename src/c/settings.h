@@ -97,6 +97,12 @@ typedef struct {
   // Minute hand style, stored INVERTED: 0 = runs off the screen (the default), 1 = finite with
   // its head, touching the edge. Zero in a legacy blob, so it reads as the default.
   uint8_t minuteFinite;
+
+  // Hand size in percent of the nominal size (CF_HAND_*_PCT_MIN..MAX in clock_face_calc.h), shared
+  // by both hands. A legacy blob lacks these (or holds padding zeros), so Settings_loadFromStorage
+  // maps anything out of range, 0 included, to 100.
+  uint8_t handWidthPct;
+  uint8_t handLengthPct;
 } Settings;
 
 // Dynamic settings (calculated at runtime based on currently-selected widgets)

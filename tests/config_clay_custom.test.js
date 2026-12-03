@@ -58,6 +58,7 @@ function makeItem(cfg) {
     $element: el,
     $manipulatorTarget: el,
     get() { return this.value; },
+    set(v) { this.value = v; },
     // Production uses item.on only for 'change'; heading clicks go via $element.on.
     on(ev, fn) { if (ev === 'click') { this.$element.clickHandlers.push(fn); } else { this.changeHandlers.push(fn); } }
   };
@@ -418,4 +419,22 @@ test('the Widgets help has an Alarms paragraph', () => {
   assert.match(help, /Replaces above on alarm/);
   assert.doesNotMatch(help, /Empty above/);
   assert.match(help, /alarm colours/);
+});
+
+test('hand size sliders: ranges, defaults, sent; the reset button sets both back to 100', () => {
+  const { STRAIGHT_THROUGH_KEYS } = require('../src/pkjs/config_send_keys');
+  const c = render([]);
+  const w = c.byKey['SettingHandWidthPct'], l = c.byKey['SettingHandLengthPct'];
+  assert.strictEqual(w.config.type, 'slider');
+  assert.strictEqual(l.config.type, 'slider');
+  assert.deepStrictEqual([w.config.min, w.config.max, w.config.step, w.config.defaultValue], [50, 200, 5, 100]);
+  assert.deepStrictEqual([l.config.min, l.config.max, l.config.step, l.config.defaultValue], [50, 150, 5, 100]);
+  assert.ok(STRAIGHT_THROUGH_KEYS.indexOf('SettingHandWidthPct') !== -1);
+  assert.ok(STRAIGHT_THROUGH_KEYS.indexOf('SettingHandLengthPct') !== -1);
+  const btn = c.byId['hand-reset'];
+  assert.strictEqual(btn.config.type, 'button');
+  w.value = 170; l.value = 60;
+  btn.$element.clickHandlers.forEach((fn) => fn());
+  assert.strictEqual(w.get(), 100);
+  assert.strictEqual(l.get(), 100);
 });

@@ -116,6 +116,15 @@ const config = [
         defaultValue: true, description:
         'Off: a finite minute hand whose head touches the screen edge. On: a longer hand that ' +
         'always runs off the edge.' },
+      { type: 'slider', messageKey: 'SettingHandWidthPct', label: 'Hand width (%)',
+        defaultValue: 100, min: 50, max: 200, step: 5, description:
+        'Thickness of the hour and minute hands, in percent of the default. The hand heads keep ' +
+        'their shape; the outline stays the same.' },
+      { type: 'slider', messageKey: 'SettingHandLengthPct', label: 'Hand length (%)',
+        defaultValue: 100, min: 50, max: 150, step: 5, description:
+        'Length of the hour and minute hands, in percent of the default. Below 100 % the ' +
+        'minute hand no longer runs off the screen, and above it a finite one runs past the edge.' },
+      { type: 'button', id: 'hand-reset', defaultValue: 'Reset to defaults' },
     ],
   },
 

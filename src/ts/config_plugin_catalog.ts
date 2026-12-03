@@ -9,6 +9,12 @@
 const pluginCatalogComponent = {
   name: 'pluginCatalog',
   template: '<div style="display:none"></div>',
+  // Page-wide spacing fixes (this component is on every config page, so its style always loads):
+  // Clay insets radio / checkbox options a further 0.375rem on each side; the options line up with every
+  // other item's 0.75rem section inset instead (selectors one class stronger than Clay's own).
+  style:
+    '.section>.component.component-radio,.section>.component.component-checkbox{padding-right:.75rem}' +
+    '.section .component-radio .radio-group label,.section .component-checkbox .checkbox-group label{padding-left:0;padding-right:0}',
   manipulator: {
     get: function(this: any): any { return this._v === undefined ? '' : this._v; },
     set: function(this: any, value: any) {

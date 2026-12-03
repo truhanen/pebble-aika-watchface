@@ -1007,7 +1007,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       const empty = !!r.fv.empty;
       items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight,
         rotating: !!(slot && slot.rotating), empty: empty, fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont,
-        placed: p, box: frBoxOf(p, pos, empty || a.hidden) });
+        placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
       const kind = 'drawn';
       if (a.from >= 0) {
         state[a.from] = { kind: kind, by: -1 };
@@ -1023,7 +1023,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // widget, padded by FR_HL_PAD and kept inside the face without the tick strip. null when the item has no highlight
   // on or draws nothing.
   function frHighlightBox(it: FrItem): FrBox | null {
-    if (!it.highlight || it.empty || it.hidden) { return null; }
+    if (!it.highlight || it.empty || it.hidden || it.fv.blank) { return null; }
     const p = it.placed;
     let x = 0, y = 0, w = 0, h = 0;
     if (it.fv.value !== '' && p.valueW > 0) { x = p.valueX; y = p.valueY; w = p.valueW; h = p.valueH; }
@@ -1220,8 +1220,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function itemSvg(it: any, fg: string, afg: string): string {
     const p = it.placed;
     const b = it.box;
-    if (it.empty || it.hidden) {
-      return '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="3" fill="none" stroke="' + fg +
+    if (it.empty || it.hidden || (it.fv && it.fv.blank)) {
+      let hd = '';
+      if (!it.empty && !it.hidden && p.hasHead && it.headText !== '') {   // a blank plugin value keeps its header
+        hd = textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont), it.headFont, fg);
+      }
+      return hd + '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="3" fill="none" stroke="' + fg +
         '" stroke-opacity=".4" stroke-dasharray="3 2"/>';
     }
     let g = '';

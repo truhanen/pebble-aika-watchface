@@ -228,7 +228,7 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
     const empty = !!r.fv.empty;
     items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight,
       rotating: !!(slot && slot.rotating), empty: empty, fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont,
-      placed: p, box: frBoxOf(p, pos, empty || a.hidden) });
+      placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
     const kind = 'drawn';
     if (a.from >= 0) {
       state[a.from] = { kind: kind, by: -1 };
@@ -244,7 +244,7 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
 // widget, padded by FR_HL_PAD and kept inside the face without the tick strip. null when the item has no highlight
 // on or draws nothing.
 export function frHighlightBox(it: FrItem): FrBox | null {
-  if (!it.highlight || it.empty || it.hidden) { return null; }
+  if (!it.highlight || it.empty || it.hidden || it.fv.blank) { return null; }
   const p = it.placed;
   let x = 0, y = 0, w = 0, h = 0;
   if (it.fv.value !== '' && p.valueW > 0) { x = p.valueX; y = p.valueY; w = p.valueW; h = p.valueH; }

@@ -267,15 +267,14 @@ test('a plugin with nothing keeps the size and place of a plugin showing a value
   assert.strictEqual(nothing.placed.slotTop, shown.placed.slotTop);
   assert.strictEqual(nothing.placed.valueY, shown.placed.valueY);
   assert.strictEqual(nothing.box.h, shown.box.h);
-  assert.strictEqual(nothing.box.w, shown.box.w);   // the extent of "--"
-  assert.strictEqual(nothing.box.w, 16);
+  assert.strictEqual(nothing.box.w, 36);   // the Blank outline: the extent of "--" (16) widened to the minimum outline width
   assert.ok(nothing.box.h >= 18);
   // the slots below do not move either
   const a = build({ value: '', unit: '' }).items, b = build({ value: '--', unit: '' }).items;
   assert.strictEqual(a[2].placed.slotTop, b[2].placed.slotTop);
 });
 
-test('a plugin with nothing draws no icon and no unit, whatever the identifier mode: the box is that of "--" alone', () => {
+test('a plugin with nothing draws no icon and no unit, whatever the identifier mode: the box is the Blank outline (minimum width)', () => {
   const mk = (rec) => ctx({ opts: Object.assign({}, ctx().opts, { keyOf: () => 'k' }), cat: { v: 2, c: [], lv: { k: rec } } });
   const sels = [
     { plugin: 'p', category: 'c', item: 'i', property: 'x', shape: 'x', iconProperty: 'icon' },   // value + icon property
@@ -292,9 +291,25 @@ test('a plugin with nothing draws no icon and no unit, whatever the identifier m
       assert.strictEqual(it.fv.unit, '', tag);
       assert.ok(!it.fv.iconOnly, tag);
       assert.strictEqual(it.placed.iconW, 0, tag);
-      assert.strictEqual(it.box.w, 16, tag);
-      assert.strictEqual(it.box.w, ref.box.w, tag);
+      assert.strictEqual(it.box.w, 36, tag);
       assert.strictEqual(it.box.h, ref.box.h, tag);
     });
   });
+});
+
+test('a plugin value with nothing to show gets the Blank outline box (same slot geometry, bare minimum width)', () => {
+  const fv = require('../src/pkjs/face_values');
+  const sel = { plugin: 'p', category: 'c', item: 'i', instanceId: '', property: 'temp', shape: 'n' };
+  const prow = (header) => ({ id: 'p', ident: 'unit', font: 31, sel, header });
+  const key = fv.faceSelKey(prow(false), {});
+  const blankCtx = (rec) => ctx({ cat: { v: 2, c: [], lv: { [key]: rec } } });
+  const blank = fr.frBuildColumn([prow(false)], fl.FL_RIGHT, blankCtx({ value: '', unit: '' }), false, 0).items[0];
+  const shown = fr.frBuildColumn([prow(false)], fl.FL_RIGHT, blankCtx({ value: '1', unit: 'C' }), false, 0).items[0];
+  assert.strictEqual(blank.fv.blank, true);
+  assert.strictEqual(blank.box.w, 36);
+  assert.strictEqual(blank.box.x + blank.box.w, 193);
+  assert.strictEqual(blank.box.h, blank.placed.slotH);
+  assert.strictEqual(blank.placed.slotH, shown.placed.slotH);
+  assert.strictEqual(blank.placed.slotTop, shown.placed.slotTop);
+  assert.strictEqual(fr.frHighlightBox(Object.assign({}, blank, { highlight: true })), null);
 });

@@ -52,7 +52,7 @@ test('is idempotent and tolerates missing or unparsable clay-settings', () => {
   withStorage({ 'clay-settings': '{"A":1}' }, (data) => { scrubLegacy(); scrubLegacy(); assert.strictEqual(data['clay-settings'], '{"A":1}'); });
 });
 
-test('removes the electricity plugin settings and cache (the source moved to a separate plugin); idempotent', () => {
+test('removes the electricity plugin settings and cache (the source was removed); idempotent', () => {
   const clay = { SettingElecQuietStart: '23', SettingElecQuietEnd: '7', SettingElecCheapFactorPct: '70',
     elec_cheap_floor: '2.0', elec_cheap_ceiling: '8.0', SettingNightRotationStart: 22, SettingPollIntervalMin: 30 };
   withStorage({ 'clay-settings': JSON.stringify(clay), aika_elec_cache: '{}', aika_crypto_cache: '{}' }, (data) => {

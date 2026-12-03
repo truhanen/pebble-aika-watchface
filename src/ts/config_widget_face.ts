@@ -419,6 +419,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     iconOnly: boolean;           // the icon alone: no value, no unit
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
     iconPx?: number;             // plugin icon: 23 or 46
+    bmp?: { w: number; h: number; d: string };   // plugin icon: the stored last bitmap (cat.li), when there is one
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
     blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
     empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
@@ -715,8 +716,55 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     } else {
       out = fvBuild(value, unit, hasIcon ? 'plugin' : null, true, ident, false);
     }
-    if (out.icon === 'plugin') { out.iconPx = px; }
+    if (out.icon === 'plugin') {
+      out.iconPx = px;
+      const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
+      if (bm && fvIconPixels(bm) !== null) { out.bmp = { w: bm.w, h: bm.h, d: bm.d }; }
+    }
     return out;
+  }
+
+  const FV_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  // A stored plugin icon { w, h, d } (plugin_last_values.ts packIcon: 2 bits per pixel, 0 ink / 1 fill /
+  // 2 clear) as one class per pixel, row-major; null when malformed.
+  function fvIconPixels(bm: any): number[] | null {
+    if (!bm || typeof bm.w !== 'number' || typeof bm.h !== 'number' || typeof bm.d !== 'string'
+        || bm.w < 1 || bm.h < 1 || bm.w > 46 || bm.h > 46) { return null; }
+    const bytes: number[] = [];
+    let acc = 0, bits = 0;
+    for (let i = 0; i < bm.d.length; i++) {
+      const v = FV_B64.indexOf(bm.d.charAt(i));
+      if (v === -1) { return null; }
+      acc = (acc << 6) | v; bits += 6;
+      if (bits >= 8) { bits -= 8; bytes.push((acc >> bits) & 255); acc &= (1 << bits) - 1; }
+    }
+    const n = bm.w * bm.h;
+    if (bytes.length * 4 < n) { return null; }
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) { out.push((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3); }
+    return out;
+  }
+  // SVG path elements (user units = bitmap pixels) of a stored icon: the ink pixels in `ink`, the fill
+  // pixels in `fill` (the watch draws the theme's stroke / fill colours), the clear ones nothing.
+  // One horizontal run per path segment.
+  function faceIconPaths(bm: any, ink: string, fill: string): string {
+    const px = fvIconPixels(bm);
+    if (px === null) { return ''; }
+    let dInk = '', dFill = '';
+    for (let y = 0; y < bm.h; y++) {
+      let x = 0;
+      while (x < bm.w) {
+        const c = px[y * bm.w + x];
+        if (c > 1) { x++; continue; }
+        let e = x + 1;
+        while (e < bm.w && px[y * bm.w + e] === c) { e++; }
+        const seg = 'M' + x + ' ' + y + 'h' + (e - x) + 'v1h-' + (e - x) + 'z';
+        if (c === 0) { dInk += seg; } else { dFill += seg; }
+        x = e;
+      }
+    }
+    return (dFill !== '' ? '<path d="' + dFill + '" fill="' + fill + '"/>' : '') +
+      (dInk !== '' ? '<path d="' + dInk + '" fill="' + ink + '"/>' : '');
   }
 
   function faceSelKey(row: any, opts: any): string { return fvPluginKey(row, opts); }
@@ -910,7 +958,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     } else if (fv.icon) {
       if (fv.icon === 'plugin') {
         const px = fv.iconPx ? fv.iconPx : 23;
-        d.iconW = px; d.iconH = px;
+        d.iconW = fv.bmp ? fv.bmp.w : px; d.iconH = fv.bmp ? fv.bmp.h : px;   // the watch lays out the bitmap's own size
       } else {
         const sz = FR_ICON_SIZES[fv.icon] || [23, 23];
         d.iconW = sz[0]; d.iconH = sz[1];
@@ -1189,10 +1237,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // The 23 px icons as simple shapes in the foreground colour, at (x, y) in a w x h box.
-  function iconSvg(fv: any, x: number, y: number, w: number, h: number, fg: string): string {
+  function iconSvg(fv: any, x: number, y: number, w: number, h: number, fg: string, bgc: string): string {
     const k = fv.icon;
     let g = '';
-    if (k === 'battery') {
+    if (k === 'plugin' && fv.bmp) {   // the stored bitmap: ink = the stroke colour, fill = the fill colour (theme.c)
+      g = '<g shape-rendering="crispEdges">' + faceIconPaths(fv.bmp, fg, bgc) + '</g>';
+    } else if (k === 'battery') {
       g = '<rect x="4" y="0" width="6" height="3" fill="' + fg + '"/><rect x="1" y="4" width="12" height="18" rx="2" fill="none" stroke="' + fg +
         '" stroke-width="2"/><rect x="4" y="11" width="6" height="8" fill="' + fg + '"/>';
     } else if (k === 'bt') {
@@ -1209,7 +1259,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     } else if (k === 'sleep' || k === 'deep_sleep') {
       g = '<path d="M11 2 A9.5 9.5 0 1 0 17 19 A8 8 0 0 1 11 2 Z" fill="' + fg + '"/>' +
         (k === 'deep_sleep' ? '<text x="12" y="12" font-size="9" font-weight="700" fill="' + fg + '">z</text>' : '');
-    } else {   // a plugin icon (the bitmaps are not cached on the phone): a neutral placeholder
+    } else {   // a plugin icon without a stored bitmap: a neutral placeholder
       g = '<rect x="1.5" y="1.5" width="' + (w - 3) + '" height="' + (h - 3) + '" rx="4" fill="none" stroke="' + fg + '" stroke-width="1.5" opacity=".6"/>' +
         '<path d="M' + (w / 2) + ' ' + (h / 2 - 5) + ' l5 5 l-5 5 l-5 -5 Z" fill="none" stroke="' + fg + '" stroke-width="1.5" opacity=".6"/>';
     }
@@ -1217,7 +1267,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // afg = the alarm foreground: the value of a highlighted widget (its icon, for an icon-only one) is drawn in it.
-  function itemSvg(it: any, fg: string, afg: string): string {
+  function itemSvg(it: any, fg: string, afg: string, bg: string, abg: string): string {
     const p = it.placed;
     const b = it.box;
     if (it.empty || it.hidden || (it.fv && it.fv.blank)) {
@@ -1247,7 +1297,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       } else if (fv.unit !== '') {
         g += textSvg(fv.unit, p.iconX, p.iconY + FL_METRICS[FL_UNIT_FONT].digitH, FL_UNIT_FONT, fg);
       } else if (fv.icon) {
-        g += iconSvg(fv, p.iconX, p.iconY, p.iconW, p.iconH, (hl && fv.value === '') ? afg : fg);
+        g += iconSvg(fv, p.iconX, p.iconY, p.iconW, p.iconH, (hl && fv.value === '') ? afg : fg, (hl && fv.value === '') ? abg : bg);
       }
     }
     if (it.rotating) {
@@ -1310,7 +1360,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       const c = m.cols[pos];
       for (let k = 0; k < c.col.items.length; k++) {
         const it = c.col.items[k];
-        s += itemSvg(it, m.fg, m.afg);
+        s += itemSvg(it, m.fg, m.afg, m.bg, m.abg);
         const hb = hitBox(it.box);
         hits += '<rect class="wf-hit" data-pos="' + pos + '" data-idx="' + it.src + '" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w +
           '" height="' + hb.h + '" fill="transparent"/>';

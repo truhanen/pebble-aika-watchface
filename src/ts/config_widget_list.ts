@@ -1235,6 +1235,32 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const unit = fv.fraction ? fv.fraction.num + '/' + fv.fraction.den : fv.unit;
     return 'Now: ' + fv.value + (unit ? ' ' + unit : '');
   }
+  // The stored last bitmap (cat.li, keyed like cat.lv) of a plugin row that shows an icon, or null.
+  function nowIcon(row: any, cat: any, def: number): any {
+    const sel = placedSel(row, def);
+    if (!sel || !selHasIcon(sel)) { return null; }
+    const li = (cat && cat.li && typeof cat.li === 'object') ? cat.li : null;
+    const bm = li ? li[selKey(sel)] : undefined;
+    return (bm && typeof bm === 'object' && typeof bm.w === 'number' && typeof bm.h === 'number' && typeof bm.d === 'string') ? bm : null;
+  }
+  // The Now line as HTML: nowText with the stored bitmap inline (an icon reading: "Now: [icon]", a value with an
+  // icon: "Now: [icon] 12.3 °C"; no stored bitmap or no renderer: the plain text, "Now: icon" for an icon reading).
+  // iconPaths(bm, ink, fill) = face_values.ts faceIconPaths (SVG paths in bitmap pixels).
+  function nowHtml(row: any, cat: any, def: number, valueOf2: any, iconPaths: any): string {
+    const txt = nowText(row, cat, def, valueOf2);
+    const bm = nowIcon(row, cat, def);
+    const plain = txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (!bm || typeof iconPaths !== 'function' || txt.indexOf('Now: ') !== 0
+        || txt === 'Now: not fetched yet' || txt === 'Now: nothing to show' || txt === 'Now: no data') { return plain; }
+    const paths = iconPaths(bm, '#ddd', '#333');
+    if (paths === '') { return plain; }
+    const big = bm.w > bm.h ? bm.w : bm.h;
+    const sc = big > 16 ? 16 / big : 1;   // at most 16 css px: an inline glyph
+    const svg = '<svg class="wd-now-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + bm.w + ' ' + bm.h + '" width="' + Math.round(bm.w * sc) +
+      '" height="' + Math.round(bm.h * sc) + '" shape-rendering="crispEdges" style="vertical-align:middle">' + paths + '</svg>';
+    const rest = txt === 'Now: icon' ? '' : ' ' + plain.substring(5);
+    return 'Now: ' + svg + rest;
+  }
   // Opens the sheet on `doc`. p = { title, natives, catalogue, top (EMPTY / Rotating offered),
   // current (a row), defaultFont, othersSels, faceValueOf(row) (optional: the face preview's value of a row, for the
   // "Now" line), onDone(row) }. Cancel / backdrop close without
@@ -1368,7 +1394,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const incomplete = alarmInvalid(row);
       if (incomplete !== '' && !over) { note = incomplete; }
       const nowEl = rowsEl.querySelector('.wd-now');
-      if (nowEl) { nowEl.textContent = nowText(row, cat, p.defaultFont, p.faceValueOf); }
+      if (nowEl) { nowEl.innerHTML = nowHtml(row, cat, p.defaultFont, p.faceValueOf, p.iconPaths); }
       noteEl.textContent = note;
       noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' ? ' wd-note-bad' : '');
       if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
@@ -1469,6 +1495,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     iconOnly: boolean;           // the icon alone: no value, no unit
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
     iconPx?: number;             // plugin icon: 23 or 46
+    bmp?: { w: number; h: number; d: string };   // plugin icon: the stored last bitmap (cat.li), when there is one
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
     blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
     empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
@@ -1765,8 +1792,55 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     } else {
       out = fvBuild(value, unit, hasIcon ? 'plugin' : null, true, ident, false);
     }
-    if (out.icon === 'plugin') { out.iconPx = px; }
+    if (out.icon === 'plugin') {
+      out.iconPx = px;
+      const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
+      if (bm && fvIconPixels(bm) !== null) { out.bmp = { w: bm.w, h: bm.h, d: bm.d }; }
+    }
     return out;
+  }
+
+  const FV_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  // A stored plugin icon { w, h, d } (plugin_last_values.ts packIcon: 2 bits per pixel, 0 ink / 1 fill /
+  // 2 clear) as one class per pixel, row-major; null when malformed.
+  function fvIconPixels(bm: any): number[] | null {
+    if (!bm || typeof bm.w !== 'number' || typeof bm.h !== 'number' || typeof bm.d !== 'string'
+        || bm.w < 1 || bm.h < 1 || bm.w > 46 || bm.h > 46) { return null; }
+    const bytes: number[] = [];
+    let acc = 0, bits = 0;
+    for (let i = 0; i < bm.d.length; i++) {
+      const v = FV_B64.indexOf(bm.d.charAt(i));
+      if (v === -1) { return null; }
+      acc = (acc << 6) | v; bits += 6;
+      if (bits >= 8) { bits -= 8; bytes.push((acc >> bits) & 255); acc &= (1 << bits) - 1; }
+    }
+    const n = bm.w * bm.h;
+    if (bytes.length * 4 < n) { return null; }
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) { out.push((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3); }
+    return out;
+  }
+  // SVG path elements (user units = bitmap pixels) of a stored icon: the ink pixels in `ink`, the fill
+  // pixels in `fill` (the watch draws the theme's stroke / fill colours), the clear ones nothing.
+  // One horizontal run per path segment.
+  function faceIconPaths(bm: any, ink: string, fill: string): string {
+    const px = fvIconPixels(bm);
+    if (px === null) { return ''; }
+    let dInk = '', dFill = '';
+    for (let y = 0; y < bm.h; y++) {
+      let x = 0;
+      while (x < bm.w) {
+        const c = px[y * bm.w + x];
+        if (c > 1) { x++; continue; }
+        let e = x + 1;
+        while (e < bm.w && px[y * bm.w + e] === c) { e++; }
+        const seg = 'M' + x + ' ' + y + 'h' + (e - x) + 'v1h-' + (e - x) + 'z';
+        if (c === 0) { dInk += seg; } else { dFill += seg; }
+        x = e;
+      }
+    }
+    return (dFill !== '' ? '<path d="' + dFill + '" fill="' + fill + '"/>' : '') +
+      (dInk !== '' ? '<path d="' + dInk + '" fill="' + ink + '"/>' : '');
   }
 
   function faceSelKey(row: any, opts: any): string { return fvPluginKey(row, opts); }
@@ -2381,6 +2455,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         o.defaultFont = cfgDefFont;
         return faceValue(r, new Date(), o, getCatalogue());
       },
+      iconPaths: faceIconPaths,
       onDone: function(r: any) { applyRow(idx, mi, r); },
     });
   }

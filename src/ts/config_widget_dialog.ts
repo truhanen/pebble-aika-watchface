@@ -1216,6 +1216,32 @@ export function nowText(row: any, cat: any, def: number, valueOf2: any): string 
   const unit = fv.fraction ? fv.fraction.num + '/' + fv.fraction.den : fv.unit;
   return 'Now: ' + fv.value + (unit ? ' ' + unit : '');
 }
+// The stored last bitmap (cat.li, keyed like cat.lv) of a plugin row that shows an icon, or null.
+export function nowIcon(row: any, cat: any, def: number): any {
+  const sel = placedSel(row, def);
+  if (!sel || !selHasIcon(sel)) { return null; }
+  const li = (cat && cat.li && typeof cat.li === 'object') ? cat.li : null;
+  const bm = li ? li[selKey(sel)] : undefined;
+  return (bm && typeof bm === 'object' && typeof bm.w === 'number' && typeof bm.h === 'number' && typeof bm.d === 'string') ? bm : null;
+}
+// The Now line as HTML: nowText with the stored bitmap inline (an icon reading: "Now: [icon]", a value with an
+// icon: "Now: [icon] 12.3 °C"; no stored bitmap or no renderer: the plain text, "Now: icon" for an icon reading).
+// iconPaths(bm, ink, fill) = face_values.ts faceIconPaths (SVG paths in bitmap pixels).
+export function nowHtml(row: any, cat: any, def: number, valueOf2: any, iconPaths: any): string {
+  const txt = nowText(row, cat, def, valueOf2);
+  const bm = nowIcon(row, cat, def);
+  const plain = txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (!bm || typeof iconPaths !== 'function' || txt.indexOf('Now: ') !== 0
+      || txt === 'Now: not fetched yet' || txt === 'Now: nothing to show' || txt === 'Now: no data') { return plain; }
+  const paths = iconPaths(bm, '#ddd', '#333');
+  if (paths === '') { return plain; }
+  const big = bm.w > bm.h ? bm.w : bm.h;
+  const sc = big > 16 ? 16 / big : 1;   // at most 16 css px: an inline glyph
+  const svg = '<svg class="wd-now-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + bm.w + ' ' + bm.h + '" width="' + Math.round(bm.w * sc) +
+    '" height="' + Math.round(bm.h * sc) + '" shape-rendering="crispEdges" style="vertical-align:middle">' + paths + '</svg>';
+  const rest = txt === 'Now: icon' ? '' : ' ' + plain.substring(5);
+  return 'Now: ' + svg + rest;
+}
 // Opens the sheet on `doc`. p = { title, natives, catalogue, top (EMPTY / Rotating offered),
 // current (a row), defaultFont, othersSels, faceValueOf(row) (optional: the face preview's value of a row, for the
 // "Now" line), onDone(row) }. Cancel / backdrop close without
@@ -1349,7 +1375,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     const incomplete = alarmInvalid(row);
     if (incomplete !== '' && !over) { note = incomplete; }
     const nowEl = rowsEl.querySelector('.wd-now');
-    if (nowEl) { nowEl.textContent = nowText(row, cat, p.defaultFont, p.faceValueOf); }
+    if (nowEl) { nowEl.innerHTML = nowHtml(row, cat, p.defaultFont, p.faceValueOf, p.iconPaths); }
     noteEl.textContent = note;
     noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' ? ' wd-note-bad' : '');
     if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }

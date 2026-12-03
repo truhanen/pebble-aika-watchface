@@ -131,7 +131,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   } else if (fv.icon) {
     if (fv.icon === 'plugin') {
       const px = fv.iconPx ? fv.iconPx : 23;
-      d.iconW = px; d.iconH = px;
+      d.iconW = fv.bmp ? fv.bmp.w : px; d.iconH = fv.bmp ? fv.bmp.h : px;   // the watch lays out the bitmap's own size
     } else {
       const sz = FR_ICON_SIZES[fv.icon] || [23, 23];
       d.iconW = sz[0]; d.iconH = sz[1];

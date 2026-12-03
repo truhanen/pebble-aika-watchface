@@ -22,6 +22,7 @@ import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots,
 import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
   buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+import { LAST_ICONS_KEY, updateLastIcons } from './plugin_last_values';
 import { sourceIntervals, groupKey, watchPollMin, dueFlags, updatedCache, cachedResult, CachedResult } from './plugin_refresh';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
@@ -161,6 +162,10 @@ export function updatePlugins(forceUpdate?: boolean): void {
       const results = kept.concat(fetched);
       window.localStorage.setItem(RESULTS_KEY, JSON.stringify(updatedCache(groups, sels, cache, fetched)));
       const packed = packPluginData(results);
+      try {   // the last bitmaps for the config-page preview (plugin_last_values.ts)
+        window.localStorage.setItem(LAST_ICONS_KEY, updateLastIcons(window.localStorage.getItem(LAST_ICONS_KEY),
+          results, window.localStorage.getItem('plugin_selections')));
+      } catch (e) { console.log('plugins: storing icons failed ' + e); }
       let sentIcons: Record<string, string> = {};
       try { sentIcons = JSON.parse(window.localStorage.getItem(ICONS_SENT_KEY) || '{}') || {}; } catch (e) { sentIcons = {}; }
       sentIcons = pruneIconKeys(sentIcons, results);

@@ -24,6 +24,7 @@ function block(rel, name) {
   ['face_layout', 'src/ts/face_layout.ts', 'src/ts/config_widget_face.ts', 200],
   ['face_values', 'src/ts/face_values.ts', 'src/ts/config_widget_face.ts', 200],
   ['face_render', 'src/ts/face_render.ts', 'src/ts/config_widget_face.ts', 100],
+  ['face_values', 'src/ts/face_values.ts', 'src/ts/config_widget_list.ts', 200],
   ['header_text', 'src/ts/header_text.ts', 'src/ts/config_widget_list.ts', 40],
 ].forEach(([name, canonical, inlined, minLines]) => {
   test('the ' + name + ' block inlined in ' + path.basename(inlined) + ' is identical to ' + path.basename(canonical), () => {

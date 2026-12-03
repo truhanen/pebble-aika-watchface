@@ -6,6 +6,7 @@
 # the copies differ. Each destination carries a `  // BEGIN name` / `  // END name` pair to fill.
 #   dialog       config_widget_dialog.ts -> widgetListInitialize() in config_widget_list.ts
 #   header_text  header_text.ts          -> likewise (the header text a face preview shows)
+#   face_values  face_values.ts          -> likewise (the dialog's Now line)
 #   face_layout, face_values, face_render -> widgetFaceInitialize() in config_widget_face.ts
 import os
 import re
@@ -15,6 +16,7 @@ root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 JOBS = [
     ('config_widget_dialog.ts', 'dialog', 'config_widget_list.ts'),
     ('header_text.ts', 'header_text', 'config_widget_list.ts'),
+    ('face_values.ts', 'face_values', 'config_widget_list.ts'),
     ('face_layout.ts', 'face_layout', 'config_widget_face.ts'),
     ('face_values.ts', 'face_values', 'config_widget_face.ts'),
     ('face_render.ts', 'face_render', 'config_widget_face.ts'),

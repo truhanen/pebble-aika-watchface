@@ -1196,8 +1196,29 @@ function lockPageScroll(doc: any, overlay: any): () => void {
     try { if (win && win.scrollTo) { win.scrollTo(x, y); } } catch (e) { /* no scrolling here */ }
   };
 }
+// The "Now: ..." line of a plugin row: the latest value the phone baked into the catalogue (cat.lv, keyed by the
+// row's selection key) as the watch would show it. valueOf(row) = the face preview's value of a row (faceValue);
+// the row is asked in the unit identifier mode so the unit shows. '' for a non-plugin row.
+export function nowText(row: any, cat: any, def: number, valueOf2: any): string {
+  const sel = placedSel(row, def);
+  if (!sel) { return ''; }
+  const lv = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv : null;
+  const rec = lv ? lv[selKey(sel)] : undefined;
+  if (!rec || typeof rec !== 'object' || typeof rec.value !== 'string') { return 'Now: not fetched yet'; }
+  if (rec.value === '') { return 'Now: nothing to show'; }
+  if (rec.value === '--') { return 'Now: no data'; }
+  const r: any = {};
+  for (const k in row) { if (Object.prototype.hasOwnProperty.call(row, k)) { r[k] = row[k]; } }
+  r.ident = 'unit';
+  const fv = typeof valueOf2 === 'function' ? valueOf2(r) : null;
+  if (!fv) { return ''; }
+  if (fv.iconOnly) { return 'Now: icon'; }
+  const unit = fv.fraction ? fv.fraction.num + '/' + fv.fraction.den : fv.unit;
+  return 'Now: ' + fv.value + (unit ? ' ' + unit : '');
+}
 // Opens the sheet on `doc`. p = { title, natives, catalogue, top (EMPTY / Rotating offered),
-// current (a row), defaultFont, othersSels, onDone(row) }. Cancel / backdrop close without
+// current (a row), defaultFont, othersSels, faceValueOf(row) (optional: the face preview's value of a row, for the
+// "Now" line), onDone(row) }. Cancel / backdrop close without
 // calling onDone. Returns { close, overlay }.
 export function openWidgetDialog(doc: any, p: any): any {
   const cat = p.catalogue || null;
@@ -1259,6 +1280,14 @@ export function openWidgetDialog(doc: any, p: any): any {
       for (let i = 0; i < rows.length; i++) { if (rows[i].key === openDd && rows[i].kind === 'dropdown') { still = true; } }
       if (!still) { openDd = ''; }
     }
+    let nowAt = -1;   // the Now line sits under the Reading row (else the last row of the Reading group)
+    if (row.id === 'p' && typeof p.faceValueOf === 'function') {
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].key === 'reading') { nowAt = i; break; }
+        if (rows[i].group === 'reading') { nowAt = i; }
+      }
+    }
+    if (nowAt === -1 && row.id === 'p' && typeof p.faceValueOf === 'function') { html += '<div class="wd-now"></div>'; }
     for (let i = 0; i < rows.length; i++) {
       if (rows[i].group !== lastGroup) {
         lastGroup = rows[i].group;
@@ -1300,6 +1329,7 @@ export function openWidgetDialog(doc: any, p: any): any {
           '>' + esc(ch.label) + '</button>';
       }
       html += '</div></div>';
+      if (i === nowAt) { html += '<div class="wd-now"></div>'; }
     }
     rowsEl.innerHTML = html;
     if (openDd !== '') {
@@ -1318,6 +1348,8 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
     const incomplete = alarmInvalid(row);
     if (incomplete !== '' && !over) { note = incomplete; }
+    const nowEl = rowsEl.querySelector('.wd-now');
+    if (nowEl) { nowEl.textContent = nowText(row, cat, p.defaultFont, p.faceValueOf); }
     noteEl.textContent = note;
     noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' ? ' wd-note-bad' : '');
     if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }

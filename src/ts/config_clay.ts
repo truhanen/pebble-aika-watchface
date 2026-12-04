@@ -136,7 +136,7 @@ const config = [
       { type: 'slider', messageKey: 'SettingMinuteWidthPct', label: 'Minute hand width (%)',
         defaultValue: 100, min: 20, max: 200, step: 5 },
       { type: 'select', id: 'hand-length-preset', label: 'Hand length', defaultValue: 'default', options: [
-          { label: 'Tiny (half the screen width)', value: 'tiny' },
+          { label: 'Tiny', value: 'tiny' },
           { label: 'Short', value: 'short' },
           { label: 'Default', value: 'default' },
           { label: 'Long hour hand', value: 'longhour' },

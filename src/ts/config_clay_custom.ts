@@ -27,6 +27,7 @@ interface ClayItem {
   get(): any;
   enable(): void;
   disable(): void;
+  set(value: unknown): void;
   on(event: string, cb: () => void): void;
 }
 
@@ -103,6 +104,37 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   }
   function key(k: string): ClayItem { return clayConfig.getItemByMessageKey(k); }
 
+  // ---- Hand size presets: [hour width, hour length, minute width, minute length] in percent.
+  // The select has no messageKey; the four sliders stay the source of truth.
+  const HAND_KEYS = ['SettingHourWidthPct', 'SettingHourLengthPct', 'SettingMinuteWidthPct', 'SettingMinuteLengthPct'];
+  // A preset whose minute length is not 100 only shows with a finite minute hand, so it also turns
+  // "Minute hand runs off the screen" off (it must then be off to match on load).
+  const HAND_PRESETS: { [k: string]: number[] } = {
+    tiny: [50, 45, 45, 45],   // the clock spans about half the screen width (minute tip ~48 px of 100)
+    standard: [100, 100, 100, 100],
+    slim: [70, 100, 60, 100],
+    fine: [40, 100, 30, 100],
+    bold: [150, 100, 130, 100],
+    short: [100, 70, 100, 80],
+    longhour: [100, 130, 100, 100],
+  };
+  function handPresetItem(): ClayItem | undefined { return clayConfig.getItemById('hand-preset'); }
+  function handPresetValue(): string {
+    const it = handPresetItem();
+    return it ? String(it.get()) : 'custom';
+  }
+  function matchHandPreset(): string {
+    const cur = HAND_KEYS.map((k) => parseInt(key(k).get(), 10));
+    const names = Object.keys(HAND_PRESETS);
+    for (let i = 0; i < names.length; i++) {
+      const p = HAND_PRESETS[names[i]];
+      if (p.every((v, j) => v === cur[j]) && (p[3] === 100 || !key('SettingMinuteOffscreen').get())) {
+        return names[i];
+      }
+    }
+    return 'custom';
+  }
+
   // ---- Gating: per-item visibility decisions (a key absent from gk/gi = visible)
   function computeGate(): GateResult {
     const ids = widgetIds();
@@ -122,6 +154,9 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     gk.SettingNightColors = nightOn;
     gk.SettingNightBgColor = nightOn && nightColors;
     gk.SettingNightFgColor = nightOn && nightColors;
+    const handCustom = handPresetValue() === 'custom';
+    gi['hand-note'] = handCustom;
+    HAND_KEYS.forEach((k) => { gk[k] = handCustom; });
     gi['night-rotation-help'] = nightOn;
     gi['night-help'] = nightOn;
     return { gk: gk, gi: gi };
@@ -283,12 +318,24 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, () => {
     injectFloatingSaveStyle();
     injectAccordionStyle();
+    const handSel = handPresetItem();
+    if (handSel) { handSel.set(matchHandPreset()); }
     buildGroups();
     openIndex = -1;
     wireHeadings();
     applyVisibility();
     ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingNightRotationMode', 'SettingNightColors']
       .forEach((k) => { clayConfig.getItemByMessageKey(k).on('change', applyVisibility); });
+    if (handSel) {
+      handSel.on('change', () => {
+        const p = HAND_PRESETS[String(handSel.get())];
+        if (p) {
+          HAND_KEYS.forEach((k, j) => { key(k).set(p[j]); });
+          if (p[3] !== 100) { key('SettingMinuteOffscreen').set(false); }
+        }
+        applyVisibility();
+      });
+    }
     // The minute hand length does not apply while the minute hand runs off the screen.
     const syncMinuteLength = () => {
       const len = clayConfig.getItemByMessageKey('SettingMinuteLengthPct');

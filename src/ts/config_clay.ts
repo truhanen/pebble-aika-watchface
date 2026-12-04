@@ -119,7 +119,18 @@ const config = [
         defaultValue: true, description:
         'Off: a finite minute hand whose head touches the screen edge. On: a longer hand that ' +
         'always runs off the edge.' },
-      { type: 'text', defaultValue:
+      // No messageKey: derived from the four sliders on load (config_clay_custom.ts), which hold the values.
+      { type: 'select', id: 'hand-preset', label: 'Hand size', defaultValue: 'standard', options: [
+          { label: 'Tiny (half the screen width)', value: 'tiny' },
+          { label: 'Standard', value: 'standard' },
+          { label: 'Slim', value: 'slim' },
+          { label: 'Fine', value: 'fine' },
+          { label: 'Bold', value: 'bold' },
+          { label: 'Short', value: 'short' },
+          { label: 'Long hour hand', value: 'longhour' },
+          { label: 'Custom', value: 'custom' },
+        ] },
+      { type: 'text', id: 'hand-note', defaultValue:
         '<span class="hand-note">Hand size in percent of the default. Both hands have a tail as long as half ' +
         'the wider hand\'s width. The minute hand length applies only when it does not run off the screen.</span>' },
       { type: 'slider', messageKey: 'SettingHourWidthPct', label: 'Hour hand width (%)',

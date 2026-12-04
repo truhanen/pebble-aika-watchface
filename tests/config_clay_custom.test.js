@@ -66,6 +66,7 @@ function makeItem(cfg) {
     enumerable: true,
     get() { return !el.classes.hide; }
   });
+  item.set = function(v) { this.value = v; this.changeHandlers.slice().forEach((fn) => fn()); };
   item.disabled = false;
   item.enable = function() { this.disabled = false; };
   item.disable = function() { this.disabled = true; };
@@ -544,4 +545,72 @@ test('live: an error reply, a rejection or a throw stops it quietly (Save still 
       assert.strictEqual(n, 1, 'no further attempts');
     } finally { mock.timers.reset(); }
   }
+});
+
+// ---- Hand size presets
+const HAND_KEYS = ['SettingHourWidthPct', 'SettingHourLengthPct', 'SettingMinuteWidthPct', 'SettingMinuteLengthPct'];
+const handVals = (c) => HAND_KEYS.map((k) => c.byKey[k].value);
+
+test('hand size: derived on load from the slider values (matching preset, else Custom)', () => {
+  assert.strictEqual(render([]).byId['hand-preset'].value, 'standard');
+  const clay = makeClay([]);
+  clay.byKey['SettingHourWidthPct'].value = 70; clay.byKey['SettingHourLengthPct'].value = 100;
+  clay.byKey['SettingMinuteWidthPct'].value = 60; clay.byKey['SettingMinuteLengthPct'].value = 100;
+  clayConfigCustom.call(clay, {}); clay._handlers.AFTER_BUILD();
+  assert.strictEqual(clay.byId['hand-preset'].value, 'slim');
+  const odd = makeClay([]);
+  odd.byKey['SettingHourWidthPct'].value = 85;
+  clayConfigCustom.call(odd, {}); odd._handlers.AFTER_BUILD();
+  assert.strictEqual(odd.byId['hand-preset'].value, 'custom');
+});
+
+test('hand size: a preset sets the four sliders and hides them and the note; Custom shows them', () => {
+  const c = render([]);
+  openSectionFor(c, 'SettingHourWidthPct');
+  const sel = c.byId['hand-preset'];
+  assert.strictEqual(sel.shown, true);
+  HAND_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
+  assert.strictEqual(c.byId['hand-note'].shown, false);
+  sel.set('bold');
+  assert.deepStrictEqual(handVals(c), [150, 100, 130, 100]);
+  HAND_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
+  sel.set('custom');
+  HAND_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
+  assert.strictEqual(c.byId['hand-note'].shown, true);
+  assert.deepStrictEqual(handVals(c), [150, 100, 130, 100], 'Custom keeps the values');
+  // moving a slider in Custom keeps it Custom, even onto a preset's values
+  c.byKey['SettingHourWidthPct'].set(100); c.byKey['SettingMinuteWidthPct'].set(100);
+  c.byKey['SettingHourLengthPct'].set(100); c.byKey['SettingMinuteLengthPct'].set(100);
+  assert.strictEqual(sel.value, 'custom');
+  assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, true);
+});
+
+test('hand size: collapsed section hides everything; preset values reach the live message', () => {
+  const c = render([]);
+  c.byId['hand-preset'].set('custom');
+  assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, false, 'section collapsed');
+  openSectionFor(c, 'SettingHourWidthPct');
+  assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, true);
+  c.byId['hand-preset'].set('fine');
+  assert.strictEqual(c.byKey['SettingHourWidthPct'].value, 40);
+  assert.strictEqual(c.serialize().SettingMinuteWidthPct.value, 30);
+});
+
+test('hand size: a preset with a shortened minute hand turns the off-screen toggle off; derive needs it off', () => {
+  const c = render([]);
+  assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, true);
+  c.byId['hand-preset'].set('tiny');
+  assert.deepStrictEqual(handVals(c), [50, 45, 45, 45]);
+  assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, false);
+  assert.strictEqual(c.byKey['SettingMinuteLengthPct'].disabled, false);
+  const on = makeClay([]);
+  HAND_KEYS.forEach((k, j) => { on.byKey[k].value = [50, 45, 45, 45][j]; });
+  clayConfigCustom.call(on, {}); on._handlers.AFTER_BUILD();
+  assert.strictEqual(on.byId['hand-preset'].value, 'custom', 'toggle still on: length would be ignored');
+  on.byKey['SettingMinuteOffscreen'].value = false;
+  const off = makeClay([]);
+  HAND_KEYS.forEach((k, j) => { off.byKey[k].value = [50, 45, 45, 45][j]; });
+  off.byKey['SettingMinuteOffscreen'].value = false;
+  clayConfigCustom.call(off, {}); off._handlers.AFTER_BUILD();
+  assert.strictEqual(off.byId['hand-preset'].value, 'tiny');
 });

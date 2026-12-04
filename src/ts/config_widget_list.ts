@@ -2722,12 +2722,25 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The current text of every reading of a plugin item, for the dialog's Reading dropdown: asked of the phone app over the live
   // channel (plugin_readings.ts answers { ok, readings: { instanceId: { property: text } } }), kept for the page session
   // (shared by the three lists). Without Pebble.sendMessage, or when the phone gives nothing, `done` is never called.
+  // The series' step and length from a readings answer into the catalogue item (`sm`), for the Window slider (until now known
+  // only after a widget had read the series). Each list keeps its own parsed catalogue, so a cached answer applies it again.
+  function applySeries(it: any, ser: any): void {
+    if (!it || !ser || typeof ser !== 'object') { return; }
+    Object.keys(ser).forEach(function(prop: string) {
+      const m = ser[prop];
+      if (Array.isArray(m) && typeof m[0] === 'number' && m[0] > 0 && typeof m[1] === 'number' && m[1] > 0) {
+        if (!it.sm || typeof it.sm !== 'object') { it.sm = {}; }
+        it.sm[prop] = [m[0], m[1]];
+      }
+    });
+  }
   function fetchReadings(plugin: string, category: string, item: string, done: (map: any) => void): void {
     const w: any = (typeof window !== 'undefined') ? window : null;
     if (!w) { return; }
-    const st: any = w.__aikaReadings || (w.__aikaReadings = { done: {}, wait: {} });
+    const st: any = w.__aikaReadings || (w.__aikaReadings = { done: {}, wait: {}, series: {} });
+    if (!st.series) { st.series = {}; }
     const key = plugin + '|' + category + '|' + item;
-    if (st.done[key]) { done(st.done[key]); return; }
+    if (st.done[key]) { applySeries(findItem(getCatalogue(), plugin, category, item), st.series[key]); done(st.done[key]); return; }
     if (st.wait[key]) { st.wait[key].push(done); return; }
     const P: any = w.Pebble;
     const it = findItem(getCatalogue(), plugin, category, item);
@@ -2743,6 +2756,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       delete st.wait[key];
       if (!reply || reply.ok !== true || !reply.readings || typeof reply.readings !== 'object') { return; }
       st.done[key] = reply.readings;
+      st.series[key] = reply.series;
+      applySeries(findItem(getCatalogue(), plugin, category, item), reply.series);
       for (let i = 0; i < cbs.length; i++) { try { cbs[i](reply.readings); } catch (e) { /* the dialog is gone */ } }
     }, function() { delete st.wait[key]; });
   }

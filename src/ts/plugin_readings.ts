@@ -5,7 +5,7 @@
    dropdown ("Temperature: 21.3 °C"). The page asks over the live channel
      { type: 'aikaReadings', plugin, category, item, properties: [..] }
    and index.ts answers (handleReadingsRequest, which does one one-shot subscription for all the properties, no
-   iconPixelSize) with respond({ ok: true, readings: { instanceId: { property: text } } }), or { ok: false } when the
+   iconPixelSize) with respond({ ok: true, readings: { instanceId: { property: text } }, series: { property: [stepSec, count] } }), or { ok: false } when the
    phone gave nothing in time. The texts are built with the same helpers the watch records use (plugins_parse.ts:
    formatValue + unit, On / Off, the timestamp's day logic) but are plain strings, not PluginData records.
    Pure (the subscription and the timers are injected): tests/plugin_readings.test.js. */
@@ -92,6 +92,25 @@ export function readingTexts(envelope: any, properties: string[], nowMs: number)
   return out;
 }
 
+// The shape of each series property of the envelope: { property: [stepSec, point count] } from the first instance that has
+// it (the Window slider needs it before any widget reads the series; plugin_series_meta.ts records it too).
+export function seriesShapes(envelope: any, properties: string[]): Record<string, [number, number]> {
+  const out: Record<string, [number, number]> = {};
+  const list: any[] = (envelope && Array.isArray(envelope.instances)) ? envelope.instances : [];
+  for (let k = 0; k < properties.length; k++) {
+    for (let i = 0; i < list.length; i++) {
+      const props = (list[i] && list[i].properties && typeof list[i].properties === 'object') ? list[i].properties : {};
+      const ser = props[properties[k]] ? props[properties[k]].series : undefined;
+      const nv = ser ? ser.numericValue : undefined;
+      if (ser && nv && Array.isArray(nv.values) && nv.values.length > 0 && typeof ser.stepSec === 'number' && ser.stepSec > 0 && isFinite(ser.stepSec)) {
+        out[properties[k]] = [ser.stepSec, nv.values.length];
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export interface ReadingsDeps {
   subscribe: ((req: any) => { unsubscribe(): void }) | undefined;
   setTimer(fn: () => void, ms: number): any;
@@ -131,7 +150,7 @@ export function handleReadingsRequest(data: any, deps: ReadingsDeps, respond: (r
   try {
     sub = deps.subscribe({
       plugin: req.plugin, category: req.category, item: req.item, properties: req.properties,
-      onData: (env: any) => { finish({ ok: true, readings: readingTexts(env, req.properties, deps.now()) }); },
+      onData: (env: any) => { finish({ ok: true, readings: readingTexts(env, req.properties, deps.now()), series: seriesShapes(env, req.properties) }); },
       onError: () => { finish({ ok: false, error: 'source error' }); },
     });
     if (finished && sub) { try { sub.unsubscribe(); } catch (e) { /* ignore */ } }   // onData ran synchronously

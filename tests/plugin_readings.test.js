@@ -77,7 +77,7 @@ test('handleReadingsRequest: one subscription for all properties (no icon size),
   assert.strictEqual(timers[0].ms, 5000);
   req.onData({ instances: [{ instanceId: 'a', properties: { t: { numericValue: { value: 5, unit: 'mm' } } } }] });
   req.onData({ instances: [] });
-  assert.deepStrictEqual(replies, [{ ok: true, readings: { a: { t: '5 mm' } } }]);
+  assert.deepStrictEqual(replies, [{ ok: true, readings: { a: { t: '5 mm' } }, series: {} }]);
   assert.strictEqual(unsub, 1);
   assert.ok(timers[0].cleared);
 });
@@ -86,7 +86,7 @@ test('handleReadingsRequest: synchronous data, timeout after 5 s, source error, 
   const sync = deps((r) => { r.onData({ instances: [{ instanceId: 'a', properties: { t: { boolean: { value: true } } } }] }); return { unsubscribe() {} }; });
   let out = [];
   R.handleReadingsRequest(REQ, sync.d, (x) => out.push(x));
-  assert.deepStrictEqual(out, [{ ok: true, readings: { a: { t: 'On' } } }]);
+  assert.deepStrictEqual(out, [{ ok: true, readings: { a: { t: 'On' } }, series: {} }]);
 
   const slow = deps(() => ({ unsubscribe() {} }));
   out = [];
@@ -108,4 +108,14 @@ test('handleReadingsRequest: synchronous data, timeout after 5 s, source error, 
   R.handleReadingsRequest({ type: 'aikaReadings' }, sync.d, (x) => out.push(x));
   R.handleReadingsRequest(REQ, deps(() => { throw new Error('x'); }).d, (x) => out.push(x));
   assert.deepStrictEqual(out.map((x) => x.ok), [false, false, false]);
+});
+
+test('seriesShapes: [stepSec, point count] of each series property, from the first instance that has it', () => {
+  const env = { instances: [
+    { instanceId: 'a', properties: { t: { numericValue: { value: 1 } } } },
+    { instanceId: 'b', properties: { price: { series: { start: 0, stepSec: 900, numericValue: { values: [1, 2, 3], unit: 'c/kWh' } } } } },
+  ] };
+  assert.deepStrictEqual(R.seriesShapes(env, ['t', 'price', 'gone']), { price: [900, 3] });
+  assert.deepStrictEqual(R.seriesShapes({ instances: [{ properties: { p: { series: { stepSec: 0, numericValue: { values: [1] } } } } }] }, ['p']), {});
+  assert.deepStrictEqual(R.seriesShapes(null, ['p']), {});
 });

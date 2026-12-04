@@ -4,7 +4,7 @@
 import * as plugins from './plugins';
 import { parseSelections } from './plugins_parse';
 import { bakeLastValues, bakeLastIcons, LAST_ICONS_KEY } from './plugin_last_values';
-import { bakeSeriesMeta, SERIES_META_KEY } from './plugin_series_meta';
+import { bakeSeriesMeta, recordSeriesMeta, SERIES_META_KEY } from './plugin_series_meta';
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
 import { migrateClaySettings, migrateBluetoothRune } from './plugin_slots_alloc';
 import { applyWidgetLists } from './config_apply';
@@ -261,7 +261,19 @@ Pebble.addEventListener('configmessage', (e: any) => {
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (t) => clearTimeout(t),
       now: () => Date.now(),
-    }, (reply) => { if (typeof e.respond === 'function') { e.respond(reply); } });
+    }, (reply) => {
+      // remember the series shapes like a widget fetch does, so the next page bakes them (item.sm)
+      if (reply && reply.ok && reply.series) {
+        Object.keys(reply.series).forEach((prop) => {
+          try {
+            const next = recordSeriesMeta(window.localStorage.getItem(SERIES_META_KEY),
+              e.data.plugin + '|' + e.data.category + '|' + e.data.item + '|' + prop, reply.series[prop][0], reply.series[prop][1]);
+            if (next !== null) { window.localStorage.setItem(SERIES_META_KEY, next); }
+          } catch (err) { /* storage full: the page falls back to defaults */ }
+        });
+      }
+      if (typeof e.respond === 'function') { e.respond(reply); }
+    });
     return;
   }
   live.handle(e && e.data, (reply) => { if (e && typeof e.respond === 'function') { e.respond(reply); } });

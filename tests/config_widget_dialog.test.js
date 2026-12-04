@@ -1182,3 +1182,18 @@ test('the dialog stores the position of the chosen instance (default row, Which 
   const b = dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: 3 });
   assert.strictEqual(dlg.selKey(a), dlg.selKey(b), 'the position is not part of the slot identity');
 });
+
+test('Window slider: the live readings answer brings the series step, so a 15 min series takes quarter hours before any widget read it', async () => {
+  const cat = seriesCatalogue();
+  delete cat.c[0].p[0].i[0].sm;
+  const m = mount([plug(HOURLY)], { catalogue: cat });
+  liveChannel(m, { ok: true, readings: READINGS, series: { hourly_temperature: [900, 40] } });
+  const d = m.open(0);
+  assert.strictEqual(d.slider('window').getAttribute('max'), '48', 'no recording yet: whole hours');
+  await tick();
+  assert.strictEqual(d.slider('window').getAttribute('max'), '40', 'one position per 15 min point');
+  d.slide('window', 9);
+  assert.strictEqual(d.numInput('window').value, '2.25');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'hi', hours: 2.25 });
+});

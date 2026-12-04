@@ -102,30 +102,60 @@ test('stackOffsets: the overlap is 50 % of the icon and squeezes evenly', () => 
   assert.deepStrictEqual(P.stackOffsets([10, 30], 50), { pos: [5, 0], len: 30 });
 });
 
-test('composeStack: row, z-order (the first icon on top) and transparency', () => {
-  // three 8 x 8 icons: 0 = ink block, 1 = fill block, plus one with a clear hole
+test('composeStack: row, z-order (the first icon on top) and transparency; the halo is background class', () => {
+  // three 8 x 8 icons: 0 = ink block, 1 = fill block, plus one with a clear left half
   const a = icon(8, 8, 0), b = icon(8, 8, 1);
   const holey = icon(8, 8, 1); holey.pixels = P.packIdx(P.unpackIdx(holey.pixels, 8, 8).map((v, i) => (i % 8 < 4 ? 2 : v)), 8, 8, 2);   // left half clear
   const r = P.composeStack([a, b, holey], 'r', 92);
   assert.deepStrictEqual([r.width, r.height], [8 + 4 + 4, 8]);
   assert.strictEqual(r.colour, undefined);
-  assert.strictEqual(r.aa, undefined);
-  assert.deepStrictEqual(r.palette, [0xc0, 0xff, 0x00]);
+  assert.strictEqual(r.bg, true, 'the overlaps carry a halo: a background class');
+  assert.deepStrictEqual(r.palette, [0xc0, 0xff, 0x00, 0xc0, 0xc0, 0xc0]);
   assert.strictEqual(at(r, 0, 0), 0, 'the first icon on top at its own start');
   assert.strictEqual(at(r, 7, 3), 0, 'its whole width is visible');
-  assert.strictEqual(at(r, 8, 3), 1, 'the second sticks out by half (4 px)');
+  assert.strictEqual(at(r, 8, 3), P.STACK_BG_INDEX, 'a 1 px halo of the first icon over the second');
+  assert.strictEqual(at(r, 9, 3), 1, 'the second icon beyond the halo');
   assert.strictEqual(at(r, 11, 3), 1);
-  assert.strictEqual(at(r, 12, 3), 1, 'the third starts at 8: its clear left half shows nothing; beyond the second it is fill');
-  assert.strictEqual(at(r, 15, 7), 1);
-  // transparency: a hole in the top icon shows the one underneath
+  assert.strictEqual(at(r, 12, 3), P.STACK_BG_INDEX, 'the second icon\'s halo over the third (its clear half shows nothing)');
+  assert.strictEqual(at(r, 13, 3), 1);
+  assert.strictEqual(at(r, 15, 7), 1, 'no halo on the outer edge of the stack');
+  // transparency: a clear half of the top icon shows the icon underneath
   const top = icon(8, 8, 0); top.pixels = P.packIdx(P.unpackIdx(top.pixels, 8, 8).map((v, i) => (i % 8 >= 4 ? 2 : v)), 8, 8, 2);   // right half clear
   const t = P.composeStack([top, b], 'r', 92);
   assert.strictEqual(at(t, 3, 0), 0);
-  assert.strictEqual(at(t, 4, 0), 1, 'the clear half of the top icon shows the next icon (which starts at 4)');
+  assert.strictEqual(at(t, 4, 0), P.STACK_BG_INDEX, 'the halo hugs the drawn half');
+  assert.strictEqual(at(t, 5, 0), 1, 'beyond it the clear half shows the next icon (which starts at 4)');
   assert.strictEqual(at(t, 11, 0), 1);
   // a pixel nothing covers is clear
   const gap = icon(8, 8, 2);
   assert.strictEqual(at(P.composeStack([gap, gap], 'r', 92), 0, 0), 2);
+});
+
+test('composeStack: the halo is 1 px, only where an icon covers another, never over the icon or the icons above', () => {
+  const dot = (w, h, x0) => { const ic = icon(w, h, 2); const idx = P.unpackIdx(ic.pixels, w, h).map((v, i) => (i % w === x0 ? 0 : 2)); ic.pixels = P.packIdx(idx, w, h, 2); return ic; };
+  const solid6 = () => icon(6, 6, 0), under = () => icon(6, 6, 1);
+  const r = P.composeStack([solid6(), under()], 'r', 92);
+  assert.deepStrictEqual([r.width, r.height], [9, 6]);
+  const px = P.unpackIdx(r.pixels, r.width, r.height);
+  const bgCount = px.filter((v) => v === P.STACK_BG_INDEX).length;
+  assert.strictEqual(bgCount, 6, 'one column of 6 rows: 1 px wide');
+  for (let y = 0; y < 6; y++) { assert.strictEqual(at(r, 6, y), P.STACK_BG_INDEX); assert.strictEqual(at(r, 5, y), 0); assert.strictEqual(at(r, 7, y), 1); }
+  // a top icon that draws one column only, away from the icon below: nothing to cover, no halo, no background class
+  const lone = P.composeStack([dot(8, 8, 0), under()], 'r', 92);
+  assert.strictEqual(lone.bg, undefined);
+  assert.strictEqual(lone.palette.length, 3);
+  // the halo of an icon 1 does not paint over the icon 0 that is above it (z-order)
+  const three = P.composeStack([icon(8, 8, 0), icon(8, 8, 1), icon(8, 8, 0)], 'r', 92);
+  assert.strictEqual(at(three, 7, 4), 0, 'icon 0 covers the halo of icon 1 where they overlap');
+  assert.strictEqual(at(three, 8, 4), P.STACK_BG_INDEX);
+  assert.strictEqual(at(three, 12, 4), P.STACK_BG_INDEX, 'icon 1 over icon 2');
+  assert.strictEqual(at(three, 13, 4), 0);
+  // diagonal neighbours count (8 neighbours): a pixel's corner is ringed too
+  const corner = icon(4, 4, 2); corner.pixels = P.packIdx(P.unpackIdx(corner.pixels, 4, 4).map((v, i) => (i === 3 ? 0 : 2)), 4, 4, 2);   // only (3, 0)
+  const lower = icon(4, 4, 1);
+  const cc = P.composeStack([corner, lower], 'r', 92);   // lower starts at 2
+  assert.strictEqual(at(cc, 4, 1), P.STACK_BG_INDEX, 'diagonal below-right of (3, 0)');
+  assert.strictEqual(at(cc, 4, 2), 1, 'two away: untouched');
 });
 
 test('composeStack: a column centres narrower icons and overlaps by half the height', () => {
@@ -134,7 +164,8 @@ test('composeStack: a column centres narrower icons and overlaps by half the hei
   assert.deepStrictEqual([c.width, c.height], [8, 15]);
   assert.strictEqual(at(c, 0, 0), 0);
   assert.strictEqual(at(c, 3, 9), 0, 'the top icon covers the second down to its own end');
-  assert.strictEqual(at(c, 3, 10), 1, 'the second icon centred (x 2..5) below');
+  assert.strictEqual(at(c, 3, 10), P.STACK_BG_INDEX, 'the halo of the first icon over the second');
+  assert.strictEqual(at(c, 3, 11), 1, 'the second icon centred (x 2..5) below');
   assert.strictEqual(at(c, 1, 12), 2, 'beside the narrow icon: clear');
   assert.strictEqual(at(c, 2, 12), 1);
   assert.strictEqual(at(c, 5, 14), 1);
@@ -187,21 +218,26 @@ test('composeStack: antialiased icons composite by the top pixel; a colour image
   aa.pixels = P.packIdx([3, 4, 2, 2, 3, 4, 2, 2, 3, 4, 2, 2, 3, 4, 2, 2], 4, 4, 2);   // levels 3 / 4 and clear
   const plain = icon(4, 4, 0);
   const m = P.composeStack([aa, plain], 'r', 92);
-  assert.strictEqual(m.aa, true);
-  assert.strictEqual(m.palette.length, 5);
+  assert.strictEqual(m.bg, true);
+  assert.strictEqual(m.palette.length, 6);
   assert.strictEqual(at(m, 0, 0), 3, 'the top pixel level wins');
-  assert.strictEqual(at(m, 2, 0), 0, 'a clear pixel shows the icon underneath (it starts at 2)');
+  assert.strictEqual(at(m, 1, 0), 4);
+  assert.strictEqual(at(m, 2, 0), P.STACK_BG_INDEX, 'the halo');
+  assert.strictEqual(at(m, 3, 0), 0, 'a clear pixel shows the icon underneath (it starts at 2)');
   // colour
   const red = P.decodeIcon(colourImage(4, 4, 0xf0), true);
   const mono1 = icon(4, 4, 0);
   const c = P.composeStack([red, mono1], 'r', 92);
   assert.strictEqual(c.colour, true);
+  assert.strictEqual(c.bg, true);
+  assert.strictEqual(c.palette[c.palette.length - 1], 0xc0, 'the background class is the LAST palette entry');
   assert.ok(c.palette.length <= 16);
   assert.strictEqual(c.palette.indexOf(0xf0) !== -1, true);
   assert.strictEqual(c.palette.indexOf(0xc0) !== -1, true, 'a mono icon is black ink');
   const px = P.unpackIdx(c.pixels, c.width, c.height);
   assert.strictEqual(c.palette[px[0]], 0xf0, 'the first (colour) icon on top');
   assert.strictEqual(c.palette[px[c.width - 1]], 0xc0, 'the mono icon peeks out, black');
+  assert.strictEqual(px[4], c.palette.length - 1, 'the halo pixel is the background class');
   // many colours: merged to at most 16 palette entries (clear included)
   const many = [];
   for (let i = 0; i < 6; i++) {
@@ -211,7 +247,7 @@ test('composeStack: antialiased icons composite by the top pixel; a colour image
     many.push(P.decodeIcon({ pixels: b64(pack(idx, 4, 4)), palette: b64(pal), width: 4, height: 4 }, true));
   }
   const mc = P.composeStack(many, 'r', 92);
-  assert.ok(mc.colour && mc.palette.length <= 16, 'palette ' + mc.palette.length);
+  assert.ok(mc.colour && mc.bg && mc.palette.length <= 16, 'palette ' + mc.palette.length + ' with the clear and the background entries');
   assert.ok(Math.max.apply(null, P.unpackIdx(mc.pixels, mc.width, mc.height)) < mc.palette.length);
   assert.strictEqual(P.composeStack([], 'r', 92), null);
 });
@@ -259,7 +295,8 @@ test('stackResult: images and icons together make a colour stack; the result rid
   assert.strictEqual(r.icon.colour, true);
   const msgs = P.iconMessages([r], {}, false);
   assert.strictEqual(msgs.length, 1);
-  assert.strictEqual(msgs[0].msg.PluginIconColor, 1);
+  assert.strictEqual(msgs[0].msg.PluginIconColor, 4, 'a colour stack with a halo: the last palette entry is the background');
+  assert.strictEqual(msgs[0].msg.PluginIconPalette[msgs[0].msg.PluginIconPalette.length - 1], 0xc0);
   assert.strictEqual(msgs[0].msg.PluginIconWidth, r.icon.width);
   assert.ok(r.icon.width > 23 && r.icon.width <= 46);
   const data = P.packPluginData([r]).split('\x1f');
@@ -329,4 +366,40 @@ test('the preview: the key equals the dialog key; a stored strip up to 92 px kee
   assert.strictEqual(lv.packIcon({ width: 92, height: 29, palette: [0xc0, 0xff, 0x00], pixels: new Array(29 * 46).fill(0) }), null, 'over one message');
   const json = lv.updateLastIcons(null, [{ slot: 0, value: '@', unit: '', icon: big }], JSON.stringify([P.normalizeSelection(dlg.placedSel(row, 7))]));
   assert.strictEqual(Object.keys(JSON.parse(json)).length, 1);
+});
+
+test('the background class on the wire: PluginIconColor 3 (theme, palette of 6) and 4 (colour), keys differ, plain stacks keep the old modes', () => {
+  const m = P.composeStack([icon(8, 8, 0), icon(8, 8, 1)], 'r', 92);
+  const msg = P.buildIconMessage(1, m);
+  assert.strictEqual(msg.PluginIconColor, 3);
+  assert.strictEqual(msg.PluginIconPalette.length, 6);
+  assert.notStrictEqual(P.iconKey(m), P.iconKey(Object.assign({}, m, { bg: undefined })));
+  assert.strictEqual(P.buildIconMessage(1, icon(8, 8, 0)).PluginIconColor, undefined, 'an ordinary theme icon');
+  assert.strictEqual(P.buildIconMessage(1, Object.assign({}, m, { bg: undefined, aa: true })).PluginIconColor, 2);
+  // an icon beside a value, an image and an icon reading never carry the class
+  assert.strictEqual(P.decodeIcon(solid(23, 23)).bg, undefined);
+  assert.strictEqual(P.decodeIcon(colourImage(23, 23, 0xcc), true).bg, undefined);
+});
+
+test('the stored strip and the preview: the background class is drawn in the preview background', () => {
+  const m = P.composeStack([icon(8, 8, 0), icon(8, 8, 1)], 'r', 92);
+  const st = lv.packIcon(m);
+  assert.strictEqual(st.a, 2);
+  assert.deepStrictEqual(lv.unpackIcon(st), P.unpackIdx(m.pixels, m.width, m.height));
+  assert.ok(lv.updateLastIcons(null, [{ slot: 0, value: '@', unit: '', icon: m }], JSON.stringify([stackSel({})])) !== '{}');
+  const svg = fv.faceIconPaths(st, '#000000', '#ffffff', '#55aaff');
+  assert.ok(svg.indexOf('fill="#55aaff"') !== -1, 'the halo column in the background colour');
+  assert.ok(svg.indexOf('fill="#000000"') !== -1);
+  const red = P.decodeIcon(colourImage(4, 4, 0xf0), true);
+  const c = P.composeStack([red, icon(4, 4, 0)], 'r', 92);
+  const cst = lv.packIcon(c);
+  assert.strictEqual(cst.b, 1);
+  assert.ok(typeof cst.p === 'string');
+  const csvg = fv.faceIconPaths(cst, '#000000', '#ffffff', '#55aaff');
+  assert.ok(csvg.indexOf('fill="#55aaff"') !== -1, 'the colour stack\'s background entry');
+  assert.ok(csvg.indexOf('fill="#ff0000"') !== -1, 'its own colours');
+  const li = {}; const key = 'k';
+  li[key] = cst;
+  assert.strictEqual(lv.bakeLastIcons(JSON.stringify(li), JSON.stringify([stackSel({})])), null, 'only the current selections');
+  assert.ok(fv.fvIconPixels(cst) !== null && fv.fvIconPixels(st) !== null);
 });

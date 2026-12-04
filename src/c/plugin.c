@@ -16,7 +16,8 @@ _Static_assert(PLUGIN_SLOTS_PER_BLOB * PLUGIN_PERSIST_BLOBS == PLUGIN_SLOT_COUNT
 PluginSlot Plugin_slots[PLUGIN_SLOT_COUNT];
 static GBitmap *s_icons[PLUGIN_SLOT_COUNT];   // one blank 4bpp-palette bitmap per received icon
 
-static uint8_t s_mode[PLUGIN_SLOT_COUNT];     // PLUGIN_ICON_MODE_*: theme-coloured icon, colour image (own palette) or antialiased theme icon
+static uint8_t s_mode[PLUGIN_SLOT_COUNT];     // PLUGIN_ICON_MODE_*: theme-coloured icon, colour image (own palette), antialiased theme icon, or either of the last two with a background class (an icon stack's halo)
+static uint8_t s_pal_len[PLUGIN_SLOT_COUNT];  // palette entries of the bitmap (the last one of a mode 4 image is the background class)
 
 static uint16_t s_stored[PLUGIN_SLOT_COUNT];   // persisted icon bytes per slot (0 = none)
 
@@ -70,7 +71,7 @@ bool Plugin_iconMissing(uint8_t wid) {
 // image keeps its own palette (a transparent entry stays clear, any other is made opaque; indices past the palette are clear).
 static bool build_icon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, uint8_t paletteLen,
                        const uint8_t *pixels, uint8_t mode) {
-  const bool colour = mode == PLUGIN_ICON_MODE_COLOUR;
+  const bool colour = mode == PLUGIN_ICON_MODE_COLOUR || mode == PLUGIN_ICON_MODE_BG_COLOUR;
   GColor *pal = (GColor *)malloc(16 * sizeof(GColor));   // 4bpp palette: 16 entries
   if (!pal) { return false; }
   memset(pal, 0, 16 * sizeof(GColor));
@@ -83,6 +84,7 @@ static bool build_icon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palett
   free_icon(slot);
   s_icons[slot] = bmp;
   s_mode[slot] = mode;
+  s_pal_len[slot] = paletteLen;
   return true;
 }
 
@@ -98,6 +100,10 @@ static void persist_icon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *pale
   size_t len;
   if (colour) {
     len = PluginIcon_colourEncode(pixels, w, h, palette, paletteLen, rec, PERSIST_DATA_MAX_LENGTH);
+  } else if (mode == PLUGIN_ICON_MODE_BG_COLOUR) {
+    len = PluginIcon_colourBgEncode(pixels, w, h, palette, paletteLen, rec, PERSIST_DATA_MAX_LENGTH);
+  } else if (mode == PLUGIN_ICON_MODE_BG) {
+    len = PluginIcon_bgEncode(pixels, w, h, rec, PERSIST_DATA_MAX_LENGTH);
   } else if (mode == PLUGIN_ICON_MODE_AA) {
     len = PluginIcon_aaEncode(pixels, w, h, rec, PERSIST_DATA_MAX_LENGTH);
   } else {
@@ -119,11 +125,13 @@ static void persist_icon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *pale
 
 void Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, uint16_t paletteLen,
                     const uint8_t *pixels, uint16_t pixelLen, uint8_t mode) {
-  if (mode > PLUGIN_ICON_MODE_AA) { mode = PLUGIN_ICON_MODE_THEME; }
+  if (mode > PLUGIN_ICON_MODE_BG_COLOUR) { mode = PLUGIN_ICON_MODE_THEME; }
   if (slot >= PLUGIN_SLOT_COUNT || !Plugin_slots[slot].has || !Plugin_slots[slot].hasIcon || !palette || !pixels
       || !(mode == PLUGIN_ICON_MODE_COLOUR ? PluginIcon_validColour(w, h, paletteLen, pixelLen)
+         : (mode == PLUGIN_ICON_MODE_BG_COLOUR ? PluginIcon_validColourBg(w, h, paletteLen, pixelLen)
+         : (mode == PLUGIN_ICON_MODE_BG ? PluginIcon_validBg(w, h, paletteLen, pixelLen)
          : (mode == PLUGIN_ICON_MODE_AA ? PluginIcon_validAA(w, h, paletteLen, pixelLen)
-                                        : PluginIcon_valid(w, h, paletteLen, pixelLen)))) { return; }
+                                        : PluginIcon_valid(w, h, paletteLen, pixelLen)))))) { return; }
   if (build_icon(slot, w, h, palette, (uint8_t)paletteLen, pixels, mode)) {
     persist_icon(slot, w, h, palette, (uint8_t)paletteLen, pixels, mode);
   }
@@ -131,7 +139,7 @@ void Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, 
 
 // Restore the persisted icons of the slots that still expect one; anything else is deleted.
 static void load_icons(void) {
-  static const uint8_t theme_palette[PLUGIN_ICON_AA_PALETTE_LEN] = { 0xC0, 0xFF, 0x00, 0xC0, 0xC0 };   // black, white, clear (+ the two blend placeholders)
+  static const uint8_t theme_palette[PLUGIN_ICON_BG_PALETTE_LEN] = { 0xC0, 0xFF, 0x00, 0xC0, 0xC0, 0xC0 };   // black, white, clear (+ the two blend placeholders)
   uint8_t *buf = (uint8_t *)malloc(PERSIST_DATA_MAX_LENGTH + PLUGIN_ICON_MAX_PIXELS);
   for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {
     const uint32_t key = PLUGIN_ICON_PERSIST_KEY_BASE + i;
@@ -144,6 +152,13 @@ static void load_icons(void) {
       if (buf[0] == PLUGIN_ICON_COLOUR_MARK) {
         uint8_t w, h, pal[PLUGIN_ICON_MAX_PALETTE], pl;
         ok = PluginIcon_colourDecode(buf, (size_t)len, &w, &h, pal, &pl, pix) && build_icon(i, w, h, pal, pl, pix, PLUGIN_ICON_MODE_COLOUR);
+      } else if (buf[0] == PLUGIN_ICON_COLOUR_BG_MARK) {
+        uint8_t w, h, pal[PLUGIN_ICON_MAX_PALETTE], pl;
+        ok = PluginIcon_colourBgDecode(buf, (size_t)len, &w, &h, pal, &pl, pix) && build_icon(i, w, h, pal, pl, pix, PLUGIN_ICON_MODE_BG_COLOUR);
+      } else if (buf[0] == PLUGIN_ICON_BG_MARK) {
+        uint8_t w, h;
+        ok = PluginIcon_bgDecode(buf, (size_t)len, &w, &h, pix)
+          && build_icon(i, w, h, theme_palette, PLUGIN_ICON_BG_PALETTE_LEN, pix, PLUGIN_ICON_MODE_BG);
       } else if (buf[0] == PLUGIN_ICON_AA_MARK) {
         uint8_t w, h;
         ok = PluginIcon_aaDecode(buf, (size_t)len, &w, &h, pix)
@@ -171,16 +186,40 @@ void Plugin_iconSize(uint8_t wid, int placeholder_h, int *w, int *h) {
   *h = b.size.h;
 }
 
-void Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill, GColor bg) {
-  GBitmap *bmp = Plugin_icon(wid);
-  if (!bmp) { return; }
+// The palette of this draw: the theme colours of a theme icon, the blends of an antialiased one, the colour behind the widget for the
+// background class (index 5 of a mode 3 icon, the last entry of a mode 4 image); a colour image keeps its own colours.
+static void set_palette(GBitmap *bmp, uint8_t slot, GColor stroke, GColor fill, GColor bg) {
   GColor *pal = gbitmap_get_palette(bmp);
-  const uint8_t mode = s_mode[wid - PLUGIN_WID_BASE];
-  if (mode == PLUGIN_ICON_MODE_AA) {   // the two edge levels follow the colours of this draw (theme, alarm highlight, night)
+  const uint8_t mode = s_mode[slot];
+  if (mode == PLUGIN_ICON_MODE_BG) {
+    for (uint8_t i = 0; i < PLUGIN_ICON_BG_PALETTE_LEN; i++) { pal[i].argb = PluginIcon_colourBg(i, stroke.argb, fill.argb, bg.argb); }
+  } else if (mode == PLUGIN_ICON_MODE_BG_COLOUR) {
+    if (s_pal_len[slot] >= 1) { pal[s_pal_len[slot] - 1].argb = bg.argb; }
+  } else if (mode == PLUGIN_ICON_MODE_AA) {   // the two edge levels follow the colours of this draw (theme, alarm highlight, night)
     for (uint8_t i = 0; i < PLUGIN_ICON_AA_PALETTE_LEN; i++) { pal[i].argb = PluginIcon_colourAA(i, stroke.argb, fill.argb, bg.argb); }
   } else if (mode != PLUGIN_ICON_MODE_COLOUR) {   // a colour image keeps its own colours
     for (uint8_t i = 0; i < PLUGIN_ICON_PALETTE_LEN; i++) { pal[i].argb = PluginIcon_colour(i, stroke.argb, fill.argb); }
   }
+}
+
+void Plugin_drawSilhouette(GContext *g, uint8_t wid, GPoint origin, GColor color) {
+  GBitmap *bmp = Plugin_icon(wid);
+  if (!bmp) { return; }
+  GColor *pal = gbitmap_get_palette(bmp);
+  GColor saved[16];
+  memcpy(saved, pal, sizeof(saved));   // a colour image's own colours are not rebuilt by the next draw: put them back
+  set_palette(bmp, wid - PLUGIN_WID_BASE, color, color, color);
+  for (uint8_t i = 0; i < 16; i++) { if ((pal[i].argb >> 6) != 0) { pal[i].argb = color.argb; } }   // every drawn colour, a colour image's too
+  GRect b = gbitmap_get_bounds(bmp);
+  graphics_context_set_compositing_mode(g, GCompOpSet);
+  graphics_draw_bitmap_in_rect(g, bmp, GRect(origin.x, origin.y, b.size.w, b.size.h));
+  memcpy(pal, saved, sizeof(saved));
+}
+
+void Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill, GColor bg) {
+  GBitmap *bmp = Plugin_icon(wid);
+  if (!bmp) { return; }
+  set_palette(bmp, wid - PLUGIN_WID_BASE, stroke, fill, bg);
   GRect b = gbitmap_get_bounds(bmp);
   graphics_context_set_compositing_mode(g, GCompOpSet);
   graphics_draw_bitmap_in_rect(g, bmp, GRect(origin.x, origin.y, b.size.w, b.size.h));

@@ -522,6 +522,36 @@ int main(void) {
     assert(PluginIcon_rleEncode(big, 92, 28, enc, sizeof(enc)) > 0);    // a flat strip fits the persist value
   }
 
+  {
+    // The background class of an icon stack's halo: mode 3 (6-byte palette, index 5) and mode 4 (the last palette entry).
+    assert(PLUGIN_ICON_BG_PALETTE_LEN == 6 && PLUGIN_ICON_BG_INDEX == 5);
+    assert(PluginIcon_validBg(46, 23, 6, 23 * 23) && !PluginIcon_validBg(46, 23, 5, 23 * 23) && !PluginIcon_validBg(46, 23, 3, 23 * 23));
+    assert(!PluginIcon_validAA(46, 23, 6, 23 * 23) && !PluginIcon_valid(46, 23, 6, 23 * 23));   // the older modes are unchanged
+    assert(PluginIcon_validColourBg(46, 23, 16, 23 * 23) && PluginIcon_validColourBg(46, 23, 2, 23 * 23) && !PluginIcon_validColourBg(46, 23, 17, 23 * 23));
+    // colours: indices 0..4 as the antialiased icon, 5 = the background colour of this draw, anything else clear
+    const uint8_t stroke = 0xC0, fill = 0xFF, bg = 0xEA;
+    for (uint8_t i = 0; i < 5; i++) { assert(PluginIcon_colourBg(i, stroke, fill, bg) == PluginIcon_colourAA(i, stroke, fill, bg)); }
+    assert(PluginIcon_colourBg(5, stroke, fill, bg) == bg && PluginIcon_colourBg(5, 0xC0, 0xFF, 0xD5) == 0xD5);
+    assert(PluginIcon_colourBg(6, stroke, fill, bg) == 0x00);
+    // records: distinct first bytes; index 5 only in the background form
+    uint8_t px[8] = { 0x05, 0x52, 0x34, 0x15, 0x50, 0x22, 0x01, 0x23 }, enc[64], dec[16], w = 0, h = 0, pal[16], pl;
+    assert(PluginIcon_aaEncode(px, 4, 4, enc, sizeof(enc)) == 0);   // aa refuses index 5
+    size_t n = PluginIcon_bgEncode(px, 4, 4, enc, sizeof(enc));
+    assert(n > 0 && enc[0] == PLUGIN_ICON_BG_MARK && enc[0] != PLUGIN_ICON_AA_MARK && enc[0] != PLUGIN_ICON_COLOUR_BG_MARK);
+    assert(PluginIcon_bgDecode(enc, n, &w, &h, dec) && w == 4 && h == 4 && memcmp(dec, px, 8) == 0);
+    assert(!PluginIcon_aaDecode(enc, n, &w, &h, dec) && !PluginIcon_colourDecode(enc, n, &w, &h, pal, &pl, dec));
+    enc[n - 1] = (uint8_t)((6 << 5) | 0);
+    assert(!PluginIcon_bgDecode(enc, n, &w, &h, dec));   // index 6 is invalid
+    uint8_t cpal[3] = { 0xF0, 0x00, 0xC0 };
+    uint8_t cpx[8] = { 0x01, 0x20, 0x12, 0x00, 0x22, 0x11, 0x00, 0x21 };
+    n = PluginIcon_colourBgEncode(cpx, 4, 4, cpal, 3, enc, sizeof(enc));
+    assert(n > 0 && enc[0] == PLUGIN_ICON_COLOUR_BG_MARK && enc[0] != PLUGIN_ICON_COLOUR_MARK);
+    assert(PluginIcon_colourBgDecode(enc, n, &w, &h, pal, &pl, dec) && w == 4 && pl == 3 && pal[2] == 0xC0 && memcmp(dec, cpx, 8) == 0);
+    assert(!PluginIcon_colourDecode(enc, n, &w, &h, pal, &pl, dec));   // a background record is no plain colour record
+    n = PluginIcon_colourEncode(cpx, 4, 4, cpal, 3, enc, sizeof(enc));
+    assert(!PluginIcon_colourBgDecode(enc, n, &w, &h, pal, &pl, dec));
+  }
+
   printf("PASS\n");
   return 0;
 }

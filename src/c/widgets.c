@@ -726,7 +726,7 @@ static void draw_icon_silhouette(GContext *g, const WidgetCtx *c, GRect box, GCo
     case ICON_BT_STATE: draw_bt_strokes(g, box, bt_connected(), color); break;
     case ICON_BT_OFF:   draw_bt_strokes(g, box, false, color); break;
     case ICON_BATTERY:  draw_battery_silhouette(g, box, color); break;
-    case ICON_PLUGIN:   Plugin_drawIcon(g, c->id, box.origin, color, color, color); break;
+    case ICON_PLUGIN:   Plugin_drawSilhouette(g, c->id, box.origin, color); break;
     default: {
       GDrawCommandImage *img = icon_image(d->icon);
       if (img) {

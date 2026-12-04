@@ -48,6 +48,8 @@ bool      Plugin_iconMissing(uint8_t wid);     // slot expecting a bitmap (hasIc
 #define PLUGIN_ICON_MODE_THEME  0
 #define PLUGIN_ICON_MODE_COLOUR 1
 #define PLUGIN_ICON_MODE_AA     2
+#define PLUGIN_ICON_MODE_BG        3   // an antialiased theme icon + the background class (6-byte palette, index 5): an icon stack's halo, plugin_slots.h
+#define PLUGIN_ICON_MODE_BG_COLOUR 4   // a colour image whose last palette entry is the background class
 void      Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, uint16_t paletteLen,
                          const uint8_t *pixels, uint16_t pixelLen, uint8_t mode);
 // Draw the slot's bitmap at `origin` with black -> stroke, white -> fill (clear stays clear); a colour image keeps its own colours;
@@ -56,4 +58,7 @@ void      Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *pale
 void      Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill, GColor bg);
 // The size Plugin_drawIcon draws at: the bitmap's own; until it has arrived a square box of placeholder_h (WL_ICON_H if 0).
 void      Plugin_iconSize(uint8_t wid, int placeholder_h, int *w, int *h);
+// The silhouette of the bitmap in one colour (every drawn pixel, a colour image's and a halo's too): what an icon-only widget's shadow draws at the
+// shadow offsets under the hands (widgets.c draw_icon_shadow); an icon stack's whole outline takes part like any icon.
+void      Plugin_drawSilhouette(GContext *g, uint8_t wid, GPoint origin, GColor color);
 void      Plugin_deinit(void);

@@ -79,7 +79,9 @@ export interface PluginSelection {
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
 // (GColor8: black, white, clear). A colour image (`colour`) carries the plugin's own 1..16 GColor8 palette
 // bytes (transparent entries 0x00, every other entry made opaque) and its indices unchanged.
-export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; colour?: boolean; aa?: boolean; inkFrac?: number; }
+export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; colour?: boolean; aa?: boolean; bg?: boolean; inkFrac?: number; }
+// `bg` (an icon stack with a halo, composeStack): the bitmap has the BACKGROUND class the watch fills with the colour behind the widget: index 5 of a
+// theme icon (palette of 6, antialiased levels allowed), the LAST palette entry of a colour image.
 
 // `icon` is the bitmap that accompanies the slot: the whole slot for an icon selection (value
 // ICON_MARK), or the extra icon of a value slot (the selection's iconProperty).
@@ -449,6 +451,9 @@ export function base64ToBytes(s: any): number[] | null {
 const ICON_PALETTE = [0xc0, 0xff, 0x00];
 // The antialiased icon's palette: + two placeholder entries (indices 3, 4 = 1/3, 2/3 ink); the watch computes their colours.
 const ICON_PALETTE_AA = [0xc0, 0xff, 0x00, 0xc0, 0xc0];
+// A stack's palette with the background class: + index 5 (a placeholder: the watch fills it with the colour behind the widget).
+const ICON_PALETTE_BG = [0xc0, 0xff, 0x00, 0xc0, 0xc0, 0xc0];
+export const STACK_BG_INDEX = 5;
 
 // Class of one GColor8 palette entry in Aika's palette: 2 = transparent (argb alpha 00),
 // 0 = dark opaque colour, 1 = light opaque colour (luma at or above the midpoint).
@@ -548,19 +553,25 @@ export function areaColour(idx: number[], pal: number[], w: number, h: number, n
 }
 // GColor8 per pixel (0 = clear) -> palette indices and a palette of at most 16 entries (clear included, last), the colours merged
 // by median cut when there are more.
-export function indexColours(colour: number[]): { idx: number[]; palette: number[] } {
+export const STACK_BG = 0x100;   // the background class in a GColor8 array (indexColours with `withBg`)
+// With `withBg` a pixel of STACK_BG gets the class: the LAST palette entry (placeholder byte 0xc0), after the colours and the clear entry; the
+// colours are merged into the 16 entries that are left.
+export function indexColours(colour: number[], withBg?: boolean): { idx: number[]; palette: number[] } {
+  const hasBg = !!withBg && colour.some((c) => c === STACK_BG);
+  const real = hasBg ? colour.map((c) => (c === STACK_BG ? 0 : c)) : colour;
   const hasClear = colour.some((c) => c === 0);
-  const rep = reduceColours(colour, hasClear ? 15 : 16);
+  const rep = reduceColours(real, 16 - (hasClear ? 1 : 0) - (hasBg ? 1 : 0));
   const palette: number[] = [], index: { [c: number]: number } = {};
-  colour.forEach((c) => {
+  real.forEach((c) => {
     if (c === 0) { return; }
     const r = rep[c];
     if (index[r] === undefined) { index[r] = palette.length; palette.push(r); }
   });
-  let clearIdx = -1;
+  let clearIdx = -1, bgIdx = -1;
   if (hasClear) { clearIdx = palette.length; palette.push(0x00); }
+  if (hasBg) { bgIdx = palette.length; palette.push(0xc0); }
   if (palette.length === 0) { palette.push(0x00); clearIdx = 0; }
-  return { idx: colour.map((c) => (c === 0 ? clearIdx : index[rep[c]])), palette: palette };
+  return { idx: colour.map((c) => (c === STACK_BG ? bgIdx : (c === 0 ? clearIdx : index[rep[c]]))), palette: palette };
 }
 // Median cut of the opaque GColor8 values of `colour` (weighted by use) into at most `k` groups; map: colour -> its
 // group's weighted mean (a GColor8 byte).
@@ -817,27 +828,50 @@ export function composeStack(icons: PluginIcon[], dir: 'r' | 'c', maxLen: number
   const cross = Math.max.apply(null, use.map((ic) => (row ? ic.height : ic.width)));
   const w = row ? off.len : cross, h = row ? cross : off.len;
   const colour = use.some((ic) => !!ic.colour);
+  const CLEAR = colour ? 0 : 2, BG = colour ? STACK_BG : STACK_BG_INDEX;
   const out: number[] = [];
-  for (let i = 0; i < w * h; i++) { out.push(colour ? 0 : 2); }   // clear
+  for (let i = 0; i < w * h; i++) { out.push(CLEAR); }
   for (let k = use.length - 1; k >= 0; k--) {   // the last first: the earlier icons cover it
     const ic = use[k], src = unpackIdx(ic.pixels, ic.width, ic.height);
     const ox = row ? off.pos[k] : Math.floor((w - ic.width) / 2), oy = row ? Math.floor((h - ic.height) / 2) : off.pos[k];
+    // the icon's drawn pixels (strip coordinates -> the colour or class to paint)
+    const drawn: number[] = [];   // per icon pixel: the value to paint, or CLEAR
+    for (let i = 0; i < src.length; i++) {
+      if (colour) { const c = stackColour(ic, src[i]); drawn.push(c !== 0 && ((c >> 6) & 3) !== 0 ? c : 0); }
+      else { drawn.push(src[i] === 2 ? 2 : src[i]); }
+    }
+    // The halo: the 1 px ring (8 neighbours) around the drawn pixels, in the background class, over what is already there (the icons
+    // below) and nowhere else; the icon's own pixels and the icons above (drawn later) cover it.
+    for (let y = -1; y <= ic.height; y++) {
+      for (let x = -1; x <= ic.width; x++) {
+        const inside = x >= 0 && y >= 0 && x < ic.width && y < ic.height;
+        if (inside && drawn[y * ic.width + x] !== CLEAR) { continue; }
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, ny = y + dy;
+            if (nx >= 0 && ny >= 0 && nx < ic.width && ny < ic.height && drawn[ny * ic.width + nx] !== CLEAR) { near = true; break; }
+          }
+        }
+        const gx = ox + x, gy = oy + y;
+        if (near && gx >= 0 && gy >= 0 && gx < w && gy < h && out[gy * w + gx] !== CLEAR) { out[gy * w + gx] = BG; }
+      }
+    }
     for (let y = 0; y < ic.height; y++) {
       for (let x = 0; x < ic.width; x++) {
-        const v = src[y * ic.width + x];
-        if (colour) {
-          const c = stackColour(ic, v);
-          if (c !== 0 && ((c >> 6) & 3) !== 0) { out[(oy + y) * w + ox + x] = c; }
-        } else if (v !== 2) {
-          out[(oy + y) * w + ox + x] = v;
-        }
+        const v = drawn[y * ic.width + x];
+        if (v !== CLEAR) { out[(oy + y) * w + ox + x] = v; }
       }
     }
   }
+  const halo = out.some((v) => v === BG);
   let res: PluginIcon;
   if (colour) {
-    const r = indexColours(out);
+    const r = indexColours(out, true);
     res = { width: w, height: h, palette: r.palette, pixels: packIdx(r.idx, w, h, 0), colour: true };
+    if (halo) { res.bg = true; }
+  } else if (halo) {
+    res = { width: w, height: h, palette: ICON_PALETTE_BG.slice(), pixels: packIdx(out, w, h, 2), bg: true };
   } else {
     res = { width: w, height: h, palette: ICON_PALETTE.slice(), pixels: packIdx(out, w, h, 2) };
     if (out.some((v) => v === 3 || v === 4)) { res.palette = ICON_PALETTE_AA.slice(); res.aa = true; }
@@ -877,18 +911,18 @@ export function stackResult(slot: number, sel: PluginSelection, envelope: any): 
 }
 
 // The icon AppMessage of one slot (own message: ~290 bytes of byte arrays, up to ~1.1 KB for a 46 x 46 image). A colour image
-// adds PluginIconColor = 1 (its palette is its own, 1..16 bytes); an antialiased icon PluginIconColor = 2 (5-byte palette: the last two are
+// adds PluginIconColor = 1 (its palette is its own, 1..16 bytes); an icon stack with a halo (`bg`) PluginIconColor = 3 (theme icon, 6-byte palette, index 5 = the background) or 4 (colour, the last palette entry = the background); an antialiased icon PluginIconColor = 2 (5-byte palette: the last two are
 // placeholders, the watch blends the ink toward the background); a plain theme icon has no such key.
 export function buildIconMessage(slot: number, icon: PluginIcon): Record<string, any> {
   const m: Record<string, any> = { PluginIconSlot: slot, PluginIconWidth: icon.width, PluginIconHeight: icon.height,
     PluginIconPalette: icon.palette, PluginIconPixels: icon.pixels };
-  if (icon.colour) { m.PluginIconColor = 1; } else if (icon.aa) { m.PluginIconColor = 2; }
+  if (icon.bg) { m.PluginIconColor = icon.colour ? 4 : 3; } else if (icon.colour) { m.PluginIconColor = 1; } else if (icon.aa) { m.PluginIconColor = 2; }
   return m;
 }
 
 // A cheap identity of an icon for the unchanged-bitmap check.
 export function iconKey(icon: PluginIcon): string {
-  return (icon.colour ? 'c' : (icon.aa ? 'a' : '')) + icon.width + 'x' + icon.height + ':' + icon.palette.join(',') + ':' + icon.pixels.join(',');
+  return (icon.colour ? 'c' : (icon.aa ? 'a' : '')) + (icon.bg ? 'b' : '') + icon.width + 'x' + icon.height + ':' + icon.palette.join(',') + ':' + icon.pixels.join(',');
 }
 
 // The icon messages to send now: one per result with an icon whose key differs from

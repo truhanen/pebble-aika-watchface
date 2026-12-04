@@ -179,3 +179,27 @@ size_t PluginIcon_colourEncode(const uint8_t *pixels, uint8_t w, uint8_t h, cons
 // pads zeroed). True iff the record is well formed and decodes to exactly w * h pixels.
 bool PluginIcon_colourDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t *h, uint8_t *palette,
                              uint8_t *paletteLen, uint8_t *pixels);
+
+/***** icons with a background class: an icon stack's halo *****/
+// A stack of overlapping icons carries a 1 px ring of the widget's BACKGROUND colour around each icon where it covers another one
+// (plugins_parse.ts composeStack). The phone does not know that colour, so such a bitmap has an explicit background class that the
+// watch fills at draw time with the colour behind the widget (the same `bg` as the antialiased blends):
+//   PluginIconColor 3: a theme icon with the antialiased levels AND the class: palette exactly 6 bytes (indices 0 black, 1 white,
+//     2 clear, 3 / 4 the blend placeholders, 5 = BACKGROUND; the byte of index 5 is a placeholder).
+//   PluginIconColor 4: a colour image whose LAST palette entry (palette 1..16 bytes) is the BACKGROUND class (its byte is a placeholder).
+// Icons without a halo keep the older modes (1, 2, none).
+#define PLUGIN_ICON_BG_PALETTE_LEN 6
+#define PLUGIN_ICON_BG_INDEX       5
+#define PLUGIN_ICON_BG_MARK        0x81   // first byte of the persist record of mode 3: [0x81][w][h][runs] as the antialiased record, index 0..5
+#define PLUGIN_ICON_COLOUR_BG_MARK 0x82   // of mode 4: [0x82][w][h][palLen][palette][runs] as the colour record
+
+bool PluginIcon_validBg(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen);         // mode 3
+bool PluginIcon_validColourBg(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen);   // mode 4: as PluginIcon_validColour
+// The colour of palette index `idx` of a mode 3 icon: as PluginIcon_colourAA, and index 5 = `bg`.
+uint8_t PluginIcon_colourBg(uint8_t idx, uint8_t stroke, uint8_t fill, uint8_t bg);
+size_t PluginIcon_bgEncode(const uint8_t *pixels, uint8_t w, uint8_t h, uint8_t *out, size_t cap);   // as aaEncode, index 0..5
+bool PluginIcon_bgDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t *h, uint8_t *pixels);
+size_t PluginIcon_colourBgEncode(const uint8_t *pixels, uint8_t w, uint8_t h, const uint8_t *palette, uint8_t paletteLen,
+                                 uint8_t *out, size_t cap);   // as colourEncode with the first byte 0x82
+bool PluginIcon_colourBgDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t *h, uint8_t *palette,
+                               uint8_t *paletteLen, uint8_t *pixels);

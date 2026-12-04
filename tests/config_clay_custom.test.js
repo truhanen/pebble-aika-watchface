@@ -561,7 +561,7 @@ const fresh = (set) => {
 test('hand presets: each select derives on its own from the sliders (match, else Custom)', () => {
   const d = render([]);
   assert.strictEqual(d.byId['hand-width-preset'].value, 'xbold');
-  assert.strictEqual(d.byId['hand-length-preset'].value, 'standard');
+  assert.strictEqual(d.byId['hand-length-preset'].value, 'default');
   const w = fresh({ SettingHourWidthPct: 70, SettingMinuteWidthPct: 60, SettingHourLengthPct: 85 });
   assert.strictEqual(w.byId['hand-width-preset'].value, 'bold');
   assert.strictEqual(w.byId['hand-length-preset'].value, 'custom');

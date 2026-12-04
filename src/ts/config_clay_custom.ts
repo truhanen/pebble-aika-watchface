@@ -120,7 +120,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   const HAND_LENGTH_PRESETS: { [k: string]: number[] } = {
     tiny: [45, 45],   // the clock spans about half the screen width (minute tip ~48 px of 100)
     short: [70, 80],
-    standard: [100, 100],
+    default: [100, 100],
     longhour: [130, 100],
   };
   function selValue(id: string): string {

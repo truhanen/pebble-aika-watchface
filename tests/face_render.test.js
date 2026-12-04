@@ -264,14 +264,13 @@ test('frHighlightBox: the value box padded by 3, icon box for an icon-only widge
   assert.deepStrictEqual(fr.frHighlightBox(edge), { x: 5, y: 5, w: 190, h: 218 });
 });
 
-test('frHighlightBox: a header joins the box (union with the header box, same pad and clamp)', () => {
+test('frHighlightBox: a header does not change the box (value box padded by 3; the header is only drawn above it)', () => {
   const slots = [row(2, 'unit', 31, { header: { parts: ['cat'], font: 0 }, alarm: alm({ highlight: true }) })];
   const it = colOf(slots, true).items[0], p = it.placed, b = fr.frHighlightBox(it);
   assert.ok(p.hasHead && it.headText !== '');
-  const x0 = Math.max(5, Math.min(p.valueX, p.headX) - 3), y0 = Math.max(5, Math.min(p.valueY, p.headY) - 3);
-  const x1 = Math.min(195, Math.max(p.valueX + p.valueW, p.headX + p.headW) + 3), y1 = Math.min(223, Math.max(p.valueY + p.valueH, p.headY + p.headH) + 3);
+  const x0 = Math.max(5, p.valueX - 3), y0 = Math.max(5, p.valueY - 3);
+  const x1 = Math.min(195, p.valueX + p.valueW + 3), y1 = Math.min(223, p.valueY + p.valueH + 3);
   assert.deepStrictEqual(b, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-  assert.ok(b.y <= p.headY, 'the box reaches the header top');
 });
 
 test('frBorderOn: only while simulating and when an alarm row has the border signal', () => {

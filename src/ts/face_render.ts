@@ -270,12 +270,7 @@ export function frHighlightBox(it: FrItem): FrBox | null {
   if (it.fv.value !== '' && p.valueW > 0) { x = p.valueX; y = p.valueY; w = p.valueW; h = p.valueH; }
   else if (p.iconW > 0) { x = p.iconX; y = p.iconY; w = p.iconW; h = p.iconH; }
   else { return null; }
-  let x0 = x, y0 = y, x1 = x + w, y1 = y + h;
-  if (p.hasHead && it.headText !== '') {   // the header is inside the box too (wl_highlight_rect)
-    x0 = Math.min(x0, p.headX); y0 = Math.min(y0, p.headY);
-    x1 = Math.max(x1, p.headX + p.headW); y1 = Math.max(y1, p.headY + p.headH);
-  }
-  x0 -= FR_HL_PAD; y0 -= FR_HL_PAD; x1 += FR_HL_PAD; y1 += FR_HL_PAD;
+  let x0 = x - FR_HL_PAD, y0 = y - FR_HL_PAD, x1 = x + w + FR_HL_PAD, y1 = y + h + FR_HL_PAD;
   if (x0 < FL_STRIP_W) { x0 = FL_STRIP_W; }
   if (y0 < FL_STRIP_W) { y0 = FL_STRIP_W; }
   if (x1 > FL_SCREEN_W - FL_STRIP_W) { x1 = FL_SCREEN_W - FL_STRIP_W; }

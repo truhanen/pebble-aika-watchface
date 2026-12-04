@@ -78,7 +78,7 @@ export interface PluginSelection {
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
 // (GColor8: black, white, clear). A colour image (`colour`) carries the plugin's own 1..16 GColor8 palette
 // bytes (transparent entries 0x00, every other entry made opaque) and its indices unchanged.
-export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; colour?: boolean; }
+export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; colour?: boolean; inkFrac?: number; }
 
 // `icon` is the bitmap that accompanies the slot: the whole slot for an icon selection (value
 // ICON_MARK), or the extra icon of a value slot (the selection's iconProperty).
@@ -192,6 +192,11 @@ export interface SelectionGroup {
   icons: boolean;         // some slot of the group shows an icon (icon selection or iconProperty): subscribe with iconPixelSize
 }
 
+// The iconPixelSize asked of the plugin for a selection's icon / image: its stored `px` (24..46), else 23.
+export function requestedIconPx(s: PluginSelection): number {
+  return (s.px && s.px > ICON_PIXEL_SIZE && s.px <= ICON_PIXEL_SIZE_LARGE) ? s.px : ICON_PIXEL_SIZE;
+}
+
 export function groupSelections(sels: (PluginSelection | null)[]): SelectionGroup[] {
   const groups: SelectionGroup[] = [];
   const byKey: Record<string, SelectionGroup> = {};
@@ -199,7 +204,7 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
     const s = sels[i];
     if (!s) { continue; }
     const hasIcon = s.shape === 'icon' || s.shape === 'image' || !!s.iconProperty;
-    const px = (hasIcon && s.px && s.px > ICON_PIXEL_SIZE && s.px <= ICON_PIXEL_SIZE_LARGE) ? s.px : ICON_PIXEL_SIZE;
+    const px = hasIcon ? requestedIconPx(s) : ICON_PIXEL_SIZE;
     const key = (s.plugin || '') + '|' + s.category + '|' + s.item + '|' + px;
     let g = byKey[key];
     if (!g) {
@@ -445,6 +450,76 @@ function paletteClass(c: number): number {
   return luma < 127.5 ? 0 : 1;
 }
 
+// The single scaling step of an icon / image READING: the bitmap (already trimmed to its drawn pixels, 4bpp indices, rows
+// of ceil(w/2) bytes, high nibble first) is resampled by nearest neighbour to `target` px high, aspect kept; a width over
+// MAX_READING_W is fitted to that width instead. A bitmap already `target` high (or no target) is returned untouched.
+// The watch draws the result at its own size, so this is the only resampling a plugin's raster ever gets.
+export const MAX_READING_W = 64;   // = WL_PLUGIN_ICON_MAX_W
+export function fitHeight(pixels: number[], w: number, h: number, target?: number): { pixels: number[]; w: number; h: number } {
+  if (!target || target < 1 || h === target) { return { pixels: pixels, w: w, h: h }; }
+  let nh = target, nw = Math.max(1, Math.floor((w * target + Math.floor(h / 2)) / h));
+  if (nw > MAX_READING_W) { nw = MAX_READING_W; nh = Math.max(1, Math.floor((h * nw + Math.floor(w / 2)) / w)); }
+  const ss = Math.ceil(w / 2), ds = Math.ceil(nw / 2);
+  const out: number[] = [];
+  for (let y = 0; y < nh; y++) {
+    const sy = Math.floor(y * h / nh);
+    for (let b = 0; b < ds; b++) {
+      const at = (x: number) => {
+        if (x >= nw) { return 0; }   // the pad nibble of an odd width is 0
+        const sx = Math.floor(x * w / nw), byte = pixels[sy * ss + (sx >> 1)];
+        return (sx & 1) ? (byte & 0x0f) : (byte >> 4);
+      };
+      out.push((at(b * 2) << 4) | at(b * 2 + 1));
+    }
+  }
+  return { pixels: out, w: nw, h: nh };
+}
+
+// What the phone learns about a reading's glyph so the next request can be sharper: the drawn (trimmed) height as a
+// fraction of the bitmap the plugin returned. A glyph filling half its box is rendered at 2x the wanted size and then
+// reduced once, instead of a small raster being enlarged. Persisted per (plugin, category, item, property).
+export const INK_FRAC_KEY = 'plugin_icon_ink';
+export function inkKey(s: PluginSelection): string { return (s.plugin || '') + '|' + s.category + '|' + s.item + '|' + s.property; }
+// The iconPixelSize to ask for so the trimmed glyph comes out `target` high: round(target / frac), target..46.
+export function oversizedPx(target: number, frac?: number): number {
+  if (!frac || !(frac > 0) || frac > 1) { return target; }
+  const px = Math.round(target / frac);
+  return px < target ? target : (px > ICON_PIXEL_SIZE_LARGE ? ICON_PIXEL_SIZE_LARGE : px);
+}
+// The size a group is subscribed at: the target, or (a group of icon / image readings only: an iconProperty icon is drawn at
+// its own size and must not grow) the largest oversized request of its readings. `fracs`: the learned map.
+export function groupRequestPx(g: SelectionGroup, sels: (PluginSelection | null)[], fracs: Record<string, number>): number {
+  let px = g.iconPx;
+  for (let i = 0; i < g.slots.length; i++) {
+    const sl = sels[g.slots[i]];
+    if (!sl) { continue; }
+    if (sl.shape !== 'icon' && sl.shape !== 'image') { return g.iconPx; }
+    const o = oversizedPx(g.iconPx, fracs[inkKey(sl)]);
+    if (o > px) { px = o; }
+  }
+  return px;
+}
+// The learned map (JSON text) updated with `frac` for `key`; null when unchanged.
+export function learnInk(json: string | null, key: string, frac: number): string | null {
+  let m: Record<string, number> = {};
+  try { const o = JSON.parse(json || '{}'); if (o && typeof o === 'object') { m = o; } } catch (e) { m = {}; }
+  const f = Math.round(frac * 100) / 100;
+  if (!(f > 0) || f > 1 || m[key] === f) { return null; }
+  m[key] = f;
+  return JSON.stringify(m);
+}
+
+// The trimmed bitmap of a reading, resampled once to the target height `px` (none: left at its cropped size); `inkFrac` =
+// trimmed height / the plugin's bitmap height `boxH` (only when something was drawn).
+function finishReading(ic: PluginIcon, boxH: number, drawn: boolean, px?: number): PluginIcon {
+  const frac = drawn ? ic.height / boxH : undefined;
+  const r = fitHeight(ic.pixels, ic.width, ic.height, px);
+  const out: PluginIcon = { width: r.w, height: r.h, palette: ic.palette, pixels: r.pixels };
+  if (ic.colour) { out.colour = true; }
+  if (frac !== undefined && px) { out.inkFrac = frac; }
+  return out;
+}
+
 // An envelope icon `{pixels, palette, width, height}` (base64 strings) -> PluginIcon, or
 // null when missing, undecodable, oversized or too short for width x height.
 // The plugin spec allows 1..16 palette entries (a monochrome glyph is typically 2: transparent
@@ -455,17 +530,19 @@ function paletteClass(c: number): number {
 // the theme stroke colour whichever it was.
 // `image` (a picture, the `image` shape): NOT reduced to three colours: the plugin's own palette and
 // indices go through (see decodeImage), flagged `colour` so the watch draws it in those colours.
-export function decodeIcon(raw: any, image?: boolean): PluginIcon | null {
-  if (image) { return decodeImage(raw); }
+// `target` (an icon / image reading's target height): the trimmed bitmap is resampled once to that height (fitHeight) and the
+// result carries `inkFrac`; without it the cropped bitmap is kept at its own size.
+export function decodeIcon(raw: any, image?: boolean, target?: number): PluginIcon | null {
+  if (image) { return decodeImage(raw, target); }
   if (!raw || typeof raw !== 'object') { return null; }
   const w = raw.width, h = raw.height;
   if (typeof w !== 'number' || typeof h !== 'number' || w < 1 || h < 1 || w > MAX_ICON_DIM
       || h > MAX_ICON_DIM || Math.floor(w) !== w || Math.floor(h) !== h) { return null; }
-  const pixels = base64ToBytes(raw.pixels), palette = base64ToBytes(raw.palette);
-  if (!pixels || !palette || palette.length < 1 || palette.length > 16) { return null; }
+  const pixels0 = base64ToBytes(raw.pixels), palette = base64ToBytes(raw.palette);
+  if (!pixels0 || !palette || palette.length < 1 || palette.length > 16) { return null; }
+  if (pixels0.length < h * Math.ceil(w / 2)) { return null; }
+  const pixels = pixels0;
   const stride = Math.ceil(w / 2);
-  const need = h * stride;
-  if (pixels.length < need) { return null; }
   const cls = (idx: number) => (idx < palette.length ? paletteClass(palette[idx]) : 2);
   let seenInk = false, seenFill = false;
   for (let y = 0; y < h; y++) {
@@ -493,7 +570,8 @@ export function decodeIcon(raw: any, image?: boolean): PluginIcon | null {
       }
     }
   }
-  if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }   // nothing drawn: keep the whole (clear) box
+  const drawn = x1 >= 0;
+  if (!drawn) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }   // nothing drawn: keep the whole (clear) box
   const cw = x1 - x0 + 1, ch = y1 - y0 + 1, cs = Math.ceil(cw / 2);
   const out: number[] = [];
   for (let y = 0; y < ch; y++) {
@@ -504,22 +582,23 @@ export function decodeIcon(raw: any, image?: boolean): PluginIcon | null {
       out.push((hi << 4) | lo);
     }
   }
-  return { width: cw, height: ch, palette: ICON_PALETTE.slice(), pixels: out };
+  return finishReading({ width: cw, height: ch, palette: ICON_PALETTE.slice(), pixels: out }, h, drawn, target);
 }
 
 // A colour image `{pixels, palette, width, height}` -> PluginIcon with `colour`: the palette is the plugin's own (1..16 GColor8
 // bytes; a transparent entry -> 0x00, a partly transparent or opaque one -> opaque), the 4bpp indices are kept as they are
 // (an index past the palette is clear on the watch). Cropped to the drawn pixels like an icon; nothing drawn keeps the whole box.
 // Null when missing, undecodable, oversized, a palette outside 1..16 or too few pixel bytes.
-export function decodeImage(raw: any): PluginIcon | null {
+export function decodeImage(raw: any, target?: number): PluginIcon | null {
   if (!raw || typeof raw !== 'object') { return null; }
   const w = raw.width, h = raw.height;
   if (typeof w !== 'number' || typeof h !== 'number' || w < 1 || h < 1 || w > MAX_ICON_DIM
       || h > MAX_ICON_DIM || Math.floor(w) !== w || Math.floor(h) !== h) { return null; }
-  const pixels = base64ToBytes(raw.pixels), palette = base64ToBytes(raw.palette);
-  if (!pixels || !palette || palette.length < 1 || palette.length > 16) { return null; }
+  const pixels0 = base64ToBytes(raw.pixels), palette = base64ToBytes(raw.palette);
+  if (!pixels0 || !palette || palette.length < 1 || palette.length > 16) { return null; }
+  if (pixels0.length < h * Math.ceil(w / 2)) { return null; }
+  const pixels = pixels0;
   const stride = Math.ceil(w / 2);
-  if (pixels.length < h * stride) { return null; }
   const pal = palette.map((c) => (((c >> 6) & 3) === 0 ? 0x00 : (c | 0xc0)));
   const idxAt = (x: number, y: number) => { const b = pixels[y * stride + (x >> 1)]; return (x & 1) ? (b & 0x0f) : (b >> 4); };
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -532,7 +611,8 @@ export function decodeImage(raw: any): PluginIcon | null {
       }
     }
   }
-  if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+  const drawn = x1 >= 0;
+  if (!drawn) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
   const cw = x1 - x0 + 1, ch = y1 - y0 + 1, cs = Math.ceil(cw / 2);
   const out: number[] = [];
   for (let y = 0; y < ch; y++) {
@@ -541,7 +621,7 @@ export function decodeImage(raw: any): PluginIcon | null {
       out.push((idxAt(xa, y0 + y) << 4) | (xa + 1 <= x1 ? idxAt(xa + 1, y0 + y) : 0));   // the pad nibble of an odd width is 0
     }
   }
-  return { width: cw, height: ch, palette: pal, pixels: out, colour: true };
+  return finishReading({ width: cw, height: ch, palette: pal, pixels: out, colour: true }, h, drawn, target);
 }
 
 // The icon AppMessage of one slot (own message: ~290 bytes of byte arrays, up to ~1.1 KB for a 46 x 46 image). A colour image
@@ -722,7 +802,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
   }
   if (sel.shape === 'icon' || sel.shape === 'image') {
     const isImage = sel.shape === 'image';
-    const icon = decodeIcon(prop ? (isImage ? (prop as any).image : (prop as any).icon) : undefined, isImage);
+    const icon = decodeIcon(prop ? (isImage ? (prop as any).image : (prop as any).icon) : undefined, isImage, requestedIconPx(sel));
     return icon ? { slot: slot, value: ICON_MARK, unit: '', icon: icon } : noData(slot);
   }
   if (sel.shape === 'b') {

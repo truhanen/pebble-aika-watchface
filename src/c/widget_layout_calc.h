@@ -180,16 +180,10 @@ int wl_icon_coord(int v, int v_min, int origin, WlIconScale s);
 // Box width in px of an icon whose raw width is raw_w under the scale (rounded up).
 int wl_icon_width_px(int raw_w, int raw_per_px, int stroke, WlIconScale s);
 
-// A plugin icon / image READING (the value is the bitmap) is drawn at the font's digit ink height, so it
-// fits the text beside it: wl_plugin_icon_h gives that height (at least WL_ICON_H, the native icons' height,
-// at most WL_PLUGIN_ICON_MAX_H = the largest bitmap the phone sends). The phone asks for the same height
-// (config_widget_dialog.ts readingIconPx); the watch scales a bitmap of another size to it by nearest
-// neighbour, keeping the aspect (wl_plugin_icon_fit), so a plugin that ignores the requested size still fits.
+// The size the phone is asked to render a plugin icon / image READING at (the value is the bitmap): the font's digit
+// ink height, at least WL_ICON_H (the native icons' height), at most WL_PLUGIN_ICON_MAX_H = the largest bitmap the
+// phone sends (config_widget_dialog.ts readingIconPx asks for the same). The watch never scales the bitmap: it is
+// drawn at the size it arrives in (the phone resamples a plugin that ignored the size once, then crops the margins);
+// this height is only the placeholder box before it arrives.
 #define WL_PLUGIN_ICON_MAX_H 46
-#define WL_PLUGIN_ICON_MAX_W 64
 int wl_plugin_icon_h(int digit_h);
-// The drawn size of a w x h bitmap fitted to `target` px high: width = w * target / h rounded; a result wider
-// than WL_PLUGIN_ICON_MAX_W is fitted to that width instead. Both outputs are >= 1.
-void wl_plugin_icon_fit(int w, int h, int target, int *out_w, int *out_h);
-// The source pixel (0..src_dim-1) that destination pixel `dst` (0..dst_dim-1) takes: floor(dst * src_dim / dst_dim).
-int wl_plugin_icon_src(int dst, int dst_dim, int src_dim);

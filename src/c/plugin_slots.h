@@ -97,8 +97,8 @@ PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index);
 
 /***** icons: 4bpp palette-indexed bitmaps (the plugin `icon` shape) *****/
 // Largest icon the phone sends: iconPixelSize is the widget's font height, 23 (WL_ICON_H) .. 46 square for an
-// icon / image reading (the watch scales whatever arrives to it, widget_layout_calc.h wl_plugin_icon_fit), 23 or
-// 46 for an icon beside a value; rows of ceil(w/2) bytes.
+// icon / image reading (the phone resamples a plugin that ignores it once, then crops; the watch draws the bitmap as
+// it arrives), 23 or 46 for an icon beside a value; rows of ceil(w/2) bytes.
 #define PLUGIN_ICON_MAX_DIM    46
 #define PLUGIN_ICON_MAX_PIXELS (PLUGIN_ICON_MAX_DIM * ((PLUGIN_ICON_MAX_DIM + 1) / 2))   // 1058
 #define PLUGIN_ICON_PALETTE_LEN 3     // GColor8: black, white, clear (palette index 0, 1, 2)

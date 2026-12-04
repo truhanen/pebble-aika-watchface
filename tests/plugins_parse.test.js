@@ -513,8 +513,74 @@ test('resultFor: an image selection reads properties[name].image and sends it as
   const sel = P.normalizeSelection({ plugin: 'p', category: 'c', item: 'i', property: 'app_icon', shape: 'image' });
   const res = P.resultFor(3, sel, env);
   assert.deepStrictEqual([res.slot, res.value], [3, P.ICON_MARK]);
-  assert.deepStrictEqual(unpack(res.icon.pixels, 2, 2), [1, 2, 2, 1]);
+  assert.deepStrictEqual([res.icon.width, res.icon.height], [23, 23], 'resampled once to the target height (23)');
+  assert.strictEqual(res.icon.inkFrac, 1);
   assert.deepStrictEqual([res.icon.colour, res.icon.palette], [true, [0x00, 0xc0, 0xff]]);
   const iconSel = P.normalizeSelection({ plugin: 'p', category: 'c', item: 'i', property: 'app_icon', shape: 'icon' });
   assert.notStrictEqual(P.resultFor(3, iconSel, env).value, P.ICON_MARK, 'an icon selection does not read the image');
+});
+
+test('reading resample: no target keeps the cropped size; a trimmed bitmap already target high is untouched', () => {
+  const idx = Array(16).fill(0); idx[5] = 1; idx[6] = 1;
+  const raw = { pixels: b64(pack(idx, 4, 4)), palette: b64([0x00, 0xc0]), width: 4, height: 4 };
+  const r = P.decodeIcon(raw);
+  assert.deepStrictEqual([r.width, r.height], [2, 1]);
+  assert.strictEqual(r.inkFrac, undefined, 'no target: nothing learned');
+  const same = P.decodeIcon(raw, false, 1);
+  assert.deepStrictEqual([same.width, same.height, same.pixels], [2, 1, r.pixels]);
+  const pk = pack([1, 2, 3, 0], 2, 2);
+  assert.deepStrictEqual(P.fitHeight(pk, 2, 2, 2), { pixels: pk, w: 2, h: 2 });
+  assert.deepStrictEqual(P.fitHeight(pk, 2, 2, undefined).w, 2);
+});
+
+test('reading resample: trim first, then one nearest-neighbour step to the target height, aspect kept', () => {
+  const up = P.fitHeight(pack([1, 2, 3, 0], 2, 2), 2, 2, 4);
+  assert.deepStrictEqual([up.w, up.h], [4, 4]);
+  assert.deepStrictEqual(unpack(up.pixels, 4, 4), [1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 0, 0, 3, 3, 0, 0]);
+  const dn = P.fitHeight(pack([1, 2, 3, 4, 5, 6, 7, 8, 9], 3, 3), 3, 3, 2);
+  assert.deepStrictEqual(unpack(dn.pixels, 2, 2), [1, 2, 4, 5]);
+  const wide = P.fitHeight(pack([1, 1, 1, 1, 1, 1, 1, 1], 4, 2), 4, 2, 8);
+  assert.deepStrictEqual([wide.w, wide.h], [16, 8]);
+  const capped = P.fitHeight(pack(Array(46).fill(1), 46, 1), 46, 1, 46);
+  assert.deepStrictEqual([capped.w, capped.h], [64, 1], 'too wide: fitted to the 64 px width cap');
+  const odd = P.fitHeight(pack([1, 1, 1, 1, 1, 1, 1, 1, 1], 3, 3), 3, 3, 5);
+  assert.deepStrictEqual([odd.w, odd.h, odd.pixels.length], [5, 5, 15]);
+  assert.strictEqual(odd.pixels[2] & 15, 0, 'pad nibble');
+  // 8 x 8 box, ink 2 x 2 at (3,3): trimmed first (2 x 2), then doubled to 6 high; learned fraction 2 / 8
+  const idx = Array(64).fill(0); [27, 28, 35, 36].forEach((i) => { idx[i] = 1; });
+  const raw = { pixels: b64(pack(idx, 8, 8)), palette: b64([0x00, 0xc0]), width: 8, height: 8 };
+  const ic = P.decodeIcon(raw, false, 6);
+  assert.deepStrictEqual([ic.width, ic.height, ic.inkFrac], [6, 6, 0.25]);
+  assert.ok(unpack(ic.pixels, 6, 6).every((v) => v === 0), 'all ink');
+  const rawc = { pixels: b64(pack(idx, 8, 8)), palette: b64([0x00, 0xf0]), width: 8, height: 8 };
+  const im = P.decodeIcon(rawc, true, 6);
+  assert.deepStrictEqual([im.width, im.height, im.colour, im.inkFrac], [6, 6, true, 0.25]);
+  // an icon beside a value (resultFor with iconProperty) is only cropped
+  assert.strictEqual(P.decodeIcon(raw, false, undefined).height, 2);
+});
+
+test('ink fraction: the request is target / fraction clamped to target..46, learned per reading; groups with other icons stay at target', () => {
+  assert.strictEqual(P.oversizedPx(23, undefined), 23);
+  assert.strictEqual(P.oversizedPx(23, 0.5), 46);
+  assert.strictEqual(P.oversizedPx(23, 0.75), 31);
+  assert.strictEqual(P.oversizedPx(30, 0.25), 46, 'capped at 46');
+  assert.strictEqual(P.oversizedPx(23, 1), 23);
+  assert.strictEqual(P.requestedIconPx(Object.assign({}, ICON_SEL, { px: 30 })), 30);
+  assert.strictEqual(P.requestedIconPx(Object.assign({}, ICON_SEL, { px: undefined })), 23);
+  const sel = Object.assign({}, ICON_SEL, { px: 30 });
+  const key = P.inkKey(sel);
+  const j = P.learnInk(null, key, 0.6);
+  assert.deepStrictEqual(JSON.parse(j), { [key]: 0.6 });
+  assert.strictEqual(P.learnInk(j, key, 0.6), null, 'unchanged');
+  assert.strictEqual(P.learnInk(j, key, 0), null);
+  const sels = [sel];
+  const g = P.groupSelections(sels)[0];
+  assert.strictEqual(g.iconPx, 30, 'the group / slot identity stays the target');
+  assert.strictEqual(P.groupRequestPx(g, sels, {}), 30);
+  assert.strictEqual(P.groupRequestPx(g, sels, { [key]: 0.6 }), 46);
+  const val = { category: 'weather', item: 'location', property: 'temperature', iconProperty: 'icon', px: 46 };
+  const g2 = P.groupSelections([val, Object.assign({}, ICON_SEL, { px: 46 })])[0];
+  assert.strictEqual(P.groupRequestPx(g2, [val, Object.assign({}, ICON_SEL, { px: 46 })], { [key]: 0.5 }), g2.iconPx);
+  const g3 = P.groupSelections([Object.assign({}, ICON_SEL, { px: 24 }), val]);
+  assert.strictEqual(g3.length, 2);
 });

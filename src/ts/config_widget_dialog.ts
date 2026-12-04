@@ -29,10 +29,10 @@ export const MAX_FONT = 16;
 export const PLUGIN_BASE = 144;          // legacy (1.x) plugin widget ids 144..175 = slot n
 export const MAX_PLUGIN_SELECTIONS = 32; // = PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 
-// Plugin icon size follows the widget's font. An icon / image READING (the value is the bitmap) is requested at,
-// and drawn at, the font's digit ink height (FONT_DIGIT_H = digit_h of src/c/widget_font_metrics.h), at least
-// ICON_PX_SMALL (= WL_ICON_H, the native icons' height) and at most ICON_PX_LARGE (= PLUGIN_ICON_MAX_DIM); the watch
-// scales a bitmap of another height to it (widget_layout_calc.c wl_plugin_icon_h / wl_plugin_icon_w).
+// Plugin icon size follows the widget's font. An icon / image READING (the value is the bitmap) is requested at
+// the font's digit ink height (FONT_DIGIT_H = digit_h of src/c/widget_font_metrics.h), at least
+// ICON_PX_SMALL (= WL_ICON_H, the native icons' height) and at most ICON_PX_LARGE (= PLUGIN_ICON_MAX_DIM); the trimmed glyph is resampled once on the
+// phone (plugins_parse.ts fitHeight) to that height, after asking the plugin for a bigger rendering (oversizedPx); the watch draws the bitmap as it arrives.
 // tests/plugin_icon_size.test.js checks the table against the metrics header.
 export const FONT_DIGIT_H: number[] = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];
 export const ICON_PX_SMALL = 23;         // = WL_ICON_H

@@ -48,10 +48,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const PLUGIN_BASE = 144;          // legacy (1.x) plugin widget ids 144..175 = slot n
   const MAX_PLUGIN_SELECTIONS = 32; // = PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 
-  // Plugin icon size follows the widget's font. An icon / image READING (the value is the bitmap) is requested at,
-  // and drawn at, the font's digit ink height (FONT_DIGIT_H = digit_h of src/c/widget_font_metrics.h), at least
-  // ICON_PX_SMALL (= WL_ICON_H, the native icons' height) and at most ICON_PX_LARGE (= PLUGIN_ICON_MAX_DIM); the watch
-  // scales a bitmap of another height to it (widget_layout_calc.c wl_plugin_icon_h / wl_plugin_icon_w).
+  // Plugin icon size follows the widget's font. An icon / image READING (the value is the bitmap) is requested at
+  // the font's digit ink height (FONT_DIGIT_H = digit_h of src/c/widget_font_metrics.h), at least
+  // ICON_PX_SMALL (= WL_ICON_H, the native icons' height) and at most ICON_PX_LARGE (= PLUGIN_ICON_MAX_DIM); the trimmed glyph is resampled once on the
+  // phone (plugins_parse.ts fitHeight) to that height, after asking the plugin for a bigger rendering (oversizedPx); the watch draws the bitmap as it arrives.
   // tests/plugin_icon_size.test.js checks the table against the metrics header.
   const FONT_DIGIT_H: number[] = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];
   const ICON_PX_SMALL = 23;         // = WL_ICON_H
@@ -1874,7 +1874,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const FV_DIGIT_H: number[] = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];   // = FONT_DIGIT_H (config_widget_dialog.ts)
   const FV_ICON_MIN = 23;          // = WL_ICON_H
   const FV_ICON_MAX = 46;          // = PLUGIN_ICON_MAX_DIM
-  const FV_ICON_MAX_W = 64;        // = WL_PLUGIN_ICON_MAX_W
 
   // Native widget ids that have an icon / a unit string (= IDENT_ICON_IDS / IDENT_UNIT_IDS in widget_options.ts)
   // and the icon each one draws.
@@ -2149,7 +2148,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (out.icon === 'plugin') {
       out.iconPx = px;
       const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
-      if (bm && fvIconPixels(bm) !== null) { out.bmp = iconSlot ? fvScaleIcon(bm, px) : (typeof bm.p === 'string' ? { w: bm.w, h: bm.h, d: bm.d, p: bm.p } : { w: bm.w, h: bm.h, d: bm.d }); }
+      if (bm && fvIconPixels(bm) !== null) { out.bmp = typeof bm.p === 'string' ? { w: bm.w, h: bm.h, d: bm.d, p: bm.p } : { w: bm.w, h: bm.h, d: bm.d }; }
     }
     return out;
   }
@@ -2177,51 +2176,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       out.push(colour ? ((bytes[i >> 1] >> (4 - 4 * (i & 1))) & 15) : ((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3));
     }
     return out;
-  }
-  // The drawn size of a w x h bitmap fitted to `target` px high, aspect kept (widget_layout_calc.c wl_plugin_icon_h /
-  // wl_plugin_icon_w): [w, h]. A bitmap that would get wider than FV_ICON_MAX_W is fitted to that width instead.
-  function fvIconFit(w: number, h: number, target: number): number[] {
-    let th = target;
-    let tw = Math.floor((w * th + Math.floor(h / 2)) / h);
-    if (tw > FV_ICON_MAX_W) {
-      tw = FV_ICON_MAX_W;
-      th = Math.floor((h * tw + Math.floor(w / 2)) / w);
-      if (th < 1) { th = 1; }
-    }
-    if (tw < 1) { tw = 1; }
-    return [tw, th];
-  }
-  // A stored icon { w, h, d } scaled by nearest neighbour to `target` px high (the watch does the same when it draws an
-  // icon / image reading: plugin_slots.c PluginIcon_srcIndex), as a stored icon again (a colour image keeps its palette `p`).
-  // An icon already that high is returned as is.
-  function fvScaleIcon(bm: any, target: number): { w: number; h: number; d: string; p?: string } {
-    const px = fvIconPixels(bm);
-    const fit = fvIconFit(bm.w, bm.h, target);
-    const same: { w: number; h: number; d: string; p?: string } = { w: bm.w, h: bm.h, d: bm.d };
-    if (typeof bm.p === 'string') { same.p = bm.p; }
-    if (px === null || (fit[0] === bm.w && fit[1] === bm.h)) { return same; }
-    const colour = typeof bm.p === 'string';
-    const per = colour ? 2 : 4, nb = colour ? 4 : 2;
-    const bytes: number[] = [];
-    let cur = 0, n = 0;
-    for (let y = 0; y < fit[1]; y++) {
-      const sy = Math.floor(y * bm.h / fit[1]);
-      for (let x = 0; x < fit[0]; x++) {
-        cur = (cur << nb) | px[sy * bm.w + Math.floor(x * bm.w / fit[0])];
-        n++;
-        if (n === per) { bytes.push(cur); cur = 0; n = 0; }
-      }
-    }
-    if (n > 0) { bytes.push(cur << (nb * (per - n))); }
-    let out = '';
-    for (let i = 0; i < bytes.length; i += 3) {
-      const v = (bytes[i] << 16) | ((i + 1 < bytes.length ? bytes[i + 1] : 0) << 8) | (i + 2 < bytes.length ? bytes[i + 2] : 0);
-      out += FV_B64.charAt((v >> 18) & 63) + FV_B64.charAt((v >> 12) & 63)
-        + (i + 1 < bytes.length ? FV_B64.charAt((v >> 6) & 63) : '') + (i + 2 < bytes.length ? FV_B64.charAt(v & 63) : '');
-    }
-    const res: { w: number; h: number; d: string; p?: string } = { w: fit[0], h: fit[1], d: out };
-    if (colour) { res.p = bm.p; }
-    return res;
   }
   // SVG path elements (user units = bitmap pixels) of a stored icon: the ink pixels in `ink`, the fill
   // pixels in `fill` (the watch draws the theme's stroke / fill colours), the clear ones nothing.

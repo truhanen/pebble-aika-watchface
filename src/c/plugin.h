@@ -46,9 +46,8 @@ bool      Plugin_iconMissing(uint8_t wid);     // slot expecting a bitmap (hasIc
 void      Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, uint16_t paletteLen,
                          const uint8_t *pixels, uint16_t pixelLen, bool colour);
 // Draw the slot's bitmap at `origin` with black -> stroke, white -> fill (clear stays clear); a colour image keeps its own colours.
-// target_h > 0: an icon / image reading is drawn scaled to that height (nearest neighbour, aspect kept,
-// widget_layout_calc.c wl_plugin_icon_fit) whatever size the plugin sent; 0 = the bitmap's own size (an icon beside a value).
-void      Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill, int target_h);
-// The size Plugin_drawIcon draws at (the box of target_h / WL_ICON_H square while the bitmap has not arrived).
-void      Plugin_iconSize(uint8_t wid, int target_h, int *w, int *h);
+// The bitmap is drawn at its own size, never scaled (the phone resamples a plugin's raster at most once, to the size it asked for).
+void      Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill);
+// The size Plugin_drawIcon draws at: the bitmap's own; until it has arrived a square box of placeholder_h (WL_ICON_H if 0).
+void      Plugin_iconSize(uint8_t wid, int placeholder_h, int *w, int *h);
 void      Plugin_deinit(void);

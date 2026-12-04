@@ -22,7 +22,7 @@ import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots,
 import { instanceReadingText } from './plugin_readings';
 import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
-  buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+  buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, groupRequestPx, inkKey, learnInk, INK_FRAC_KEY, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 import { LAST_ICONS_KEY, updateLastIcons } from './plugin_last_values';
 import { sourceIntervals, groupKey, watchPollMin, dueFlags, updatedCache, cachedResult, CachedResult } from './plugin_refresh';
 
@@ -79,12 +79,14 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], wants: 
     if (sub) { try { sub.unsubscribe(); } catch (e) { /* already gone */ } }
     done(results, names, readings);
   };
+  let reqPx = g.iconPx;   // the oversampled request: the learned ink fraction makes the plugin render bigger, the phone reduces once
+  try { reqPx = groupRequestPx(g, sels, readJson(INK_FRAC_KEY)); } catch (e) { reqPx = g.iconPx; }
   const failAll = () => finish(g.slots.map((slot) => noData(slot)), {}, {});
   timer = setTimeout(failAll, GROUP_TIMEOUT_MS);
   try {
     sub = Pebble.subscribeToSource!({
       plugin: g.plugin, category: g.category, item: g.item, properties: g.properties,
-      iconPixelSize: g.icons ? { w: g.iconPx, h: g.iconPx } : undefined,
+      iconPixelSize: g.icons ? { w: reqPx, h: reqPx } : undefined,
       onData: (env) => {
         // the live instance names, for the headers that follow them (header_live.ts)
         const names: Record<string, string> = {};
@@ -106,7 +108,15 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], wants: 
             if (next !== null) { window.localStorage.setItem(SERIES_META_KEY, next); }
           } catch (e) { /* storage full: the dialog falls back to defaults */ }
         });
-        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)), names, readings);
+        const results = g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env));
+        results.forEach((r, i) => {   // learn the glyph's ink fraction for the next request
+          if (!r.icon || r.icon.inkFrac === undefined) { return; }
+          try {
+            const next = learnInk(window.localStorage.getItem(INK_FRAC_KEY), inkKey(sels[g.slots[i]] as PluginSelection), r.icon.inkFrac);
+            if (next !== null) { window.localStorage.setItem(INK_FRAC_KEY, next); }
+          } catch (e) { /* storage full: the next request stays at the target */ }
+        });
+        finish(results, names, readings);
       },
       onError: (err) => { console.log('plugins: source error ' + JSON.stringify(err)); failAll(); },
     });

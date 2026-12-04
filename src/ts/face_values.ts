@@ -332,7 +332,19 @@ function fvPluginKey(row: any, opts: any): string {
     sh, sel.iconProperty || '',
     sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
     sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-    px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '');
+    px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
+    + fvStackKey(sel, opts);
+}
+// The identity tail of an icon stack selection (= config_widget_dialog.ts stackKeyText of the placed selection, stackLenFor included):
+// '|k' + by : max : dir : len; '' for any other selection.
+function fvStackKey(sel: any, opts: any): string {
+  if (typeof sel.property !== 'string' || sel.property.length <= 7 || sel.property.indexOf('#stack:') !== 0) { return ''; }
+  const st = (sel.stack && typeof sel.stack === 'object') ? sel.stack : {};
+  const def = (opts && typeof opts.defaultFont === 'number') ? opts.defaultFont : -1;
+  const max = parseInt(st.max, 10);
+  const dir = st.dir === 'c' ? 'c' : 'r';
+  const by = (typeof st.by === 'string' && st.by.indexOf('#') !== 0) ? st.by : '';
+  return '|k' + by + ':' + ((max >= 1 && max <= 6) ? max : 4) + ':' + dir + ':' + ((dir !== 'c' && def !== 7 && def !== -1) ? 80 : 92);
 }
 
 // c/widgets.c format_plugin_time: "T<week><far><date><minutes>" (plugins_parse.ts timestampValue) -> H:MM today (and for a past

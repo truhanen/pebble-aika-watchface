@@ -79,6 +79,9 @@ const FIXTURES = [
   [item({ valueW: 40 }), item({ valueW: 30 }), item({ valueW: 52 })],
   [item({ iconW: 23, iconH: 23, valueW: 36 })],                                        // icon beside the value
   [item({ iconW: 0, iconH: 23, valueW: 0, inkH: 0 })],                                 // icon only
+  [item({ iconW: 46, iconH: 23, valueW: 0, inkH: 0 })],                                 // an icon stack row (2:1)
+  [item({ iconW: 92, iconH: 46, valueW: 0, inkH: 0 })],                                 // the widest stack strip
+  [item({ iconW: 23, iconH: 46, valueW: 0, inkH: 0 }), item({ iconW: 46, iconH: 92, valueW: 0, inkH: 0 })],   // stack columns
   [item({ iconW: 20, iconH: 9, unitInline: true, valueW: 44, valueDesc: true, unitDesc: true })],   // inline unit
   [item({ iconW: 18, iconH: fl.flFractionLayout(0, 'BTC').h, valueW: 50 })],           // stacked fraction unit
   [item({ headText: 'Battery', headW: 40, valueW: 30 }), item({ headText: 'Heart_rate', headW: 52, valueW: 26 })],

@@ -13,7 +13,7 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, selPxFor, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 
@@ -31,6 +31,7 @@ export function toStoredSelection(sel: any): PluginSelection {
   else if (sel.shape === 'l') { out.shape = 'l'; }
   else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; }
   if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
+  if (stackBase(sel.property) !== '') { out.stack = cleanStack(sel.stack); }   // an icon stack: its options (by, max, dir, len)
   if (sel.px && sel.px !== ICON_PX_SMALL) { out.px = sel.px; }   // the bitmap's height in px (absent = 23)
   const fmt = (sel.shape === 'n' || sel.shape === 's') ? normalizeFmt(sel.fmt) : null;
   if (fmt) { out.fmt = fmt; }
@@ -57,6 +58,7 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
     delete sel.px;
     const px = selPxFor(sel, normFont(e.font), def);
     if (px !== ICON_PX_SMALL) { sel.px = px; }
+    placeStack(sel, def);
   }
   const slot = sel ? slotOf[selKey(sel)] : undefined;
   if (slot === undefined) { return { id: 0, ident: 'icon', font: e.font }; }

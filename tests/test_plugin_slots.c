@@ -145,12 +145,18 @@ int main(void) {
   _Static_assert(sizeof(PluginSlot) * 8 <= 256, "8 slots fit one persist value");
   _Static_assert(sizeof(PluginSlot) * 8 * 4 == sizeof(PluginSlot) * PLUGIN_SLOT_COUNT, "4 blobs cover all slots");
 
-  // icon validation: 1..46 square-ish, palette 3 bytes, pixels h * ceil(w/2)
-  assert(PLUGIN_ICON_MAX_PIXELS == 1058);
+  // icon validation: 1..92 a side (a stack: a row up to 2 x 46 wide, a column 2 x 46 high), at most 1300 bitmap bytes,
+  // palette 3 bytes, pixels h * ceil(w/2)
+  assert(PLUGIN_ICON_MAX_PIXELS == 1300 && PLUGIN_ICON_MAX_DIM == 92);
   assert(PluginIcon_valid(46, 46, 3, 1058));
   assert(!PluginIcon_valid(46, 46, 3, 1057));
-  assert(!PluginIcon_valid(47, 46, 3, 1081));
-  assert(!PluginIcon_valid(46, 47, 3, 1081));
+  assert(PluginIcon_valid(47, 46, 3, 1104));                 // a stack row 47 wide
+  assert(PluginIcon_valid(56, 46, 3, 1288) && PluginIcon_valid(111 / 2 + 1, 23, 3, 28 * 23));
+  assert(PluginIcon_valid(92, 28, 3, 46 * 28));              // 1288 bytes
+  assert(!PluginIcon_valid(92, 29, 3, 46 * 29));             // 1334 bytes: over one AppMessage
+  assert(!PluginIcon_valid(92, 46, 3, 46 * 46));             // 2116 bytes
+  assert(PluginIcon_valid(28, 92, 3, 14 * 92));              // a column
+  assert(!PluginIcon_valid(93, 10, 3, 47 * 10) && !PluginIcon_valid(10, 93, 3, 5 * 93));
   assert(PluginIcon_valid(23, 23, 3, 276));
   assert(PluginIcon_valid(24, 23, 3, 276));
   assert(PluginIcon_valid(5, 4, 3, 12));
@@ -340,13 +346,13 @@ int main(void) {
     for (int i = 0; i < PLUGIN_ICON_MAX_PIXELS; i++) { src[i] = 0x01; }   // 0,1,0,1...
     assert(PluginIcon_rleEncode(src, 46, 46, enc, sizeof(enc)) == 46u * 46u);
     assert(PluginIcon_rleEncode(src, 46, 46, enc, 253) == 0);            // does not fit the cap
-    assert(PluginIcon_rleDecode(enc, 46 * 46, 46, 46, dec) && memcmp(src, dec, sizeof(dec)) == 0);
+    assert(PluginIcon_rleDecode(enc, 46 * 46, 46, 46, dec) && memcmp(src, dec, 46 * 23) == 0);
     // An index above 2 cannot be coded, an index-3 byte cannot be decoded; bad sizes are refused.
     uint8_t bad[2] = { 0x30, 0x00 };
     assert(PluginIcon_rleEncode(bad, 2, 1, enc, sizeof(enc)) == 0);
     uint8_t three = 0xC1;   // index 3, run 2
     assert(!PluginIcon_rleDecode(&three, 1, 2, 1, dec));
-    assert(PluginIcon_rleEncode(src, 0, 5, enc, sizeof(enc)) == 0 && PluginIcon_rleEncode(src, 47, 5, enc, sizeof(enc)) == 0);
+    assert(PluginIcon_rleEncode(src, 0, 5, enc, sizeof(enc)) == 0 && PluginIcon_rleEncode(src, 93, 5, enc, sizeof(enc)) == 0);
     assert(!PluginIcon_rleDecode(enc, 1, 0, 5, dec));
     // Pad nibble of an odd width is ignored on encode and zero on decode.
     uint8_t odd[2] = { 0x21, 0x2F };   // 3 x 1: pixels 2, 1, 2 and a junk pad nibble
@@ -362,7 +368,7 @@ int main(void) {
     assert(PluginIcon_validColour(46, 46, 16, 1058) && PluginIcon_validColour(46, 46, 1, 1058));
     assert(PluginIcon_validColour(5, 4, 3, 12) && PluginIcon_validColour(5, 4, 8, 12));
     assert(!PluginIcon_validColour(46, 46, 0, 1058) && !PluginIcon_validColour(46, 46, 17, 1058));
-    assert(!PluginIcon_validColour(46, 46, 16, 1057) && !PluginIcon_validColour(47, 46, 16, 1081) && !PluginIcon_validColour(0, 4, 3, 0));
+    assert(!PluginIcon_validColour(46, 46, 16, 1057) && !PluginIcon_validColour(93, 46, 16, 47 * 46) && PluginIcon_validColour(47, 46, 16, 1104) && !PluginIcon_validColour(92, 46, 16, 46 * 46) && !PluginIcon_validColour(0, 4, 3, 0));
     assert(!PluginIcon_valid(5, 4, 8, 12));   // a theme icon still takes exactly 3 palette bytes
     srand(777);
     static const uint8_t dims[][2] = {{1,1},{2,1},{1,7},{15,12},{23,23},{46,46},{7,46},{46,3},{31,17}};
@@ -406,7 +412,7 @@ int main(void) {
     assert(PluginIcon_colourEncode(src, 46, 46, pal, 2, enc, 256) == 0);   // does not fit: not persisted
     assert(PluginIcon_colourEncode(src, 46, 46, pal, 2, enc, sizeof(enc)) == 4u + 2 + 46u * 46u);
     // bad arguments
-    assert(PluginIcon_colourEncode(src, 0, 5, pal, 2, enc, sizeof(enc)) == 0 && PluginIcon_colourEncode(src, 47, 5, pal, 2, enc, sizeof(enc)) == 0);
+    assert(PluginIcon_colourEncode(src, 0, 5, pal, 2, enc, sizeof(enc)) == 0 && PluginIcon_colourEncode(src, 93, 5, pal, 2, enc, sizeof(enc)) == 0);
     assert(PluginIcon_colourEncode(src, 5, 5, pal, 0, enc, sizeof(enc)) == 0 && PluginIcon_colourEncode(src, 5, 5, pal, 17, enc, sizeof(enc)) == 0);
     // Old records stay unambiguous: a theme record starts with its width (>= 1), a colour record with 0, and neither
     // decoder accepts the other's bytes.
@@ -426,7 +432,7 @@ int main(void) {
   // ---- antialiased theme icons (PluginIconColor = 2): validity, blends, record round trip, old records ----
   {
     assert(PluginIcon_validAA(23, 23, 5, 276) && !PluginIcon_validAA(23, 23, 3, 276) && !PluginIcon_validAA(23, 23, 6, 276));
-    assert(!PluginIcon_validAA(47, 4, 5, 96) && !PluginIcon_validAA(0, 4, 5, 0) && !PluginIcon_validAA(5, 4, 5, 11));
+    assert(!PluginIcon_validAA(93, 4, 5, 188) && !PluginIcon_validAA(0, 4, 5, 0) && !PluginIcon_validAA(5, 4, 5, 11));
     assert(!PluginIcon_valid(23, 23, 5, 276));   // a 5-entry palette is no plain theme icon (the flag tells them apart)
     // blend: per 2-bit channel, rounded, always opaque. ink white (0xff) over black bg (0xc0): 1/3 -> channel 1, 2/3 -> 2
     assert(PluginIcon_blend(0xff, 0xc0, 0) == 0xc0 && PluginIcon_blend(0xff, 0xc0, 3) == 0xff);
@@ -469,7 +475,7 @@ int main(void) {
     assert(fn == 3 + (46 * 46 + 31) / 32 && (enc2[3] >> 5) == 3 && (enc2[3] & 31) == 31);
     assert(PluginIcon_aaEncode(bad, 2, 1, enc2, sizeof(enc2)) == 0);
     assert(PluginIcon_aaEncode(flat, 46, 46, enc2, 20) == 0);   // does not fit: displayed, not persisted
-    assert(PluginIcon_aaEncode(flat, 0, 5, enc2, sizeof(enc2)) == 0 && PluginIcon_aaEncode(flat, 47, 5, enc2, sizeof(enc2)) == 0);
+    assert(PluginIcon_aaEncode(flat, 0, 5, enc2, sizeof(enc2)) == 0 && PluginIcon_aaEncode(flat, 93, 5, enc2, sizeof(enc2)) == 0);
     // Old records stay unambiguous: a theme record starts with its width (1..46), a colour record with 0, an AA record with
     // 0x80; no decoder accepts another's bytes, and the old RLE decoder refuses an AA record's width.
     uint8_t aaRec[8], tdec[8], tp[16], dw = 0, dh = 0, dpl = 0;
@@ -482,6 +488,38 @@ int main(void) {
     size_t tn = PluginIcon_rleEncode(oneClear, 4, 2, theme + 2, sizeof(theme) - 2);
     theme[0] = 4; theme[1] = 2;
     assert(!PluginIcon_aaDecode(theme, tn + 2, &dw, &dh, tdec));   // a theme record is no AA record
+  }
+
+  {
+    // An icon stack (a strip up to 92 x 46 / 46 x 92, at most 1300 bytes) takes the same record forms as any bitmap.
+    static const uint8_t dims[][2] = {{58, 23}, {92, 28}, {23, 59}, {28, 92}, {47, 46}};
+    for (unsigned d = 0; d < sizeof(dims) / sizeof(dims[0]); d++) {
+      const uint8_t w = dims[d][0], h = dims[d][1];
+      const size_t bytes = (size_t)h * ((w + 1) / 2);
+      uint8_t src[PLUGIN_ICON_MAX_PIXELS], dec[PLUGIN_ICON_MAX_PIXELS], enc[2 * PLUGIN_ICON_MAX_PIXELS + 8], pal[16] = { 0xC0 }, pal2[16];
+      uint8_t w2, h2, pl2;
+      memset(src, 0, sizeof(src));
+      for (uint8_t y = 0; y < h; y++) {
+        for (uint8_t x = 0; x < w; x++) {
+          const uint8_t v = ((x / 5 + y / 3) % 3);   // 0 ink, 1 fill, 2 clear: blocks
+          uint8_t *b = &src[(size_t)y * ((w + 1) / 2) + x / 2];
+          *b |= (x & 1) ? v : (uint8_t)(v << 4);
+        }
+        if (w & 1) { src[(size_t)y * ((w + 1) / 2) + w / 2] |= 0x00; }
+      }
+      size_t n = PluginIcon_rleEncode(src, w, h, enc, sizeof(enc));
+      assert(n > 0);
+      memset(dec, 0xAA, sizeof(dec));
+      assert(PluginIcon_rleDecode(enc, n, w, h, dec) && memcmp(src, dec, bytes) == 0);
+      n = PluginIcon_colourEncode(src, w, h, pal, 1, enc, sizeof(enc));
+      assert(n > 0 && PluginIcon_colourDecode(enc, n, &w2, &h2, pal2, &pl2, dec) && w2 == w && h2 == h && memcmp(src, dec, bytes) == 0);
+      n = PluginIcon_aaEncode(src, w, h, enc, sizeof(enc));
+      assert(n > 0 && PluginIcon_aaDecode(enc, n, &w2, &h2, dec) && w2 == w && h2 == h && memcmp(src, dec, bytes) == 0);
+    }
+    uint8_t big[PLUGIN_ICON_MAX_PIXELS], enc[64];
+    memset(big, 0, sizeof(big));
+    assert(PluginIcon_rleEncode(big, 92, 29, enc, sizeof(enc)) == 0);   // over 1300 bytes: refused, whatever the cap
+    assert(PluginIcon_rleEncode(big, 92, 28, enc, sizeof(enc)) > 0);    // a flat strip fits the persist value
   }
 
   printf("PASS\n");

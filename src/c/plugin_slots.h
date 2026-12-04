@@ -96,15 +96,18 @@ void PluginDate_format(const PluginTimeFmt *fmt, int daysAhead, int year, int mo
 PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index);
 
 /***** icons: 4bpp palette-indexed bitmaps (the plugin `icon` shape) *****/
-// Largest icon the phone sends: iconPixelSize is the widget's font height, 23 (WL_ICON_H) .. 46 square for an
-// icon / image reading (the phone resamples a plugin that ignores it once, then crops; the watch draws the bitmap as
-// it arrives), 23 or 46 for an icon beside a value; rows of ceil(w/2) bytes.
-#define PLUGIN_ICON_MAX_DIM    46
-#define PLUGIN_ICON_MAX_PIXELS (PLUGIN_ICON_MAX_DIM * ((PLUGIN_ICON_MAX_DIM + 1) / 2))   // 1058
+// Largest bitmap the phone sends: an icon / image reading is 23..46 px high (iconPixelSize = the widget's font height; the phone
+// resamples once, then crops; the watch draws the bitmap as it arrives), 23 or 46 square for an icon beside a value; an ICON
+// STACK (several icons composed into one bitmap, plugins_parse.ts composeStack) is a row at most twice as wide as high or a column
+// at most twice as high as wide, so a side may be up to 2 x 46 = 92 px. Whatever the shape, one bitmap is at most
+// PLUGIN_ICON_MAX_PIXELS bytes (rows of ceil(w/2) bytes) so that its AppMessage (plus a palette of at most 16 bytes and the
+// dictionary overhead) fits the 1400-byte inbox.
+#define PLUGIN_ICON_MAX_DIM    92
+#define PLUGIN_ICON_MAX_PIXELS 1300
 #define PLUGIN_ICON_PALETTE_LEN 3     // GColor8: black, white, clear (palette index 0, 1, 2)
 #define PLUGIN_ICON_MAX_PALETTE 16    // a colour image (the plugin `image` shape): its own palette, 1..16 GColor8 bytes
 
-// True iff a w x h icon with this palette / pixel byte count is acceptable: 1..46 each way,
+// True iff a w x h icon with this palette / pixel byte count is acceptable: 1..92 each way, at most 1300 pixel bytes,
 // palette exactly 3 bytes, pixels exactly h * ceil(w/2) bytes.
 bool PluginIcon_valid(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen);
 
@@ -125,7 +128,7 @@ uint8_t PluginIcon_colour(uint8_t idx, uint8_t stroke, uint8_t fill);
 // (fill), 2 clear, 3 = 1/3 ink, 4 = 2/3 ink. Bytes 3 and 4 of the message palette are placeholders: the watch computes
 // those two colours at draw time as blends of the ink toward the background behind the icon (PluginIcon_colourAA).
 #define PLUGIN_ICON_AA_PALETTE_LEN 5
-#define PLUGIN_ICON_AA_MARK        0x80   // first byte of its persist record (a width is 1..46, a colour image's first byte is 0)
+#define PLUGIN_ICON_AA_MARK        0x80   // first byte of its persist record (a width is 1..92, a colour image's first byte is 0)
 #define PLUGIN_ICON_AA_RUN         32
 
 // True iff a w x h icon with this palette / pixel byte count is an acceptable antialiased icon (palette exactly 5 bytes).
@@ -153,7 +156,7 @@ bool PluginIcon_aaDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t *h,
 
 // Encode w x h source pixels (rows of ceil(w/2) bytes, high nibble first) into `out`
 // (capacity `cap`). Returns the encoded length, or 0 when an index > 2 occurs, the arguments
-// are invalid (w, h not 1..46) or the result does not fit `cap`.
+// are invalid (w, h not 1..92, or over 1300 bitmap bytes) or the result does not fit `cap`.
 size_t PluginIcon_rleEncode(const uint8_t *pixels, uint8_t w, uint8_t h, uint8_t *out, size_t cap);
 
 // Decode into `pixels` (h * ceil(w/2) bytes; the padding nibble of each row is zeroed). Returns

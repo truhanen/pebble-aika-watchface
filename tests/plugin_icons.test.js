@@ -46,7 +46,7 @@ test('pack / unpack round trip, 2 bits per pixel, odd sizes, size bound', () => 
   const bs = lv.packIcon(icon(big));
   assert.strictEqual(bs.d.length, 706);
   assert.deepStrictEqual(lv.unpackIcon(bs), [].concat.apply([], big));
-  assert.strictEqual(lv.packIcon({ width: 47, height: 1, palette: [], pixels: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }), null);
+  assert.strictEqual(lv.packIcon({ width: 93, height: 1, palette: [], pixels: new Array(47).fill(0) }), null);
   assert.strictEqual(lv.unpackIcon({ w: 5, h: 3, d: '!!' }), null);
   assert.strictEqual(lv.unpackIcon({ w: 50, h: 50, d: 'AAAA' }), null);
 });

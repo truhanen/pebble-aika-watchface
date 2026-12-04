@@ -296,7 +296,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const category = nonEmpty(raw.category), item = nonEmpty(raw.item), property = nonEmpty(raw.property);
     if (category === '' || item === '' || property === '') { return null; }
     const sel: any = { category: category, item: item, property: property, shape: normShape(raw.shape) };
-    if (sel.shape === 's') {
+    if (sel.shape === 's' && stackBase(property) === '') {
       const stat = cleanStat(raw.stat);
       if (!stat) { return null; }
       sel.stat = stat;
@@ -304,17 +304,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const plugin = nonEmpty(raw.plugin);
     if (plugin !== '') { sel.plugin = plugin; }
     const isCount = property === COUNT_PROPERTY;
+    const isStack = stackBase(property) !== '';
     if (isCount) { sel.shape = 'n'; }
-    const inst = isCount ? '' : nonEmpty(raw.instanceId);
+    if (isStack) { sel.shape = 'i'; sel.stack = cleanStack(raw.stack); }   // an icon stack: no instance, value shape, second reading or format
+    const inst = (isCount || isStack) ? '' : nonEmpty(raw.instanceId);
     if (inst !== '') {
       sel.instanceId = inst;
       const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
       if (idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }   // the position it was chosen at (plugins_parse.ts pickInstance)
     }
     const ip = nonEmpty(raw.iconProperty);
-    if (!isCount && ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && ip !== property) { sel.iconProperty = ip; }
+    if (!isCount && !isStack && ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && ip !== property) { sel.iconProperty = ip; }
     const p2 = nonEmpty(raw.property2);
-    if (!isCount && p2 !== '' && isValueShape(sel.shape) && p2 !== property) {   // second reading: "first/second", of any value shape
+    if (!isCount && !isStack && p2 !== '' && isValueShape(sel.shape) && p2 !== property) {   // second reading: "first/second", of any value shape
       sel.property2 = p2;
       if (typeof raw.shape2 === 'string' && isValueShape(raw.shape2)) { sel.shape2 = raw.shape2; }   // absent = the property's first value shape
     }
@@ -350,7 +352,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.px ? String(sel.px) : '',
       sel.dfmt ? 'd' + sel.dfmt : '',
       (normShape(sel.shape) === 't' && sel.week) ? 'w' + sel.week : '',
-      (normShape(sel.shape) === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '');
+      (normShape(sel.shape) === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
+      + (stackBase(sel.property) !== '' ? '|k' + stackKeyText(sel.stack) : '');
   }
   // The selection of a plugin row as placed: cleaned, with the bitmap size (px, when not 23) its font gives
   // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
@@ -361,6 +364,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     delete s.px;
     const px = selPxFor(s, normFont(e.font), def);
     if (px !== ICON_PX_SMALL) { s.px = px; }
+    placeStack(s, def);
     return s;
   }
   // The distinct plugin selections placed in the given lists (rows and rotating members),
@@ -414,8 +418,57 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // with a real property name. It is a plain number reading (shape 'n', no unit, no instance: cleanSel drops instanceId,
   // instanceIdx, property2, iconProperty and fmt from it). KEEP IN SYNC with plugins_parse.ts (imports this constant).
   const COUNT_PROPERTY = '#count';
-  // A property's display name: "Temperature", "Instance count".
+  // The reserved pseudo-reading "Stack": for a multi-instance item (`m`) and one of its icon / image properties P, the property name
+  // '#stack:P' reads the icons of ALL the instances composed into ONE bitmap (the newest first, on top, each later icon overlapping
+  // the one before: plugins_parse.ts composeStack). It is an icon reading (shape 'i'; no instance, second reading, icon property or
+  // number format) with `sel.stack` = { by?: '<text property>', max?: 1..6, dir?: 'c', len?: 60..92 }: `by` = the icons are
+  // unique by the text of that property (absent: by the bitmap itself), `max` = at most that many icons (absent = 4), `dir` 'c' =
+  // a column (absent: a row), `len` = the longest the strip may be, in px, set when the row is placed (placeStack: it follows the
+  // list the row is in). KEEP IN SYNC with plugins_parse.ts (imports these).
+  const STACK_PREFIX = '#stack:';
+  const STACK_MAX_DEFAULT = 4;
+  const STACK_MAX_LIMIT = 6;
+  const STACK_LEN_MAX = 92;    // = PLUGIN_ICON_MAX_DIM = 2 x 46: the longest strip the watch takes (a strip is at most twice its other side)
+  const STACK_LEN_MIN = 60;
+  const STACK_LEN_EDGE_ROW = 80;   // a row in an edge list shares the width with the opposite list; every other strip may use the most
+  // The icon / image property a stack property reads ('' when `property` is not one).
+  function stackBase(property: any): string {
+    return (typeof property === 'string' && property.length > STACK_PREFIX.length && property.indexOf(STACK_PREFIX) === 0)
+      ? property.substring(STACK_PREFIX.length) : '';
+  }
+  // A clean stack option set {by?, max?, dir?, len?}: defaults left out; {} for none / bad.
+  function cleanStack(raw: any): any {
+    const out: any = {};
+    if (!raw || typeof raw !== 'object') { return out; }
+    const by = nonEmpty(raw.by);
+    if (by !== '' && by.indexOf('#') !== 0) { out.by = by; }
+    const max = (typeof raw.max === 'number') ? raw.max : parseInt(raw.max, 10);
+    if (max >= 1 && max <= STACK_MAX_LIMIT && Math.floor(max) === max && max !== STACK_MAX_DEFAULT) { out.max = max; }
+    if (raw.dir === 'c') { out.dir = 'c'; }
+    const len = (typeof raw.len === 'number') ? raw.len : parseInt(raw.len, 10);
+    if (len >= STACK_LEN_MIN && len <= STACK_LEN_MAX && Math.floor(len) === len) { out.len = len; }
+    return out;
+  }
+  // The longest strip (px) a stack may be in a list whose default font is `def` (7 = the centre list's XL Bitham; 5 = the edge lists;
+  // -1 unknown counts as the centre): an edge row 80, anything else 92. The list's default font tells the position.
+  function stackLenFor(dir: any, def: number): number {
+    return (dir !== 'c' && def !== 7 && def !== -1) ? STACK_LEN_EDGE_ROW : STACK_LEN_MAX;
+  }
+  // Sets sel.stack.len of a stack selection for the list it is placed in.
+  function placeStack(sel: any, def: number): void {
+    if (sel && stackBase(sel.property) !== '') {
+      if (!sel.stack) { sel.stack = {}; }
+      sel.stack.len = stackLenFor(sel.stack.dir, def);
+    }
+  }
+  // The identity text of the stack options (part of selKey): by : max : dir : len, defaults filled in.
+  function stackKeyText(st: any): string {
+    const c = cleanStack(st);
+    return (c.by || '') + ':' + (c.max || STACK_MAX_DEFAULT) + ':' + (c.dir || 'r') + ':' + (c.len || STACK_LEN_MAX);
+  }
+  // A property's display name: "Temperature", "Instance count", "App icon stack".
   function propName(property: any): string {
+    if (stackBase(property) !== '') { return capital(humanize(stackBase(property))) + ' stack'; }
     return property === COUNT_PROPERTY ? 'Instance count' : capital(humanize(property));
   }
   const RAIN_PROPERTY = 'hourly_precipitation_amount';
@@ -642,10 +695,28 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return out;
   }
-  // The readings the Reading and Header dropdowns offer: the item's properties and, for a multi-instance item, "Count".
+  // The readings the Reading and Header dropdowns offer: the item's properties and, for a multi-instance item, one
+  // "<icon property>: Stack" per property that has an icon or an image and, last, "Count".
   function readingProps(it: any): any[] {
     const out = itemProps(it);
-    if (it && it.m) { out.push({ property: COUNT_PROPERTY, shape: 'n', shapes: ['n'], count: true }); }
+    if (it && it.m) {
+      const s = Array.isArray(it.s) ? it.s : [];
+      for (let a = 0; a < s.length; a++) {
+        const letters = String(s[a][1]);
+        if (letters.indexOf('i') !== -1 || letters.indexOf('m') !== -1) { out.push({ property: STACK_PREFIX + s[a][0], shape: 'i', stack: true }); }
+      }
+      out.push({ property: COUNT_PROPERTY, shape: 'n', shapes: ['n'], count: true });   // last
+    }
+    return out;
+  }
+  // The text readings of an item (short or long text), as the properties a stack can be unique by.
+  function stackByProps(it: any): string[] {
+    const out: string[] = [];
+    const s = (it && Array.isArray(it.s)) ? it.s : [];
+    for (let a = 0; a < s.length; a++) {
+      const letters = String(s[a][1]);
+      if (letters.indexOf('x') !== -1 || letters.indexOf('l') !== -1) { out.push(s[a][0]); }
+    }
     return out;
   }
   // Is the shape one of a property's value shapes (not an icon or a series)?
@@ -684,7 +755,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           (sel.shape === 'x' ? ' text' : (sel.shape === 'l' ? ' long text' : '')));
     const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
     if (!it) { return sel.label ? sel.label : base; }
-    if (!it.m || sel.property === COUNT_PROPERTY) { return base; }
+    if (!it.m || sel.property === COUNT_PROPERTY || stackBase(sel.property) !== '') { return base; }
     if (!(it.n && it.n.length)) { return sel.label ? sel.label : base; }
     const idx = instanceIndex(it, sel.instanceId);
     return idx === -1 ? base : base + ' · ' + instanceLabel(it, idx);
@@ -877,6 +948,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // {property: text} of the shown instance, absent / without the property = just the name); an icon reading is
   // "<name>: Icon", an image "<name>: Image", a series "<name>: Series".
   function readingLabel(p: any, values: any): string {
+    if (stackBase(p.property) !== '') { return capital(humanize(stackBase(p.property))) + ': Stack'; }
     const name = propName(p.property);
     if (p.shape === 'i') { return name + ': Icon'; }
     if (p.shape === 'm') { return name + ': Image'; }
@@ -893,8 +965,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     const it = findItem(cat, sel.plugin, sel.category, sel.item);
     if (!it) { return out; }
-    const isCount = sel.property === COUNT_PROPERTY;
-    if (it.m && it.n && it.n.length && !isCount) {   // Count does not depend on the instance: no Which row
+    const isStack = stackBase(sel.property) !== '';
+    const isCount = sel.property === COUNT_PROPERTY || isStack;
+    if (it.m && it.n && it.n.length && !isCount) {   // Count and Stack do not depend on one instance: no Which row
       const cur = instanceIndex(it, sel.instanceId);
       const chips: any[] = [];
       for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
@@ -909,6 +982,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         p.property === sel.property && (p.shape === cur || (p.shapes && isValueShape(cur)))));
     }
     out.push(dropdownRow('reading', 'Reading 1', 'reading', rc));
+    if (isStack) {   // the stack's own options: what makes an icon unique, how many, which way
+      const st = cleanStack(sel.stack);
+      const by: any[] = [chip('', 'Icon', st.by === undefined)];
+      const bys = stackByProps(it);
+      for (let i = 0; i < bys.length; i++) { by.push(chip(bys[i], propName(bys[i]), st.by === bys[i])); }
+      out.push(dropdownRow('stackby', 'Unique by', 'reading', by));
+      const mx: any[] = [];
+      for (let n = 1; n <= STACK_MAX_LIMIT; n++) { mx.push(chip(String(n), String(n), (st.max || STACK_MAX_DEFAULT) === n)); }
+      out.push(chipRow('stackmax', 'Max icons', 'reading', mx));
+      out.push(chipRow('stackdir', 'Direction', 'reading', [chip('r', 'Row', st.dir !== 'c'), chip('c', 'Column', st.dir === 'c')]));
+    }
     // the value shapes the chosen property offers (2 or more: a Shape row to pick between them)
     for (let i = 0; i < props.length; i++) {
       if (props[i].property === sel.property && props[i].shapes && props[i].shapes.length > 1 && isValueShape(normShape(sel.shape))) {
@@ -967,7 +1051,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         slider: { min: 1, max: steps, value: windowPosition(it, sel.property, sel.stat.hours) } });
     }
     const icons: any[] = [];
-    for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i') { icons.push(props[i]); } }
+    for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i' && !props[i].stack) { icons.push(props[i]); } }
     if (!isBitmapShape(sel.shape) && icons.length && !isCount) {
       const ic: any[] = [chip('', 'None', !sel.iconProperty)];
       for (let i = 0; i < icons.length; i++) {
@@ -1375,8 +1459,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (isBitmapShape(sel.shape) || sel.iconProperty === sel.property) { delete sel.iconProperty; }
       if (!isValueShape(sel.shape) || sel.property2 === sel.property) { delete sel.property2; delete sel.shape2; }
       if (isBitmapShape(sel.shape) || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') { delete sel.fmt; }
+      if (stackBase(sel.property) !== '') {   // a stack covers every instance
+        sel.shape = 'i';
+        sel.stack = cleanStack(sel.stack);
+        delete sel.instanceId; delete sel.instanceIdx; delete sel.property2; delete sel.shape2; delete sel.iconProperty; delete sel.fmt;
+      } else { delete sel.stack; }
       if (sel.property === COUNT_PROPERTY) {   // no instance, no second reading / icon / number format
         delete sel.instanceId; delete sel.instanceIdx; delete sel.property2; delete sel.shape2; delete sel.iconProperty; delete sel.fmt;
+      } else if (stackBase(sel.property) !== '') {
+        // nothing more
       } else if (!sel.instanceId) {   // back from Count: the first instance, as a new pick starts
         const cit = findItem(cat, sel.plugin, sel.category, sel.item);
         if (cit && cit.m && cit.n && cit.n.length) { sel.instanceId = cit.n[0].i; sel.instanceIdx = 0; }
@@ -1415,6 +1506,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         sel.stat.hours = windowHoursOf(it, sel.property, pos);
         if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; }
       }
+    } else if ((key === 'stackby' || key === 'stackmax' || key === 'stackdir') && stackBase(sel.property) !== '') {
+      const st = cleanStack(sel.stack);
+      if (key === 'stackby') { st.by = value; } else if (key === 'stackmax') { st.max = parseInt(value, 10); } else { st.dir = value; }
+      sel.stack = cleanStack(st);
     } else if (key === 'refresh') {
       // 'plugin' = the plugin's own interval; 'custom' starts at that interval; digits = a custom number of minutes (clamped 1..240)
       if (value === 'plugin') { delete sel.refresh; }
@@ -2141,7 +2236,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sh, sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-      px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '');
+      px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
+      + fvStackKey(sel, opts);
+  }
+  // The identity tail of an icon stack selection (= config_widget_dialog.ts stackKeyText of the placed selection, stackLenFor included):
+  // '|k' + by : max : dir : len; '' for any other selection.
+  function fvStackKey(sel: any, opts: any): string {
+    if (typeof sel.property !== 'string' || sel.property.length <= 7 || sel.property.indexOf('#stack:') !== 0) { return ''; }
+    const st = (sel.stack && typeof sel.stack === 'object') ? sel.stack : {};
+    const def = (opts && typeof opts.defaultFont === 'number') ? opts.defaultFont : -1;
+    const max = parseInt(st.max, 10);
+    const dir = st.dir === 'c' ? 'c' : 'r';
+    const by = (typeof st.by === 'string' && st.by.indexOf('#') !== 0) ? st.by : '';
+    return '|k' + by + ':' + ((max >= 1 && max <= 6) ? max : 4) + ':' + dir + ':' + ((dir !== 'c' && def !== 7 && def !== -1) ? 80 : 92);
   }
 
   // c/widgets.c format_plugin_time: "T<week><far><date><minutes>" (plugins_parse.ts timestampValue) -> H:MM today (and for a past

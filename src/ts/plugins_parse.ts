@@ -15,10 +15,10 @@
 
 
 import { cleanRefresh } from './plugin_refresh';
-import { COUNT_PROPERTY } from './config_widget_dialog';
+import { COUNT_PROPERTY, stackBase, cleanStack, STACK_LEN_MAX } from './config_widget_dialog';
 import { timestampText } from './plugin_readings';
 
-export { COUNT_PROPERTY };   // the reserved instance-count pseudo-property (config_widget_dialog.ts)
+export { COUNT_PROPERTY, stackBase };   // the reserved instance-count pseudo-property and the icon stack's '#stack:<property>' (config_widget_dialog.ts)
 
 export const MAX_PLUGINS = 32;       // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 export const PLUGIN_WID_BASE = 144;  // matches WL_PLUGIN_WID_BASE in src/c/widget_list.h
@@ -71,6 +71,7 @@ export interface PluginSelection {
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with a bitmap: an icon / image reading: its requested height in px (24..46, the font's digit ink height; the watch scales to it); an iconProperty: 46 = the large icon; absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
+  stack?: { by?: string; max?: number; dir?: 'c'; len?: number };   // an icon stack ('#stack:<icon property>', shape 'icon'): unique by the text of `by` (absent: by the bitmap), at most `max` icons (absent 4), a column when dir 'c', the strip at most `len` px long (absent 92)
   refresh?: number;       // custom refresh interval in minutes (1..240); absent = the plugin's own interval (plugin_refresh.ts)
   refreshDef?: true;      // with `refresh`: another widget on this slot uses the plugin's own interval (the slot refreshes at the shorter of the two)
 }
@@ -108,8 +109,9 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   const sel: PluginSelection = { category: category, item: item, property: property };
   const plugin = str(raw.plugin);
   if (plugin) { sel.plugin = plugin; }
-  const isCount = property === COUNT_PROPERTY;
-  const rawShape = isCount ? undefined : raw.shape;   // no instance, second reading, icon or number format
+  const isStack = stackBase(property) !== '';
+  const isCount = property === COUNT_PROPERTY || isStack;   // neither takes an instance, second reading, icon property or number format
+  const rawShape = isStack ? 'icon' : (isCount ? undefined : raw.shape);
   const inst = isCount ? undefined : ((typeof raw.instanceId === 'number') ? String(raw.instanceId) : str(raw.instanceId));
   if (inst) { sel.instanceId = inst; }
   const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
@@ -149,6 +151,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     if ((sel.shape === 'icon' || sel.shape === 'image') && raw.px > ICON_PIXEL_SIZE && raw.px <= ICON_PIXEL_SIZE_LARGE) { sel.px = raw.px; }
     else if (sel.iconProperty && raw.px === ICON_PIXEL_SIZE_LARGE) { sel.px = ICON_PIXEL_SIZE_LARGE; }
   }
+  if (isStack) { sel.stack = cleanStack(raw.stack); }
   const refresh = cleanRefresh(raw.refresh);
   if (refresh !== undefined) { sel.refresh = refresh; if (raw.refreshDef === true) { sel.refreshDef = true; } }
   return sel;
@@ -212,7 +215,10 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
       byKey[key] = g;
       groups.push(g);
     }
-    if (s.property !== COUNT_PROPERTY && g.properties.indexOf(s.property) === -1) { g.properties.push(s.property); }
+    const stackProp = stackBase(s.property);   // a stack asks for its icon property (and the text it is unique by), not for itself
+    const asked = stackProp !== '' ? stackProp : s.property;
+    if (s.property !== COUNT_PROPERTY && g.properties.indexOf(asked) === -1) { g.properties.push(asked); }
+    if (stackProp !== '' && s.stack && s.stack.by && g.properties.indexOf(s.stack.by) === -1) { g.properties.push(s.stack.by); }
     if (s.shape === 't' && g.properties.indexOf(ALL_DAY) === -1) { g.properties.push(ALL_DAY); }   // an all-day event's timestamp is shown as its date
     if (s.property2 && g.properties.indexOf(s.property2) === -1) { g.properties.push(s.property2); }
     if (s.iconProperty && g.properties.indexOf(s.iconProperty) === -1) { g.properties.push(s.iconProperty); }
@@ -538,6 +544,11 @@ export function areaColour(idx: number[], pal: number[], w: number, h: number, n
     const q = (v: number) => Math.min(3, Math.round(v / opq[i]));
     colour.push(0xc0 | (q(sum[i][0]) << 4) | (q(sum[i][1]) << 2) | q(sum[i][2]));
   }
+  return indexColours(colour);
+}
+// GColor8 per pixel (0 = clear) -> palette indices and a palette of at most 16 entries (clear included, last), the colours merged
+// by median cut when there are more.
+export function indexColours(colour: number[]): { idx: number[]; palette: number[] } {
   const hasClear = colour.some((c) => c === 0);
   const rep = reduceColours(colour, hasClear ? 15 : 16);
   const palette: number[] = [], index: { [c: number]: number } = {};
@@ -748,6 +759,123 @@ export function decodeImage(raw: any, target?: number): PluginIcon | null {
   return finishReading({ width: cw, height: ch, palette: pal, pixels: out, colour: true }, h, drawn, target);
 }
 
+// ---- the icon stack (the '#stack:<icon property>' reading of a multi-instance item, config_widget_dialog.ts)
+
+// The most bitmap bytes (4 bits per pixel, rows of ceil(w/2) bytes) a stack may have: one AppMessage must fit the watch's 1400-byte
+// inbox with its palette (<= 16 bytes) and the dictionary overhead. = PLUGIN_ICON_MAX_PIXELS in src/c/plugin_slots.h.
+export const STACK_MAX_BYTES = 1300;
+// The step between two icons is 50 % of the icon's size (the overlap) at best and is squeezed down to this much (percent) before an icon is dropped.
+export const STACK_MIN_STEP_PCT = 25;
+// Where each icon of a stack goes along the main axis (the width of a row, the height of a column): `sizes` = the icons' extents,
+// `pct` = the share of an icon that sticks out beyond the end of the one before (its visible part; 50 = overlap by half). Icon k ends
+// `ceil(pct * size / 100)` past the end of icon k - 1 (so even a small icon after a big one shows); the starts are shifted so the
+// least is 0. Returns the starts and the total length.
+export function stackOffsets(sizes: number[], pct: number): { pos: number[]; len: number } {
+  const ends: number[] = [], pos: number[] = [];
+  let end = 0, lo = 0;
+  for (let k = 0; k < sizes.length; k++) {
+    end = k === 0 ? sizes[0] : end + Math.max(1, Math.ceil(pct * sizes[k] / 100));
+    ends.push(end);
+    pos.push(end - sizes[k]);
+    if (pos[k] < lo) { lo = pos[k]; }
+  }
+  for (let k = 0; k < pos.length; k++) { pos[k] -= lo; }
+  return { pos: pos, len: end - lo };
+}
+// The GColor8 of one pixel of an icon in a colour stack: a colour image's own palette entry, a mono icon's ink = black, fill = white,
+// the antialiased levels (3, 4) = black mixed 1/3 / 2/3 toward white; 0 = clear.
+function stackColour(ic: PluginIcon, i: number): number {
+  if (ic.colour) { return i < ic.palette.length ? ic.palette[i] : 0; }
+  return i === 0 ? 0xc0 : (i === 1 ? 0xff : (i === 3 ? 0xea : (i === 4 ? 0xd5 : 0)));
+}
+// Several icons (the first = the newest, drawn on top) in ONE bitmap, a row (`dir` 'r') or a column ('c'): later icons peek out from
+// under the ones before, by half of their size at best (stackOffsets, 50 %). The strip is at most min(`maxLen`, 92, twice its other side) px long (a row at most 2:1) and STACK_MAX_BYTES
+// big: the overlap is first increased (evenly, down to STACK_MIN_STEP_PCT visible) until it fits and only then are icons dropped from
+// the END (the oldest). A clear pixel of an icon shows the one below. Mono icons stay a theme icon (antialiased when any pixel is
+// a blend level; the top pixel's level wins), any colour image makes a colour stack (a shared palette of at most 16 by median cut,
+// mono icons as black ink). Null for no icons.
+export function composeStack(icons: PluginIcon[], dir: 'r' | 'c', maxLen: number): PluginIcon | null {
+  if (icons.length === 0) { return null; }
+  const row = dir !== 'c';
+  let use = icons.slice(), pct = 50;
+  for (let n = icons.length; n >= 1; n--) {
+    use = icons.slice(0, n);
+    const sizes = use.map((ic) => (row ? ic.width : ic.height));
+    const cross = Math.max.apply(null, use.map((ic) => (row ? ic.height : ic.width)));
+    const limit = Math.min(maxLen, STACK_LEN_MAX, 2 * cross);   // the room, and at most 2:1
+    let found = -1;
+    for (let p = 50; p >= STACK_MIN_STEP_PCT; p--) {
+      const len = stackOffsets(sizes, p).len;
+      if (len <= limit && Math.ceil((row ? len : cross) / 2) * (row ? cross : len) <= STACK_MAX_BYTES) { found = p; break; }
+    }
+    if (found !== -1) { pct = found; break; }
+    if (n === 1) { pct = 50; }
+  }
+  if (use.length === 1) { return use[0]; }
+  const sizes = use.map((ic) => (row ? ic.width : ic.height));
+  const off = stackOffsets(sizes, pct);
+  const cross = Math.max.apply(null, use.map((ic) => (row ? ic.height : ic.width)));
+  const w = row ? off.len : cross, h = row ? cross : off.len;
+  const colour = use.some((ic) => !!ic.colour);
+  const out: number[] = [];
+  for (let i = 0; i < w * h; i++) { out.push(colour ? 0 : 2); }   // clear
+  for (let k = use.length - 1; k >= 0; k--) {   // the last first: the earlier icons cover it
+    const ic = use[k], src = unpackIdx(ic.pixels, ic.width, ic.height);
+    const ox = row ? off.pos[k] : Math.floor((w - ic.width) / 2), oy = row ? Math.floor((h - ic.height) / 2) : off.pos[k];
+    for (let y = 0; y < ic.height; y++) {
+      for (let x = 0; x < ic.width; x++) {
+        const v = src[y * ic.width + x];
+        if (colour) {
+          const c = stackColour(ic, v);
+          if (c !== 0 && ((c >> 6) & 3) !== 0) { out[(oy + y) * w + ox + x] = c; }
+        } else if (v !== 2) {
+          out[(oy + y) * w + ox + x] = v;
+        }
+      }
+    }
+  }
+  let res: PluginIcon;
+  if (colour) {
+    const r = indexColours(out);
+    res = { width: w, height: h, palette: r.palette, pixels: packIdx(r.idx, w, h, 0), colour: true };
+  } else {
+    res = { width: w, height: h, palette: ICON_PALETTE.slice(), pixels: packIdx(out, w, h, 2) };
+    if (out.some((v) => v === 3 || v === 4)) { res.palette = ICON_PALETTE_AA.slice(); res.aa = true; }
+  }
+  if (use[0].inkFrac !== undefined) { res.inkFrac = use[0].inkFrac; }
+  return res;
+}
+// The text a stack is unique by: a property's short or long text, '' when missing.
+function stackText(prop: any): string {
+  const t = prop && prop.shortText && typeof prop.shortText.text === 'string' ? prop.shortText.text
+    : (prop && prop.longText && typeof prop.longText.text === 'string' ? prop.longText.text : '');
+  return t;
+}
+// The slot's result for a stack selection: the first icon of each unique key (the bitmap, or the text of `by`) over ALL the instances in
+// the plugin's order, at most `max`, composed (composeStack). EMPTY without instances, "--" when none has a usable icon.
+export function stackResult(slot: number, sel: PluginSelection, envelope: any): PluginResult {
+  const list: any[] = (envelope && Array.isArray(envelope.instances)) ? envelope.instances : [];
+  if (list.length === 0) { return emptyResult(slot); }
+  const st = sel.stack || {};
+  const base = stackBase(sel.property), max = st.max || 4, target = requestedIconPx(sel);
+  const seen: Record<string, boolean> = {};
+  const icons: PluginIcon[] = [];
+  for (let i = 0; i < list.length && icons.length < max; i++) {
+    const props = list[i] && list[i].properties ? list[i].properties : {};
+    const p = props[base];
+    if (!p) { continue; }
+    const ic = p.icon ? decodeIcon(p.icon, false, target) : (p.image ? decodeIcon(p.image, true, target) : null);
+    if (!ic) { continue; }
+    const text = st.by ? stackText(props[st.by]) : '';
+    const key = text !== '' ? 't:' + text : 'i:' + iconKey(ic);
+    if (seen[key]) { continue; }
+    seen[key] = true;
+    icons.push(ic);
+  }
+  const icon = composeStack(icons, st.dir === 'c' ? 'c' : 'r', st.len || STACK_LEN_MAX);
+  return icon ? { slot: slot, value: ICON_MARK, unit: '', icon: icon } : noData(slot);
+}
+
 // The icon AppMessage of one slot (own message: ~290 bytes of byte arrays, up to ~1.1 KB for a 46 x 46 image). A colour image
 // adds PluginIconColor = 1 (its palette is its own, 1..16 bytes); an antialiased icon PluginIconColor = 2 (5-byte palette: the last two are
 // placeholders, the watch blends the ink toward the background); a plain theme icon has no such key.
@@ -896,6 +1024,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     const n = (envelope && Array.isArray(envelope.instances)) ? envelope.instances.length : 0;
     return { slot: slot, value: String(n), unit: '', raw: String(n) };
   }
+  if (stackBase(sel.property) !== '') { return stackResult(slot, sel, envelope); }
   const inst = pickInstance(envelope, sel.instanceId, sel.instanceIdx);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   if (!prop) {

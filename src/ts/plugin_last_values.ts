@@ -51,6 +51,12 @@ export interface StoredIcon { w: number; h: number; d: string; p?: string; a?: n
 export const MAX_STORED_BYTES = 32 * 1024;
 export const LAST_ICONS_KEY = 'plugins_last_icons';
 export const MAX_STORED_ICONS = 32;
+// An icon stack (plugins_parse.ts composeStack) is wider or taller than a single icon: up to 92 px a side (= PLUGIN_ICON_MAX_DIM) and
+// 1300 bitmap bytes (= PLUGIN_ICON_MAX_PIXELS: one AppMessage). The stored text is then at most 1736 base64 chars (4 bits per pixel; 868 at 2).
+const MAX_STACK_DIM = 92;
+const MAX_STACK_BYTES = 1300;
+const STORED_D_4BPP = 1736;
+const STORED_D_2BPP = 868;
 const B64C = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 function b64(bytes: number[]): string {
@@ -77,7 +83,7 @@ function fromB64(str: string): number[] | null {
 }
 
 export function packIcon(icon: PluginIcon): StoredIcon | null {
-  if (!icon || icon.width < 1 || icon.height < 1 || icon.width > 46 || icon.height > 46) { return null; }
+  if (!icon || icon.width < 1 || icon.height < 1 || icon.width > MAX_STACK_DIM || icon.height > MAX_STACK_DIM || icon.height * Math.ceil(icon.width / 2) > MAX_STACK_BYTES) { return null; }
   const w = icon.width, h = icon.height, stride = Math.ceil(w / 2);
   if (!icon.pixels || icon.pixels.length < h * stride) { return null; }
   const colour = !!icon.colour;
@@ -117,8 +123,8 @@ export function unpackIcon(st: any): number[] | null {
 
 function validStored(v: any): boolean {
   return !!v && typeof v === 'object' && typeof v.w === 'number' && typeof v.h === 'number' && typeof v.d === 'string'
-    && v.w >= 1 && v.h >= 1 && v.w <= 46 && v.h <= 46
-    && (v.p === undefined ? v.d.length <= (v.a === 1 ? 1412 : 708) : (typeof v.p === 'string' && /^([0-9a-f]{2}){1,16}$/.test(v.p) && v.d.length <= 1412));
+    && v.w >= 1 && v.h >= 1 && v.w <= MAX_STACK_DIM && v.h <= MAX_STACK_DIM
+    && (v.p === undefined ? v.d.length <= (v.a === 1 ? STORED_D_4BPP : STORED_D_2BPP) : (typeof v.p === 'string' && /^([0-9a-f]{2}){1,16}$/.test(v.p) && v.d.length <= STORED_D_4BPP));
 }
 
 function currentKeys(selectionsJson: string | null): { [key: string]: boolean } {

@@ -69,10 +69,12 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *icon_h_tuple = dict_find(iterator, MESSAGE_KEY_PluginIconHeight);
   Tuple *icon_pal_tuple = dict_find(iterator, MESSAGE_KEY_PluginIconPalette);
   Tuple *icon_pix_tuple = dict_find(iterator, MESSAGE_KEY_PluginIconPixels);
+  Tuple *icon_colour_tuple = dict_find(iterator, MESSAGE_KEY_PluginIconColor);   // 1: a colour image (own palette); absent: a theme icon
   if (icon_slot_tuple && icon_w_tuple && icon_h_tuple && icon_pal_tuple && icon_pix_tuple) {
     Plugin_setIcon((uint8_t)icon_slot_tuple->value->int32, (uint8_t)icon_w_tuple->value->int32,
                    (uint8_t)icon_h_tuple->value->int32, icon_pal_tuple->value->data, icon_pal_tuple->length,
-                   icon_pix_tuple->value->data, icon_pix_tuple->length);
+                   icon_pix_tuple->value->data, icon_pix_tuple->length,
+                   icon_colour_tuple && icon_colour_tuple->value->int32 == 1);
   }
 
   // does this message contain new config information?

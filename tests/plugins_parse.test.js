@@ -450,19 +450,61 @@ test('image shape: parse / serialize, px 24..46 on icon and image, group iconPx'
   assert.deepStrictEqual([g[0].icons, g[0].iconPx], [true, 30]);
 });
 
-test('decodeIcon image mode: luminance dither to ink / fill, transparency kept, no single-class rule', () => {
-  const pal = [0x00, 0xc0, 0xff, 0xea];   // transparent, black, white, 0xea = light grey (luma 170)
-  const idx = Array(16).fill(3); idx[0] = 0;
+test('decodeIcon image mode: the plugin palette and indices pass through (no dither, no remap), flagged colour', () => {
+  const pal = [0x00, 0xc0, 0xff, 0xea, 0xf0];   // transparent, black, white, light grey, red
+  const idx = Array(16).fill(3); idx[0] = 0; idx[5] = 4; idx[6] = 1;
   const r = P.decodeIcon({ pixels: b64(pack(idx, 4, 4)), palette: b64(pal), width: 4, height: 4 }, true);
-  const px = unpack(r.pixels, r.width, r.height);
+  assert.strictEqual(r.colour, true);
+  assert.deepStrictEqual(r.palette, pal);
   assert.deepStrictEqual([r.width, r.height], [4, 4]);
-  assert.strictEqual(px[0], 2, 'the transparent pixel stays clear');
-  assert.ok(px.indexOf(0) !== -1 && px.indexOf(1) !== -1, 'a light grey dithers to a mix of ink and fill: ' + px.join(''));
-  assert.ok(px.filter((v) => v === 1).length > px.filter((v) => v === 0).length, 'light grey: mostly fill');
+  assert.deepStrictEqual(unpack(r.pixels, r.width, r.height), idx);
+  // an icon (no image flag) keeps the 3-colour theme palette and is not flagged
   const ic = P.decodeIcon({ pixels: b64(pack(idx, 4, 4)), palette: b64(pal), width: 4, height: 4 });
-  assert.ok(unpack(ic.pixels, ic.width, ic.height).filter((v) => v !== 2).every((v) => v === 0), 'as an icon: one class, all ink');
-  const bw = P.decodeIcon({ pixels: b64(pack([1, 2, 2, 1], 2, 2)), palette: b64(pal), width: 2, height: 2 }, true);
-  assert.deepStrictEqual(unpack(bw.pixels, 2, 2), [0, 1, 1, 0]);
+  assert.deepStrictEqual(ic.palette, [0xc0, 0xff, 0x00]);
+  assert.strictEqual(ic.colour, undefined);
+});
+
+test('decodeIcon image mode: partial alpha is made opaque, clear stays clear; 1 and 16 entries ok, 0 and 17 not', () => {
+  const r = P.decodeIcon({ pixels: b64(pack([0, 1, 2, 3], 2, 2)), palette: b64([0x2a, 0x6a, 0x7f, 0xc3]), width: 2, height: 2 }, true);
+  assert.deepStrictEqual(r.palette, [0x00, 0xea, 0xff, 0xc3]);
+  const one = P.decodeIcon({ pixels: b64([0x00]), palette: b64([0xf0]), width: 1, height: 1 }, true);
+  assert.deepStrictEqual(one.palette, [0xf0]);
+  const sixteen = []; for (let i = 0; i < 16; i++) { sixteen.push(0xc0 | i); }
+  assert.strictEqual(P.decodeIcon({ pixels: b64([0xf0]), palette: b64(sixteen), width: 2, height: 1 }, true).palette.length, 16);
+  assert.strictEqual(P.decodeIcon({ pixels: b64([0x00]), palette: b64([]), width: 1, height: 1 }, true), null);
+  assert.strictEqual(P.decodeIcon({ pixels: b64([0x00]), palette: b64(sixteen.concat([0xc0])), width: 1, height: 1 }, true), null);
+  assert.strictEqual(P.decodeIcon({ pixels: b64([0x00]), palette: b64([0xc0]), width: 2, height: 2 }, true), null, 'too few pixel bytes');
+  assert.strictEqual(P.decodeIcon({ pixels: b64([0x00]), palette: b64([0xc0]), width: 47, height: 1 }, true), null);
+});
+
+test('decodeIcon image mode: crops to the drawn pixels (clear entries and indices past the palette are not drawn); odd width pads with 0', () => {
+  // 5 x 3, palette [clear, red]; red only at (1,1) and (3,1); index 9 (past the palette) at (0,0)
+  const idx = Array(15).fill(0); idx[6] = 1; idx[8] = 1; idx[0] = 9;
+  const r = P.decodeIcon({ pixels: b64(pack(idx, 5, 3)), palette: b64([0x00, 0xf0]), width: 5, height: 3 }, true);
+  assert.deepStrictEqual([r.width, r.height], [3, 1]);
+  assert.deepStrictEqual(unpack(r.pixels, 3, 1), [1, 0, 1]);
+  assert.strictEqual(r.pixels.length, 2);
+  assert.strictEqual(r.pixels[1] & 15, 0, 'pad nibble');
+  // nothing drawn keeps the whole box
+  const none = P.decodeIcon({ pixels: b64(pack([0, 0, 0, 0], 2, 2)), palette: b64([0x00, 0xf0]), width: 2, height: 2 }, true);
+  assert.deepStrictEqual([none.width, none.height], [2, 2]);
+});
+
+test('icon messages: a colour image carries PluginIconColor = 1 and its own palette; a theme icon has no such key; keys differ', () => {
+  const img = P.decodeIcon({ pixels: b64(pack([1, 2, 2, 1], 2, 2)), palette: b64([0x00, 0xf0, 0xcc]), width: 2, height: 2 }, true);
+  const m = P.buildIconMessage(4, img);
+  assert.strictEqual(m.PluginIconColor, 1);
+  assert.deepStrictEqual(m.PluginIconPalette, [0x00, 0xf0, 0xcc]);
+  assert.deepStrictEqual(m.PluginIconPixels, img.pixels);
+  const ic = { width: 2, height: 2, palette: [0xc0, 0xff, 0x00], pixels: img.pixels };
+  assert.strictEqual('PluginIconColor' in P.buildIconMessage(4, ic), false);
+  assert.notStrictEqual(P.iconKey(img), P.iconKey(Object.assign({}, img, { colour: undefined })));
+  const out = P.iconMessages([{ slot: 4, value: '@', unit: '', icon: img }], {}, false);
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(out[0].msg.PluginIconColor, 1);
+  assert.strictEqual(P.iconMessages([{ slot: 4, value: '@', unit: '', icon: img }], { '4': out[0].key }, false).length, 0, 'unchanged: not resent');
+  // 46 x 46 with 16 colours fits the 1400-byte inbox: 1058 pixel bytes + 16 palette bytes
+  assert.ok(46 * 23 + 16 < 1400);
 });
 
 test('resultFor: an image selection reads properties[name].image and sends it as an icon slot', () => {
@@ -471,7 +513,8 @@ test('resultFor: an image selection reads properties[name].image and sends it as
   const sel = P.normalizeSelection({ plugin: 'p', category: 'c', item: 'i', property: 'app_icon', shape: 'image' });
   const res = P.resultFor(3, sel, env);
   assert.deepStrictEqual([res.slot, res.value], [3, P.ICON_MARK]);
-  assert.deepStrictEqual(unpack(res.icon.pixels, 2, 2), [0, 1, 1, 0]);
+  assert.deepStrictEqual(unpack(res.icon.pixels, 2, 2), [1, 2, 2, 1]);
+  assert.deepStrictEqual([res.icon.colour, res.icon.palette], [true, [0x00, 0xc0, 0xff]]);
   const iconSel = P.normalizeSelection({ plugin: 'p', category: 'c', item: 'i', property: 'app_icon', shape: 'icon' });
   assert.notStrictEqual(P.resultFor(3, iconSel, env).value, P.ICON_MARK, 'an icon selection does not read the image');
 });

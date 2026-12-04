@@ -197,3 +197,88 @@ test('an image reading keys by shape and size and is scaled like an icon', () =>
   const v = fv.faceValue(row, NOW, O24, { lv: lvv, li });
   assert.deepStrictEqual([v.iconOnly, v.iconPx, v.bmp.h], [true, 42, 38]);   // 5 x 3 at 42 px high would be 70 wide: fitted to the 64 px width cap
 });
+
+// ---- colour images (the `image` shape): stored with their own palette ----
+// A colour PluginIcon from rows of palette indices.
+function cimage(rows, palette) {
+  const i = icon(rows);
+  return { width: i.width, height: i.height, palette, pixels: i.pixels.map((b, n) => b), colour: true };
+}
+const CROWS = [[1, 2, 3], [0, 1, 2]];   // 3 x 2, palette indices (icon() pads the odd width with 2: fine, not part of a stored image)
+const CPAL = [0x00, 0xf0, 0xcc, 0xc3];  // clear, red, green-ish, blue
+
+test('colour pack / unpack: 4 bits per pixel, palette as hex, round trip, size bound', () => {
+  const c = cimage(CROWS, CPAL);
+  const st = lv.packIcon(c);
+  assert.strictEqual(st.p, '00f0ccc3');
+  assert.deepStrictEqual(lv.unpackIcon(st), [].concat.apply([], CROWS));
+  assert.strictEqual(Buffer.from(st.d, 'base64').length, 3);   // 6 pixels x 4 bits
+  const big = []; for (let y = 0; y < 46; y++) { const r = []; for (let x = 0; x < 46; x++) { r.push((x * 5 + y * 3) % 16); } big.push(r); }
+  const pal16 = []; for (let i = 0; i < 16; i++) { pal16.push(0xc0 | i); }
+  const bs = lv.packIcon(cimage(big, pal16));
+  assert.strictEqual(bs.d.length, 1411);   // 1058 bytes
+  assert.deepStrictEqual(lv.unpackIcon(bs), [].concat.apply([], big));
+  assert.strictEqual(lv.packIcon(cimage(CROWS, [])), null, 'no palette');
+  assert.strictEqual(lv.packIcon(cimage(CROWS, pal16.concat([0xc0]))), null, '17 entries');
+  assert.strictEqual(lv.packIcon(icon(ROWS)).p, undefined, 'a theme icon has no palette key');
+});
+
+test('colour images: update keeps them, validates them, and the store stays under 32 KB (older colour images go first)', () => {
+  const sels = [], results = [];
+  const big = []; for (let y = 0; y < 46; y++) { const r = []; for (let x = 0; x < 46; x++) { r.push((x * 5 + y * 3) % 16); } big.push(r); }
+  const pal16 = []; for (let i = 0; i < 16; i++) { pal16.push(0xc0 | i); }
+  for (let i = 0; i < 32; i++) {
+    sels.push({ plugin: WEATHER, category: 'weather', item: 'loc' + i, property: 'photo', shape: 'image', px: 46 });
+    results.push({ slot: i, value: '@', unit: '', icon: cimage(big, pal16) });
+  }
+  const selsJson = JSON.stringify(sels);
+  // fetch the first 20 now, then the other 12: the older ones make room
+  const j1 = lv.updateLastIcons(null, results.slice(0, 20), selsJson);
+  const j2 = lv.updateLastIcons(j1, results.slice(20), selsJson);
+  assert.ok(j2.length <= 32 * 1024, String(j2.length));
+  const o2 = JSON.parse(j2);
+  const keys = Object.keys(o2);
+  assert.ok(keys.length >= 20 && keys.length < 32, String(keys.length));
+  results.slice(20).forEach((r) => assert.ok(o2[dlg.selKey(dlg.cleanSel(sels[r.slot]))], 'the latest are kept'));
+  // a stored colour entry with a bad palette is dropped on update and bake
+  const bad = {}; bad[keyOf(0)] = { w: 1, h: 1, d: 'AA', p: 'zz' };
+  assert.deepStrictEqual(JSON.parse(lv.updateLastIcons(JSON.stringify(bad), [], SELS_JSON)), {});
+  const good = {}; good[keyOf(0)] = lv.packIcon(cimage(CROWS, CPAL));
+  assert.deepStrictEqual(Object.keys(lv.bakeLastIcons(JSON.stringify(good), SELS_JSON)), [keyOf(0)]);
+});
+
+test('colour preview: faceIconPaths draws the palette colours (clear and out-of-palette skipped); icons unchanged', () => {
+  const st = lv.packIcon(cimage([[1, 1, 2], [0, 3, 9]], CPAL));
+  const svg = fv.faceIconPaths(st, '#111', '#eee');
+  assert.ok(svg.indexOf('fill="#ff0000"') !== -1 && svg.indexOf('fill="#00ff00"') !== -1 && svg.indexOf('fill="#0000ff"') !== -1, svg);
+  assert.strictEqual((svg.match(/<path/g) || []).length, 3, 'one path per used colour; clear and out-of-palette draw nothing');
+  assert.ok(svg.indexOf('#111') === -1 && svg.indexOf('#eee') === -1, 'theme colours are not used');
+  // 0xcc = r 0 g 3 b 0 -> #00ff00; 0xc3 = blue -> #0000ff
+  const all = fv.faceIconPaths(lv.packIcon(cimage([[1, 2, 3]], CPAL)), '#111', '#eee');
+  assert.ok(all.indexOf('fill="#ff0000"') !== -1 && all.indexOf('fill="#00ff00"') !== -1 && all.indexOf('fill="#0000ff"') !== -1, all);
+  // the clear entry (index 0) and an index past the palette draw nothing
+  assert.strictEqual(fv.faceIconPaths(lv.packIcon(cimage([[0, 9]], CPAL)), '#111', '#eee'), '');
+  // a theme icon is still ink / fill
+  const theme = fv.faceIconPaths(lv.packIcon(icon(ROWS)), '#111', '#eee');
+  assert.ok(theme.indexOf('#111') !== -1 && theme.indexOf('#eee') !== -1);
+});
+
+test('colour preview: scaling keeps the palette and the indices, fvScaleIcon on a colour image', () => {
+  const st = lv.packIcon(cimage([[1, 2], [3, 0]], CPAL));
+  const big = fv.fvScaleIcon(st, 4);
+  assert.strictEqual(big.p, st.p);
+  assert.deepStrictEqual([big.w, big.h], [4, 4]);
+  assert.deepStrictEqual(lv.unpackIcon(big), [1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 0, 0, 3, 3, 0, 0]);
+  assert.deepStrictEqual(fv.fvScaleIcon(st, 2), { w: 2, h: 2, d: st.d, p: st.p });
+});
+
+test('colour preview: the face value of an image reading carries the stored colour bitmap (palette included)', () => {
+  const sel = { plugin: WEATHER, category: 'weather', item: 'location', property: 'photo', shape: 'image', px: 23 };
+  const row = { id: 'p', sel: dlg.cleanSel(sel), ident: 'icon', font: 31 };
+  const key = dlg.selKey(dlg.cleanSel(sel));
+  const li = {}; li[key] = lv.packIcon(cimage([[1, 2], [3, 0]], CPAL));
+  const lvv = {}; lvv[key] = { value: '@', unit: '' };
+  const v = fv.faceValue(row, NOW, O24, { lv: lvv, li });
+  assert.ok(v.bmp && v.bmp.p === li[key].p, JSON.stringify(v.bmp));
+  assert.strictEqual(v.bmp.h, 23);
+});

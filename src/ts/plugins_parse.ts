@@ -58,7 +58,7 @@ export interface PluginSelection {
   instanceIdx?: number;   // the 0-based position of the chosen instance when it was chosen: the fallback when the instance is gone (notifications)
   property: string;
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
-  shape?: 'icon' | 'image' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 'image' = a multi-colour picture, dithered to black / white and sent as a bitmap like an icon; 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
+  shape?: 'icon' | 'image' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 'image' = a full-colour picture, sent with its own palette (PluginIcon.colour); 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1/60..744, fractional for a sub-hour series) of a series property, or (nth) the point `hours` ahead (seriesStat)
   week?: 'w' | 'dt' | 'd' | 'plus';   // timestamps: what a time 1..6 days ahead shows: 'w' (the weekday), 'dt' (date + time), 'd' (the date), 'plus' ("9:30+"); absent = weekday + time
   far?: 'dt' | 'd';       // timestamps: what a time 7 or more days ahead shows: 'dt' (date + time), 'd' (the date); absent = same as `week`
@@ -71,8 +71,9 @@ export interface PluginSelection {
 }
 
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
-// (GColor8: black, white, clear).
-export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; }
+// (GColor8: black, white, clear). A colour image (`colour`) carries the plugin's own 1..16 GColor8 palette
+// bytes (transparent entries 0x00, every other entry made opaque) and its indices unchanged.
+export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; colour?: boolean; }
 
 // `icon` is the bitmap that accompanies the slot: the whole slot for an icon selection (value
 // ICON_MARK), or the extra icon of a value slot (the selection's iconProperty).
@@ -432,46 +433,6 @@ function paletteClass(c: number): number {
   return luma < 127.5 ? 0 : 1;
 }
 
-// Luminance (0..255) of a GColor8 palette byte; -1 for a transparent entry.
-function paletteLuma(c: number): number {
-  if (((c >> 6) & 3) === 0) { return -1; }
-  return 0.299 * ((c >> 4) & 3) * 85 + 0.587 * ((c >> 2) & 3) * 85 + 0.114 * (c & 3) * 85;
-}
-
-// A picture's 4bpp pixels -> one class per pixel (0 ink, 1 fill, 2 clear), row-major w x h: Floyd-Steinberg on the
-// luminance (threshold 127.5), clear pixels stay clear and neither take nor pass on error.
-function ditherLuma(pixels: number[], palette: number[], w: number, h: number, stride: number): number[] {
-  const lum: number[] = [];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const byte = pixels[y * stride + (x >> 1)];
-      const idx = (x & 1) ? (byte & 0x0f) : (byte >> 4);
-      lum.push(idx < palette.length ? paletteLuma(palette[idx]) : -1);
-    }
-  }
-  const out: number[] = [];
-  for (let i = 0; i < w * h; i++) { out.push(2); }
-  const spread = (x: number, y: number, err: number, k: number) => {
-    if (x < 0 || x >= w || y >= h) { return; }
-    const i = y * w + x;
-    if (lum[i] >= 0) { lum[i] += err * k; }
-  };
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const v = lum[y * w + x];
-      if (v < 0) { continue; }
-      const on = v >= 127.5;
-      out[y * w + x] = on ? 1 : 0;
-      const err = v - (on ? 255 : 0);
-      spread(x + 1, y, err, 7 / 16);
-      spread(x - 1, y + 1, err, 3 / 16);
-      spread(x, y + 1, err, 5 / 16);
-      spread(x + 1, y + 1, err, 1 / 16);
-    }
-  }
-  return out;
-}
-
 // An envelope icon `{pixels, palette, width, height}` (base64 strings) -> PluginIcon, or
 // null when missing, undecodable, oversized or too short for width x height.
 // The plugin spec allows 1..16 palette entries (a monochrome glyph is typically 2: transparent
@@ -480,10 +441,10 @@ function ditherLuma(pixels: number[], palette: number[], w: number, h: number, s
 // opaque dark entry -> ink, a light one -> fill. A glyph whose drawn pixels all fall in one
 // class (a mono glyph's single ink may be black or white) is drawn entirely as ink, so it takes
 // the theme stroke colour whichever it was.
-// `image` (a picture, the `image` shape): the opaque pixels are reduced by their luminance with a
-// Floyd-Steinberg dither to ink / fill (the error is only passed on to opaque neighbours, transparency is kept) instead of
-// by a darkness threshold, so a multi-colour picture keeps its tones.
+// `image` (a picture, the `image` shape): NOT reduced to three colours: the plugin's own palette and
+// indices go through (see decodeImage), flagged `colour` so the watch draws it in those colours.
 export function decodeIcon(raw: any, image?: boolean): PluginIcon | null {
+  if (image) { return decodeImage(raw); }
   if (!raw || typeof raw !== 'object') { return null; }
   const w = raw.width, h = raw.height;
   if (typeof w !== 'number' || typeof h !== 'number' || w < 1 || h < 1 || w > MAX_ICON_DIM
@@ -502,9 +463,8 @@ export function decodeIcon(raw: any, image?: boolean): PluginIcon | null {
       if (c === 0) { seenInk = true; } else if (c === 1) { seenFill = true; }
     }
   }
-  const single = !image && !(seenInk && seenFill);   // one opaque class only: all of it is ink
+  const single = !(seenInk && seenFill);   // one opaque class only: all of it is ink
   const map = (idx: number) => { const c = cls(idx); return (single && c === 1) ? 0 : c; };
-  const dithered = image ? ditherLuma(pixels, palette, w, h, stride) : null;
   // Remap, then crop to the drawn pixels: plugin glyphs carry transparent margins (FMI's cloud
   // fills about the middle half of its box), and the watch lays out and spaces an icon by its
   // bitmap size, so a 46 px glyph would otherwise leave a band of empty space around it.
@@ -513,7 +473,7 @@ export function decodeIcon(raw: any, image?: boolean): PluginIcon | null {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const byte = pixels[y * stride + (x >> 1)];
-      const c = dithered ? dithered[y * w + x] : map((x & 1) ? (byte & 0x0f) : (byte >> 4));
+      const c = map((x & 1) ? (byte & 0x0f) : (byte >> 4));
       px.push(c);
       if (c !== 2) {
         if (x < x0) { x0 = x; } if (x > x1) { x1 = x; }
@@ -535,15 +495,55 @@ export function decodeIcon(raw: any, image?: boolean): PluginIcon | null {
   return { width: cw, height: ch, palette: ICON_PALETTE.slice(), pixels: out };
 }
 
-// The icon AppMessage of one slot (own message: ~290 bytes of byte arrays).
+// A colour image `{pixels, palette, width, height}` -> PluginIcon with `colour`: the palette is the plugin's own (1..16 GColor8
+// bytes; a transparent entry -> 0x00, a partly transparent or opaque one -> opaque), the 4bpp indices are kept as they are
+// (an index past the palette is clear on the watch). Cropped to the drawn pixels like an icon; nothing drawn keeps the whole box.
+// Null when missing, undecodable, oversized, a palette outside 1..16 or too few pixel bytes.
+export function decodeImage(raw: any): PluginIcon | null {
+  if (!raw || typeof raw !== 'object') { return null; }
+  const w = raw.width, h = raw.height;
+  if (typeof w !== 'number' || typeof h !== 'number' || w < 1 || h < 1 || w > MAX_ICON_DIM
+      || h > MAX_ICON_DIM || Math.floor(w) !== w || Math.floor(h) !== h) { return null; }
+  const pixels = base64ToBytes(raw.pixels), palette = base64ToBytes(raw.palette);
+  if (!pixels || !palette || palette.length < 1 || palette.length > 16) { return null; }
+  const stride = Math.ceil(w / 2);
+  if (pixels.length < h * stride) { return null; }
+  const pal = palette.map((c) => (((c >> 6) & 3) === 0 ? 0x00 : (c | 0xc0)));
+  const idxAt = (x: number, y: number) => { const b = pixels[y * stride + (x >> 1)]; return (x & 1) ? (b & 0x0f) : (b >> 4); };
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = idxAt(x, y);
+      if (i < pal.length && pal[i] !== 0x00) {
+        if (x < x0) { x0 = x; } if (x > x1) { x1 = x; }
+        if (y < y0) { y0 = y; } if (y > y1) { y1 = y; }
+      }
+    }
+  }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, cs = Math.ceil(cw / 2);
+  const out: number[] = [];
+  for (let y = 0; y < ch; y++) {
+    for (let b = 0; b < cs; b++) {
+      const xa = x0 + b * 2;
+      out.push((idxAt(xa, y0 + y) << 4) | (xa + 1 <= x1 ? idxAt(xa + 1, y0 + y) : 0));   // the pad nibble of an odd width is 0
+    }
+  }
+  return { width: cw, height: ch, palette: pal, pixels: out, colour: true };
+}
+
+// The icon AppMessage of one slot (own message: ~290 bytes of byte arrays, up to ~1.1 KB for a 46 x 46 image). A colour image
+// adds PluginIconColor = 1 (its palette is its own, 1..16 bytes); a theme icon has no such key.
 export function buildIconMessage(slot: number, icon: PluginIcon): Record<string, any> {
-  return { PluginIconSlot: slot, PluginIconWidth: icon.width, PluginIconHeight: icon.height,
+  const m: Record<string, any> = { PluginIconSlot: slot, PluginIconWidth: icon.width, PluginIconHeight: icon.height,
     PluginIconPalette: icon.palette, PluginIconPixels: icon.pixels };
+  if (icon.colour) { m.PluginIconColor = 1; }
+  return m;
 }
 
 // A cheap identity of an icon for the unchanged-bitmap check.
 export function iconKey(icon: PluginIcon): string {
-  return icon.width + 'x' + icon.height + ':' + icon.palette.join(',') + ':' + icon.pixels.join(',');
+  return (icon.colour ? 'c' : '') + icon.width + 'x' + icon.height + ':' + icon.palette.join(',') + ':' + icon.pixels.join(',');
 }
 
 // The icon messages to send now: one per result with an icon whose key differs from

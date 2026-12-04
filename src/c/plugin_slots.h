@@ -102,10 +102,14 @@ PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index);
 #define PLUGIN_ICON_MAX_DIM    46
 #define PLUGIN_ICON_MAX_PIXELS (PLUGIN_ICON_MAX_DIM * ((PLUGIN_ICON_MAX_DIM + 1) / 2))   // 1058
 #define PLUGIN_ICON_PALETTE_LEN 3     // GColor8: black, white, clear (palette index 0, 1, 2)
+#define PLUGIN_ICON_MAX_PALETTE 16    // a colour image (the plugin `image` shape): its own palette, 1..16 GColor8 bytes
 
 // True iff a w x h icon with this palette / pixel byte count is acceptable: 1..46 each way,
 // palette exactly 3 bytes, pixels exactly h * ceil(w/2) bytes.
 bool PluginIcon_valid(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen);
+
+// The same for a colour image (PluginIconColor = 1 in the message): palette 1..16 bytes.
+bool PluginIcon_validColour(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen);
 
 // Copy `h` source rows of ceil(w/2) bytes into a destination with `dstStride` bytes per row
 // (>= ceil(w/2)); the padding of each destination row is zeroed.
@@ -130,3 +134,20 @@ size_t PluginIcon_rleEncode(const uint8_t *pixels, uint8_t w, uint8_t h, uint8_t
 // Decode into `pixels` (h * ceil(w/2) bytes; the padding nibble of each row is zeroed). Returns
 // true iff `enc` decodes to exactly w * h valid pixels (no short, long or index-3 data).
 bool PluginIcon_rleDecode(const uint8_t *enc, size_t len, uint8_t w, uint8_t h, uint8_t *pixels);
+
+/***** colour image persistence *****/
+// A colour image is one persist value too, told apart from a 3-colour icon record ([w][h][RLE], w >= 1) by a zero
+// first byte: [0][w][h][palLen 1..16][palLen palette bytes][runs]. A run byte = (index << 4) | (run - 1): index 0..15,
+// run 1..16; the pixel stream is as for icons (row by row, no padding nibbles).
+#define PLUGIN_ICON_COLOUR_RUN 16
+#define PLUGIN_ICON_COLOUR_MARK 0
+
+// Encode a colour image (pixels: rows of ceil(w/2) bytes, high nibble first; palette 1..16 bytes) into `out`
+// (capacity `cap`). Returns the record length, or 0 on invalid arguments or when it does not fit `cap`.
+size_t PluginIcon_colourEncode(const uint8_t *pixels, uint8_t w, uint8_t h, const uint8_t *palette, uint8_t paletteLen,
+                               uint8_t *out, size_t cap);
+
+// Decode a colour record: *w, *h, palette (>= 16 bytes, zero-filled past *paletteLen), pixels (>= h * ceil(w/2) bytes,
+// pads zeroed). True iff the record is well formed and decodes to exactly w * h pixels.
+bool PluginIcon_colourDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t *h, uint8_t *palette,
+                             uint8_t *paletteLen, uint8_t *pixels);

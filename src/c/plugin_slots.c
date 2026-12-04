@@ -184,6 +184,11 @@ bool PluginIcon_valid(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelL
   return paletteLen == PLUGIN_ICON_PALETTE_LEN && pixelLen == (uint16_t)h * ((w + 1) / 2);
 }
 
+bool PluginIcon_validColour(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen) {
+  if (w < 1 || w > PLUGIN_ICON_MAX_DIM || h < 1 || h > PLUGIN_ICON_MAX_DIM) { return false; }
+  return paletteLen >= 1 && paletteLen <= PLUGIN_ICON_MAX_PALETTE && pixelLen == (uint16_t)h * ((w + 1) / 2);
+}
+
 void PluginIcon_copyRows(uint8_t *dst, uint16_t dstStride, const uint8_t *src, uint8_t w, uint8_t h) {
   uint16_t srcStride = (uint16_t)((w + 1) / 2);
   for (uint8_t y = 0; y < h; y++) {
@@ -238,4 +243,55 @@ bool PluginIcon_rleDecode(const uint8_t *enc, size_t len, uint8_t w, uint8_t h, 
     }
   }
   return pos == total;
+}
+
+size_t PluginIcon_colourEncode(const uint8_t *pixels, uint8_t w, uint8_t h, const uint8_t *palette, uint8_t paletteLen,
+                               uint8_t *out, size_t cap) {
+  if (!pixels || !palette || !out || w < 1 || w > PLUGIN_ICON_MAX_DIM || h < 1 || h > PLUGIN_ICON_MAX_DIM
+      || paletteLen < 1 || paletteLen > PLUGIN_ICON_MAX_PALETTE || cap < (size_t)4 + paletteLen) { return 0; }
+  size_t n = 0;
+  out[n++] = PLUGIN_ICON_COLOUR_MARK; out[n++] = w; out[n++] = h; out[n++] = paletteLen;
+  memcpy(out + n, palette, paletteLen);
+  n += paletteLen;
+  int cur = -1, run = 0;
+  for (uint8_t y = 0; y < h; y++) {
+    for (uint8_t x = 0; x < w; x++) {
+      uint8_t v = pixel_at(pixels, w, x, y);
+      if (v == cur && run < PLUGIN_ICON_COLOUR_RUN) { run++; continue; }
+      if (run > 0) {
+        if (n >= cap) { return 0; }
+        out[n++] = (uint8_t)((cur << 4) | (run - 1));
+      }
+      cur = v; run = 1;
+    }
+  }
+  if (n >= cap) { return 0; }
+  out[n++] = (uint8_t)((cur << 4) | (run - 1));
+  return n;
+}
+
+bool PluginIcon_colourDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t *h, uint8_t *palette,
+                             uint8_t *paletteLen, uint8_t *pixels) {
+  if (!rec || !w || !h || !palette || !paletteLen || !pixels || len < 6 || rec[0] != PLUGIN_ICON_COLOUR_MARK) { return false; }
+  const uint8_t cw = rec[1], ch = rec[2], pl = rec[3];
+  if (cw < 1 || cw > PLUGIN_ICON_MAX_DIM || ch < 1 || ch > PLUGIN_ICON_MAX_DIM || pl < 1 || pl > PLUGIN_ICON_MAX_PALETTE
+      || len < (size_t)4 + pl + 1) { return false; }
+  const size_t total = (size_t)cw * ch;
+  size_t pos = 0;
+  memset(pixels, 0, (size_t)ch * ((cw + 1) / 2));
+  for (size_t i = 4 + pl; i < len; i++) {
+    uint8_t v = rec[i] >> 4;
+    size_t run = (size_t)(rec[i] & 0x0F) + 1;
+    if (pos + run > total) { return false; }
+    for (size_t k = 0; k < run; k++, pos++) {
+      uint8_t x = (uint8_t)(pos % cw), y = (uint8_t)(pos / cw);
+      uint8_t *b = &pixels[(size_t)y * ((cw + 1) / 2) + x / 2];
+      *b |= (x & 1) ? v : (uint8_t)(v << 4);
+    }
+  }
+  if (pos != total) { return false; }
+  memset(palette, 0, PLUGIN_ICON_MAX_PALETTE);
+  memcpy(palette, rec + 4, pl);
+  *w = cw; *h = ch; *paletteLen = pl;
+  return true;
 }

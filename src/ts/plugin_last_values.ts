@@ -40,29 +40,19 @@ export function bakeLastValues(lastSent: string | null, selectionsJson: string |
    1 fill, 2 clear), four to a byte, first pixel in the high bits, rows back to back (no row padding).
    Size: ceil(w*h/4) bytes -> at most 529 bytes (706 base64 chars) for a 46 x 46 icon, so at most
    32 readings x 706 = about 22 KB (plus keys: under 26 KB) in the worst case (typically 23 px icons: 180 chars each). Keyed by
-   selKey like the values, kept in localStorage `plugins_last_icons`, pruned to the current selections. */
+   selKey like the values, kept in localStorage `plugins_last_icons`, pruned to the current selections.
+   A colour image (the `image` shape, PluginIcon.colour) is stored with its own palette: `p` = the palette bytes as hex (2 chars
+   each, 1..16 entries) and `d` = the indices at 4 bits each (high nibble first, rows back to back, no row padding): at most
+   1058 bytes = 1412 base64 chars at 46 x 46. The whole store is kept under MAX_STORED_BYTES: when colour images push it
+   past, the older ones (not in the latest fetch) are dropped first. */
 
-export interface StoredIcon { w: number; h: number; d: string; }
+export interface StoredIcon { w: number; h: number; d: string; p?: string; }
+export const MAX_STORED_BYTES = 32 * 1024;
 export const LAST_ICONS_KEY = 'plugins_last_icons';
 export const MAX_STORED_ICONS = 32;
 const B64C = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-export function packIcon(icon: PluginIcon): StoredIcon | null {
-  if (!icon || icon.width < 1 || icon.height < 1 || icon.width > 46 || icon.height > 46) { return null; }
-  const w = icon.width, h = icon.height, stride = Math.ceil(w / 2);
-  if (!icon.pixels || icon.pixels.length < h * stride) { return null; }
-  const bytes: number[] = [];
-  let acc = 0, n = 0;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const b = icon.pixels[y * stride + (x >> 1)];
-      let c = (x & 1) ? (b & 15) : (b >> 4);
-      if (c > 2) { c = 2; }
-      acc = (acc << 2) | c;
-      if (++n === 4) { bytes.push(acc); acc = 0; n = 0; }
-    }
-  }
-  if (n > 0) { bytes.push(acc << (2 * (4 - n))); }
+function b64(bytes: number[]): string {
   let d = '';
   for (let i = 0; i < bytes.length; i += 3) {
     const a = bytes[i], b = i + 1 < bytes.length ? bytes[i + 1] : 0, c = i + 2 < bytes.length ? bytes[i + 2] : 0;
@@ -70,30 +60,62 @@ export function packIcon(icon: PluginIcon): StoredIcon | null {
     d += B64C.charAt((v >> 18) & 63) + B64C.charAt((v >> 12) & 63)
       + (i + 1 < bytes.length ? B64C.charAt((v >> 6) & 63) : '') + (i + 2 < bytes.length ? B64C.charAt(v & 63) : '');
   }
-  return { w: w, h: h, d: d };
+  return d;
 }
 
-// Back to one class per pixel (row-major, 0 ink / 1 fill / 2 clear), or null when malformed.
-export function unpackIcon(st: any): number[] | null {
-  if (!st || typeof st.w !== 'number' || typeof st.h !== 'number' || typeof st.d !== 'string') { return null; }
-  const need = Math.ceil(st.w * st.h / 4);
+function fromB64(str: string): number[] | null {
   const bytes: number[] = [];
   let acc = 0, bits = 0;
-  for (let i = 0; i < st.d.length; i++) {
-    const v = B64C.indexOf(st.d.charAt(i));
+  for (let i = 0; i < str.length; i++) {
+    const v = B64C.indexOf(str.charAt(i));
     if (v === -1) { return null; }
     acc = (acc << 6) | v; bits += 6;
     if (bits >= 8) { bits -= 8; bytes.push((acc >> bits) & 255); acc &= (1 << bits) - 1; }
   }
-  if (bytes.length < need) { return null; }
+  return bytes;
+}
+
+export function packIcon(icon: PluginIcon): StoredIcon | null {
+  if (!icon || icon.width < 1 || icon.height < 1 || icon.width > 46 || icon.height > 46) { return null; }
+  const w = icon.width, h = icon.height, stride = Math.ceil(w / 2);
+  if (!icon.pixels || icon.pixels.length < h * stride) { return null; }
+  const colour = !!icon.colour;
+  if (colour && (!icon.palette || icon.palette.length < 1 || icon.palette.length > 16)) { return null; }
+  const bytes: number[] = [];
+  let acc = 0, n = 0;
+  const per = colour ? 2 : 4, bits = colour ? 4 : 2;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const b = icon.pixels[y * stride + (x >> 1)];
+      let c = (x & 1) ? (b & 15) : (b >> 4);
+      if (!colour && c > 2) { c = 2; }
+      acc = (acc << bits) | c;
+      if (++n === per) { bytes.push(acc); acc = 0; n = 0; }
+    }
+  }
+  if (n > 0) { bytes.push(acc << (bits * (per - n))); }
+  if (!colour) { return { w: w, h: h, d: b64(bytes) }; }
+  return { w: w, h: h, d: b64(bytes), p: icon.palette.map((c) => (c < 16 ? '0' : '') + c.toString(16)).join('') };
+}
+
+// Back to one value per pixel (row-major: 0 ink / 1 fill / 2 clear, or a palette index for a colour image), or null when malformed.
+export function unpackIcon(st: any): number[] | null {
+  if (!st || typeof st.w !== 'number' || typeof st.h !== 'number' || typeof st.d !== 'string') { return null; }
+  const colour = typeof st.p === 'string';
+  const need = Math.ceil(st.w * st.h / (colour ? 2 : 4));
+  const bytes = fromB64(st.d);
+  if (!bytes || bytes.length < need) { return null; }
   const out: number[] = [];
-  for (let i = 0; i < st.w * st.h; i++) { out.push((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3); }
+  for (let i = 0; i < st.w * st.h; i++) {
+    out.push(colour ? ((bytes[i >> 1] >> (4 - 4 * (i & 1))) & 15) : ((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3));
+  }
   return out;
 }
 
 function validStored(v: any): boolean {
   return !!v && typeof v === 'object' && typeof v.w === 'number' && typeof v.h === 'number' && typeof v.d === 'string'
-    && v.w >= 1 && v.h >= 1 && v.w <= 46 && v.h <= 46 && v.d.length <= 708;
+    && v.w >= 1 && v.h >= 1 && v.w <= 46 && v.h <= 46
+    && (v.p === undefined ? v.d.length <= 708 : (typeof v.p === 'string' && /^([0-9a-f]{2}){1,16}$/.test(v.p) && v.d.length <= 1412));
 }
 
 function currentKeys(selectionsJson: string | null): { [key: string]: boolean } {
@@ -121,7 +143,21 @@ export function updateLastIcons(prevJson: string | null, results: PluginResult[]
     const st = row ? packIcon(r.icon) : null;
     if (row && st && keys[selKey(row)]) { out[selKey(row)] = st; }
   });
-  return JSON.stringify(out);
+  // Keep the store under the cap: colour images are the big ones, so drop those not just refreshed first.
+  let json = JSON.stringify(out);
+  if (json.length > MAX_STORED_BYTES) {
+    const fresh: { [key: string]: boolean } = {};
+    results.forEach((r) => { if (r.icon && sels[r.slot]) { const row = cleanSel(sels[r.slot]); if (row) { fresh[selKey(row)] = true; } } });
+    const keysOut = Object.keys(out);
+    [false, true].forEach((freshToo) => {
+      keysOut.forEach((k) => {
+        if (json.length <= MAX_STORED_BYTES || out[k] === undefined || out[k].p === undefined || (fresh[k] && !freshToo)) { return; }
+        delete out[k];
+        json = JSON.stringify(out);
+      });
+    });
+  }
+  return json;
 }
 
 // The catalogue's `li`: the stored icons restricted to the current selections, or null when none.

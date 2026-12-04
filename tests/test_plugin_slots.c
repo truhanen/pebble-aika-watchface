@@ -357,6 +357,72 @@ int main(void) {
     assert(PluginIcon_rleEncode(src, 30, 24, enc, sizeof(enc)) == (30u * 24u + 63) / 64);
   }
 
+  // ---- colour images: validity, record round trips, old records ----
+  {
+    assert(PluginIcon_validColour(46, 46, 16, 1058) && PluginIcon_validColour(46, 46, 1, 1058));
+    assert(PluginIcon_validColour(5, 4, 3, 12) && PluginIcon_validColour(5, 4, 8, 12));
+    assert(!PluginIcon_validColour(46, 46, 0, 1058) && !PluginIcon_validColour(46, 46, 17, 1058));
+    assert(!PluginIcon_validColour(46, 46, 16, 1057) && !PluginIcon_validColour(47, 46, 16, 1081) && !PluginIcon_validColour(0, 4, 3, 0));
+    assert(!PluginIcon_valid(5, 4, 8, 12));   // a theme icon still takes exactly 3 palette bytes
+    srand(777);
+    static const uint8_t dims[][2] = {{1,1},{2,1},{1,7},{15,12},{23,23},{46,46},{7,46},{46,3},{31,17}};
+    for (unsigned d = 0; d < sizeof(dims) / sizeof(dims[0]); d++) {
+      uint8_t w = dims[d][0], h = dims[d][1];
+      size_t stride = (w + 1) / 2, bytes = (size_t)h * stride;
+      for (int pl = 1; pl <= 16; pl += (pl < 3 ? 1 : 6)) {
+        for (int mode = 0; mode < 3; mode++) {   // 0 random, 1 flat, 2 mostly one index
+          uint8_t src[PLUGIN_ICON_MAX_PIXELS], dec[PLUGIN_ICON_MAX_PIXELS], pal[16], pal2[16], enc[2200];
+          memset(src, 0, sizeof(src));
+          for (int i = 0; i < pl; i++) { pal[i] = (uint8_t)(rand() & 0xFF); }
+          for (uint8_t y = 0; y < h; y++) {
+            for (uint8_t x = 0; x < w; x++) {
+              uint8_t v = mode == 0 ? (uint8_t)(rand() % pl) : mode == 1 ? (uint8_t)(pl - 1) : (rand() % 25 ? 0 : (uint8_t)(rand() % 16));
+              src[y * stride + x / 2] |= (x & 1) ? v : (uint8_t)(v << 4);
+            }
+          }
+          size_t n = PluginIcon_colourEncode(src, w, h, pal, (uint8_t)pl, enc, sizeof(enc));
+          assert(n >= 4u + pl + 1);
+          assert(enc[0] == PLUGIN_ICON_COLOUR_MARK && enc[1] == w && enc[2] == h && enc[3] == pl);
+          if (mode == 1) { assert(n == 4u + pl + ((size_t)w * h + 15) / 16); }   // runs cross rows, 16 per byte
+          uint8_t dw = 0, dh = 0, dpl = 0;
+          memset(dec, 0xAA, sizeof(dec));
+          assert(PluginIcon_colourDecode(enc, n, &dw, &dh, pal2, &dpl, dec));
+          assert(dw == w && dh == h && dpl == pl && memcmp(pal, pal2, (size_t)pl) == 0);
+          for (int i = pl; i < 16; i++) { assert(pal2[i] == 0); }
+          assert(memcmp(src, dec, bytes) == 0);
+          assert(!PluginIcon_colourDecode(enc, n - 1, &dw, &dh, pal2, &dpl, dec));     // short
+          enc[n] = 0x00;
+          assert(!PluginIcon_colourDecode(enc, n + 1, &dw, &dh, pal2, &dpl, dec));     // long
+          assert(!PluginIcon_colourDecode(enc, 4u + pl, &dw, &dh, pal2, &dpl, dec));   // no runs
+        }
+      }
+    }
+    // A flat 46 x 46 colour image fits the 256-byte value; random noise does not.
+    uint8_t src[PLUGIN_ICON_MAX_PIXELS], enc[2200], pal[16] = { 0xC0, 0xF0 };
+    memset(src, 0x11, sizeof(src));
+    size_t n = PluginIcon_colourEncode(src, 46, 46, pal, 2, enc, 256);
+    assert(n == 4u + 2 + (46u * 46u + 15) / 16 && n <= 256);
+    for (int i = 0; i < PLUGIN_ICON_MAX_PIXELS; i++) { src[i] = 0x01; }   // alternating 0,1
+    assert(PluginIcon_colourEncode(src, 46, 46, pal, 2, enc, 256) == 0);   // does not fit: not persisted
+    assert(PluginIcon_colourEncode(src, 46, 46, pal, 2, enc, sizeof(enc)) == 4u + 2 + 46u * 46u);
+    // bad arguments
+    assert(PluginIcon_colourEncode(src, 0, 5, pal, 2, enc, sizeof(enc)) == 0 && PluginIcon_colourEncode(src, 47, 5, pal, 2, enc, sizeof(enc)) == 0);
+    assert(PluginIcon_colourEncode(src, 5, 5, pal, 0, enc, sizeof(enc)) == 0 && PluginIcon_colourEncode(src, 5, 5, pal, 17, enc, sizeof(enc)) == 0);
+    // Old records stay unambiguous: a theme record starts with its width (>= 1), a colour record with 0, and neither
+    // decoder accepts the other's bytes.
+    uint8_t theme[2 * PLUGIN_ICON_MAX_PIXELS];
+    uint8_t oneClear[4] = { 0x22, 0x22, 0x22, 0x22 }, tdec[8], dw = 0, dh = 0, dpl = 0, tp[16];
+    size_t tn = PluginIcon_rleEncode(oneClear, 4, 2, theme + 2, sizeof(theme) - 2);
+    theme[0] = 4; theme[1] = 2;
+    assert(tn > 0 && theme[0] != PLUGIN_ICON_COLOUR_MARK);
+    assert(PluginIcon_rleDecode(theme + 2, tn, 4, 2, tdec));
+    assert(!PluginIcon_colourDecode(theme, tn + 2, &dw, &dh, tp, &dpl, tdec));
+    uint8_t cp[2] = { 0xC0, 0xF0 }, crec[64];
+    size_t cn = PluginIcon_colourEncode(oneClear, 4, 2, cp, 2, crec, sizeof(crec));
+    assert(cn > 0 && crec[0] == 0);
+    assert(!PluginIcon_rleDecode(crec + 2, cn - 2, crec[0], crec[1], tdec));   // w = 0 is no theme record
+  }
+
   printf("PASS\n");
   return 0;
 }

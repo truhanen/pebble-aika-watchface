@@ -13,7 +13,8 @@
 #define PLUGIN_PERSIST_BLOBS    (PLUGIN_SLOT_COUNT / PLUGIN_SLOTS_PER_BLOB)
 
 // Icons: one persist value per slot, key PLUGIN_ICON_PERSIST_KEY_BASE + slot (330..361): [w][h][RLE bytes]
-// (PluginIcon_rleEncode; at most 2 + 254 bytes). The sum over all slots is capped at
+// (PluginIcon_rleEncode; at most 2 + 254 bytes), or for a colour image [0][w][h][palLen][palette][4-bit runs]
+// (PluginIcon_colourEncode, at most 256 bytes). The sum over all slots is capped at
 // PLUGIN_ICON_PERSIST_BUDGET bytes. The 4 KB store holds settings (<= 256 + 4), poll state (12),
 // battery days (blob + version), slot blobs (864) = ~1.3 KB at most, leaving ~2.7 KB; 1.8 KB for icons
 // keeps ~0.9 KB spare. An icon that does not encode into one value or does not fit the budget is
@@ -40,10 +41,11 @@ PluginSlot *Plugin_find(uint8_t wid);         // slot with data for a wid, or NU
 bool      Plugin_isIconWid(uint8_t wid);       // plugin widget whose slot is an icon-only slot (kind ICON)
 GBitmap  *Plugin_icon(uint8_t wid);            // the slot's bitmap (either kind), or NULL when none (yet)
 bool      Plugin_iconMissing(uint8_t wid);     // slot expecting a bitmap (hasIcon) without one
-// Apply a PluginIcon* message: slot, size, palette (3 bytes), 4bpp pixels. Invalid -> ignored.
+// Apply a PluginIcon* message: slot, size, palette, 4bpp pixels. `colour` (PluginIconColor = 1): a colour image with
+// its own palette of 1..16 bytes, drawn in those colours; else a theme icon with exactly 3 palette bytes. Invalid -> ignored.
 void      Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, uint16_t paletteLen,
-                         const uint8_t *pixels, uint16_t pixelLen);
-// Draw the slot's bitmap at `origin` with black -> stroke, white -> fill (clear stays clear).
+                         const uint8_t *pixels, uint16_t pixelLen, bool colour);
+// Draw the slot's bitmap at `origin` with black -> stroke, white -> fill (clear stays clear); a colour image keeps its own colours.
 // target_h > 0: an icon / image reading is drawn scaled to that height (nearest neighbour, aspect kept,
 // widget_layout_calc.c wl_plugin_icon_fit) whatever size the plugin sent; 0 = the bitmap's own size (an icon beside a value).
 void      Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill, int target_h);

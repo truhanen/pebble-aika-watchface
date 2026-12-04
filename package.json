@@ -81,7 +81,8 @@
       "SettingHourWidthPct",
       "SettingHourLengthPct",
       "SettingMinuteWidthPct",
-      "SettingMinuteLengthPct"
+      "SettingMinuteLengthPct",
+      "PluginIconColor"
     ],
     "resources": {
       "media": [

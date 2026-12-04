@@ -38,11 +38,11 @@ test('the default Bluetooth alarm: = Off, Replaces above, Signal 1 Show + Highli
   assert.deepStrictEqual(bt.alarm, { op: 'eq', value: 0, place: 'replace', show: true, highlight: true });
 });
 
-test('the default left list ends with Bluetooth icon-only, like settings.c LEFT[]', () => {
+test('the default left list ends with Bluetooth value + icon, like settings.c LEFT[]', () => {
   const d = defaultWidgetLists();
   const p = widgetListToPayload(d.left.map((e) => e));
-  assert.deepStrictEqual(p.slice(-2), [38, 0x80 | 31]);
-  assert.ok(/WL_PLUGIN_WID_BASE \+ 2, VALUE_ONLY,[^\n]*\n\s*BLUETOOTH_ICON, D \| WL_FLAG_ICONONLY \}/.test(C('settings.c')));
+  assert.deepStrictEqual(p.slice(-2), [38, 31]);
+  assert.ok(/WL_PLUGIN_WID_BASE \+ 2, VALUE_ONLY,[^\n]*\n\s*BLUETOOTH_ICON, D \}/.test(C('settings.c')));
   assert.strictEqual(d.left.length, 9);
 });
 
@@ -55,5 +55,5 @@ test('a never-configured user with the old 1.x lists migrates to the old behavio
   const s = { WidgetListCenter: d.center.slice(), WidgetList: oldLeft.slice(), WidgetListRight: d.right.slice() };   // (right = the new default, which has a battery)
   migrateAlarmSettings(s);
   assert.deepStrictEqual([s.WidgetListCenter, s.WidgetList, s.WidgetListRight],
-    [d.center, oldLeft.concat([Object.assign({}, d.left[8], { alarm: { op: 'eq', value: 0, place: 'blank' } })]), d.right]);   // (the old steps row stays: the user had it)
+    [d.center, oldLeft.concat([Object.assign({}, d.left[8], { ident: 'iconly', alarm: { op: 'eq', value: 0, place: 'blank' } })]), d.right]);   // (the old steps row stays: the user had it; Bluetooth as the old disconnect icon, icon only)
 });

@@ -58,7 +58,7 @@ static void set_defaults(void) {
   static const uint8_t LEFT[] = { WL_PLUGIN_WID_BASE, D | WL_FLAG_ICONONLY, WL_PLUGIN_WID_BASE + 1, VALUE_ONLY,
                                   EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D,   // five: the Bluetooth row keeps a slot of its own
                                   WL_PLUGIN_WID_BASE + 2, VALUE_ONLY,   // the calendar event's start (slot 2)
-                                  BLUETOOTH_ICON, D | WL_FLAG_ICONONLY };   // the last row: the Bluetooth alarm, replacing the calendar row (default alarms: alarms.c)
+                                  BLUETOOTH_ICON, D };   // the last row, value + icon ("Off" and the rune): the Bluetooth alarm, replacing the calendar row (default alarms: alarms.c)
   static const uint8_t RIGHT[] = { BATTERY_METER, D | WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,
                                    WL_PLUGIN_WID_BASE + 3, WITH_UNIT, FOUR_EMPTY,
                                    WL_PLUGIN_WID_BASE + 4, D | WL_FLAG_ICONONLY };

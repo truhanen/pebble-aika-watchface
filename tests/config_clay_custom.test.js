@@ -377,7 +377,7 @@ test('Widgets section: three widgetLists in order (centre first), with the expec
   }));
   // the weather icon (the Weather plugin's condition, icon only) over the temperature, which shows its value only (no identifier); battery shows icon and the % unit
   assert.deepStrictEqual(lists[1].defaultValue.map((e) => e.ident),
-    ['iconly', 'none', 'icon', 'icon', 'icon', 'icon', 'icon', 'none', 'iconly']);
+    ['iconly', 'none', 'icon', 'icon', 'icon', 'icon', 'icon', 'none', 'icon']);
   assert.deepStrictEqual(lists[2].defaultValue.map((e) => e.ident),
     ['iconly', 'unit', 'unit', 'icon', 'icon', 'icon', 'icon', 'iconly']);
   // the lists render no rows: the face preview before them edits them (face: true + pos)

@@ -57,7 +57,7 @@ export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[]
       pluginRow(CALENDAR_PLUGIN_UUID, 'calendar', 'event', 'starts_at', 't', 'none',
         { header: { parts: ['which'], font: 0 } }, 'CALENDAR Starts at \u00b7 Event'),
       // Bluetooth replaces the calendar row above while it is off; Signal 1 Show + Highlight, never clears
-      { id: 38, ident: 'iconly', font: 31,
+      { id: 38, ident: 'icon', font: 31,
         alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }],
     right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },
       pluginRow(PHONE_PLUGIN_UUID, 'phone', 'phone_state', 'battery_level', 'n', 'unit',

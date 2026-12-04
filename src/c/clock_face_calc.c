@@ -30,6 +30,11 @@ int cf_scale_pct(int v, int pct) {
   return (v * pct + 50) / 100;
 }
 
+int cf_hand_tail(int hour_width, int minute_width) {
+  int w = hour_width > minute_width ? hour_width : minute_width;
+  return (w + 1) / 2;
+}
+
 void cf_hand_pose(float cx, float cy, float sin_a, float cos_a, int shoulder,
                   int width, int apex_ext, int tail, CfHandPose *out) {
   float inner_x = cx - tail * sin_a;

@@ -202,11 +202,13 @@ static void face_update_proc(Layer *l, GContext *ctx) {
   CfHandPose hour, minute;
   int hw = settings.hourWidthPct, hl = settings.hourLengthPct;
   int mw = settings.minuteWidthPct, ml = settings.minuteLengthPct;
-  hand_pose(center, hour_angle, cf_scale_pct(CF_HOUR_SHOULDER, hl), cf_scale_pct(CF_HOUR_WIDTH, hw),
-            cf_scale_pct(CF_HOUR_APEX_EXT, hw), cf_scale_pct(CF_HAND_TAIL, hl), &hour);
+  if (!settings.minuteFinite) { ml = 100; }   // off-screen: the length setting does not apply
+  int hwid = cf_scale_pct(CF_HOUR_WIDTH, hw), mwid = cf_scale_pct(CF_MINUTE_WIDTH, mw);
+  int tail = cf_hand_tail(hwid, mwid);
+  hand_pose(center, hour_angle, cf_scale_pct(CF_HOUR_SHOULDER, hl), hwid,
+            cf_scale_pct(CF_HOUR_APEX_EXT, hw), tail, &hour);
   hand_pose(center, minute_angle, cf_scale_pct(CF_MINUTE_SHOULDER(!settings.minuteFinite), ml),
-            cf_scale_pct(CF_MINUTE_WIDTH, mw), cf_scale_pct(CF_MINUTE_APEX_EXT, mw),
-            cf_scale_pct(CF_HAND_TAIL, ml), &minute);
+            mwid, cf_scale_pct(CF_MINUTE_APEX_EXT, mw), tail, &minute);
 
   // Both hands get a bg halo so they separate from the widget icons/units below them.
   draw_hand_border(ctx, &hour, CF_HAND_EDGE_W + 2 * CF_HAND_HALO_W, bg);

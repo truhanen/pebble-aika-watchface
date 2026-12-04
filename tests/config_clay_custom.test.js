@@ -66,6 +66,9 @@ function makeItem(cfg) {
     enumerable: true,
     get() { return !el.classes.hide; }
   });
+  item.disabled = false;
+  item.enable = function() { this.disabled = false; };
+  item.disable = function() { this.disabled = true; };
   if (!CUSTOM_TYPES[cfg.type]) {
     item.show = function() { el.set('-hide'); };
     item.hide = function() { el.set('+hide'); };
@@ -440,6 +443,26 @@ test('hand size sliders: one width and one length per hand, ranges, defaults, se
   }
   assert.strictEqual(c.byKey['SettingHandWidthPct'], undefined);
   assert.strictEqual(c.byId['hand-reset'], undefined);
+});
+
+test('minute hand length slider is disabled while the minute hand runs off the screen (load and live)', () => {
+  const c = render([]);
+  const len = c.byKey['SettingMinuteLengthPct'], tog = c.byKey['SettingMinuteOffscreen'];
+  assert.strictEqual(tog.value, true);
+  assert.strictEqual(len.disabled, true);
+  tog.value = false;
+  tog.changeHandlers.forEach((fn) => fn());
+  assert.strictEqual(len.disabled, false);
+  tog.value = true;
+  tog.changeHandlers.forEach((fn) => fn());
+  assert.strictEqual(len.disabled, true);
+  assert.strictEqual(c.byKey['SettingHourLengthPct'].disabled, false);
+  // loaded with the toggle already off: enabled
+  const clay = makeClay([]);
+  clay.byKey['SettingMinuteOffscreen'].value = false;
+  clayConfigCustom.call(clay, {});
+  clay._handlers.AFTER_BUILD();
+  assert.strictEqual(clay.byKey['SettingMinuteLengthPct'].disabled, false);
 });
 
 /***** live apply (Pebble.sendMessage on the config page) *****/

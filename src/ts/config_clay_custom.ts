@@ -25,6 +25,8 @@ interface ClayItem {
   $element: ClayElement;
   $manipulatorTarget: ClayElement;
   get(): any;
+  enable(): void;
+  disable(): void;
   on(event: string, cb: () => void): void;
 }
 
@@ -287,6 +289,14 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     applyVisibility();
     ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingNightRotationMode', 'SettingNightColors']
       .forEach((k) => { clayConfig.getItemByMessageKey(k).on('change', applyVisibility); });
+    // The minute hand length does not apply while the minute hand runs off the screen.
+    const syncMinuteLength = () => {
+      const len = clayConfig.getItemByMessageKey('SettingMinuteLengthPct');
+      if (clayConfig.getItemByMessageKey('SettingMinuteOffscreen').get()) { len.disable(); }
+      else { len.enable(); }
+    };
+    syncMinuteLength();
+    clayConfig.getItemByMessageKey('SettingMinuteOffscreen').on('change', syncMinuteLength);
     startLive();
   });
 }

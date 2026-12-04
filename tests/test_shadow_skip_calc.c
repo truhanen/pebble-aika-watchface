@@ -19,7 +19,7 @@
 static int g_minute_shoulder;
 // Per-hand size percentages under test (settings hour/minute Width/Length Pct): main() runs every
 // test for several. The helpers below apply them like clock_face.c does (width, apex extension,
-// shoulder and tail scale), so the scene passed to ss_needs_shadow has the scaled poses
+// shoulder scale; the tail is shared), so the scene passed to ss_needs_shadow has the scaled poses
 // (SS_HAND_REACH itself stays fixed: stroke and halo do not scale).
 static int g_hw = 100, g_hl = 100, g_mw = 100, g_ml = 100;
 
@@ -29,7 +29,7 @@ static CfHandPose pose(int shoulder, int width, int ext, double deg) {
   int hour = (width == CF_HOUR_WIDTH);   // the hour and minute polygons differ in width
   int wp = hour ? g_hw : g_mw, lp = hour ? g_hl : g_ml;
   cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), cf_scale_pct(shoulder, lp),
-               cf_scale_pct(width, wp), cf_scale_pct(ext, wp), cf_scale_pct(CF_HAND_TAIL, lp), &p);
+               cf_scale_pct(width, wp), cf_scale_pct(ext, wp), cf_hand_tail(cf_scale_pct(CF_HOUR_WIDTH, g_hw), cf_scale_pct(CF_MINUTE_WIDTH, g_mw)), &p);
   return p;
 }
 

@@ -71,7 +71,7 @@ npm test                # JS unit tests + host-compiled C tests
 
 - 60 separate edge ticks, one per minute boundary, each 5 px long on the outer edge, which follows the screen frame's rounded corners (tunable `CF_CORNER_R`, 10 px by default). 5-minute ticks are 5 px deep; 1-minute ticks are 1 px deep and set 1 px in from the screen edge. Their sides point at the clock centre, all in the time text colour, each with a 2 px background-colour shadow.
 - The moving clock centre holds 14 px above the screen centre while the minute hand points at the top edge and 14 px below while it points at the bottom edge, gliding between them with a smoothstep ease. The ticks are recomputed from the moving centre so each hand still points exactly at its tick.
-- The minute hand runs off the screen by default. Optionally it is finite, its head touching the screen edge when it points straight at one. The hand width and length are adjustable (percent of the default): width scales the hand and its head but not the outline, length scales the hand and its tail. Shortening the minute hand below 100 % means it no longer runs off the screen; lengthening a finite one past 100 % runs it off the edge.
+- The minute hand runs off the screen by default. Optionally it is finite, its head touching the screen edge when it points straight at one. The hand width and length are adjustable (percent of the default): width scales the hand and its head but not the outline, length scales the hand. Both hands share one tail (the part past the pivot), half as long as the width of the wider hand. The minute hand length applies only to a finite minute hand (the slider is disabled while it runs off the screen); lengthening a finite one past 100 % runs it off the edge.
 
 ### Plugins
 

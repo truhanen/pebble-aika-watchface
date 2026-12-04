@@ -9,7 +9,6 @@
 // Hand dimensions, emery pixels. Taken from the official Nyquist watchface
 // (truhanen/pebble-nyquist-watchface, scripts/create_hand_coordinates.py):
 // polygon width, shoulder distance, apex extension past the shoulder, tail.
-#define CF_HAND_TAIL          18
 #define CF_HOUR_WIDTH         25
 #define CF_HOUR_SHOULDER      54
 #define CF_HOUR_APEX_EXT      10
@@ -44,10 +43,10 @@
 
 // User-set hand size, percent of the constants above, per hand (settings hourWidthPct /
 // hourLengthPct / minuteWidthPct / minuteLengthPct). Width scales the polygon width and the apex
-// extension (so the head keeps its angle); length scales the shoulder and the tail (the part past
-// the pivot); the outline stroke, the halo and the pivot never scale. Even at the 20 % minimum
-// every scaled value stays positive (hour 5 wide, apex 2, shoulder 11, tail 4; minute 3 wide,
-// apex 1, finite shoulder 16, tail 4). Settings range and default:
+// extension (so the head keeps its angle); length scales the shoulder; the tail (the part past
+// the pivot) is the same for both hands, see cf_hand_tail; the outline stroke, the halo and the
+// pivot never scale. Even at the 20 % minimum every scaled value stays positive (hour 5 wide, apex 2,
+// shoulder 11; minute 3 wide, apex 1, finite shoulder 16; tail 3 with both hands at 20 %). Settings range and default:
 #define CF_HAND_WIDTH_PCT_MIN    20
 #define CF_HAND_WIDTH_PCT_MAX   200
 #define CF_HAND_LENGTH_PCT_MIN   20
@@ -66,6 +65,11 @@
 
 // v * pct / 100, rounded half up (v >= 0, pct >= 0).
 int cf_scale_pct(int v, int pct);
+
+// Tail length (distance from the pivot to the tail's end) shared by both hands: the perpendicular
+// distance from the pivot to the long side of the wider hand, i.e. half the larger of the two
+// scaled widths, rounded half up. The length settings do not affect it.
+int cf_hand_tail(int hour_width, int minute_width);
 
 // Edge ticks: one per minute boundary b = 0..59, CF_TICK_LEN px long on the outermost
 // pixel row, CF_STRIP_W px deep for 5-minute ticks, CF_MINOR_TICK_DEPTH px deep for

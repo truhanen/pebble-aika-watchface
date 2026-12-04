@@ -15,6 +15,8 @@
 
 #define W 200
 #define H 228
+// Tail of the default-size hands (shared by both: half the wider width).
+#define DEF_TAIL cf_hand_tail(CF_HOUR_WIDTH, CF_MINUTE_WIDTH)
 #define CX 100
 #define CY 114
 
@@ -24,7 +26,7 @@ static CfHandPose minute_pose(int shoulder, double m) {
   CfHandPose p;
   double a = rad_of_minute(m);
   cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), shoulder, CF_MINUTE_WIDTH,
-               CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &p);
+               CF_MINUTE_APEX_EXT, DEF_TAIL, &p);
   return p;
 }
 
@@ -39,14 +41,14 @@ static void test_snap(void) {
 // when the pivot is at integer screen coordinates.
 static void test_nyquist_twelve_oclock(void) {
   CfHandPose p;
-  cf_hand_pose(CX, CY, 0.0f, 1.0f, 86, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &p);
-  assert(p.inner_left.x - CX == -7 && p.inner_left.y - CY == 18);
-  assert(p.inner_right.x - CX == 8 && p.inner_right.y - CY == 18);
+  cf_hand_pose(CX, CY, 0.0f, 1.0f, 86, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, DEF_TAIL, &p);
+  assert(p.inner_left.x - CX == -7 && p.inner_left.y - CY == 13);
+  assert(p.inner_right.x - CX == 8 && p.inner_right.y - CY == 13);
   assert(p.outer_left.x - CX == -7 && p.outer_left.y - CY == -86);
   assert(p.outer_right.x - CX == 8 && p.outer_right.y - CY == -86);
   assert(p.apex.x - CX == 0 && p.apex.y - CY == -92);
 
-  cf_hand_pose(CX, CY, 0.0f, 1.0f, CF_HOUR_SHOULDER, CF_HOUR_WIDTH, CF_HOUR_APEX_EXT, CF_HAND_TAIL, &p);
+  cf_hand_pose(CX, CY, 0.0f, 1.0f, CF_HOUR_SHOULDER, CF_HOUR_WIDTH, CF_HOUR_APEX_EXT, DEF_TAIL, &p);
   assert(p.inner_left.x - CX == -12 && p.inner_right.x - CX == 13);
   assert(p.outer_left.y - CY == -54 && p.apex.y - CY == -64);
 }
@@ -57,7 +59,7 @@ static void test_nyquist_minute_one(void) {
   assert(p.outer_left.x - CX == 2 && p.outer_left.y - CY == -86);
   assert(p.outer_right.x - CX == 16 && p.outer_right.y - CY == -85);
   assert(p.apex.x - CX == 10 && p.apex.y - CY == -91);
-  assert(p.inner_left.x - CX == -9 && p.inner_left.y - CY == 17);
+  assert(p.inner_left.x - CX == -9 && p.inner_left.y - CY == 12);
 }
 
 static int offscreen(CfPoint p) {
@@ -87,7 +89,7 @@ static void check_ink_on_screen(int cy, int m) {
   CfHandPose p;
   double a = rad_of_minute(m);
   cf_hand_pose(CX, cy, (float)sin(a), (float)cos(a), CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH,
-               CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &p);
+               CF_MINUTE_APEX_EXT, DEF_TAIL, &p);
   // Every corner's ink reaches at most TIP_REACH beyond it (the stroke half-width).
   CfPoint c[5] = { p.inner_left, p.inner_right, p.outer_left, p.outer_right, p.apex };
   for (int i = 0; i < 5; i++) {
@@ -103,13 +105,13 @@ static void test_minute_hand_finite(void) {
   assert(CF_MINUTE_SHOULDER_FINITE + CF_MINUTE_APEX_EXT + TIP_REACH == CF_HAND_EDGE_DIST);
   // Cardinal minutes with the moving pivot: the tip ink lands on the outermost row/column.
   CfHandPose p;
-  cf_hand_pose(CX, 100, 0.0f, 1.0f, CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &p);
+  cf_hand_pose(CX, 100, 0.0f, 1.0f, CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, DEF_TAIL, &p);
   assert(p.apex.y - TIP_REACH == 0);                       // :00 top
-  cf_hand_pose(CX, 100, 1.0f, 0.0f, CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &p);
+  cf_hand_pose(CX, 100, 1.0f, 0.0f, CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, DEF_TAIL, &p);
   assert(p.apex.x + TIP_REACH == W);                       // :15 right: last column, +1 clipped
-  cf_hand_pose(CX, 128, 0.0f, -1.0f, CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &p);
+  cf_hand_pose(CX, 128, 0.0f, -1.0f, CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, DEF_TAIL, &p);
   assert(p.apex.y + TIP_REACH == H);                       // :30 bottom: last row, +1 clipped
-  cf_hand_pose(CX, 100, -1.0f, 0.0f, CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, CF_HAND_TAIL, &p);
+  cf_hand_pose(CX, 100, -1.0f, 0.0f, CF_MINUTE_SHOULDER_FINITE, CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, DEF_TAIL, &p);
   assert(p.apex.x - TIP_REACH == 0);                       // :45 left
   // Ink never leaves the screen (at most the 1 px clipped overshoot): every minute, every pivot y the moving centre can take.
   for (int cy = 100; cy <= 128; cy++) {
@@ -680,7 +682,7 @@ static CfHandPose scaled_minute(int shoulder, int wp, int lp, double m) {
   double a = rad_of_minute(m);
   cf_hand_pose(CX, CY, (float)sin(a), (float)cos(a), cf_scale_pct(shoulder, lp),
                cf_scale_pct(CF_MINUTE_WIDTH, wp), cf_scale_pct(CF_MINUTE_APEX_EXT, wp),
-               cf_scale_pct(CF_HAND_TAIL, lp), &p);
+               cf_hand_tail(cf_scale_pct(CF_HOUR_WIDTH, 100), cf_scale_pct(CF_MINUTE_WIDTH, wp)), &p);
   return p;
 }
 
@@ -694,18 +696,20 @@ static void test_hand_scaling(void) {
     CfHandPose b = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, 100, 100, m);
     assert(memcmp(&a, &b, sizeof a) == 0);
   }
-  // Hour hand at 12 o'clock, width 200 % / length 150 %: shoulder, apex and tail all scale.
+  // Hour hand at 12 o'clock, width 200 % / length 150 %: shoulder and apex scale; the tail is half the width.
   CfHandPose p;
   cf_hand_pose(CX, CY, 0.0f, 1.0f, cf_scale_pct(CF_HOUR_SHOULDER, 150), cf_scale_pct(CF_HOUR_WIDTH, 200),
-               cf_scale_pct(CF_HOUR_APEX_EXT, 200), cf_scale_pct(CF_HAND_TAIL, 150), &p);
-  assert(p.inner_left.x - CX == -25 && p.inner_right.x - CX == 25 && p.inner_left.y - CY == 27);
+               cf_scale_pct(CF_HOUR_APEX_EXT, 200), cf_hand_tail(50, 15), &p);
+  assert(p.inner_left.x - CX == -25 && p.inner_right.x - CX == 25 && p.inner_left.y - CY == 25);
   assert(p.outer_left.y - CY == -81 && p.apex.y - CY == -101);
-  // Tail scales with the length alone: 18 -> 4 at 20 %, 18 at 100 %, 27 at 150 %, width-independent.
+  // The tail is half the wider hand's width (hour hand at 100 % here), independent of the length.
+  assert(cf_hand_tail(25, 15) == 13 && cf_hand_tail(15, 25) == 13 && cf_hand_tail(50, 30) == 25);
+  assert(cf_hand_tail(5, 3) == 3 && cf_hand_tail(3, 3) == 2 && cf_hand_tail(24, 10) == 12);
   for (int lp = CF_HAND_LENGTH_PCT_MIN; lp <= CF_HAND_LENGTH_PCT_MAX; lp += 5) {
     for (int wp = CF_HAND_WIDTH_PCT_MIN; wp <= CF_HAND_WIDTH_PCT_MAX; wp += 90) {
       CfHandPose q = scaled_minute(CF_MINUTE_SHOULDER_OFFSCREEN, wp, lp, 0);
-      assert(q.inner_left.y - CY == cf_scale_pct(CF_HAND_TAIL, lp));
-      assert(q.inner_left.y - CY >= 4);
+      assert(q.inner_left.y - CY == cf_hand_tail(CF_HOUR_WIDTH, cf_scale_pct(CF_MINUTE_WIDTH, wp)));
+      assert(q.inner_left.y - CY >= 13);
     }
   }
   // Degenerate-geometry guard over the whole range, both hands, at every angle step: width,
@@ -716,7 +720,7 @@ static void test_hand_scaling(void) {
     assert(cf_scale_pct(CF_HOUR_APEX_EXT, pct) >= 1 && cf_scale_pct(CF_MINUTE_APEX_EXT, pct) >= 1);
   }
   for (int pct = CF_HAND_LENGTH_PCT_MIN; pct <= CF_HAND_LENGTH_PCT_MAX; pct += 5) {
-    assert(cf_scale_pct(CF_HOUR_SHOULDER, pct) >= 11 && cf_scale_pct(CF_HAND_TAIL, pct) >= 4);
+    assert(cf_scale_pct(CF_HOUR_SHOULDER, pct) >= 11);
     assert(cf_scale_pct(CF_MINUTE_SHOULDER_FINITE, pct) >= 1 && cf_scale_pct(CF_MINUTE_SHOULDER_OFFSCREEN, pct) >= 1);
   }
   {
@@ -725,7 +729,7 @@ static void test_hand_scaling(void) {
     assert(q.apex.y < q.outer_left.y && q.outer_left.y < CY && q.inner_left.y > CY);
     CfHandPose h;
     cf_hand_pose(CX, CY, 0.0f, 1.0f, cf_scale_pct(CF_HOUR_SHOULDER, 20), cf_scale_pct(CF_HOUR_WIDTH, 20),
-                 cf_scale_pct(CF_HOUR_APEX_EXT, 20), cf_scale_pct(CF_HAND_TAIL, 20), &h);
+                 cf_scale_pct(CF_HOUR_APEX_EXT, 20), cf_hand_tail(5, 3), &h);
     assert(h.outer_right.x - h.outer_left.x == 5 && h.apex.y < h.outer_left.y && h.outer_left.y < CY);
     assert(h.inner_left.y > CY);
   }
@@ -764,7 +768,7 @@ static void test_hand_scaling(void) {
         CfHandPose q;
         double a = rad_of_minute(m);
         cf_hand_pose(CX, cy, (float)sin(a), (float)cos(a), cf_scale_pct(CF_MINUTE_SHOULDER_FINITE, lp),
-                     CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, cf_scale_pct(CF_HAND_TAIL, lp), &q);
+                     CF_MINUTE_WIDTH, CF_MINUTE_APEX_EXT, DEF_TAIL, &q);
         assert(q.apex.x - TIP_REACH >= 0 && q.apex.x + TIP_REACH <= W);
         assert(q.apex.y - TIP_REACH >= 0 && q.apex.y + TIP_REACH <= H);
       }

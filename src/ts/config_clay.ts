@@ -120,8 +120,8 @@ const config = [
         'Off: a finite minute hand whose head touches the screen edge. On: a longer hand that ' +
         'always runs off the edge.' },
       { type: 'text', defaultValue:
-        '<span class="hand-note">Hand size in percent of the default. Length also scales the tail; ' +
-        'below 100 % the minute hand no longer runs off the screen. The outline stays the same.</span>' },
+        '<span class="hand-note">Hand size in percent of the default. Both hands have a tail as long as half ' +
+        'the wider hand\'s width. The minute hand length applies only when it does not run off the screen.</span>' },
       { type: 'slider', messageKey: 'SettingHourWidthPct', label: 'Hour hand width (%)',
         defaultValue: 100, min: 20, max: 200, step: 5 },
       { type: 'slider', messageKey: 'SettingHourLengthPct', label: 'Hour hand length (%)',

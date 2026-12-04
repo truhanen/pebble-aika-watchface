@@ -5,12 +5,12 @@
    dropdown ("Temperature: 21.3 °C"). The page asks over the live channel
      { type: 'aikaReadings', plugin, category, item, properties: [..] }
    and index.ts answers (handleReadingsRequest, which does one one-shot subscription for all the properties, no
-   iconPixelSize) with respond({ ok: true, readings: { instanceId: { property: text } }, series: { property: [stepSec, count] } }), or { ok: false } when the
+   iconPixelSize) with respond({ ok: true, readings: { instanceId: { property: text } }, count: N, series: { property: [stepSec, count] } }), or { ok: false } when the
    phone gave nothing in time. The texts are built with the same helpers the watch records use (plugins_parse.ts:
    formatValue + unit, On / Off, the timestamp's day logic) but are plain strings, not PluginData records.
    Pure (the subscription and the timers are injected): tests/plugin_readings.test.js. */
 
-import { formatValue, truncateUtf8, ON_TEXT, OFF_TEXT } from './plugins_parse';
+import { formatValue, truncateUtf8, pickInstance, ON_TEXT, OFF_TEXT, COUNT_PROPERTY } from './plugins_parse';
 
 export const READINGS_MESSAGE_TYPE = 'aikaReadings';
 export const READINGS_TIMEOUT_MS = 5000;
@@ -92,6 +92,22 @@ export function readingTexts(envelope: any, properties: string[], nowMs: number)
   return out;
 }
 
+// The number of instances the plugin answered with (the Count reading; 0 for none).
+export function instanceCount(envelope: any): number {
+  return (envelope && Array.isArray(envelope.instances)) ? envelope.instances.length : 0;
+}
+
+// The short text of one property of the instance a selection reads (pickInstance), as a header shows it: the Count reading is
+// the number of instances ("0" for none), anything else readingText; '' when the instance or property is missing / unusable.
+export function instanceReadingText(envelope: any, instanceId: string | undefined, instanceIdx: number | undefined,
+                                    property: string, nowMs: number): string {
+  if (property === COUNT_PROPERTY) { return String(instanceCount(envelope)); }
+  const inst: any = pickInstance(envelope, instanceId, instanceIdx);
+  const props = (inst && inst.properties && typeof inst.properties === 'object') ? inst.properties : {};
+  const ad = props.all_day;
+  return readingText(props[property], !!ad && !!ad.boolean && ad.boolean.value === true, nowMs);
+}
+
 // The shape of each series property of the envelope: { property: [stepSec, point count] } from the first instance that has
 // it (the Window slider needs it before any widget reads the series; plugin_series_meta.ts records it too).
 export function seriesShapes(envelope: any, properties: string[]): Record<string, [number, number]> {
@@ -150,7 +166,7 @@ export function handleReadingsRequest(data: any, deps: ReadingsDeps, respond: (r
   try {
     sub = deps.subscribe({
       plugin: req.plugin, category: req.category, item: req.item, properties: req.properties,
-      onData: (env: any) => { finish({ ok: true, readings: readingTexts(env, req.properties, deps.now()), series: seriesShapes(env, req.properties) }); },
+      onData: (env: any) => { finish({ ok: true, readings: readingTexts(env, req.properties, deps.now()), count: instanceCount(env), series: seriesShapes(env, req.properties) }); },
       onError: () => { finish({ ok: false, error: 'source error' }); },
     });
     if (finished && sub) { try { sub.unsubscribe(); } catch (e) { /* ignore */ } }   // onData ran synchronously

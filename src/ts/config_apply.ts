@@ -11,7 +11,7 @@ import { allocatePluginSlots } from './plugin_slots_alloc';
 import { migrateLegacyList } from './config_widget_dialog';
 import { parseSelections, serializeSelections, anyPluginWidget } from './plugins_parse';
 import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeaderRecords, headerRecordsToPayload } from './widget_list_payload';
-import { specsFromRecords, storeHeaders } from './header_live';
+import { specsFromRecords, storeHeaders, fillReadingHeaders } from './header_live';
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -50,12 +50,13 @@ export function applyWidgetLists(settings: any, store: KeyValueStore): WidgetLis
   // alloc.lists). No key = no alarms: the watch clears them when it gets lists without it.
   const alarms = widgetAlarmsToPayload(alloc.lists);
   if (alarms.length > 0) { dict.WidgetAlarms = alarms; }
-  // Likewise the headers (WidgetHeaders): no key = no headers.
+  // Likewise the headers (WidgetHeaders): no key = no headers. A reading header starts with the last known value.
+  fillReadingHeaders(alloc.lists, alloc.selections, store);
   const headerRecs = widgetHeaderRecords(alloc.lists);
   const headers = headerRecordsToPayload(headerRecs);
   if (headers.length > 0) { dict.WidgetHeaders = headers; }
   // The specs (header_live.ts) let a plugin poll rebuild the headers with the live instance names; header_last_sent is
   // what the watch is being sent now.
-  storeHeaders(store, specsFromRecords(headerRecs), headers);
+  storeHeaders(store, specsFromRecords(headerRecs, alloc.selections), headers);
   return { dict: dict, dropped: alloc.dropped };
 }

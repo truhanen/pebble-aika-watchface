@@ -214,9 +214,10 @@ const config = [
         'several replacers rotate each minute). A row with an alarm shows ⚠ and its condition at the ' +
         'end of its label. Rotating groups and their members have no alarms.<br><br>' +
         '<b>Header.</b> A widget (not a rotating group) can show a small line of text above its ' +
-        'value: tick <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Which</b> (the instance) ' +
-        'and <b>Reading</b>, and pick its <b>Header font</b> (default 3XS Gothic). The text is cut to ' +
-        '16 bytes; the row shows an H.</details>' },
+        'value. Choose <b>Label</b> (tick <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Which</b> ' +
+        '(the instance) and <b>Reading</b>) or, for a plugin widget, one of its readings (the live value, ' +
+        'e.g. the number of notifications), and pick its <b>Header font</b> (default 3XS Gothic). The text is ' +
+        'cut to 16 bytes; the row shows an H.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
         '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">Battery note ⚡</summary>' +
         'The watchface redraws <i>everything</i> at once — ' +

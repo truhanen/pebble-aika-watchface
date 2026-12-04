@@ -18,7 +18,8 @@
    config save fetches all.
    Pure logic lives in plugins_parse.ts and plugin_refresh.ts (unit-tested). */
 
-import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots, withNameProperty, liveHeaderUpdate } from './header_live';
+import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots, withNameProperty, readingWants, withReadingProperties, liveHeaderUpdate } from './header_live';
+import { instanceReadingText } from './plugin_readings';
 import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
   buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
@@ -66,19 +67,19 @@ export function pollIntervalMin(): number {
   return watchPollMin(groups, sels, readIntervals());
 }
 
-function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
-                    done: (results: PluginResult[], names: Record<string, string>) => void): void {
+function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], wants: { slot: number; prop: string }[],
+                    done: (results: PluginResult[], names: Record<string, string>, readings: Record<string, string>) => void): void {
   let finished = false;
   let sub: PebbleSourceSubscription | undefined;
   let timer: any;
-  const finish = (results: PluginResult[], names: Record<string, string>) => {
+  const finish = (results: PluginResult[], names: Record<string, string>, readings: Record<string, string>) => {
     if (finished) { return; }
     finished = true;
     clearTimeout(timer);
     if (sub) { try { sub.unsubscribe(); } catch (e) { /* already gone */ } }
-    done(results, names);
+    done(results, names, readings);
   };
-  const failAll = () => finish(g.slots.map((slot) => noData(slot)), {});
+  const failAll = () => finish(g.slots.map((slot) => noData(slot)), {}, {});
   timer = setTimeout(failAll, GROUP_TIMEOUT_MS);
   try {
     sub = Pebble.subscribeToSource!({
@@ -88,6 +89,14 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
         // the live instance names, for the headers that follow them (header_live.ts)
         const names: Record<string, string> = {};
         g.slots.forEach((slot) => { names[String(slot)] = instanceName(env, (sels[slot] as PluginSelection).instanceId, (sels[slot] as PluginSelection).instanceIdx); });
+        // the live text of the readings the headers follow (the instance the widget reads; Count = the instance count)
+        const readings: Record<string, string> = {};
+        wants.forEach((w) => {
+          const sl = sels[w.slot];
+          if (g.slots.indexOf(w.slot) === -1 || !sl) { return; }
+          const t = instanceReadingText(env, sl.instanceId, sl.instanceIdx, w.prop, Date.now());
+          if (t !== '') { readings[w.slot + '|' + w.prop] = t; }
+        });
         // remember the shape of the series being read (the config page's Window unit and maximum)
         g.slots.forEach((slot) => {
           const m = seriesMetaOf(sels[slot] as PluginSelection, env);
@@ -97,7 +106,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
             if (next !== null) { window.localStorage.setItem(SERIES_META_KEY, next); }
           } catch (e) { /* storage full: the dialog falls back to defaults */ }
         });
-        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)), names);
+        finish(g.slots.map((slot) => resultFor(slot, sels[slot] as PluginSelection, env)), names, readings);
       },
       onError: (err) => { console.log('plugins: source error ' + JSON.stringify(err)); failAll(); },
     });
@@ -112,8 +121,10 @@ export function updatePlugins(forceUpdate?: boolean): void {
   if (window.localStorage.getItem('disable_plugins') !== 'no') { return; }
   if (typeof Pebble.subscribeToSource !== 'function') { return; }   // old phone app
   const sels = readSelections();
-  // groups whose slots feed a header's Which also ask for the reserved `name` property
-  const groups = withNameProperty(groupSelections(sels), dynamicSlots(parseHeaderSpecs(window.localStorage.getItem(HEADER_SPECS_KEY))));
+  // groups whose slots feed a header's Which also ask for the reserved `name` property, and for the property a reading header follows
+  const specs = parseHeaderSpecs(window.localStorage.getItem(HEADER_SPECS_KEY));
+  const wants = readingWants(specs);
+  const groups = withReadingProperties(withNameProperty(groupSelections(sels), dynamicSlots(specs)), wants);
   if (groups.length === 0) {
     // No selections: still push all '--' records (once, via LAST_SENT_KEY) so stale values
     // clear and the watch's cold-poll loop (Plugin_find == NULL) ends.
@@ -146,6 +157,7 @@ export function updatePlugins(forceUpdate?: boolean): void {
   let fetched: PluginResult[] = [];
   let kept: PluginResult[] = [];
   let names: Record<string, string> = {};
+  let liveReadings: Record<string, string> = {};
   groups.forEach((g, i) => {
     if (due[i]) { return; }
     g.slots.forEach((slot) => { const r = cachedResult(cache, slot, sels[slot]); if (r) { kept.push(r); } });
@@ -153,9 +165,10 @@ export function updatePlugins(forceUpdate?: boolean): void {
   let pending = due.filter((d) => d).length;
   groups.forEach((g, gi) => {
     if (!due[gi]) { return; }
-    fetchGroup(g, sels, (r, n) => {
+    fetchGroup(g, sels, wants, (r, n, lr) => {
       fetched = fetched.concat(r);
       Object.keys(n).forEach((k) => { names[k] = n[k]; });
+      Object.keys(lr).forEach((k) => { liveReadings[k] = lr[k]; });
       // A failed fetch must not hold off the group's retry for its interval.
       if (allNoData(r)) { stampGroups((st) => { delete st[groupKey(g)]; }); }
       if (--pending > 0) { return; }
@@ -173,7 +186,7 @@ export function updatePlugins(forceUpdate?: boolean): void {
       const icons = iconMessages(results, sentIcons, !!forceUpdate);
       const dataChanged = !!forceUpdate || window.localStorage.getItem(LAST_SENT_KEY) !== packed;
       // Headers whose Which is an instance name: rebuilt with the live names, sent on their own when they changed.
-      const headers = liveHeaderUpdate(window.localStorage, names);
+      const headers = liveHeaderUpdate(window.localStorage, names, liveReadings);
       // The watch's poll interval follows the plugins' own intervals (a plugin update can change them): resent when it differs.
       const pollMin = watchPollMin(groups, sels, intervals);
       const pollChanged = window.localStorage.getItem(POLL_SENT_KEY) !== String(pollMin);

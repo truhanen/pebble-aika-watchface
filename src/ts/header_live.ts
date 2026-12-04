@@ -6,19 +6,33 @@
    header as a spec in localStorage (`header_specs`, a JSON array of HeaderSpec) and the bytes it sent as
    `header_last_sent` (hex). After a plugin poll (plugins.ts) liveHeaderUpdate rebuilds the texts with the live
    instance names and, when the WidgetHeaders bytes differ from the last sent ones, returns them to send as a
-   headers-only message. A missing name keeps the last known one. Pure: no Pebble globals (tests/header_live.test.js). */
+   headers-only message. A missing name keeps the last known one. A header can also follow a READING of a slot's instance
+   (the `r` form of a spec: the text is that property's short text, the Count reading the instance count): the group fetch also
+   requests the property (withReadingProperties) and liveHeaderUpdate takes the text from `readings`. The last text of every
+   such header is kept per selection + property (HEADER_READING_LAST_KEY) so a config save writes it as the initial text. Pure: no Pebble globals (tests/header_live.test.js). */
 
 import { composeHeader } from './header_text';
+import { selSig } from './plugin_refresh';
+import { COUNT_PROPERTY } from './config_widget_dialog';
 import { headerRecordsToPayload } from './widget_list_payload';
 
 export const HEADER_SPECS_KEY = 'header_specs';
 export const HEADER_LAST_SENT_KEY = 'header_last_sent';
+export const HEADER_READING_LAST_KEY = 'header_reading_last';   // JSON { readingKey: last text } of the reading headers
 
 // One header: list / slot as the WidgetHeaders record, font, the current text. `d` (Which headers of plugin rows):
-// the plugin slot whose instance name Which is, the texts before / after it and its last known value.
+// the plugin slot whose instance name Which is, the texts before / after it and its last known value. `r` (a reading
+// header): the plugin slot whose instance the reading is of, the property (COUNT_PROPERTY = the instance count) and `k` =
+// readingKey of the selection + property (where the last text is kept). The text `t` may be '' (no value known yet).
 export interface HeaderSpec {
   l: number; s: number; f: number; t: string;
   d?: { slot: number; pre: string[]; post: string[]; w: string };
+  r?: { slot: number; prop: string; k: string };
+}
+
+// The key a reading header's last text is kept under: the selection (selSig) and the property.
+export function readingKey(sel: any, prop: string): string {
+  return selSig(sel) + '|' + prop;
 }
 
 interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void; }
@@ -43,17 +57,25 @@ export function parseHeaderSpecs(raw: string | null): HeaderSpec[] {
     if (o.d && typeof o.d === 'object' && typeof o.d.slot === 'number' && typeof o.d.w === 'string') {
       spec.d = { slot: o.d.slot | 0, pre: strs(o.d.pre), post: strs(o.d.post), w: o.d.w };
     }
+    if (o.r && typeof o.r === 'object' && typeof o.r.slot === 'number' && typeof o.r.prop === 'string' && o.r.prop !== '') {
+      spec.r = { slot: o.r.slot | 0, prop: o.r.prop, k: typeof o.r.k === 'string' ? o.r.k : '' };
+    }
     out.push(spec);
   });
   return out;
 }
 
 // The specs of the saved headers (widgetHeaderRecords of the allocated lists).
+// `selections` = the stored selection by slot (allocation.selections), for the key of a reading header.
 export function specsFromRecords(recs: { list: number; slot: number; font: number; text: string; plugin?: number;
-    dyn?: { pre: string[]; post: string[]; which: string } }[]): HeaderSpec[] {
+    dyn?: { pre: string[]; post: string[]; which: string }; reading?: string }[], selections?: any[]): HeaderSpec[] {
   return recs.map((r) => {
     const spec: HeaderSpec = { l: r.list, s: r.slot, f: r.font, t: r.text };
     if (r.dyn && r.plugin !== undefined) { spec.d = { slot: r.plugin, pre: r.dyn.pre, post: r.dyn.post, w: r.dyn.which }; }
+    if (r.reading !== undefined && r.plugin !== undefined) {
+      const sel = selections ? selections[r.plugin] : null;
+      spec.r = { slot: r.plugin, prop: r.reading, k: sel ? readingKey(sel, r.reading) : '' };
+    }
     return spec;
   });
 }
@@ -67,6 +89,28 @@ export function dynamicSlots(specs: HeaderSpec[]): number[] {
   const out: number[] = [];
   specs.forEach((p) => { if (p.d && out.indexOf(p.d.slot) === -1) { out.push(p.d.slot); } });
   return out;
+}
+
+// The (slot, property) pairs the reading headers follow.
+export function readingWants(specs: HeaderSpec[]): { slot: number; prop: string }[] {
+  const out: { slot: number; prop: string }[] = [];
+  specs.forEach((p) => {
+    if (!p.r) { return; }
+    const r = p.r;
+    if (!out.some((w) => w.slot === r.slot && w.prop === r.prop)) { out.push({ slot: r.slot, prop: r.prop }); }
+  });
+  return out;
+}
+
+// The groups that serve a slot a reading header follows also request that property (not the Count: it is computed from the
+// answer, never requested). Mutates and returns the groups.
+export function withReadingProperties<G extends { properties: string[]; slots: number[] }>(groups: G[], wants: { slot: number; prop: string }[]): G[] {
+  groups.forEach((g) => {
+    wants.forEach((w) => {
+      if (w.prop !== COUNT_PROPERTY && g.slots.indexOf(w.slot) !== -1 && g.properties.indexOf(w.prop) === -1) { g.properties.push(w.prop); }
+    });
+  });
+  return groups;
 }
 
 // The subscription groups (plugins_parse SelectionGroup) that serve a dynamic slot also request the reserved `name`
@@ -86,13 +130,57 @@ export function storeHeaders(store: Store, specs: HeaderSpec[], bytes: number[])
 
 export interface LiveHeaderUpdate { bytes: number[]; hex: string; }
 
-// `names` = the live instance name by plugin slot (only slots that have one). Rewrites the specs in the store when a
-// last known name changed; returns the bytes to send when they differ from header_last_sent, else null.
-export function liveHeaderUpdate(store: Store, names: Record<string, string>): LiveHeaderUpdate | null {
+// The last texts of the reading headers: { readingKey: text }.
+export function parseReadingLast(raw: string | null): Record<string, string> {
+  let o: any;
+  try { o = JSON.parse(raw || '{}'); } catch (e) { return {}; }
+  const out: Record<string, string> = {};
+  if (o && typeof o === 'object' && !Array.isArray(o)) {
+    Object.keys(o).forEach((k) => { if (typeof o[k] === 'string') { out[k] = o[k]; } });
+  }
+  return out;
+}
+
+// A config save: the reading headers of the allocated lists (header.reading, plugin ids 144+slot) get their initial text from
+// the last known value of that reading of the selection (else ''), and the store of last texts keeps only those in use.
+export function fillReadingHeaders(lists: any[], selections: any[], store: Store): void {
+  const last = parseReadingLast(store.getItem(HEADER_READING_LAST_KEY));
+  const kept: Record<string, string> = {};
+  const fill = (e: any) => {
+    if (!e || typeof e !== 'object' || !e.header || typeof e.header.reading !== 'string') { return; }
+    const sel = (typeof e.id === 'number') ? selections[e.id - 144] : null;
+    const k = sel ? readingKey(sel, e.header.reading) : '';
+    const t = (k !== '' && typeof last[k] === 'string') ? last[k] : '';
+    e.header.text = composeHeader([t]);
+    if (k !== '' && t !== '') { kept[k] = t; }
+  };
+  lists.forEach((list: any) => {
+    (Array.isArray(list) ? list : []).forEach((slot: any) => {
+      if (slot && typeof slot === 'object' && slot.rotating) { return; }   // a group carries no header
+      fill(slot);
+    });
+  });
+  store.setItem(HEADER_READING_LAST_KEY, JSON.stringify(kept));
+}
+
+// `names` = the live instance name by plugin slot (only slots that have one); `readings` = the live text of each reading
+// header's property by `slot|property` (only those that have one). Rewrites the specs in the store when a last known name /
+// text changed; returns the bytes to send when they differ from header_last_sent, else null.
+export function liveHeaderUpdate(store: Store, names: Record<string, string>, readings?: Record<string, string>): LiveHeaderUpdate | null {
   const specs = parseHeaderSpecs(store.getItem(HEADER_SPECS_KEY));
-  if (dynamicSlots(specs).length === 0) { return null; }
+  if (!specs.some((p) => !!p.d || !!p.r)) { return null; }
   let changed = false;
+  let lastChanged = false;
+  const last = parseReadingLast(store.getItem(HEADER_READING_LAST_KEY));
   specs.forEach((p) => {
+    if (p.r && readings) {
+      const v = readings[p.r.slot + '|' + p.r.prop];
+      if (typeof v === 'string' && v !== '') {
+        const text = composeHeader([v]);
+        if (p.r.k !== '' && last[p.r.k] !== text) { last[p.r.k] = text; lastChanged = true; }
+        if (text !== p.t && text !== '') { p.t = text; changed = true; }
+      }
+    }
     if (!p.d) { return; }
     const n = names[String(p.d.slot)];
     if (typeof n !== 'string' || n === '' || n === p.d.w) { return; }
@@ -101,6 +189,7 @@ export function liveHeaderUpdate(store: Store, names: Record<string, string>): L
     changed = true;
   });
   if (changed) { store.setItem(HEADER_SPECS_KEY, JSON.stringify(specs)); }
+  if (lastChanged) { store.setItem(HEADER_READING_LAST_KEY, JSON.stringify(last)); }
   const bytes = specsToPayload(specs);
   const hex = bytesToHex(bytes);
   if (bytes.length === 0 || hex === store.getItem(HEADER_LAST_SENT_KEY)) { return null; }

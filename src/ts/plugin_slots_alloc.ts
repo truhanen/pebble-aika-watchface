@@ -65,6 +65,11 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   if (alarm) { out.alarm = alarm; }
   // The header, composed here while the selection (and its label snapshot) is still known: {parts, font, text}.
   const header = cleanHeader(e.header, true);
+  if (header && header.reading !== undefined) {   // a reading header follows the live value: its text is filled in by config_apply
+    header.text = '';
+    out.header = header;
+    return out;
+  }
   const pieces = header ? pluginHeaderPieces(e.sel, header.parts) : null;
   const text = pieces ? composeHeader(pieces.pre.concat(pieces.which === null ? [] : [pieces.which], pieces.post)) : '';
   if (header && pieces && text !== '') {

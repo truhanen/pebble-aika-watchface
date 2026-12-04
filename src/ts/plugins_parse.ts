@@ -15,6 +15,9 @@
 
 
 import { cleanRefresh } from './plugin_refresh';
+import { COUNT_PROPERTY } from './config_widget_dialog';
+
+export { COUNT_PROPERTY };   // the reserved instance-count pseudo-property (config_widget_dialog.ts)
 
 export const MAX_PLUGINS = 32;       // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 export const PLUGIN_WID_BASE = 144;  // matches WL_PLUGIN_WID_BASE in src/c/widget_list.h
@@ -103,13 +106,15 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   const sel: PluginSelection = { category: category, item: item, property: property };
   const plugin = str(raw.plugin);
   if (plugin) { sel.plugin = plugin; }
-  const inst = (typeof raw.instanceId === 'number') ? String(raw.instanceId) : str(raw.instanceId);
+  const isCount = property === COUNT_PROPERTY;
+  const rawShape = isCount ? undefined : raw.shape;   // no instance, second reading, icon or number format
+  const inst = isCount ? undefined : ((typeof raw.instanceId === 'number') ? String(raw.instanceId) : str(raw.instanceId));
   if (inst) { sel.instanceId = inst; }
   const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
   if (inst && idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }
-  if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
-  else if (raw.shape === 'image' || raw.shape === 'm') { sel.shape = 'image'; }
-  else if (raw.shape === 't') {
+  if (rawShape === 'icon' || rawShape === 'i') { sel.shape = 'icon'; }
+  else if (rawShape === 'image' || rawShape === 'm') { sel.shape = 'image'; }
+  else if (rawShape === 't') {
     sel.shape = 't';
     const ml = migrateLater(raw.later);
     const dfmt = ml.dfmt !== undefined ? ml.dfmt : parseInt(raw.dfmt, 10);
@@ -118,20 +123,20 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     if (week) { sel.week = week as 'w' | 'dt' | 'd' | 'plus'; }
     if (FAR_MODES.indexOf(raw.far) !== -1) { sel.far = raw.far as 'dt' | 'd'; }
   }
-  else if (raw.shape === 'b') { sel.shape = 'b'; }
-  else if (raw.shape === 'x') { sel.shape = 'x'; }
-  else if (raw.shape === 'l') { sel.shape = 'l'; }
-  else if (raw.shape === 's') {
+  else if (rawShape === 'b') { sel.shape = 'b'; }
+  else if (rawShape === 'x') { sel.shape = 'x'; }
+  else if (rawShape === 'l') { sel.shape = 'l'; }
+  else if (rawShape === 's') {
     const st = raw.stat, hours = st ? cleanStatHours(st.hours) : null;
     if (!st || STAT_FNS.indexOf(st.fn) === -1 || hours === null) { return null; }
     sel.shape = 's';
     sel.stat = { fn: st.fn, hours: hours };
   }
-  const iconProp = str(raw.iconProperty);
+  const iconProp = isCount ? undefined : str(raw.iconProperty);
   if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && iconProp !== property) { sel.iconProperty = iconProp; }
-  const p2 = str(raw.property2);
+  const p2 = isCount ? undefined : str(raw.property2);
   if (p2 && sel.shape === undefined && p2 !== property) { sel.property2 = p2; }
-  if (sel.shape === undefined || sel.shape === 's') {
+  if (!isCount && (sel.shape === undefined || sel.shape === 's')) {
     const fmt = normalizeFmt(raw.fmt);
     if (fmt) { sel.fmt = fmt; }
   }
@@ -197,13 +202,15 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
       byKey[key] = g;
       groups.push(g);
     }
-    if (g.properties.indexOf(s.property) === -1) { g.properties.push(s.property); }
+    if (s.property !== COUNT_PROPERTY && g.properties.indexOf(s.property) === -1) { g.properties.push(s.property); }
     if (s.shape === 't' && g.properties.indexOf(ALL_DAY) === -1) { g.properties.push(ALL_DAY); }   // an all-day event's timestamp is shown as its date
     if (s.property2 && g.properties.indexOf(s.property2) === -1) { g.properties.push(s.property2); }
     if (s.iconProperty && g.properties.indexOf(s.iconProperty) === -1) { g.properties.push(s.iconProperty); }
     g.slots.push(i);
     if (s.shape === 'icon' || s.shape === 'image' || s.iconProperty) { g.icons = true; }
   }
+  // Count is computed from the answer, never requested: a group that would ask for nothing asks for the instance name.
+  groups.forEach((g) => { if (g.properties.length === 0) { g.properties.push('name'); } });
   return groups;
 }
 
@@ -648,6 +655,10 @@ function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
 // carries "T<epoch>" (timestampValue), formatted on the watch. A numeric selection with an iconProperty also carries that
 // property's icon when it decoded (else the slot is a plain value slot).
 export function resultFor(slot: number, sel: PluginSelection, envelope: any, nowS?: number): PluginResult {
+  if (sel.property === COUNT_PROPERTY) {   // the number of instances: 0 (not empty) when the plugin answered with none
+    const n = (envelope && Array.isArray(envelope.instances)) ? envelope.instances.length : 0;
+    return { slot: slot, value: String(n), unit: '', raw: String(n) };
+  }
   const inst = pickInstance(envelope, sel.instanceId, sel.instanceIdx);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   if (!prop) {

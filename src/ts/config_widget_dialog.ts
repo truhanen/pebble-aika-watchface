@@ -284,17 +284,19 @@ export function cleanSel(raw: any): any {
   }
   const plugin = nonEmpty(raw.plugin);
   if (plugin !== '') { sel.plugin = plugin; }
-  const inst = nonEmpty(raw.instanceId);
+  const isCount = property === COUNT_PROPERTY;
+  if (isCount) { sel.shape = 'n'; }
+  const inst = isCount ? '' : nonEmpty(raw.instanceId);
   if (inst !== '') {
     sel.instanceId = inst;
     const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
     if (idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }   // the position it was chosen at (plugins_parse.ts pickInstance)
   }
   const ip = nonEmpty(raw.iconProperty);
-  if (ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && ip !== property) { sel.iconProperty = ip; }
+  if (!isCount && ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && ip !== property) { sel.iconProperty = ip; }
   const p2 = nonEmpty(raw.property2);
-  if (p2 !== '' && sel.shape === 'n' && p2 !== property) { sel.property2 = p2; }   // second reading: "first/second"
-  if (sel.shape === 'n' || sel.shape === 's') {
+  if (!isCount && p2 !== '' && sel.shape === 'n' && p2 !== property) { sel.property2 = p2; }   // second reading: "first/second"
+  if (!isCount && (sel.shape === 'n' || sel.shape === 's')) {
     const fmt = cleanFmt(raw.fmt);
     if (fmt) { sel.fmt = fmt; }
   }
@@ -385,6 +387,15 @@ export function selFromStored(p: any): any {
 // The max-rain windows 40..43 have no successor and become EMPTY (font kept).
 //   7 -> temperature + the condition icon (ident kept)   7 iconly, 37 -> condition icon
 //   8 -> low + second reading high (low/high)   13 -> uv_index   44 -> the "hi rain 12 h" statistic preset (no plugin)
+// The reserved pseudo-property "Count": the number of instances a multi-instance item (`m`) has now (how many notifications).
+// The phone computes it from envelope.instances.length and never requests it from the plugin; the leading '#' cannot collide
+// with a real property name. It is a plain number reading (shape 'n', no unit, no instance: cleanSel drops instanceId,
+// instanceIdx, property2, iconProperty and fmt from it). KEEP IN SYNC with plugins_parse.ts (imports this constant).
+export const COUNT_PROPERTY = '#count';
+// A property's display name: "Temperature", "Count".
+export function propName(property: any): string {
+  return property === COUNT_PROPERTY ? 'Count' : capital(humanize(property));
+}
 const RAIN_PROPERTY = 'hourly_precipitation_amount';
 const OLD_RAIN_PROPERTY = 'hourly_precipitation';
 function weatherSel(property: string, shape: string, extra: any): any {
@@ -609,6 +620,12 @@ export function itemProps(it: any): any[] {
   }
   return out;
 }
+// The readings the Reading and Header dropdowns offer: the item's properties and, for a multi-instance item, "Count".
+export function readingProps(it: any): any[] {
+  const out = itemProps(it);
+  if (it && it.m) { out.push({ property: COUNT_PROPERTY, shape: 'n', shapes: ['n'], count: true }); }
+  return out;
+}
 // Is the shape one of a property's value shapes (not an icon or a series)?
 function isValueShape(shape: string): boolean {
   return VALUE_SHAPES.indexOf(shape) !== -1;
@@ -641,11 +658,11 @@ export function selLabel(sel: any, cat: any): string {
   if (sel.shape === 's' && !sel.plugin) { return statLabel(sel); }
   const base = catWord(sel.category) + ' ' +
     (sel.shape === 's' && sel.stat ? sel.stat.fn + ' ' + capital(humanize(sel.property)) + ' ' + statWindowText(sel.stat)
-      : capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : '') +
+      : propName(sel.property) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : '') +
         (sel.shape === 'x' ? ' text' : (sel.shape === 'l' ? ' long text' : '')));
   const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
   if (!it) { return sel.label ? sel.label : base; }
-  if (!it.m) { return base; }
+  if (!it.m || sel.property === COUNT_PROPERTY) { return base; }
   if (!(it.n && it.n.length)) { return sel.label ? sel.label : base; }
   const idx = instanceIndex(it, sel.instanceId);
   return idx === -1 ? base : base + ' · ' + instanceLabel(it, idx);
@@ -752,7 +769,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
   if (entry.kind === 'native') {
     const r: any = { id: entry.id, ident: 'icon', font: normFont(prev.font) };
     r.ident = defaultIdentOf(r);
-    carryHeader(r, prev);
+    carryHeader(r, prev, cat);
     return r;
   }
   if (entry.kind === 'preset') {
@@ -760,7 +777,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
     const pr: any = { id: 'p', sel: ps, ident: 'icon', font: normFont(prev.font) };
     pr.ident = defaultIdentOf(pr);
     ps.label = selLabel(ps, cat);
-    carryHeader(pr, prev);
+    carryHeader(pr, prev, cat);
     return pr;
   }
   const props = itemProps(entry.it);
@@ -775,7 +792,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
   const r: any = { id: 'p', sel: sel, ident: 'icon', font: normFont(prev.font) };
   r.ident = defaultIdentOf(r);
   sel.label = selLabel(sel, cat);
-  carryHeader(r, prev);
+  carryHeader(r, prev, cat);
   return r;
 }
 
@@ -810,7 +827,7 @@ function chip(value: string, label: string, on: boolean, off?: boolean): any {
 function fmtRows(sel: any): any[] {
   const out: any[] = [];
   const shape = normShape(sel.shape);
-  if (shape !== 'n' && shape !== 's') { return out; }
+  if ((shape !== 'n' && shape !== 's') || sel.property === COUNT_PROPERTY) { return out; }
   const f = sel.fmt || {};
   const dc: any[] = [chip('auto', 'auto', f.dp === undefined)];
   for (let d = 0; d <= 4; d++) { dc.push(chip(String(d), String(d), f.dp === d)); }
@@ -838,7 +855,7 @@ export function clipReadingValue(t: any): string {
 // {property: text} of the shown instance, absent / without the property = just the name); an icon reading is
 // "<name>: Icon", an image "<name>: Image", a series "<name>: Series".
 export function readingLabel(p: any, values: any): string {
-  const name = capital(humanize(p.property));
+  const name = propName(p.property);
   if (p.shape === 'i') { return name + ': Icon'; }
   if (p.shape === 'm') { return name + ': Image'; }
   if (p.shape === 's') { return name + ': Series'; }
@@ -854,13 +871,14 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
   }
   const it = findItem(cat, sel.plugin, sel.category, sel.item);
   if (!it) { return out; }
-  if (it.m && it.n && it.n.length) {
+  const isCount = sel.property === COUNT_PROPERTY;
+  if (it.m && it.n && it.n.length && !isCount) {   // Count does not depend on the instance: no Which row
     const cur = instanceIndex(it, sel.instanceId);
     const chips: any[] = [];
     for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
     out.push(chipRow('which', 'Which', 'reading', chips));
   }
-  const props = itemProps(it);
+  const props = readingProps(it);
   const rc: any[] = [];
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
@@ -879,9 +897,9 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
       out.push(chipRow('shape', 'Shape', 'reading', shc));
     }
   }
-  if (normShape(sel.shape) === 'n') {
+  if (normShape(sel.shape) === 'n' && !isCount) {
     const nums: any[] = [];
-    for (let i = 0; i < props.length; i++) { if (props[i].shapes && props[i].shapes.indexOf('n') !== -1 && props[i].property !== sel.property) { nums.push(props[i]); } }
+    for (let i = 0; i < props.length; i++) { if (props[i].shapes && props[i].shapes.indexOf('n') !== -1 && !props[i].count && props[i].property !== sel.property) { nums.push(props[i]); } }
     if (nums.length) {
       const sc: any[] = [chip('', 'None', !sel.property2)];
       for (let i = 0; i < nums.length; i++) { sc.push(chip(nums[i].property, capital(humanize(nums[i].property)), sel.property2 === nums[i].property)); }
@@ -916,7 +934,7 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
   }
   const icons: any[] = [];
   for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i') { icons.push(props[i]); } }
-  if (!isBitmapShape(sel.shape) && icons.length) {
+  if (!isBitmapShape(sel.shape) && icons.length && !isCount) {
     const ic: any[] = [chip('', 'None', !sel.iconProperty)];
     for (let i = 0; i < icons.length; i++) {
       ic.push(chip(icons[i].property, capital(humanize(icons[i].property)), sel.iconProperty === icons[i].property));
@@ -968,64 +986,108 @@ export function identRow(row: any): any {
 // the instance ("Which") and the reading. Which and Reading exist for plugin rows only.
 export const HEADER_PARTS: string[] = ['cat', 'name', 'which', 'reading'];
 export const HEADER_LABEL: any = { cat: 'Category', name: 'Name', which: 'Which', reading: 'Reading' };
-// A clean header {parts: [...], font: 0..16} (parts unique, in HEADER_PARTS order, only those the row offers), or null
-// when no part is left. The font defaults to 0 (3XS Gothic); 31 (position default) is not a header font.
+// A clean header, or null for none. Two forms: the label {parts: [...], font: 0..16} (parts unique, in HEADER_PARTS order, only
+// those the row offers; no part left = null) and, for plugin rows only, the reading {reading: '<property>', font} (the live
+// value of that property of the widget's instance; '#count' is the instance count). The font defaults to 0 (3XS Gothic);
+// 31 (position default) is not a header font.
 export function cleanHeader(raw: any, plugin: boolean): any {
-  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.parts)) { return null; }
+  if (!raw || typeof raw !== 'object') { return null; }
+  const f = parseInt(raw.font, 10);
+  const font = (!isNaN(f) && f >= 0 && f <= MAX_FONT) ? f : 0;
+  if (typeof raw.reading === 'string') {
+    return (plugin && raw.reading !== '') ? { reading: raw.reading, font: font } : null;
+  }
+  if (!Array.isArray(raw.parts)) { return null; }
   const parts: string[] = [];
   for (let i = 0; i < HEADER_PARTS.length; i++) {
     const k = HEADER_PARTS[i];
     if (raw.parts.indexOf(k) !== -1 && (plugin || (k !== 'which' && k !== 'reading'))) { parts.push(k); }
   }
   if (parts.length === 0) { return null; }
-  const f = parseInt(raw.font, 10);
-  return { parts: parts, font: (!isNaN(f) && f >= 0 && f <= MAX_FONT) ? f : 0 };
+  return { parts: parts, font: font };
 }
-// A row that keeps the header of the row it replaces (cleaned for the new kind of row).
-function carryHeader(r: any, prev: any): void {
+// A row that keeps the header of the row it replaces (cleaned for the new kind of row; a reading header only when the new row
+// is a plugin row of an item that has that reading).
+function carryHeader(r: any, prev: any, cat?: any): void {
   const h = (r.id === 0 || r.id === ROTATING) ? null : cleanHeader(prev ? prev.header : null, r.id === 'p');
-  if (h) { r.header = h; }
+  if (!h) { return; }
+  if (h.reading !== undefined) {
+    const it = (r.id === 'p' && r.sel) ? findItem(cat, r.sel.plugin, r.sel.category, r.sel.item) : null;
+    const props = it ? readingProps(it) : [];
+    let found = false;
+    for (let i = 0; i < props.length; i++) { if (props[i].property === h.reading && isValueShape(props[i].shape)) { found = true; } }
+    if (!found) { return; }
+  }
+  r.header = h;
 }
 // The compact marker of a row summary: "H" with a header, else ''.
 export function headerSummary(e: any): string {
   return (e && e.id !== 0 && e.id !== ROTATING && cleanHeader(e.header, e.id === 'p')) ? 'H' : '';
 }
-// The Header rows of the Style group: the parts as multi-select chips and, once any is chosen, the header font
-// as a dropdown. Not for Empty / rotating rows.
-export function headerRows(row: any): any[] {
+// The Header rows of the Style group: a dropdown (None / Label / for a plugin row each text reading of its item, labelled like
+// the Reading dropdown from `values` = {property: text}), the Label parts chips while Label is chosen, and, unless None,
+// the header font dropdown. Not for Empty / rotating rows.
+export function headerRows(row: any, cat?: any, values?: any): any[] {
   const out: any[] = [];
   if (!row || row.id === 0 || row.id === ROTATING) { return out; }
   const plugin = row.id === 'p';
   const h = cleanHeader(row.header, plugin);
-  const chips: any[] = [];
-  for (let i = 0; i < HEADER_PARTS.length; i++) {
-    const k = HEADER_PARTS[i];
-    if (!plugin && (k === 'which' || k === 'reading')) { continue; }
-    chips.push(chip(k, HEADER_LABEL[k], !!h && h.parts.indexOf(k) !== -1));
+  const mode = !h ? 'none' : (h.reading !== undefined ? 'r:' + h.reading : 'label');
+  const opts: any[] = [chip('none', 'None', mode === 'none'), chip('label', 'Label', mode === 'label')];
+  if (plugin) {
+    const it = findItem(cat, row.sel.plugin, row.sel.category, row.sel.item);
+    const props = it ? readingProps(it) : [];
+    let have = false;
+    for (let i = 0; i < props.length; i++) {
+      if (!isValueShape(props[i].shape)) { continue; }   // a header is text: no icon / image / series
+      if (mode === 'r:' + props[i].property) { have = true; }
+      opts.push(chip('r:' + props[i].property, readingLabel(props[i], values), mode === 'r:' + props[i].property));
+    }
+    if (h && h.reading !== undefined && !have) { opts.push(chip(mode, propName(h.reading), true)); }
   }
-  out.push(chipRow('header', 'Header', 'style', chips));
+  out.push(dropdownRow('header', 'Header', 'style', opts));
+  if (h && h.reading === undefined) {
+    const chips: any[] = [];
+    for (let i = 0; i < HEADER_PARTS.length; i++) {
+      const k = HEADER_PARTS[i];
+      if (!plugin && (k === 'which' || k === 'reading')) { continue; }
+      chips.push(chip(k, HEADER_LABEL[k], h.parts.indexOf(k) !== -1));
+    }
+    out.push(chipRow('hparts', 'Label parts', 'style', chips));
+  }
   if (h) {
-    const opts: any[] = [];
+    const fopts: any[] = [];
     for (let k = 0; k < FONT_PICKER_ORDER.length; k++) {
       const i = FONT_PICKER_ORDER[k];
-      opts.push(chip(String(i), FONT_OPTIONS[i], h.font === i));
+      fopts.push(chip(String(i), FONT_OPTIONS[i], h.font === i));
     }
-    out.push(dropdownRow('hfont', 'Header font', 'style', opts));
+    out.push(dropdownRow('hfont', 'Header font', 'style', fopts));
   }
   return out;
 }
-// The row after a tap on the Header chips (toggles a part) or the Header font dropdown.
-function applyHeader(r: any, key: string, value: string): void {
+// The row after a choice in the Header dropdown ('none' / 'label' / 'r:<property>'), a tap on a Label parts chip (toggles a
+// part) or the Header font dropdown.
+function applyHeader(r: any, key: string, value: string, cat?: any): void {
   const plugin = r.id === 'p';
+  const cur = cleanHeader(r.header, plugin);
   if (key === 'hfont') {
-    const h = cleanHeader(r.header, plugin);
-    if (h) { h.font = cleanHeader({ parts: h.parts, font: value }, plugin).font; r.header = h; }
+    if (cur) { cur.font = cleanHeader({ parts: ['name'], font: value }, plugin).font; r.header = cur; }
     return;
   }
-  const cur = cleanHeader(r.header, plugin) || { parts: [], font: 0 };
-  const at = cur.parts.indexOf(value);
-  if (at === -1) { cur.parts.push(value); } else { cur.parts.splice(at, 1); }
-  const h = cleanHeader(cur, plugin);
+  if (key === 'header') {
+    const font = cur ? cur.font : 0;
+    if (value === 'none') { delete r.header; }
+    else if (value === 'label') {
+      r.header = (cur && cur.reading === undefined) ? cur : { parts: [plugin ? 'reading' : 'name'], font: font };
+    } else if (plugin && value.indexOf('r:') === 0 && value.length > 2) {
+      r.header = { reading: value.substring(2), font: font };
+    }
+    return;
+  }
+  const base = (cur && cur.reading === undefined) ? cur : { parts: [], font: cur ? cur.font : 0 };
+  const at = base.parts.indexOf(value);
+  if (at === -1) { base.parts.push(value); } else { base.parts.splice(at, 1); }
+  const h = cleanHeader(base, plugin);
   if (h) { r.header = h; } else { delete r.header; }
 }
 
@@ -1153,7 +1215,7 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
   if (id) { out.push(id); }
   const f = fontRow(row, defaultFont);
   if (f) { out.push(f); }
-  if (typeof alarmText === 'string') { out = out.concat(headerRows(row)).concat(alarmRows(row, alarmText)); }   // plain rows only
+  if (typeof alarmText === 'string') { out = out.concat(headerRows(row, cat, values)).concat(alarmRows(row, alarmText)); }   // plain rows only
   return sortByGroup(out);
 }
 // The row after tapping a chip of a detail row.
@@ -1169,7 +1231,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (r.alarm && (alarmKind(r) === '' || alarmKind(r) !== alarmKind(row))) { delete r.alarm; }   // not alarmable any more / another kind
     return r;
   }
-  if (key === 'header' || key === 'hfont') { applyHeader(r, key, value); return r; }
+  if (key === 'header' || key === 'hparts' || key === 'hfont') { applyHeader(r, key, value, cat); return r; }
   if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep') { applyAlarm(r, key, value); return r; }
   const sel = r.sel;
   if (!sel) { return r; }
@@ -1199,6 +1261,12 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (isBitmapShape(sel.shape) || sel.iconProperty === sel.property) { delete sel.iconProperty; }
     if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
     if (isBitmapShape(sel.shape) || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') { delete sel.fmt; }
+    if (sel.property === COUNT_PROPERTY) {   // no instance, no second reading / icon / number format
+      delete sel.instanceId; delete sel.instanceIdx; delete sel.property2; delete sel.iconProperty; delete sel.fmt;
+    } else if (!sel.instanceId) {   // back from Count: the first instance, as a new pick starts
+      const cit = findItem(cat, sel.plugin, sel.category, sel.item);
+      if (cit && cit.m && cit.n && cit.n.length) { sel.instanceId = cit.n[0].i; sel.instanceIdx = 0; }
+    }
     r.ident = resolveIdentOf(r, r.ident);
     if (r.alarm && alarmKind(r) !== alarmKind(row)) { delete r.alarm; }   // a number and an On/Off reading do not share a threshold
   } else if (key === 'dfmt') {
@@ -1345,7 +1413,7 @@ export function lastValueText(row: any, cat: any, def: number, valueOf2: any): s
 // Opens the sheet on `doc`. p = { title, natives, catalogue, top (EMPTY / Rotating offered),
 // current (a row), defaultFont, othersSels, faceValueOf(row) (optional: the face preview's value of a row, the fallback
 // of a Reading option's value), fetchReadings(plugin, category, item, done) (optional: asks the phone for the current
-// text of every reading of an item, done({instanceId: {property: text}}) -- at once or later, never when there is no
+// text of every reading of an item, done({instanceId: {property: text}}, instanceCount) -- at once or later, never when there is no
 // answer), onDone(row) }. Cancel / backdrop close without
 // calling onDone. Returns { close, overlay }.
 export function openWidgetDialog(doc: any, p: any): any {
@@ -1380,6 +1448,7 @@ export function openWidgetDialog(doc: any, p: any): any {
 
   // ---- the Reading dropdown's values: one request per item shown (the phone answers for all its instances and readings)
   const readings: any = {};     // 'plugin|category|item' -> {instanceId: {property: text}}
+  const counts: any = {};       // 'plugin|category|item' -> the number of instances now
   const asked: any = {};
   let ensuring = false;
   function readingsKey(sel: any): string { return (sel.plugin || '') + '|' + sel.category + '|' + sel.item; }
@@ -1390,9 +1459,10 @@ export function openWidgetDialog(doc: any, p: any): any {
     asked[key] = true;
     ensuring = true;
     try {
-      p.fetchReadings(row.sel.plugin, row.sel.category, row.sel.item, function(map: any): void {
+      p.fetchReadings(row.sel.plugin, row.sel.category, row.sel.item, function(map: any, count?: any): void {
         if (!map || typeof map !== 'object') { return; }
         readings[key] = map;
+        if (typeof count === 'number' && count >= 0) { counts[key] = count; }
         if (!ensuring && overlay.parentNode) { renderDetail(); }
       });
     } catch (e) { /* no live channel: names only */ }
@@ -1405,6 +1475,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     const sel = row.sel;
     const map = readings[readingsKey(sel)];
     let vals: any = null;
+    const cnt = counts[readingsKey(sel)];
     if (map) {
       const it = findItem(cat, sel.plugin, sel.category, sel.item);
       const list = (it && Array.isArray(it.n)) ? it.n : [];
@@ -1418,6 +1489,12 @@ export function openWidgetDialog(doc: any, p: any): any {
       }
       if (id === '' && keys.length) { id = keys[0]; }
       if (id !== '' && map[id] && typeof map[id] === 'object') { vals = map[id]; }
+    }
+    if (typeof cnt === 'number') {   // the instance count (Count reading): the same for every instance
+      const withCount: any = {};
+      if (vals) { for (const k in vals) { if (Object.prototype.hasOwnProperty.call(vals, k)) { withCount[k] = vals[k]; } } }
+      withCount[COUNT_PROPERTY] = String(cnt);
+      vals = withCount;
     }
     if (!vals || typeof vals[sel.property] !== 'string') {
       const last = lastValueText(row, cat, p.defaultFont, p.faceValueOf);

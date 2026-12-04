@@ -10,7 +10,7 @@
                     humanised ("Temperature"; with a second reading "Low/High"). */
 
 import { STATIC_WIDGETS } from './widget_options';
-import { capital, humanize } from './config_widget_dialog';
+import { capital, humanize, propName } from './config_widget_dialog';
 
 // BEGIN header_text
 export const HEADER_MAX_BYTES = 16;
@@ -103,7 +103,7 @@ export function pluginHeaderPieces(sel: any, parts: string[]): { pre: string[]; 
     }
   }
   if (parts.indexOf('reading') !== -1) {
-    post.push(capital(humanize(sel.property)) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
+    post.push(propName(sel.property) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
   }
   return { pre: pre, which: which, post: post };
 }

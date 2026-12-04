@@ -110,7 +110,8 @@ function entryFromObject(o: any): Entry | null {
   const h = id === 0 ? null : cleanHeader(o.header, isPluginId(id));
   if (h) {
     const text = isPluginId(id) ? (o.header && typeof o.header.text === 'string' ? composeHeader([o.header.text]) : '') : nativeHeaderText(id, h.parts);
-    if (text !== '') {
+    // a reading header keeps its (maybe still empty) text: the phone fills it in from the first poll (header_live.ts)
+    if (text !== '' || h.reading !== undefined) {
       h.text = text;
       const d = isPluginId(id) && o.header ? o.header.dyn : null;   // Which follows the live instance name (header_live.ts)
       if (d && Array.isArray(d.pre) && Array.isArray(d.post) && typeof d.which === 'string') {
@@ -260,7 +261,7 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
 // The WidgetHeaders bytes (docs/widget_contract.md; src/c/header_list.c): per header a record list (0 centre, 1 left,
 // 2 right), slot index in the SANITIZED payload of that list (packedSlots, as the alarms), font 0..16, len 1..16,
 // len UTF-8 bytes. Plain rows only (a rotating group carries no header). `lists` as widgetAlarmsToPayload.
-export interface HeaderRecord { list: number; slot: number; font: number; text: string; plugin?: number; dyn?: { pre: string[]; post: string[]; which: string }; }
+export interface HeaderRecord { list: number; slot: number; font: number; text: string; plugin?: number; dyn?: { pre: string[]; post: string[]; which: string }; reading?: string; }
 export function widgetHeaderRecords(lists: any[]): HeaderRecord[] {
   const out: HeaderRecord[] = [];
   for (let l = 0; l < 3 && l < lists.length; l++) {
@@ -270,9 +271,11 @@ export function widgetHeaderRecords(lists: any[]): HeaderRecord[] {
       if (slot.group && slot.members.length >= 2) { continue; }
       const h = slot.members[0].header;
       if (!h) { continue; }
-      const bytes = headerBytes(h.text);
-      if (bytes.length === 0 || bytes.length > HEADER_MAX_BYTES) { continue; }
-      const r: HeaderRecord = { list: l, slot: s, font: h.font, text: h.text };
+      const bytes = headerBytes(h.text || '');
+      const isReading = typeof h.reading === 'string';   // kept without text: the live value fills it in later
+      if ((bytes.length === 0 && !isReading) || bytes.length > HEADER_MAX_BYTES) { continue; }
+      const r: HeaderRecord = { list: l, slot: s, font: h.font, text: h.text || '' };
+      if (isReading) { r.plugin = slot.members[0].id - PLUGIN_WID_BASE; r.reading = h.reading; }
       if (h.dyn) { r.plugin = slot.members[0].id - PLUGIN_WID_BASE; r.dyn = h.dyn; }
       out.push(r);
     }

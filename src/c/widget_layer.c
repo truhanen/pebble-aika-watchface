@@ -268,6 +268,23 @@ void WidgetLayer_prepare(GRect bounds) {
   place_column(col[2], n[2], WIDGET_POS_CENTER, bounds);
 }
 
+void WidgetLayer_drawIcons(GContext *ctx) {
+  // the headers, in the foreground colour and unshadowed (the alarm colours are for the value only)
+  graphics_context_set_text_color(ctx, theme.timeColor);
+  for (int i = 0; i < s_placed_count; i++) {
+    const Placed *p = &s_placed[i];
+    if (!p->hidden && p->head) {
+      WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
+                                p->head_box.origin.y + wl_header_baseline(p->head->font));
+    }
+  }
+  for (int i = 0; i < s_placed_count; i++) {
+    const Placed *p = &s_placed[i];
+    // the highlight covers only the value, so an icon / unit beside it stays below the hands as usual
+    if (!p->hidden && p->has_icon && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
+  }
+}
+
 #define HIGHLIGHT_PAD 3
 #define HIGHLIGHT_RADIUS 3
 
@@ -279,35 +296,14 @@ static GRect highlight_box(const Placed *p) {
 }
 
 static GRect highlight_rect(const Placed *p, GRect bounds) {
-  GRect b = highlight_box(p), h = p->head ? p->head_box : GRect(0, 0, 0, 0);
-  WlRect r = wl_highlight_rect((WlRect){ b.origin.x, b.origin.y, b.size.w, b.size.h }, false,   // the header is not part of the box
-                               (WlRect){ h.origin.x, h.origin.y, h.size.w, h.size.h },
-                               bounds.size.w, bounds.size.h, CF_STRIP_W, HIGHLIGHT_PAD);
-  return GRect(r.x, r.y, r.w, r.h);
-}
-
-void WidgetLayer_drawIcons(GContext *ctx) {
-  // the highlight rectangles first (below the hands, below the headers and the icons / units; the value is
-  // drawn on them in WidgetLayer_drawValues, above the hands), so no neighbour's ink is painted over
-  for (int i = 0; i < s_placed_count; i++) {
-    if (!s_placed[i].highlight || !s_scene.item[i].used) { continue; }
-    graphics_context_set_fill_color(ctx, theme.alarmBgColor);
-    graphics_fill_rect(ctx, highlight_rect(&s_placed[i], s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
-  }
-  // the headers, in the foreground colour and unshadowed, below the hands
-  graphics_context_set_text_color(ctx, theme.timeColor);
-  for (int i = 0; i < s_placed_count; i++) {
-    const Placed *p = &s_placed[i];
-    if (!p->hidden && p->head) {
-      WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
-                                p->head_box.origin.y + wl_header_baseline(p->head->font));
-    }
-  }
-  for (int i = 0; i < s_placed_count; i++) {
-    const Placed *p = &s_placed[i];
-    // an icon / unit beside the value, below the hands (above a highlight box)
-    if (!p->hidden && p->has_icon && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
-  }
+  GRect b = highlight_box(p);
+  int x0 = b.origin.x - HIGHLIGHT_PAD, y0 = b.origin.y - HIGHLIGHT_PAD;
+  int x1 = b.origin.x + b.size.w + HIGHLIGHT_PAD, y1 = b.origin.y + b.size.h + HIGHLIGHT_PAD;
+  if (x0 < CF_STRIP_W) { x0 = CF_STRIP_W; }
+  if (y0 < CF_STRIP_W) { y0 = CF_STRIP_W; }
+  if (x1 > bounds.size.w - CF_STRIP_W) { x1 = bounds.size.w - CF_STRIP_W; }
+  if (y1 > bounds.size.h - CF_STRIP_W) { y1 = bounds.size.h - CF_STRIP_W; }
+  return GRect(x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0);
 }
 
 void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandPose *minute, GPoint pivot) {
@@ -316,6 +312,12 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
   s_scene.cx = pivot.x;
   s_scene.cy = pivot.y;
   s_scene.has_hands = true;
+  // the highlight rectangles first, so no neighbour's ink is painted over
+  for (int i = 0; i < s_placed_count; i++) {
+    if (!s_placed[i].highlight || !s_scene.item[i].used) { continue; }
+    graphics_context_set_fill_color(ctx, theme.alarmBgColor);
+    graphics_fill_rect(ctx, highlight_rect(&s_placed[i], s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
+  }
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
     if (p->hidden) { continue; }

@@ -164,13 +164,13 @@ test('face mode: renderPanel draws the row markup and wires summary, interval, m
 
 test('face mode: a plain row\'s header text, native and plugin (live Which name)', () => {
   const sel = { plugin: lh.WEATHER, category: 'weather', item: 'location', instanceId: 'u-hki', property: 'temperature', shape: 'n', label: 'WEATHER Weather: location · Old' };
-  const m = lh.mount([nat(2, 'icon', { header: { parts: ['cat', 'name'], font: 0 } }),
-    { id: 'p', sel, ident: 'unit', font: 31, header: { parts: ['which', 'reading'], font: 1 } }, nat(10)],
+  const m = lh.mount([nat(2, 'icon', { header: { parts: ['name'], font: 0 } }),
+    { id: 'p', sel, ident: 'unit', font: 31, header: { parts: ['which'], font: 1 } }, nat(10)],
   { config: FACE, catalogue: lh.SAMPLE_CATALOGUE });
   const api = apiOf(m);
   const s = api.slots();
-  assert.strictEqual(api.headerText(s[0]), 'Battery Percenta', 'cut to 16 bytes');
-  assert.strictEqual(api.headerText(s[1]), 'Helsinki Tempera');   // the live name from the catalogue, cut to 16 bytes
+  assert.strictEqual(api.headerText(s[0]), 'Percentage', 'one part');
+  assert.strictEqual(api.headerText(s[1]), 'Helsinki');   // the live name from the catalogue
   assert.strictEqual(api.headerText(s[2]), '');
 });
 

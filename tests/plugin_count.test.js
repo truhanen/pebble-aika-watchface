@@ -83,21 +83,21 @@ test('dialog: Count is the last Reading of a multi-instance item, "Count: N" fro
   assert.deepStrictEqual(dlg.readingProps(SAMPLE_CATALOGUE.c[0].p[0].i[0]).pop(), { property: C, shape: 'n', shapes: ['n'], count: true });
   const single = SAMPLE_CATALOGUE.c[1].p[0].i[0];
   assert.ok(!dlg.readingProps(single).some((p) => p.count), 'a single-instance item has no Count');
-  assert.strictEqual(dlg.readingLabel({ property: C, shape: 'n' }, { [C]: '3' }), 'Count: 3');
-  assert.strictEqual(dlg.readingLabel({ property: C, shape: 'n' }, null), 'Count');
+  assert.strictEqual(dlg.readingLabel({ property: C, shape: 'n' }, { [C]: '3' }), 'Instance count: 3');
+  assert.strictEqual(dlg.readingLabel({ property: C, shape: 'n' }, null), 'Instance count');
   const m = mount([plug(TEMP)], { catalogue: SAMPLE_CATALOGUE });
   m.dom.window.Pebble = { sendMessage: () => Promise.resolve({ ok: true, count: 0, readings: {} }) };
   const d = m.open(0);
   await new Promise((r) => setTimeout(r, 5));
-  assert.strictEqual(d.chips('reading').pop(), 'Count: 0', '0, not empty');
-  d.tap('reading', 'Count: 0');
+  assert.strictEqual(d.chips('reading').pop(), 'Instance count: 0', '0, not empty');
+  d.tap('reading', 'Instance count: 0');
   assert.deepStrictEqual(d.rowKeys(), ['reading', 'refresh', 'ident', 'font', 'header', 'aop']);
   d.done().click();
   const v = m.value()[0].sel;
   assert.strictEqual(v.property, C);
   assert.strictEqual(v.shape, 'n');
   ['instanceId', 'instanceIdx', 'property2', 'iconProperty', 'fmt'].forEach((k) => assert.strictEqual(v[k], undefined, k));
-  assert.strictEqual(dlg.selLabel(v, SAMPLE_CATALOGUE), 'WEATHER Count');
+  assert.strictEqual(dlg.selLabel(v, SAMPLE_CATALOGUE), 'WEATHER Instance count');
   const d2 = m.open(0);
   d2.tap('reading', 'Temperature');
   assert.ok(d2.rowKeys().indexOf('which') !== -1, 'Which is back');
@@ -110,8 +110,8 @@ test('Count is alarmable like a number (kind n) and a native Count header text i
   const a = { op: 'gt', value: 0, border: true };
   const r = applyWidgetLists({ WidgetList: [Object.assign(plug(CNT), { alarm: a })] }, mem());
   assert.ok(r.dict.WidgetAlarms && r.dict.WidgetAlarms.length > 0);
-  const pieces = require('../src/pkjs/header_text').pluginHeaderPieces(Object.assign({}, CNT, { label: 'WEATHER Count' }), ['reading']);
-  assert.deepStrictEqual(pieces.post, ['Count']);
+  const pieces = require('../src/pkjs/header_text').pluginHeaderPieces(Object.assign({}, CNT, { label: 'WEATHER Instance count' }), ['reading']);
+  assert.deepStrictEqual(pieces.post, ['Instance count']);
 });
 
 /***** reading headers *****/
@@ -164,15 +164,15 @@ test('liveHeaderUpdate: a reading header is sent when its text appears or change
 
 test('liveHeaderUpdate: Count "0" is a value; Which and a reading header update together', () => {
   const st = mem();
-  const sel = Object.assign({}, CNT, { label: 'WEATHER Count' });
-  const rows = [plug(sel, { reading: C, font: 0 }), WROW({ parts: ['name', 'which'], font: 2 })];
+  const sel = Object.assign({}, CNT, { label: 'WEATHER Instance count' });
+  const rows = [plug(sel, { reading: C, font: 0 }), WROW({ parts: ['which'], font: 2 })];
   applyWidgetLists({ WidgetList: rows }, st);
   const specs = hl.parseHeaderSpecs(st.m.header_specs);
   assert.strictEqual(specs.length, 2);
   const slotOfCount = specs.find((p) => p.r).r.slot;
   const u = hl.liveHeaderUpdate(st, { [specs.find((p) => p.d).d.slot]: 'Oulu' }, { [slotOfCount + '|' + C]: '0' });
   const text = (bytes) => { const out = []; for (let i = 0; i < bytes.length; i += 4 + bytes[i + 3]) { out.push(Buffer.from(bytes.slice(i + 4, i + 4 + bytes[i + 3])).toString('utf8')); } return out; };
-  assert.deepStrictEqual(text(u.bytes).sort(), ['0', 'Location Oulu'].sort());
+  assert.deepStrictEqual(text(u.bytes).sort(), ['0', 'Oulu'].sort());
 });
 
 test('withReadingProperties: the group of the slot also requests the property (not Count); others untouched', () => {
@@ -213,4 +213,22 @@ test('updatePlugins: asks for the reading, sends the header on change, a Count h
   await run();
   assert.strictEqual(hdr().length, 2);
   assert.ok(Buffer.from(hdr()[1]).toString('utf8').indexOf('0') !== -1);
+});
+
+test('a reading header follows the chosen shape: the spec keeps it, the group asks for the property, the text uses that shape', () => {
+  const st = mem();
+  applyWidgetLists({ WidgetList: [WROW({ reading: 'high', shape: 'x', font: 1 })] }, st);
+  const specs = hl.parseHeaderSpecs(st.m.header_specs);
+  assert.strictEqual(specs[0].r.shape, 'x');
+  assert.ok(specs[0].r.k.endsWith('|high|x'));
+  assert.deepStrictEqual(hl.readingWants(specs), [{ slot: 0, prop: 'high', shape: 'x' }]);
+  assert.strictEqual(hl.readingId(0, 'high', 'x'), '0|high|x');
+  const u = hl.liveHeaderUpdate(st, {}, { '0|high|x': 'warm' });
+  assert.deepStrictEqual(u.bytes, hdrBytes(1, 0, 1, 'warm'));
+  st.setItem('header_last_sent', u.hex);
+  assert.strictEqual(hl.liveHeaderUpdate(st, {}, { '0|high': 'other' }), null, 'another shape key is another header');
+  const e = { instances: [{ instanceId: 'a', properties: { v: { numericValue: { value: 5, unit: 'C' }, shortText: { text: 'five' }, timestamp: { value: 0 } } } }] };
+  assert.strictEqual(R.instanceReadingText(e, 'a', 0, 'v', 0, 'n'), '5 C');
+  assert.strictEqual(R.instanceReadingText(e, 'a', 0, 'v', 0, 'x'), 'five');
+  assert.strictEqual(R.instanceReadingText(e, 'a', 0, 'v', 0, 'b'), '', 'the property has no such shape');
 });

@@ -49,7 +49,7 @@ test('widgetFace component functions are self-contained (toSource-safe)', () => 
 
 test('the header text block of the list matches the module behaviour', () => {
   const { mount } = require('./widget_list_harness');
-  const m = mount([{ id: 10, ident: 'icon', font: 31, header: { parts: ['cat', 'name'], font: 0 } }], { config: { face: true, pos: 'left' } });
+  const m = mount([{ id: 10, ident: 'icon', font: 31, header: { parts: ['name'], font: 0 } }], { config: { face: true, pos: 'left' } });
   const api = m.dom.window.__aikaWl.left;
-  assert.strictEqual(api.headerText(api.slots()[0]), 'Health Steps');
+  assert.strictEqual(api.headerText(api.slots()[0]), 'Steps');
 });

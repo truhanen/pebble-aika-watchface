@@ -13,7 +13,7 @@ const WEATHER = '00000000-0000-0000-0001-000000000002';
 const SEL = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'gps', property: 'temperature', shape: 'n',
   label: 'WEATHER Temperature · Helsinki' };
 const row = (header) => ({ id: 'p', sel: JSON.parse(JSON.stringify(SEL)), ident: 'icon', font: 31, header });
-const HDR = { parts: ['name', 'which'], font: 1 };
+const HDR = { parts: ['which'], font: 1 };
 const mem = (init) => { const m = Object.assign({}, init); return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; };
 const hdrBytes = (l, s, f, text) => { const b = Array.from(Buffer.from(text, 'utf8')); return [l, s, f, b.length].concat(b); };
 const env = (name) => ({ instances: [{ instanceId: 'gps', properties: Object.assign({ temperature: { numericValue: { value: 3, unit: 'C' } } },
@@ -22,10 +22,10 @@ const env = (name) => ({ instances: [{ instanceId: 'gps', properties: Object.ass
 test('config save stores the specs and the bytes sent as header_last_sent', () => {
   const st = mem();
   const r = applyWidgetLists({ WidgetList: [row(HDR)] }, st);
-  assert.deepStrictEqual(r.dict.WidgetHeaders, hdrBytes(1, 0, 1, 'Location Helsink'));
+  assert.deepStrictEqual(r.dict.WidgetHeaders, hdrBytes(1, 0, 1, 'Helsinki'));
   assert.strictEqual(st.m.header_last_sent, hl.bytesToHex(r.dict.WidgetHeaders));
   const specs = hl.parseHeaderSpecs(st.m.header_specs);
-  assert.deepStrictEqual(specs, [{ l: 1, s: 0, f: 1, t: 'Location Helsink', d: { slot: 0, pre: ['Location'], post: [], w: 'Helsinki' } }]);
+  assert.deepStrictEqual(specs, [{ l: 1, s: 0, f: 1, t: 'Helsinki', d: { slot: 0, pre: [], post: [], w: 'Helsinki' } }]);
   assert.deepStrictEqual(hl.specsToPayload(specs), r.dict.WidgetHeaders);
   applyWidgetLists({ WidgetList: [row(null)] }, st);
   assert.strictEqual(st.m.header_last_sent, '');
@@ -47,13 +47,13 @@ test('liveHeaderUpdate: changed name -> new bytes once; unchanged -> null; missi
   assert.strictEqual(hl.liveHeaderUpdate(st, { 0: 'Helsinki' }), null, 'same name');
   assert.strictEqual(hl.liveHeaderUpdate(st, {}), null, 'no name');
   const u = hl.liveHeaderUpdate(st, { 0: 'Tampere' });
-  assert.deepStrictEqual(u.bytes, hdrBytes(1, 0, 1, 'Location Tampere'));
+  assert.deepStrictEqual(u.bytes, hdrBytes(1, 0, 1, 'Tampere'));
   st.setItem('header_last_sent', u.hex);   // the send succeeded
   assert.strictEqual(hl.liveHeaderUpdate(st, { 0: 'Tampere' }), null);
   assert.strictEqual(hl.liveHeaderUpdate(st, { 0: '' }), null, 'a blank name is no name');
   assert.strictEqual(hl.liveHeaderUpdate(st, {}), null);
-  const again = hl.liveHeaderUpdate(st, { 0: 'Jyväskylä' });
-  assert.strictEqual(Buffer.from(again.bytes.slice(4)).toString('utf8'), 'Location Jyväsk', 'cut at 16 bytes without splitting a character');
+  const again = hl.liveHeaderUpdate(st, { 0: 'Jyväskylä-Kuopio' });
+  assert.strictEqual(Buffer.from(again.bytes.slice(4)).toString('utf8'), 'Jyväskylä-Kuop', 'cut at 16 bytes without splitting a character');
 });
 
 test('a failed send is retried by the next poll (last sent only updates on success)', () => {
@@ -109,14 +109,14 @@ test('updatePlugins: asks for name, sends headers alone on change, nothing when 
   await t.update();
   assert.strictEqual(hdrMsgs().length, 1);
   assert.deepStrictEqual(Object.keys(hdrMsgs()[0]), ['WidgetHeaders'], 'only WidgetHeaders');
-  assert.deepStrictEqual(hdrMsgs()[0].WidgetHeaders, hdrBytes(1, 0, 1, 'Location Tampere'));
+  assert.deepStrictEqual(hdrMsgs()[0].WidgetHeaders, hdrBytes(1, 0, 1, 'Tampere'));
   assert.strictEqual(st.m.header_last_sent, hl.bytesToHex(hdrMsgs()[0].WidgetHeaders));
   await t.update();
   assert.strictEqual(hdrMsgs().length, 1, 'unchanged: nothing more');
   name.v = undefined;
   await t.update();
   assert.strictEqual(hdrMsgs().length, 1, 'missing name keeps the last text');
-  assert.ok(st.m.header_specs.indexOf('Location Tampere') !== -1);
+  assert.ok(st.m.header_specs.indexOf('Tampere') !== -1);
 });
 
 test('updatePlugins: no name property when no header follows it', async () => {

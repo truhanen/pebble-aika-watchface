@@ -27,12 +27,12 @@ export const HEADER_READING_LAST_KEY = 'header_reading_last';   // JSON { readin
 export interface HeaderSpec {
   l: number; s: number; f: number; t: string;
   d?: { slot: number; pre: string[]; post: string[]; w: string };
-  r?: { slot: number; prop: string; k: string };
+  r?: { slot: number; prop: string; shape?: string; k: string };
 }
 
 // The key a reading header's last text is kept under: the selection (selSig) and the property.
-export function readingKey(sel: any, prop: string): string {
-  return selSig(sel) + '|' + prop;
+export function readingKey(sel: any, prop: string, shape?: string): string {
+  return selSig(sel) + '|' + prop + (shape ? '|' + shape : '');
 }
 
 interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void; }
@@ -59,6 +59,7 @@ export function parseHeaderSpecs(raw: string | null): HeaderSpec[] {
     }
     if (o.r && typeof o.r === 'object' && typeof o.r.slot === 'number' && typeof o.r.prop === 'string' && o.r.prop !== '') {
       spec.r = { slot: o.r.slot | 0, prop: o.r.prop, k: typeof o.r.k === 'string' ? o.r.k : '' };
+      if (typeof o.r.shape === 'string' && o.r.shape !== '') { spec.r.shape = o.r.shape; }
     }
     out.push(spec);
   });
@@ -68,13 +69,14 @@ export function parseHeaderSpecs(raw: string | null): HeaderSpec[] {
 // The specs of the saved headers (widgetHeaderRecords of the allocated lists).
 // `selections` = the stored selection by slot (allocation.selections), for the key of a reading header.
 export function specsFromRecords(recs: { list: number; slot: number; font: number; text: string; plugin?: number;
-    dyn?: { pre: string[]; post: string[]; which: string }; reading?: string }[], selections?: any[]): HeaderSpec[] {
+    dyn?: { pre: string[]; post: string[]; which: string }; reading?: string; shape?: string }[], selections?: any[]): HeaderSpec[] {
   return recs.map((r) => {
     const spec: HeaderSpec = { l: r.list, s: r.slot, f: r.font, t: r.text };
     if (r.dyn && r.plugin !== undefined) { spec.d = { slot: r.plugin, pre: r.dyn.pre, post: r.dyn.post, w: r.dyn.which }; }
     if (r.reading !== undefined && r.plugin !== undefined) {
       const sel = selections ? selections[r.plugin] : null;
-      spec.r = { slot: r.plugin, prop: r.reading, k: sel ? readingKey(sel, r.reading) : '' };
+      spec.r = { slot: r.plugin, prop: r.reading, k: sel ? readingKey(sel, r.reading, r.shape) : '' };
+      if (r.shape) { spec.r.shape = r.shape; }
     }
     return spec;
   });
@@ -91,20 +93,21 @@ export function dynamicSlots(specs: HeaderSpec[]): number[] {
   return out;
 }
 
-// The (slot, property) pairs the reading headers follow.
-export function readingWants(specs: HeaderSpec[]): { slot: number; prop: string }[] {
-  const out: { slot: number; prop: string }[] = [];
+// The (slot, property, shape) triples the reading headers follow; the live text is keyed readingId.
+export function readingId(slot: number, prop: string, shape?: string): string { return slot + '|' + prop + (shape ? '|' + shape : ''); }
+export function readingWants(specs: HeaderSpec[]): { slot: number; prop: string; shape?: string }[] {
+  const out: { slot: number; prop: string; shape?: string }[] = [];
   specs.forEach((p) => {
     if (!p.r) { return; }
     const r = p.r;
-    if (!out.some((w) => w.slot === r.slot && w.prop === r.prop)) { out.push({ slot: r.slot, prop: r.prop }); }
+    if (!out.some((w) => w.slot === r.slot && w.prop === r.prop && w.shape === r.shape)) { out.push(r.shape ? { slot: r.slot, prop: r.prop, shape: r.shape } : { slot: r.slot, prop: r.prop }); }
   });
   return out;
 }
 
 // The groups that serve a slot a reading header follows also request that property (not the Count: it is computed from the
 // answer, never requested). Mutates and returns the groups.
-export function withReadingProperties<G extends { properties: string[]; slots: number[] }>(groups: G[], wants: { slot: number; prop: string }[]): G[] {
+export function withReadingProperties<G extends { properties: string[]; slots: number[] }>(groups: G[], wants: { slot: number; prop: string; shape?: string }[]): G[] {
   groups.forEach((g) => {
     wants.forEach((w) => {
       if (w.prop !== COUNT_PROPERTY && g.slots.indexOf(w.slot) !== -1 && g.properties.indexOf(w.prop) === -1) { g.properties.push(w.prop); }
@@ -149,7 +152,7 @@ export function fillReadingHeaders(lists: any[], selections: any[], store: Store
   const fill = (e: any) => {
     if (!e || typeof e !== 'object' || !e.header || typeof e.header.reading !== 'string') { return; }
     const sel = (typeof e.id === 'number') ? selections[e.id - 144] : null;
-    const k = sel ? readingKey(sel, e.header.reading) : '';
+    const k = sel ? readingKey(sel, e.header.reading, e.header.shape) : '';
     const t = (k !== '' && typeof last[k] === 'string') ? last[k] : '';
     e.header.text = composeHeader([t]);
     if (k !== '' && t !== '') { kept[k] = t; }
@@ -174,7 +177,7 @@ export function liveHeaderUpdate(store: Store, names: Record<string, string>, re
   const last = parseReadingLast(store.getItem(HEADER_READING_LAST_KEY));
   specs.forEach((p) => {
     if (p.r && readings) {
-      const v = readings[p.r.slot + '|' + p.r.prop];
+      const v = readings[readingId(p.r.slot, p.r.prop, p.r.shape)];
       if (typeof v === 'string' && v !== '') {
         const text = composeHeader([v]);
         if (p.r.k !== '' && last[p.r.k] !== text) { last[p.r.k] = text; lastChanged = true; }

@@ -180,7 +180,7 @@ const config = [
         'built-in widgets and, when your Pebble app supports plugins, the readings of the ' +
         'phone\'s plugins (for example “WEATHER Weather: location”, marked ›). Search ' +
         'filters the list by any word. For a plugin entry the picker then offers its ' +
-        'instance (<b>Which</b>, e.g. a location), the <b>Reading</b> and, for a value, an ' +
+        'instance (<b>Instance</b>, e.g. a location), the <b>Reading</b> and, for a value, an ' +
         '<b>Icon</b> to show beside it. Also pick the <b>font</b> of the value ' +
         '(Default = M Gothic at the edges, XL Bitham in the center column), reorder with ' +
         '▲ / ▼, remove with ✕, and add more with “+”. At most 32 different ' +
@@ -214,9 +214,10 @@ const config = [
         'several replacers rotate each minute). A row with an alarm shows ⚠ and its condition at the ' +
         'end of its label. Rotating groups and their members have no alarms.<br><br>' +
         '<b>Header.</b> A widget (not a rotating group) can show a small line of text above its ' +
-        'value. Choose <b>Label</b> (tick <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Which</b> ' +
-        '(the instance) and <b>Reading</b>) or, for a plugin widget, one of its readings (the live value, ' +
-        'e.g. the number of notifications), and pick its <b>Header font</b> (default 3XS Gothic). The text is ' +
+        'value: pick one dropdown item, <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Instance</b> ' +
+        'or <b>Reading</b>, or one of the widget\'s readings (its live value, e.g. <b>Instance count</b>, ' +
+        'the number of notifications; a reading with several value shapes also offers a <b>Header shape</b>), ' +
+        'and pick its <b>Header font</b> (default 3XS Gothic). The text is ' +
         'cut to 16 bytes; the row shows an H.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:
         '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">Battery note ⚡</summary>' +

@@ -154,7 +154,7 @@ test('Which: only for multi-instance items, labelled by name else 1st / 2nd', ()
 test('Reading: numeric, timestamp and icon and series properties (icon "Name: Icon", series "Name: Series")', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series', 'Count']);
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series', 'Instance count']);
   assert.deepStrictEqual(d.on('reading'), ['Temperature'], 'first property');
   d.pick('ELECTR Spot price: spot price');
   assert.deepStrictEqual(d.chips('reading'), ['Price', 'Next cheap']);
@@ -735,7 +735,7 @@ test('dropdown: closed shows the current choice and an arrow; open lists every o
   assert.strictEqual(d.ddField('reading').getAttribute('aria-expanded'), 'true');
   const opts = d.ddOptions('reading');
   assert.deepStrictEqual(opts.map((e) => e.querySelector('.wd-lbl').textContent),
-    ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series', 'Count']);
+    ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series', 'Instance count']);
   assert.strictEqual(opts[0].querySelector('.wd-mark').textContent, '●');
   assert.strictEqual(opts[1].querySelector('.wd-mark').textContent, '');
   assert.strictEqual(opts[0].getAttribute('role'), 'option');
@@ -1111,10 +1111,10 @@ test('Reading dropdown: asks the phone once per item and lists "<name>: <value>"
   assert.deepStrictEqual(sent[0][1], { type: 'aikaReadings', plugin: WEATHER, category: 'weather', item: 'location',
     properties: ['temperature', 'high', 'low', 'uv_index', 'condition', 'hourly_temperature'] });
   await tick();
-  assert.deepStrictEqual(d.chips('reading'), ['Temperature: 21.3 °C', 'High: 25 °C', 'Low: 12 °C', 'UV index: 3.4', 'Condition: Icon', 'Hourly temperature: Series', 'Count: 2']);
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature: 21.3 °C', 'High: 25 °C', 'Low: 12 °C', 'UV index: 3.4', 'Condition: Icon', 'Hourly temperature: Series', 'Instance count: 2']);
   assert.ok(/Temperature: 21\.3 °C/.test(d.ddField('reading').textContent), 'the closed field shows it too');
   d.tap('which', 'Helsinki');
-  assert.deepStrictEqual(d.chips('reading'), ['Temperature: 19 °C', 'High: 22 °C', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series', 'Count: 2'], 'no new request: all instances came at once');
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature: 19 °C', 'High: 22 °C', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series', 'Instance count: 2'], 'no new request: all instances came at once');
   assert.strictEqual(sent.length, 1);
   assert.strictEqual(d.overlay.querySelector('.wd-now'), null, 'no "Now" line any more');
 });
@@ -1136,7 +1136,7 @@ test('Reading dropdown: the answer is kept for the page session; switching entri
 
 test('Reading dropdown: no live channel, an error or a refusal leaves the bare names (and never breaks the dialog)', async () => {
   const none = open([plug(TEMP)]);
-  assert.deepStrictEqual(none.d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series', 'Count']);
+  assert.deepStrictEqual(none.d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series', 'Instance count']);
   for (const reply of [{ ok: false, error: 'timeout' }, undefined, { ok: true }]) {
     const m = mount([plug(TEMP)], { catalogue: SAMPLE_CATALOGUE });
     liveChannel(m, reply);

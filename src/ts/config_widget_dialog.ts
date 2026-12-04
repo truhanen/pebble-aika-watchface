@@ -392,9 +392,9 @@ export function selFromStored(p: any): any {
 // with a real property name. It is a plain number reading (shape 'n', no unit, no instance: cleanSel drops instanceId,
 // instanceIdx, property2, iconProperty and fmt from it). KEEP IN SYNC with plugins_parse.ts (imports this constant).
 export const COUNT_PROPERTY = '#count';
-// A property's display name: "Temperature", "Count".
+// A property's display name: "Temperature", "Instance count".
 export function propName(property: any): string {
-  return property === COUNT_PROPERTY ? 'Count' : capital(humanize(property));
+  return property === COUNT_PROPERTY ? 'Instance count' : capital(humanize(property));
 }
 const RAIN_PROPERTY = 'hourly_precipitation_amount';
 const OLD_RAIN_PROPERTY = 'hourly_precipitation';
@@ -799,7 +799,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 // ---- detail rows (below the list). Each: {key, label, group, kind?: 'chips' | 'dropdown', chips: [{value, label, on, off?}]}
 // (a dropdown row has the same list under `options`, `chips` empty). `group` is one of GROUP_ORDER; the dialog sorts the
 // rows by it (stable) and prints GROUP_LABEL as a small heading before the first row of each group present:
-//   reading (Which, Reading, Second, Icon), statistic (Function, Window), number (Decimals, Drop digits),
+//   reading (Instance, Reading, Second, Icon), statistic (Function, Window), number (Decimals, Drop digits),
 //   style (Shown as, Font), alarm (the Alarm block, alarmRows: only an alarmable reading on a plain row).
 
 export const GROUP_ORDER: string[] = ['reading', 'statistic', 'number', 'style', 'alarm'];
@@ -876,7 +876,7 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
     const cur = instanceIndex(it, sel.instanceId);
     const chips: any[] = [];
     for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
-    out.push(chipRow('which', 'Which', 'reading', chips));
+    out.push(chipRow('which', 'Instance', 'reading', chips));
   }
   const props = readingProps(it);
   const rc: any[] = [];
@@ -985,26 +985,29 @@ export function identRow(row: any): any {
 // The parts of a header, in the order they are composed (header_text.ts): the category word, the widget name,
 // the instance ("Which") and the reading. Which and Reading exist for plugin rows only.
 export const HEADER_PARTS: string[] = ['cat', 'name', 'which', 'reading'];
-export const HEADER_LABEL: any = { cat: 'Category', name: 'Name', which: 'Which', reading: 'Reading' };
-// A clean header, or null for none. Two forms: the label {parts: [...], font: 0..16} (parts unique, in HEADER_PARTS order, only
-// those the row offers; no part left = null) and, for plugin rows only, the reading {reading: '<property>', font} (the live
-// value of that property of the widget's instance; '#count' is the instance count). The font defaults to 0 (3XS Gothic);
-// 31 (position default) is not a header font.
+export const HEADER_LABEL: any = { cat: 'Category', name: 'Name', which: 'Instance', reading: 'Reading' };
+// A clean header, or null for none. Two forms: a single part {parts: [k], font: 0..16} (k = cat, name, which or reading; which /
+// reading for plugin rows only) and, for plugin rows only, a reading {reading: '<property>', shape?, font} (the live short text
+// of that property of the widget's own instance, in the value shape `shape` (n, t, b, x, l) when given; '#count' = the instance
+// count). Earlier saved headers combined several parts: they load as ONE, the most specific present (reading > which > name > cat).
+// The font defaults to 0 (3XS Gothic); 31 (position default) is not a header font.
 export function cleanHeader(raw: any, plugin: boolean): any {
   if (!raw || typeof raw !== 'object') { return null; }
   const f = parseInt(raw.font, 10);
   const font = (!isNaN(f) && f >= 0 && f <= MAX_FONT) ? f : 0;
   if (typeof raw.reading === 'string') {
-    return (plugin && raw.reading !== '') ? { reading: raw.reading, font: font } : null;
+    if (!plugin || raw.reading === '') { return null; }
+    const out: any = { reading: raw.reading };
+    if (typeof raw.shape === 'string' && isValueShape(raw.shape)) { out.shape = raw.shape; }
+    out.font = font;
+    return out;
   }
   if (!Array.isArray(raw.parts)) { return null; }
-  const parts: string[] = [];
-  for (let i = 0; i < HEADER_PARTS.length; i++) {
+  for (let i = HEADER_PARTS.length - 1; i >= 0; i--) {
     const k = HEADER_PARTS[i];
-    if (raw.parts.indexOf(k) !== -1 && (plugin || (k !== 'which' && k !== 'reading'))) { parts.push(k); }
+    if (raw.parts.indexOf(k) !== -1 && (plugin || (k !== 'which' && k !== 'reading'))) { return { parts: [k], font: font }; }
   }
-  if (parts.length === 0) { return null; }
-  return { parts: parts, font: font };
+  return null;
 }
 // A row that keeps the header of the row it replaces (cleaned for the new kind of row; a reading header only when the new row
 // is a plugin row of an item that has that reading).
@@ -1024,36 +1027,41 @@ function carryHeader(r: any, prev: any, cat?: any): void {
 export function headerSummary(e: any): string {
   return (e && e.id !== 0 && e.id !== ROTATING && cleanHeader(e.header, e.id === 'p')) ? 'H' : '';
 }
-// The Header rows of the Style group: a dropdown (None / Label / for a plugin row each text reading of its item, labelled like
-// the Reading dropdown from `values` = {property: text}), the Label parts chips while Label is chosen, and, unless None,
-// the header font dropdown. Not for Empty / rotating rows.
+// The Header rows of the Style group: ONE dropdown (None, Category, Name, for a plugin row Which and Reading, then each text
+// reading of its item labelled like the Reading dropdown from `values` = {property: text}), a Header shape selector when the
+// chosen reading has several value shapes, and, unless None, the header font dropdown. Not for Empty / rotating rows.
 export function headerRows(row: any, cat?: any, values?: any): any[] {
   const out: any[] = [];
   if (!row || row.id === 0 || row.id === ROTATING) { return out; }
   const plugin = row.id === 'p';
   const h = cleanHeader(row.header, plugin);
-  const mode = !h ? 'none' : (h.reading !== undefined ? 'r:' + h.reading : 'label');
-  const opts: any[] = [chip('none', 'None', mode === 'none'), chip('label', 'Label', mode === 'label')];
+  const mode = !h ? 'none' : (h.reading !== undefined ? 'r:' + h.reading : 'part:' + h.parts[0]);
+  const opts: any[] = [chip('none', 'None', mode === 'none')];
+  for (let i = 0; i < HEADER_PARTS.length; i++) {
+    const k = HEADER_PARTS[i];
+    if (!plugin && (k === 'which' || k === 'reading')) { continue; }
+    opts.push(chip('part:' + k, HEADER_LABEL[k], mode === 'part:' + k));
+  }
+  let curProp: any = null;
   if (plugin) {
     const it = findItem(cat, row.sel.plugin, row.sel.category, row.sel.item);
     const props = it ? readingProps(it) : [];
     let have = false;
     for (let i = 0; i < props.length; i++) {
       if (!isValueShape(props[i].shape)) { continue; }   // a header is text: no icon / image / series
-      if (mode === 'r:' + props[i].property) { have = true; }
+      if (mode === 'r:' + props[i].property) { have = true; curProp = props[i]; }
       opts.push(chip('r:' + props[i].property, readingLabel(props[i], values), mode === 'r:' + props[i].property));
     }
     if (h && h.reading !== undefined && !have) { opts.push(chip(mode, propName(h.reading), true)); }
   }
   out.push(dropdownRow('header', 'Header', 'style', opts));
-  if (h && h.reading === undefined) {
-    const chips: any[] = [];
-    for (let i = 0; i < HEADER_PARTS.length; i++) {
-      const k = HEADER_PARTS[i];
-      if (!plugin && (k === 'which' || k === 'reading')) { continue; }
-      chips.push(chip(k, HEADER_LABEL[k], h.parts.indexOf(k) !== -1));
+  if (h && h.reading !== undefined && curProp && curProp.shapes && curProp.shapes.length > 1) {
+    const cur = (h.shape && curProp.shapes.indexOf(h.shape) !== -1) ? h.shape : curProp.shapes[0];
+    const shc: any[] = [];
+    for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
+      if (curProp.shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { shc.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k])); }
     }
-    out.push(chipRow('hparts', 'Label parts', 'style', chips));
+    out.push(chipRow('hshape', 'Header shape', 'style', shc));
   }
   if (h) {
     const fopts: any[] = [];
@@ -1065,8 +1073,8 @@ export function headerRows(row: any, cat?: any, values?: any): any[] {
   }
   return out;
 }
-// The row after a choice in the Header dropdown ('none' / 'label' / 'r:<property>'), a tap on a Label parts chip (toggles a
-// part) or the Header font dropdown.
+// The row after a choice in the Header dropdown ('none' / 'part:<k>' / 'r:<property>'), the Header shape chips or the Header
+// font dropdown.
 function applyHeader(r: any, key: string, value: string, cat?: any): void {
   const plugin = r.id === 'p';
   const cur = cleanHeader(r.header, plugin);
@@ -1074,21 +1082,25 @@ function applyHeader(r: any, key: string, value: string, cat?: any): void {
     if (cur) { cur.font = cleanHeader({ parts: ['name'], font: value }, plugin).font; r.header = cur; }
     return;
   }
-  if (key === 'header') {
-    const font = cur ? cur.font : 0;
-    if (value === 'none') { delete r.header; }
-    else if (value === 'label') {
-      r.header = (cur && cur.reading === undefined) ? cur : { parts: [plugin ? 'reading' : 'name'], font: font };
-    } else if (plugin && value.indexOf('r:') === 0 && value.length > 2) {
-      r.header = { reading: value.substring(2), font: font };
-    }
+  if (key === 'hshape') {
+    if (cur && cur.reading !== undefined && isValueShape(value)) { cur.shape = value; r.header = cleanHeader(cur, plugin); }
     return;
   }
-  const base = (cur && cur.reading === undefined) ? cur : { parts: [], font: cur ? cur.font : 0 };
-  const at = base.parts.indexOf(value);
-  if (at === -1) { base.parts.push(value); } else { base.parts.splice(at, 1); }
-  const h = cleanHeader(base, plugin);
-  if (h) { r.header = h; } else { delete r.header; }
+  const font = cur ? cur.font : 0;
+  if (value === 'none') { delete r.header; }
+  else if (value.indexOf('part:') === 0) {
+    const h = cleanHeader({ parts: [value.substring(5)], font: font }, plugin);
+    if (h) { r.header = h; } else { delete r.header; }
+  } else if (plugin && value.indexOf('r:') === 0 && value.length > 2) {
+    const prop = value.substring(2);
+    const it = findItem(cat, r.sel.plugin, r.sel.category, r.sel.item);
+    const props = it ? readingProps(it) : [];
+    let shape = '';
+    for (let i = 0; i < props.length; i++) { if (props[i].property === prop && isValueShape(props[i].shape)) { shape = props[i].shapes ? props[i].shapes[0] : props[i].shape; break; } }
+    const h: any = { reading: prop, font: font };
+    if (shape !== '') { h.shape = shape; }
+    r.header = cleanHeader(h, plugin);
+  }
 }
 
 // ---- alarms (one per plain row, on an alarmable reading; sent as WidgetAlarms, widget_list_payload.ts)
@@ -1231,7 +1243,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (r.alarm && (alarmKind(r) === '' || alarmKind(r) !== alarmKind(row))) { delete r.alarm; }   // not alarmable any more / another kind
     return r;
   }
-  if (key === 'header' || key === 'hparts' || key === 'hfont') { applyHeader(r, key, value, cat); return r; }
+  if (key === 'header' || key === 'hshape' || key === 'hfont') { applyHeader(r, key, value, cat); return r; }
   if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep') { applyAlarm(r, key, value); return r; }
   const sel = r.sel;
   if (!sel) { return r; }

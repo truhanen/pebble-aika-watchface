@@ -18,7 +18,7 @@
    config save fetches all.
    Pure logic lives in plugins_parse.ts and plugin_refresh.ts (unit-tested). */
 
-import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots, withNameProperty, readingWants, withReadingProperties, liveHeaderUpdate } from './header_live';
+import { HEADER_SPECS_KEY, HEADER_LAST_SENT_KEY, parseHeaderSpecs, dynamicSlots, withNameProperty, readingWants, readingId, withReadingProperties, liveHeaderUpdate } from './header_live';
 import { instanceReadingText } from './plugin_readings';
 import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
@@ -67,7 +67,7 @@ export function pollIntervalMin(): number {
   return watchPollMin(groups, sels, readIntervals());
 }
 
-function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], wants: { slot: number; prop: string }[],
+function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], wants: { slot: number; prop: string; shape?: string }[],
                     done: (results: PluginResult[], names: Record<string, string>, readings: Record<string, string>) => void): void {
   let finished = false;
   let sub: PebbleSourceSubscription | undefined;
@@ -94,8 +94,8 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], wants: 
         wants.forEach((w) => {
           const sl = sels[w.slot];
           if (g.slots.indexOf(w.slot) === -1 || !sl) { return; }
-          const t = instanceReadingText(env, sl.instanceId, sl.instanceIdx, w.prop, Date.now());
-          if (t !== '') { readings[w.slot + '|' + w.prop] = t; }
+          const t = instanceReadingText(env, sl.instanceId, sl.instanceIdx, w.prop, Date.now(), w.shape);
+          if (t !== '') { readings[readingId(w.slot, w.prop, w.shape)] = t; }
         });
         // remember the shape of the series being read (the config page's Window unit and maximum)
         g.slots.forEach((slot) => {

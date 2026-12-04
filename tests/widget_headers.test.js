@@ -24,9 +24,11 @@ const str = (bytes) => Buffer.from(bytes).toString('utf8');
 
 /***** cleanHeader *****/
 
-test('cleanHeader: parts unique and in the order cat, name, which, reading; Which / Reading only for plugin rows', () => {
-  assert.deepStrictEqual(dlg.cleanHeader({ parts: ['reading', 'cat', 'cat', 'bogus', 'which'], font: 2 }, true),
-    { parts: ['cat', 'which', 'reading'], font: 2 });
+test('cleanHeader: one part; a saved multi-part header keeps the most specific (reading > which > name > cat); Which / Reading only for plugin rows', () => {
+  assert.deepStrictEqual(dlg.cleanHeader({ parts: ['reading', 'cat', 'cat', 'bogus', 'which'], font: 2 }, true), { parts: ['reading'], font: 2 });
+  assert.deepStrictEqual(dlg.cleanHeader({ parts: ['cat', 'which', 'name'], font: 2 }, true), { parts: ['which'], font: 2 });
+  assert.deepStrictEqual(dlg.cleanHeader({ parts: ['cat', 'name'], font: 2 }, true), { parts: ['name'], font: 2 });
+  assert.deepStrictEqual(dlg.cleanHeader({ parts: ['cat'], font: 2 }, true), { parts: ['cat'], font: 2 });
   assert.deepStrictEqual(dlg.cleanHeader({ parts: ['reading', 'name', 'which'], font: 2 }, false), { parts: ['name'], font: 2 });
 });
 
@@ -48,8 +50,10 @@ test('cleanHeader: the reading form {reading, font} for plugin rows only; old sa
   assert.strictEqual(dlg.cleanHeader({ reading: '', font: 3 }, true), null);
   assert.strictEqual(dlg.cleanHeader({ reading: 7, font: 3 }, true), null);
   assert.deepStrictEqual(dlg.cleanHeader({ reading: 'x', parts: ['cat'], font: 1 }, true), { reading: 'x', font: 1 }, 'the reading wins');
-  const old = { parts: ['name', 'reading'], font: 4 };
-  assert.deepStrictEqual(dlg.cleanHeader(old, true), old);
+  assert.deepStrictEqual(dlg.cleanHeader({ parts: ['name', 'reading'], font: 4 }, true), { parts: ['reading'], font: 4 }, 'an old multi-part header');
+  assert.deepStrictEqual(dlg.cleanHeader({ reading: 'high', shape: 't', font: 1 }, true), { reading: 'high', shape: 't', font: 1 });
+  assert.deepStrictEqual(dlg.cleanHeader({ reading: 'high', shape: 'zz', font: 1 }, true), { reading: 'high', font: 1 }, 'an unknown shape is dropped');
+  assert.deepStrictEqual(dlg.cleanHeader({ reading: 'high', shape: 's', font: 1 }, true), { reading: 'high', font: 1 }, 'a series is not a header shape');
   assert.strictEqual(dlg.headerSummary({ id: 'p', header: { reading: 'high' } }), 'H');
   assert.strictEqual(dlg.headerSummary({ id: 2, header: { reading: 'high' } }), '');
 });
@@ -112,75 +116,67 @@ test('composition: cut to 16 UTF-8 bytes without splitting a character; no trail
 
 /***** the dialog *****/
 
-test('dialog: Header dropdown None / Label; Label shows the part chips (Category / Name for a native), the font dropdown stays unless None', () => {
+test('dialog: ONE Header dropdown (None, Category, Name for a native); the font dropdown stays unless None', () => {
   const { m, d } = open([w(2)]);
-  assert.deepStrictEqual(d.chips('header'), ['None', 'Label']);
+  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name']);
   assert.deepStrictEqual(d.on('header'), ['None']);
-  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop'], 'no parts / font while None');
-  d.tap('header', 'Label');
-  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'hparts', 'hfont', 'aop']);
-  assert.deepStrictEqual(d.chips('hparts'), ['Category', 'Name']);
-  assert.deepStrictEqual(d.on('hparts'), ['Name'], 'a native starts on its Name');
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop'], 'no font while None');
+  d.tap('header', 'Name');
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'hfont', 'aop'], 'no parts chips any more');
+  assert.deepStrictEqual(d.on('header'), ['Name']);
   assert.deepStrictEqual(d.on('hfont'), ['3XS Gothic'], 'default 0');
   assert.deepStrictEqual(d.chips('hfont').length, 17);
-  assert.strictEqual(d.chips('hfont')[0], '3XS Gothic');
-  d.tap('hparts', 'Category');
-  assert.deepStrictEqual(d.on('hparts'), ['Category', 'Name']);
+  d.tap('header', 'Category');
+  assert.deepStrictEqual(d.on('header'), ['Category'], 'one at a time');
   d.tap('hfont', 'M Gothic');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].header, { parts: ['cat', 'name'], font: 5 });
+  assert.deepStrictEqual(m.value()[0].header, { parts: ['cat'], font: 5 });
   assert.ok(m.root.querySelector('.wl-hdr').textContent === 'H', 'the row summary marks it');
   const d2 = m.open(0);
-  assert.deepStrictEqual(d2.on('header'), ['Label']);
-  assert.deepStrictEqual(d2.on('hparts'), ['Category', 'Name']);
+  assert.deepStrictEqual(d2.on('header'), ['Category']);
   assert.deepStrictEqual(d2.on('hfont'), ['M Gothic']);
-  d2.tap('hparts', 'Category'); d2.tap('hparts', 'Name');
-  assert.deepStrictEqual(d2.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop'], 'no part left: None, the font row goes');
-  assert.deepStrictEqual(d2.on('header'), ['None']);
+  d2.tap('header', 'None');
+  assert.deepStrictEqual(d2.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop'], 'None: the font row goes');
   d2.done().click();
   assert.strictEqual(m.value()[0].header, undefined);
   assert.strictEqual(m.root.querySelector('.wl-hdr').textContent, '');
-  const d3 = m.open(0);
-  d3.tap('header', 'Label'); d3.tap('header', 'None');
-  d3.done().click();
-  assert.strictEqual(m.value()[0].header, undefined, 'None drops the header');
 });
 
-test('dialog: a plugin row offers the four parts and every text reading; Label starts on Reading; the header survives a reading change and drops with Empty', () => {
+test('dialog: a saved multi-part header loads as one part (the most specific)', () => {
+  const { d } = open([w(2, { parts: ['cat', 'name'], font: 3 })]);
+  assert.deepStrictEqual(d.on('header'), ['Name']);
+});
+
+test('dialog: a plugin row offers Category / Name / Instance / Reading and every text reading; the header survives a reading change and drops with a native', () => {
   const { m, d } = open([plug(TEMP)]);
-  assert.deepStrictEqual(d.chips('header'), ['None', 'Label', 'Temperature', 'High', 'Low', 'UV index', 'Count'],
-    'no icon / image / series readings; Count of a multi-instance item');
-  d.tap('header', 'Label');
-  assert.deepStrictEqual(d.chips('hparts'), ['Category', 'Name', 'Which', 'Reading']);
-  assert.deepStrictEqual(d.on('hparts'), ['Reading']);
-  d.tap('hparts', 'Which');
+  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Instance', 'Reading', 'Temperature', 'High', 'Low', 'UV index', 'Instance count'],
+    'no icon / image / series readings; Instance count of a multi-instance item');
+  d.tap('header', 'Instance');
   d.tap('reading', 'Low');
-  assert.deepStrictEqual(d.on('hparts'), ['Which', 'Reading']);
-  d.pick('MISC bluetooth');   // a native: Which / Reading cannot stay, so no part is left
+  assert.deepStrictEqual(d.on('header'), ['Instance']);
+  d.pick('MISC bluetooth');   // a native: Instance / Reading cannot stay
   assert.deepStrictEqual(d.on('header'), ['None']);
-  d.tap('header', 'Label');
-  assert.deepStrictEqual(d.chips('hparts'), ['Category', 'Name']);
   d.pick('EMPTY');
   assert.strictEqual(d.rowKeys().indexOf('header'), -1);
   d.done().click();
   assert.strictEqual(m.value()[0].header, undefined);
 });
 
-test('dialog: a reading header is stored as {reading, font}, labelled like the Reading dropdown, keeps the font, and goes with a non-plugin row', () => {
+test('dialog: a reading header is stored as {reading, shape, font}, labelled like the Reading dropdown, keeps the font, and goes with a non-plugin row', () => {
   const { m, d } = open([plug(TEMP)]);
-  d.tap('header', 'Label'); d.tap('hfont', 'M Gothic');
+  d.tap('header', 'Name'); d.tap('hfont', 'M Gothic');
   d.tap('header', 'High');
   assert.deepStrictEqual(d.on('header'), ['High']);
-  assert.deepStrictEqual(d.rowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hfont'], 'no Label parts for a reading header');
+  assert.deepStrictEqual(d.rowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hfont'], 'a single-shape reading: no Header shape');
   assert.deepStrictEqual(d.on('hfont'), ['M Gothic'], 'the font stays');
-  d.tap('header', 'Count');
+  d.tap('header', 'Instance count');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].header, { reading: '#count', font: 5 });
+  assert.deepStrictEqual(m.value()[0].header, { reading: '#count', shape: 'n', font: 5 });
   assert.strictEqual(m.root.querySelector('.wl-hdr').textContent, 'H');
   const d2 = m.open(0);
-  assert.deepStrictEqual(d2.on('header'), ['Count']);
-  d2.tap('header', 'Label');
-  assert.deepStrictEqual(d2.on('hparts'), ['Reading'], 'back to a label: the default part');
+  assert.deepStrictEqual(d2.on('header'), ['Instance count']);
+  d2.tap('header', 'Reading');
+  assert.deepStrictEqual(d2.on('header'), ['Reading']);
   d2.tap('header', 'Temperature');
   d2.pick('MISC bluetooth');
   assert.deepStrictEqual(d2.on('header'), ['None'], 'a native has no reading header');
@@ -188,15 +184,34 @@ test('dialog: a reading header is stored as {reading, font}, labelled like the R
   assert.strictEqual(m.value()[0].header, undefined);
 });
 
-test('dialog: header readings carry the live values of the row\'s instance (and Count)', async () => {
+test('dialog: Header shape for a reading with several value shapes (the Shape row\'s labels, default the first shape)', () => {
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.c[0].p[0].i[0].s.push(['note', 'nxt']);
+  const m = mount([plug(TEMP)], { catalogue: cat });
+  const d = m.open(0);
+  d.tap('header', 'Note');
+  assert.deepStrictEqual(d.rowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hshape', 'hfont']);
+  assert.deepStrictEqual(d.chips('hshape'), ['Numeric', 'Short text', 'Time']);
+  assert.deepStrictEqual(d.on('hshape'), ['Numeric']);
+  d.tap('hshape', 'Short text');
+  assert.deepStrictEqual(d.on('hshape'), ['Short text']);
+  d.tap('header', 'High');
+  assert.strictEqual(d.rowKeys().indexOf('hshape'), -1);
+  d.tap('header', 'Note');
+  assert.deepStrictEqual(d.on('hshape'), ['Numeric'], 'back to the default');
+  d.tap('hshape', 'Time');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].header, { reading: 'note', shape: 't', font: 0 });
+});
+
+test('dialog: header readings carry the live values of the row\'s instance (and the instance count)', async () => {
   const m = mount([plug(TEMP)], { catalogue: SAMPLE_CATALOGUE });
   m.dom.window.Pebble = { sendMessage: () => Promise.resolve({ ok: true, count: 2,
     readings: { 'u-hki': { temperature: '21.3 °C', high: '25 °C' }, 'u-jkl': { temperature: '18 °C' } } }) };
   const d = m.open(0);
   await new Promise((r) => setTimeout(r, 5));
-  assert.deepStrictEqual(d.chips('header'), ['None', 'Label', 'Temperature: 21.3 °C', 'High: 25 °C', 'Low', 'UV index', 'Count: 2']);
+  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Instance', 'Reading', 'Temperature: 21.3 °C', 'High: 25 °C', 'Low', 'UV index', 'Instance count: 2']);
 });
-
 
 test('dialog: a rotating member has no Header rows; the group stores none', () => {
   const m = mount([{ rotating: true, interval: 3, members: [w(2, { parts: ['cat'], font: 0 }), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
@@ -210,18 +225,18 @@ const SLOT_HDR = (list, slot, font, text) => [list, slot, font, Buffer.byteLengt
 test('payload: records list, slot, font, len, utf8; slot = the packed slot index (invalid ids and groups shift it)', () => {
   const lists = [
     [w(30, { parts: ['name'], font: 0 })],
-    [w(999), w(10, { parts: ['name'], font: 3 }), { rotating: true, interval: 3, members: [w(2), w(10)] }, w(2, { parts: ['cat', 'name'], font: 16 })],
+    [w(999), w(10, { parts: ['name'], font: 3 }), { rotating: true, interval: 3, members: [w(2), w(10)] }, w(2, { parts: ['cat'], font: 16 })],
     [{ id: 'p', sel: TEMP, ident: 'icon', font: 31 }],
   ];
   assert.deepStrictEqual(widgetHeadersToPayload(lists), []
-    .concat(SLOT_HDR(0, 0, 0, 'Wkday dd'), SLOT_HDR(1, 0, 3, 'Steps'), SLOT_HDR(1, 2, 16, 'Battery Percenta')));
+    .concat(SLOT_HDR(0, 0, 0, 'Wkday dd'), SLOT_HDR(1, 0, 3, 'Steps'), SLOT_HDR(1, 2, 16, 'Battery')));
 });
 
 test('payload: a plugin row keeps its header through the slot allocation; Which comes from the label snapshot', () => {
-  const lists = [[], [plug(TEMP, { parts: ['cat', 'which'], font: 1 }), w(10)], []];
+  const lists = [[], [plug(TEMP, { parts: ['which'], font: 1 }), w(10)], []];
   const alloc = allocatePluginSlots(lists, []);
-  assert.deepStrictEqual(alloc.lists[1][0].header, { parts: ['cat', 'which'], font: 1, text: 'Weather Helsinki', dyn: { pre: ['Weather'], post: [], which: 'Helsinki' } });
-  assert.deepStrictEqual(widgetHeadersToPayload(alloc.lists), SLOT_HDR(1, 0, 1, 'Weather Helsinki'));
+  assert.deepStrictEqual(alloc.lists[1][0].header, { parts: ['which'], font: 1, text: 'Helsinki', dyn: { pre: [], post: [], which: 'Helsinki' } });
+  assert.deepStrictEqual(widgetHeadersToPayload(alloc.lists), SLOT_HDR(1, 0, 1, 'Helsinki'));
 });
 
 test('payload: nothing without headers; a header without text (Which of a single-instance row) is dropped; a group member gets none', () => {
@@ -236,8 +251,8 @@ test('applyWidgetLists: WidgetHeaders is in the dict only when a row has a heade
   const st = memStore();
   const none = applyWidgetLists({ WidgetList: [w(2)] }, st);
   assert.strictEqual(none.dict.WidgetHeaders, undefined);
-  const r = applyWidgetLists({ WidgetListRight: [w(12, { parts: ['name'], font: 0 })], WidgetList: [w(10, { parts: ['cat', 'name'], font: 2 })] }, st);
-  assert.deepStrictEqual(r.dict.WidgetHeaders, [].concat(SLOT_HDR(1, 0, 2, 'Health Steps'), SLOT_HDR(2, 0, 0, 'Heart rate')));
+  const r = applyWidgetLists({ WidgetListRight: [w(12, { parts: ['name'], font: 0 })], WidgetList: [w(10, { parts: ['cat'], font: 2 })] }, st);
+  assert.deepStrictEqual(r.dict.WidgetHeaders, [].concat(SLOT_HDR(1, 0, 2, 'Health'), SLOT_HDR(2, 0, 0, 'Heart rate')));
 });
 
 /***** the PKJS auto-push *****/

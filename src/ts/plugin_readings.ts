@@ -55,8 +55,15 @@ function plainText(t: any): string {
 }
 
 // One property of an instance as text, or '' (absent / unusable / an icon or series, which the dropdown names by shape).
-export function readingText(prop: any, allDay: boolean, nowMs: number): string {
+export function readingText(prop: any, allDay: boolean, nowMs: number, shape?: string): string {
   if (!prop || typeof prop !== 'object') { return ''; }
+  if (shape) {   // only the chosen value shape (n numeric, t time, b On/Off, x short text, l long text)
+    const only: any = {};
+    const key = shape === 'n' ? 'numericValue' : (shape === 't' ? 'timestamp' : (shape === 'b' ? 'boolean' : (shape === 'x' ? 'shortText' : (shape === 'l' ? 'longText' : ''))));
+    if (key === '' || !prop[key]) { return ''; }
+    only[key] = prop[key];
+    return readingText(only, allDay, nowMs);
+  }
   if (prop.numericValue && typeof prop.numericValue.value === 'number') {
     const v = formatValue(prop.numericValue.value);
     if (v === '--') { return ''; }
@@ -100,12 +107,12 @@ export function instanceCount(envelope: any): number {
 // The short text of one property of the instance a selection reads (pickInstance), as a header shows it: the Count reading is
 // the number of instances ("0" for none), anything else readingText; '' when the instance or property is missing / unusable.
 export function instanceReadingText(envelope: any, instanceId: string | undefined, instanceIdx: number | undefined,
-                                    property: string, nowMs: number): string {
+                                    property: string, nowMs: number, shape?: string): string {
   if (property === COUNT_PROPERTY) { return String(instanceCount(envelope)); }
   const inst: any = pickInstance(envelope, instanceId, instanceIdx);
   const props = (inst && inst.properties && typeof inst.properties === 'object') ? inst.properties : {};
   const ad = props.all_day;
-  return readingText(props[property], !!ad && !!ad.boolean && ad.boolean.value === true, nowMs);
+  return readingText(props[property], !!ad && !!ad.boolean && ad.boolean.value === true, nowMs, shape);
 }
 
 // The shape of each series property of the envelope: { property: [stepSec, point count] } from the first instance that has

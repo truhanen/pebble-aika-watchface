@@ -2,13 +2,13 @@
 
 A readable analog watchface for the Pebble Time 2.
 
-<p><img src="screenshots/readme/01-overview@2x.gif" width="200" alt="Aika watchface: hand width and length presets, widgets from the phone (weather, calendar, battery, notifications), alarms and colour themes"></p>
+<p><img src="screenshots/readme/01-overview@2x.gif" width="200" alt="Aika watchface: hand width and length presets, widgets from the phone (weather, rain, calendar, battery, notifications), alarms and colour themes"></p>
 
 <table>
   <tr>
     <td align="center"><img src="screenshots/readme/02-little-widgets.png" width="150" alt="A few widgets"><br>A few widgets</td>
-    <td align="center"><img src="screenshots/readme/03-many-widgets.png" width="150" alt="Many widgets: weather, battery, calendar and a notification icon stack"><br>Many widgets</td>
-    <td align="center"><img src="screenshots/readme/04-alarms.png" width="150" alt="An alarm on the phone battery: highlighted value and a coloured border"><br>Alarm (phone battery)</td>
+    <td align="center"><img src="screenshots/readme/03-many-widgets.png" width="150" alt="Many widgets: weather, rain, battery, calendar and a notification icon stack"><br>Many widgets</td>
+    <td align="center"><img src="screenshots/readme/04-alarms.png" width="150" alt="Alarms: the phone battery and the rain forecast highlighted"><br>Alarms (battery, rain)</td>
     <td align="center"><img src="screenshots/readme/05-night.png" width="150" alt="Night colours"><br>Night colours</td>
   </tr>
 </table>

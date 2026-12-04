@@ -4,8 +4,8 @@
 """Writes the plugin fixtures file of the overview GIF (scripts/screenshots.sh): the readings the emulator's
 phone runtime (pypkjs, PYPKJS_PLUGIN_FIXTURES) serves to Aika instead of a real phone's.
 
-  scripts/gif_fixtures.py OUT.json [--phone-battery N]
-  scripts/gif_fixtures.py --plugin-storage DIR     the finance plugins' cache files (crypto.json, currency.json)
+  scripts/gif_fixtures.py OUT.json [--phone-battery N] [--rain MM_PER_H]
+  scripts/gif_fixtures.py --plugin-storage DIR     the Currency Rates plugin's cache file (currency.json)
 
 Format: {"<category>/<item>": [instances in the phone app's wire format]} (pypkjs plugins/builtin.py). Bitmaps are
 4 bits per pixel (high nibble first), a palette of at most 16 GColor8 bytes (0b11RRGGBB, 0x00 = transparent, last),
@@ -138,18 +138,25 @@ def notification(instance_id, name, body, app, icon):
         'name': short_long(name), 'body': short_long(body), 'app': short(app), 'app_icon': {'image': icon}}}
 
 
-def fixtures(phone_battery):
+def fixtures(phone_battery, rain=0.0):
     day = datetime.datetime(2026, 1, 15).astimezone()
     at = lambda h, m: day.replace(hour=h, minute=m)
     one_h = datetime.timedelta(hours=1)
     glyph = partly_cloudy()
     condition = {'shortText': {'text': 'Partly cloudy'}, 'longText': {'text': 'Partly cloudy, high of 22°C.'},
                  'icon': glyph, 'image': {'placeholder': 'disc', 'color': '#FFAA00', 'glyph': 'cloud'}}
+    # the hourly precipitation rate (mm/h) of the next hours, a series the "STAT hi rain 12 h" widget reads: dry, or a
+    # shower 3 h ahead (the step containing now counts, so the series starts half an hour ago)
+    values = [0.0] * 14
+    values[3] = rain
+    rain_series = {'series': {'start': int(datetime.datetime.now().timestamp()) - 1800, 'stepSec': 3600,
+                              'numericValue': {'values': values, 'unit': 'mm/h'}}}
     temp = {'shortText': {'text': '18°C'}, 'longText': {'text': '18°C'}, 'numericValue': numeric(18, '°C')}
     return {
         'weather/location': [{'instanceId': 'home', 'properties': {
             'name': short('Helsinki'), 'temperature': temp, 'condition': condition,
             'high': {'shortText': {'text': '22\u00b0C'}, 'longText': {'text': '22\u00b0C'}, 'numericValue': numeric(22, '\u00b0C')},
+            'hourly_precipitation_amount': rain_series,
             'low': {'shortText': {'text': '11\u00b0C'}, 'longText': {'text': '11\u00b0C'}, 'numericValue': numeric(11, '\u00b0C')},
             'condition_code': {'longText': {'text': 'partly_cloudy'}}}}],
         'phone/phone_state': [{'instanceId': 'phone', 'properties': {
@@ -167,32 +174,30 @@ def fixtures(phone_battery):
 
 
 def plugin_storage(directory):
-    """The localStorage of the separately installed Crypto Prices and Currency Rates plugins (they fetch from the
-    internet; a cache dated a day ahead is always fresh to them, so the GIF shows these fixed rates).
-    scripts/gif_phone_storage.py loads the files."""
+    """The localStorage of the separately installed Currency Rates plugin (it fetches from the internet; a cache dated
+    a day ahead is always fresh to it, so the GIF shows this fixed rate). scripts/gif_phone_storage.py loads the file."""
     ahead = int((datetime.datetime.now().timestamp() + 86400) * 1000)
-    url = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&precision=8'
-    with open(os.path.join(directory, 'crypto.json'), 'w') as f:
-        json.dump({'crypto_cache_v1': json.dumps({'url': url, 'at': ahead, 'json': {'bitcoin': {'usd': 94250}}})}, f)
     with open(os.path.join(directory, 'currency.json'), 'w') as f:
         json.dump({'cur_rates_v1': json.dumps({'EUR': {'at': ahead, 'rates': {'USD': 1.0432, 'EUR': 1}}})}, f)
 
 
 def main(argv):
-    out, battery = None, 87
+    out, battery, rain = None, 87, 0.0
     i = 1
     while i < len(argv):
         if argv[i] == '--plugin-storage':
             plugin_storage(argv[i + 1]); i += 2; continue
         if argv[i] == '--phone-battery':
             battery = int(argv[i + 1]); i += 2
+        elif argv[i] == '--rain':
+            rain = float(argv[i + 1]); i += 2
         else:
             out = argv[i]; i += 1
     if out is None:
         return
     tmp = out + '.tmp'
     with open(tmp, 'w') as f:   # written whole, then moved: pypkjs reloads on any change of the file
-        json.dump(fixtures(battery), f)
+        json.dump(fixtures(battery, rain), f)
     os.replace(tmp, out)
 
 

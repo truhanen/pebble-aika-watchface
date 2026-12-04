@@ -125,7 +125,7 @@ EOF
 
 # ---------------------------------------------------------------------------------
 # Overview GIF (2.0): a 1 s still of the bare face, then one "breath" (a round of bare-face minute frames,
-# see `breath` below, 2.67 s), then the hand width / length presets on the bare face, then one layout built up frame
+# see `breath` below, 3 s: with the 1 s still the opening is 4 s), then the hand width / length presets on the bare face, then one layout built up frame
 # by frame (independent of the scenes above) with the phone's plugin widgets, its alarms and a colour cycle, at 2 fps
 # (the last frame is held for 2 s). Every frame advances the fake clock (TestTime/TestSeconds) by GIF_TICK s, so one
 # watch minute is one GIF second. The `clock HHMM` line of a frame sets the clock to HH:MM:00 and restarts the
@@ -137,8 +137,8 @@ EOF
 #
 # The widgets are the phone's own: the emulator's phone runtime (pypkjs) serves the built-in plugins from a fixtures
 # file (scripts/gif_fixtures.py; PYPKJS_PLUGIN_FIXTURES, reloaded within ~1 s of a change), and Aika's phone side
-# (the real src/ts code, running in pypkjs) fetches them (the BTC/USD and EUR/USD widgets come from the separately installed
-# Crypto Prices and Currency Rates plugins, whose caches are seeded with fixed rates) and sends the values and icons to the watch. The script seeds
+# (the real src/ts code, running in pypkjs) fetches them (the EUR/USD widget comes from the separately installed
+# Currency Rates plugin, whose cache is seeded with a fixed rate) and sends the values and icons to the watch. The script seeds
 # the phone's localStorage with the final layout (fullleft/fullright/fullcenter: gif_lists.js seed + gif_phone_storage.py)
 # so the plugin slots are allocated once; the frames' layouts (pleft/pright/pcenter) are then sent to the watch as
 # the same bytes the phone would send (gif_lists.js lists: lists, alarms, headers), allocated against that final layout.
@@ -148,35 +148,48 @@ EOF
 #                                        when any changes). Tokens top to bottom, e.g. `cond temp e e cal bt`
 #   hands HW MW HL ML OFF                Hour / Minute hand width % and length %, minute hand runs off the screen 0/1
 #   phonebattery N                       the Phone plugin's battery level (rewrites the fixtures file)
+#   rainrate MM                          the weather fixture's rain rate (mm/h) 3 h ahead (the rain widget's hi over 12 h)
 #   poll                                 the watch asks the phone for its plugin data now (TestPoll), after the layout
 #   bt 0|1                               Bluetooth disconnected / connected (TestBt; `pebble emu-bt-connection` raises
 #                                        no connection event in this emulator)
 # README / appstore stills: "<GIF frame name> <still name>", copied to
 # screenshots/readme/NN-<still name>.png, numbered from 02 in this order (01 is the GIF).
-STILLS="grow2 little-widgets
-all many-widgets
-alarm2 alarms
+STILLS="hands2b little-widgets
+units many-widgets
+alarm2b alarms
 color3 night"
 
-# The alarm of the GIF (not a default): the Phone battery widget, < 20 %: Signal 1 Show + Highlight (never clears),
-# Signal 2 Border + Vibrate, clears after 2 min (gif_lists.js: `+alarm`).
+# A pause on the bare face (default hands) before the presets; each preset step is one watch minute (two frames) and
+# the widgets appear on the minute boundaries too (the first frame of a step), a few per step.
+#
+# The alarms of the GIF (not defaults; Signal 1 only, never clearing; gif_lists.js `+alarm`): Phone battery < 20 % = Show +
+# Highlight, rain > 0 = Show + Highlight + Border. Bluetooth is the default row (Replaces above, Show + Highlight). Steps:
+# phone battery 15 % and Bluetooth off, then the rain rises (the border shows), then everything clears.
 GIFFRAMES=$(cat <<'EOF'
 gifdefaults
-fullleft cond temp fc e steps hr cal bt
-fullright batic bat phone e btc eur stack
-fullcenter wk e
+fullleft cond temp rain+alarm e e steps/3 hr/3 wd bt
+fullright batic bat phone e eur cal stack
+fullcenter iso e dig
 int SettingHourWidthPct=100 SettingMinuteWidthPct=100 SettingHourLengthPct=100 SettingMinuteLengthPct=100 SettingMinuteOffscreen=1
 gifeach
 rain 0 0 0 0 40
 frame still
 delay 100
 clock 0800
-breath 0800 60 267
+breath 0800 60 300
+
+frame pause1
+delay 50
+clock 0900
+frame pause2
+delay 50
 
 frame hands1a
 delay 50
-clock 0900
 hands 40 30 45 45 0
+pleft cond e e e e e e wd bt
+pright batic e e e e e stack
+pcenter 
 
 frame hands1b
 delay 50
@@ -184,131 +197,77 @@ delay 50
 frame hands2a
 delay 50
 hands 50 45 70 80 0
+pleft cond temp e e e e hr/3 wd bt
+pright batic bat e e cal stack
+pcenter iso e dig
 
 frame hands2b
 delay 50
 
 frame hands3a
 delay 50
-hands 70 60 100 100 0
+hands 100 100 100 100 1
+pleft cond temp rain+alarm e e steps/3 hr/3 wd bt
+pright batic bat phone e eur cal stack
+pcenter iso e dig
 
 frame hands3b
 delay 50
 
-frame hands4a
-delay 50
-hands 100 100 130 100 1
-
-frame hands4b
-delay 50
-
-frame hands5a
-delay 50
-hands 150 130 100 100 1
-
-frame hands5b
-delay 50
-
-frame hands6a
-delay 50
-hands 100 100 100 100 1
-
-frame hands6b
-delay 50
-
-frame grow1
-delay 50
-pleft cond e e e e e cal bt
-pright batic e e e e stack
-pcenter wk e
-
-frame grow2
-delay 50
-pleft cond temp e e e hr cal bt
-pright batic bat e e eur stack
-pcenter wk e
-
-frame all
-delay 50
-pleft cond temp fc e steps hr cal bt
-pright batic bat phone e btc eur stack
-pcenter wk e
-
-frame all2
-delay 50
-
 frame no-units
 delay 50
-pleft cond temp fc:n e steps:n hr:n cal bt
-pright batic bat:n phone:n e btc:n eur:n stack
-
+pleft cond temp rain:n+alarm e e steps/3:n hr/3:n wd bt
+pright batic bat:n phone:n e eur:n cal stack
 frame no-units2
 delay 50
 
 frame units
 delay 50
-pleft cond temp fc e steps hr cal bt
-pright batic bat phone e btc eur stack
-
+pleft cond temp rain+alarm e e steps/3 hr/3 wd bt
+pright batic bat phone e eur cal stack
 frame units2
 delay 50
 
 frame alarm0
 delay 50
 
-# (alarm1 is on a whole minute: the alarm's clear-after counts whole minutes, so 4 frames later it clears)
 frame alarm0b
 delay 50
 
-frame alarm1
+frame alarm1a
 delay 50
-pright batic bat phone+alarm e btc eur stack
+pright batic bat phone+alarm e eur cal stack
 phonebattery 15
-poll
-
-frame alarm2
-delay 50
-
-frame alarm3
-delay 50
-
-frame alarm4
-delay 50
-
-frame alarm5
-delay 50
-
-frame alarm6
-delay 50
-
-frame bt1
-delay 50
 bt 0
-
-frame bt2
+poll
+frame alarm1b
 delay 50
 
-frame recover1
+frame alarm2a
+delay 50
+rainrate 1.4
+poll
+frame alarm2b
+delay 50
+
+frame alarm3a
 delay 50
 bt 1
 phonebattery 87
+rainrate 0
 poll
-
-frame recover2
+frame alarm3b
 delay 50
 
 frame color1
 delay 50
 colors 0x000055 0xFFFFAA
-
 frame color2
 delay 50
 colors 0x55FF55 0x000000
-
 frame color3
 delay 50
 colors 0xFFAA00 0x000055
-
 frame color4
 delay 200
 colors 0xFFFFFF 0xAA0000
@@ -389,7 +348,7 @@ CAP_TOP = [5, 5, 7, 10, 6, 10, 6, 9, 8, 8, 9, 13, 11, 11, 13, 18, 18]
 BASE = [14, 14, 18, 24, 21, 28, 20, 30, 28, 26, 32, 42, 36, 38, 42, 60, 60]
 DIGIT_TOP = [5, 5, 7, 10, 6, 10, 6, 9, 8, 8, 10, 12, 11, 11, 13, 18, 18]
 DESC_BOTTOM = [16, 16, 21, 28, 25, 32, 20, 35, 35, 26, 32, 49, 36, 38, 42, 60, 60]
-ICON_H = 23
+# (a native widget's icon is as high as the font's digit ink height, clamped 12..46: wl_native_icon_h)
 # id: (has value, graphical icon, unit label or None)
 INFO = {0: (0, 0, None), 2: (1, 1, '%'), 3: (1, 0, None), 5: (1, 0, None), 6: (1, 0, 'Wk'),
         7: (1, 1, '\u00b0C'), 8: (1, 1, '\u00b0C'), 9: (1, 1, 'h'), 10: (1, 1, 'steps'),
@@ -414,7 +373,7 @@ def height(wid, font, ident):
   if mode is None:
     return ink
   if mode == 'icon':
-    ih, inline, udesc = ICON_H, False, False
+    ih, inline, udesc = min(46, max(12, DIGIT_H[font])), False, False
   elif '/' in unit and not unit.startswith('/') and not unit.endswith('/'):
     num = unit.split('/')[0]
     short = all(c in 'acemnorsuvwxzgpqy .,-_=+:;~' for c in num)
@@ -523,9 +482,8 @@ apply_line() {
       set -- $rest
       send_int SettingHourWidthPct="$1" SettingMinuteWidthPct="$2" SettingHourLengthPct="$3" \
         SettingMinuteLengthPct="$4" SettingMinuteOffscreen="$5" ;;
-    phonebattery)
-      python3 -I "$ROOT/scripts/gif_fixtures.py" "$FIXTURES" --phone-battery "$rest"
-      sleep 2.5 ;;   # pypkjs polls the fixtures file once a second
+    phonebattery) PHONE_BATTERY=$rest; write_fixtures ;;
+    rainrate)     RAIN_RATE=$rest; write_fixtures ;;
     poll)       PPOLL=1 ;;
     bt)         send_int TestBt="$rest" ;;
     night)
@@ -535,6 +493,12 @@ apply_line() {
       send_int SettingNightRotationStart="$h" SettingNightRotationEnd=$(((h + 2) % 24)) ;;
     *) die "unknown scene line: $1" ;;
   esac
+}
+
+PHONE_BATTERY=87; RAIN_RATE=0
+write_fixtures() {
+  python3 -I "$ROOT/scripts/gif_fixtures.py" "$FIXTURES" --phone-battery "$PHONE_BATTERY" --rain "$RAIN_RATE"
+  sleep 2.5   # pypkjs polls the fixtures file once a second
 }
 
 # The GIF's layout (pleft / pright / pcenter) and the pending poll of the frame being applied.
@@ -637,9 +601,9 @@ if [ $want_gif = 1 ]; then
   python3 -I scripts/gif_fixtures.py "$FIXTURES"
   "$EMU" fresh
   sleep 6
-  # the separately installed finance plugins (their repos next to this one; built if needed); they fetch from the
-  # internet, so their caches are seeded with fixed rates below
-  for plug in pebble-crypto-prices-plugin pebble-currency-rates-plugin; do
+  # the separately installed Currency Rates plugin (its repo next to this one; built if needed); it fetches from the
+  # internet, so its cache is seeded with a fixed rate below
+  for plug in pebble-currency-rates-plugin; do
     pbw="$ROOT/../$plug/build/$plug.pbw"
     [ -f "$pbw" ] || (cd "$ROOT/../$plug" && pebble build >/dev/null 2>&1)
     [ -f "$pbw" ] || die "plugin $plug is not built (../$plug)"
@@ -648,7 +612,6 @@ if [ $want_gif = 1 ]; then
   pebble kill >/dev/null 2>&1 || true
   sleep 2
   python3 -I scripts/gif_fixtures.py --plugin-storage "$WORK"
-  python3 -I scripts/gif_phone_storage.py "$WORK/crypto.json" 924ac825-961e-433f-a416-ee5ba4fa7ba3
   python3 -I scripts/gif_phone_storage.py "$WORK/currency.json" 95489308-d60d-4347-b002-c811006eac4b
   FL=$(sed -n 's/^fullleft //p' "$WORK/gifdefaults"); FR=$(sed -n 's/^fullright //p' "$WORK/gifdefaults")
   FC=$(sed -n 's/^fullcenter //p' "$WORK/gifdefaults")

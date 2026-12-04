@@ -11,15 +11,18 @@
                                                           (slots allocated against the final layout: FULL_LEFT/RIGHT/CENTER env)
 
    A column is space separated tokens, top to bottom (the watch's order):
-     e[/F]            Empty (font F)           wk   DATE wkday d (45)       bat   battery %       batic  battery icon
+     e[/F]            Empty (font F)           batic  battery icon          bat  battery %
+     iso dig          DATE ISO date (M Gothic) / digital time (XL Bitham)     wd   DATE weekday alone ("Thu")
      bt               Bluetooth icon, alarm: replaces the row above while it is off (the default row)
+     btn              Bluetooth icon without the alarm (always in its own row)
      cond temp        Weather condition icon / temperature
-     cal              Calendar Starts at of the first event (header = its name)
-     phone            Phone battery % (header = the category)    stack  notification app-icon stack   count  its count
-     fc               Weather low/high (second reading)           steps hr   native Steps / Heart rate
-     btc eur          Crypto Prices BTC/USD / Currency Rates EUR/USD (the separately installed plugins)
-   Suffixes: :i icon  :u unit  :n none  :o icon only (the identifier), /F font, +alarm (phone only: the GIF's alarm
-   "< 20 %": Signal 1 Show + Highlight, never clears; Signal 2 Border + Vibrate, clears after 2 min). */
+     rain             Weather statistic: hi of the rain rate over 12 h (S Gothic, unit shown)
+     steps hr         native Steps / Heart rate (S Gothic)
+     cal              Calendar Starts at of the first event (header = its name; S Gothic)
+     phone            Phone battery % (header = the category)    stack  notification app-icon stack
+     eur              Currency Rates EUR/USD (the separately installed plugin)
+   Suffixes: :i icon  :u unit  :n none  :o icon only (the identifier), /F font, +alarm (the GIF's alarms, Signal 1 only, never
+   clearing: phone "< 20 %" = Show + Highlight; rain "> 0" = Show + Highlight + Border). */
 const fs = require('fs');
 const path = require('path');
 const pkjs = path.join(__dirname, '..', 'src', 'pkjs');
@@ -37,31 +40,33 @@ function plug(sel, ident, extra) {
 const cal = (ev) => {
   const sel = { plugin: U(4), category: 'calendar', item: 'event', property: 'starts_at', shape: 't', label: 'CALENDAR Starts at · Event' };
   if (ev) { sel.instanceId = String(ev); sel.instanceIdx = ev; }
-  return plug(sel, 'none', { header: { parts: ['which'], font: 0 } });
+  return plug(sel, 'none', { header: { parts: ['which'], font: 0 }, font: 3 });
 };
 const BASE = {
   e: () => ({ id: 0, ident: 'icon', font: 31 }),
-  wk: () => ({ id: 45, ident: 'icon', font: 31 }),
+  iso: () => ({ id: 34, ident: 'icon', font: 5 }),
+  dig: () => ({ id: 35, ident: 'icon', font: 7 }),
+  wd: () => ({ id: 32, ident: 'icon', font: 31 }),
   bat: () => ({ id: 2, ident: 'unit', font: 31 }),
   batic: () => ({ id: 2, ident: 'iconly', font: 31 }),
-  bt: () => ({ id: 38, ident: 'iconly', font: 31, alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }),
+  bt: () => ({ id: 38, ident: 'icon', font: 31, alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }),
+  btn: () => ({ id: 38, ident: 'iconly', font: 31 }),
   cond: () => weatherRow('condition', 'i', 'iconly'),
   temp: () => weatherRow('temperature', 'n', 'none'),
+  rain: () => plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
+    stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, 'unit', { font: 3 }),
+  steps: () => ({ id: 10, ident: 'icon', font: 31 }),
+  hr: () => ({ id: 12, ident: 'icon', font: 31 }),
   cal: () => cal(0),
   phone: () => plug({ plugin: U(1), category: 'phone', item: 'phone_state', property: 'battery_level', shape: 'n' }, 'unit',
     { header: { parts: ['cat'], font: 0 } }),
   stack: () => plug({ plugin: U(5), category: 'notifications', item: 'notification', property: '#stack:app_icon', shape: 'icon',
     stack: { len: 80 } }, 'iconly'),
-  fc: () => plug({ plugin: U(2), category: 'weather', item: 'location', property: 'low', property2: 'high', shape: 'n' }, 'unit', { font: 3 }),
-  steps: () => ({ id: 10, ident: 'icon', font: 31 }),
-  hr: () => ({ id: 12, ident: 'icon', font: 31 }),
-  btc: () => plug({ plugin: '924ac825-961e-433f-a416-ee5ba4fa7ba3', category: 'finance', item: 'crypto', instanceId: '1', instanceIdx: 0,
-    property: 'price', shape: 'n' }, 'unit', { font: 3 }),
   eur: () => plug({ plugin: '95489308-d60d-4347-b002-c811006eac4b', category: 'finance', item: 'currency', instanceId: '1', instanceIdx: 0,
     property: 'rate', shape: 'n' }, 'unit', { font: 3 }),
-  count: () => plug({ plugin: U(5), category: 'notifications', item: 'notification', property: '#count', shape: 'n' }, 'none'),
 };
-const ALARM = { op: 'lt', value: 20, show: true, highlight: true, sig2: { border: true, vibe: true, clear: 2 } };
+const ALARMS = { phone: { op: 'lt', value: 20, show: true, highlight: true },
+  rain: { op: 'gt', value: 0, show: true, highlight: true, border: true } };
 
 function column(text) {
   return text.split(/\s+/).filter(Boolean).map((tok) => {
@@ -76,7 +81,7 @@ function column(text) {
     const row = BASE[tok]();
     if (ident) { row.ident = ident; }
     if (font !== null) { row.font = font; }
-    if (alarm) { row.alarm = JSON.parse(JSON.stringify(ALARM)); }
+    if (alarm) { row.alarm = JSON.parse(JSON.stringify(ALARMS[tok])); }
     return row;
   });
 }

@@ -155,8 +155,6 @@ const config = [
     type: 'section',
     items: [
       { type: 'heading', defaultValue: 'Widgets & alarms' },
-      { type: 'text', id: 'widgets-intro', defaultValue:
-        'The face below shows where the widgets sit (center column, left and right edge); tap one to change it.' },
       // Defaults: font 31 = "Default" (the watch maps it per list: Gothic medium on
       // the edges, Bitham large in the center column). Each edge groups an icon-only
       // widget over its value (temperature: no identifier; battery: the % unit) in the top corner and one widget in the

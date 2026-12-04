@@ -17,7 +17,8 @@ const pluginCatalogComponent = {
     '.section .component-radio .radio-group label,.section .component-checkbox .checkbox-group label{padding-left:0;padding-right:0}' +
     // The hand size sliders (the page's only sliders) form one compact group under their note: no
     // separator lines between them, less space around each label and track.
-    '.section>.component-slider+.component-slider:after,.section>.component-text+.component-slider:after{display:none!important}' +
+    '.section>.component-slider+.component-slider:after,.section>.component-text+.component-slider:after,.section>.component-select+.component-text:after{display:none!important}' +
+    '.section>.component-select+.component-text{margin-top:-.4rem!important}' +
     '.section .component-slider .label-container{padding-bottom:.2rem}' +
     '.section>.component-slider{padding-bottom:.2rem}' +
     '.section>.component-text+.component-slider{margin-top:-.4rem!important}' +

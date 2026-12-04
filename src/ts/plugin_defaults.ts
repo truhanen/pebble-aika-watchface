@@ -2,8 +2,8 @@
      - the Clay default widget lists (config_clay.ts, via defaultWidgetLists below),
      - the phone's default plugin_selections (seeded at the first 'ready', index.ts; the allocation of the
        default lists gives the same slots, in the order centre, left, right):
-         slot 0 Weather condition icon, 1 Weather temperature (left list),
-         slot 2 Phone battery level, 3 Calendar event starts_at, 4 Notifications app-icon stack (right list),
+         slot 0 Weather condition icon, 1 Weather temperature, 2 Calendar event starts_at (left list),
+         slot 3 Phone battery level, 4 Notifications app-icon stack (right list),
      - the watch's default lists in src/c/settings.c (widget ids 144 + n = plugin slot n).
    The headers (phone battery: Category, calendar: Instance) and their live texts are delivered by the phone: a
    fresh install has no saved lists, so migrateStoredConfig at the first 'ready' pushes these default lists with
@@ -35,8 +35,8 @@ export function defaultPluginSelections(): any[] {
   return [
     { plugin: WEATHER_PLUGIN_UUID, category: 'weather', item: 'location', property: 'condition', shape: 'icon' },
     { plugin: WEATHER_PLUGIN_UUID, category: 'weather', item: 'location', property: 'temperature' },
-    { plugin: PHONE_PLUGIN_UUID, category: 'phone', item: 'phone_state', property: 'battery_level' },
     { plugin: CALENDAR_PLUGIN_UUID, category: 'calendar', item: 'event', property: 'starts_at', shape: 't' },
+    { plugin: PHONE_PLUGIN_UUID, category: 'phone', item: 'phone_state', property: 'battery_level' },
     { plugin: NOTIFICATIONS_PLUGIN_UUID, category: 'notifications', item: 'notification', property: '#stack:app_icon',
       shape: 'icon', stack: { len: 80 } },   // len 80: an edge row's longest strip (placeStack)
   ];
@@ -52,16 +52,17 @@ export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[]
   return {
     center: [{ id: 45, ident: 'icon', font: 31 }, empty()],
     left: [weatherRow('condition', 'i', 'iconly'), weatherRow('temperature', 'n', 'none'),
-      empty(), empty(), empty(), empty(), empty(),   // five: the Bluetooth alarm row keeps a slot of its own
-      { id: 38, ident: 'iconly', font: 31,
-        alarm: { op: 'eq', value: 0, place: 'blank', show: true, highlight: true } }],   // Signal 1 Show + Highlight, never clears
-    right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },
-      pluginRow(PHONE_PLUGIN_UUID, 'phone', 'phone_state', 'battery_level', 'n', 'unit',
-        { header: { parts: ['cat'], font: 0 } }),
-      empty(), empty(), empty(),
+      empty(), empty(), empty(), empty(), empty(),
       // Which = the live event name; the label snapshot is its text until the first poll
       pluginRow(CALENDAR_PLUGIN_UUID, 'calendar', 'event', 'starts_at', 't', 'none',
         { header: { parts: ['which'], font: 0 } }, 'CALENDAR Starts at \u00b7 Event'),
+      // Bluetooth replaces the calendar row above while it is off; Signal 1 Show + Highlight, never clears
+      { id: 38, ident: 'iconly', font: 31,
+        alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }],
+    right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },
+      pluginRow(PHONE_PLUGIN_UUID, 'phone', 'phone_state', 'battery_level', 'n', 'unit',
+        { header: { parts: ['cat'], font: 0 } }),
+      empty(), empty(), empty(), empty(),
       pluginRow(NOTIFICATIONS_PLUGIN_UUID, 'notifications', 'notification', '#stack:app_icon', 'i', 'iconly')],
   };
 }

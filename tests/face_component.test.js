@@ -231,8 +231,8 @@ test('face: tapping a widget selects it; the panel shows its position, label and
   const m = fh.mount();
   try {
     fire(m, m.hit('left', 7));
-    assert.strictEqual(m.title(), 'LEFT · 8 / 8');
-    assert.ok(/^MISC bluetooth/.test(m.sum()), m.sum());
+    assert.strictEqual(m.title(), 'LEFT · 8 / 9');   // (Bluetooth below it is a Replace alarm row: not drawn until it fires)
+    assert.ok(/^CALENDAR/.test(m.sum()), m.sum());
     assert.ok(m.panel().querySelector('.wl-sum'), 'the list row markup');
     assert.ok(m.svg().querySelector('rect[stroke="#ff4700"]'), 'outline of the selection');
     assert.ok(m.btn('up') && m.btn('down') && m.btn('del'));

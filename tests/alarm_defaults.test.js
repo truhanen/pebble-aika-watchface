@@ -28,22 +28,22 @@ test('the default alarms: the watch record (alarms.c) = the phone payload of the
   const payload = widgetAlarmsToPayload([d.center, withIds, d.right]);
   assert.strictEqual(payload.length, 10);
   const c = C('alarms.c');
-  assert.ok(/DEFAULT_ALARM_LEFT_SLOT 7/.test(c));
-  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_BLANK \| ALARM_SIG_HIGHLIGHT, 0, 0, 0, 0, 0, 0x10, 0/.test(c));
-  assert.deepStrictEqual(payload, [1, 7, (2 << 5) | 0x08 | 0x04, 0, 0, 0, 0, 0, 0x10, 0]);   // left list, slot 7, = Off, Blank, Highlight + Show, never clears
+  assert.ok(/DEFAULT_ALARM_LEFT_SLOT 8/.test(c));
+  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_REPLACE \| ALARM_SIG_HIGHLIGHT, 0, 0, 0, 0, 0, 0x10, 0/.test(c));
+  assert.deepStrictEqual(payload, [1, 8, (2 << 5) | 0x08 | 0x14, 0, 0, 0, 0, 0, 0x10, 0]);   // left list, slot 8, = Off, Replace above, Highlight + Show, never clears
 });
 
-test('the default Bluetooth alarm: = Off, Blank until alarm, Signal 1 Show + Highlight, no Signal 2', () => {
-  const bt = defaultWidgetLists().left[7];
-  assert.deepStrictEqual(bt.alarm, { op: 'eq', value: 0, place: 'blank', show: true, highlight: true });
+test('the default Bluetooth alarm: = Off, Replaces above, Signal 1 Show + Highlight, no Signal 2', () => {
+  const bt = defaultWidgetLists().left[8];
+  assert.deepStrictEqual(bt.alarm, { op: 'eq', value: 0, place: 'replace', show: true, highlight: true });
 });
 
 test('the default left list ends with Bluetooth icon-only, like settings.c LEFT[]', () => {
   const d = defaultWidgetLists();
   const p = widgetListToPayload(d.left.map((e) => e));
   assert.deepStrictEqual(p.slice(-2), [38, 0x80 | 31]);
-  assert.ok(/EMPTY, D,[^\n]*\n\s*BLUETOOTH_ICON, D \| WL_FLAG_ICONONLY \}/.test(C('settings.c')));
-  assert.strictEqual(d.left.length, 8);
+  assert.ok(/WL_PLUGIN_WID_BASE \+ 2, VALUE_ONLY,[^\n]*\n\s*BLUETOOTH_ICON, D \| WL_FLAG_ICONONLY \}/.test(C('settings.c')));
+  assert.strictEqual(d.left.length, 9);
 });
 
 test('a never-configured user with the old 1.x lists migrates to the old behaviour: Bluetooth Blank + Show, not highlighted (battery already placed on the right edge)', () => {
@@ -55,5 +55,5 @@ test('a never-configured user with the old 1.x lists migrates to the old behavio
   const s = { WidgetListCenter: d.center.slice(), WidgetList: oldLeft.slice(), WidgetListRight: d.right.slice() };   // (right = the new default, which has a battery)
   migrateAlarmSettings(s);
   assert.deepStrictEqual([s.WidgetListCenter, s.WidgetList, s.WidgetListRight],
-    [d.center, oldLeft.concat([Object.assign({}, d.left[7], { alarm: { op: 'eq', value: 0, place: 'blank' } })]), d.right]);   // (the old steps row stays: the user had it)
+    [d.center, oldLeft.concat([Object.assign({}, d.left[8], { alarm: { op: 'eq', value: 0, place: 'blank' } })]), d.right]);   // (the old steps row stays: the user had it)
 });

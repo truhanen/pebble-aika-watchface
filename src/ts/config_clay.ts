@@ -176,10 +176,9 @@ const config = [
       { type: 'heading', defaultValue: 'Widgets & alarms' },
       // Defaults: font 31 = "Default" (the watch maps it per list: Gothic medium on the edges, Bitham large in the
       // center column). Left: the Weather plugin's condition icon (icon only) and temperature (no identifier) in the top
-      // corner, five Empty slots (the Bluetooth alarm row keeps a slot of its own) and Bluetooth, shown only while it is
-      // off, highlighted. Centre: the date "Wkday d" and an Empty slot. Right: watch battery (icon only, % unit), the phone
-      // battery (Category header), three Empty, the calendar event's start (Instance header) and the notification
-      // app-icon stack. The plugin rows are plugin slots 0..4 = widget ids 144..148 (see plugin_defaults.ts, which lists
+      // corner, five Empty slots, the calendar event's start (Instance header) and Bluetooth, which replaces the
+      // calendar row while it is off, highlighted. Centre: the date "Wkday d" and an Empty slot. Right: watch battery (icon only, % unit), the phone
+      // battery (Category header), four Empty and the notification app-icon stack. The plugin rows are plugin slots 0..4 = widget ids 144..148 (see plugin_defaults.ts, which lists
       // them with the phone's default plugin_selections). Ids: 0 Empty, 2 battery, 38 Bluetooth, 45 date "Wkday d".
       // Must match the watch defaults in src/c/settings.c and src/c/alarms.c.
       // The face preview (config_widget_face.ts) draws the three lists below, which render no rows of their own
@@ -187,7 +186,7 @@ const config = [
       { type: 'widgetFace' },
       { type: 'widgetList', messageKey: 'WidgetListCenter', defaultFont: 7, face: true, pos: 'center',
         defaultValue: DEFAULT_LISTS.center },
-      // The last left row: Bluetooth, an alarm "= Off" (Show + Highlight) shown in its own (otherwise blank) slot while disconnected
+      // The last left row: Bluetooth, an alarm "= Off" (Show + Highlight) shown in the calendar row's slot (Replace) while disconnected
       // (the old disconnect icon); matches the watch's default alarm record (alarms.c).
       { type: 'widgetList', messageKey: 'WidgetList', defaultFont: 5, face: true, pos: 'left',
         defaultValue: DEFAULT_LISTS.left },

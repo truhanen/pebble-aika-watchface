@@ -48,20 +48,21 @@ static void set_defaults(void) {
 
   // A fresh install, every widget in its position's default font (src/ts/plugin_defaults.ts lists them with the
   // plugin slots: they read "--" / blank until the phone sends data, and it sends their headers). Left: the Weather
-  // plugin's condition icon + temperature (slots 0 / 1 = ids 144 / 145), Empty rows, and Bluetooth in the bottom
-  // corner, shown only while it is off (the default alarm, alarms.c). Right: battery icon + percent, the phone
-  // battery (slot 2), Empty rows, the calendar event's start (slot 3) and the notification app-icon stack (slot 4).
+  // plugin's condition icon + temperature (slots 0 / 1 = ids 144 / 145), Empty rows, the calendar event's start
+  // (slot 2) and Bluetooth below it, which replaces the calendar row while it is off (the default alarm, alarms.c).
+  // Right: battery icon + percent, the phone battery (slot 3), Empty rows and the notification app-icon stack (slot 4).
 #define D WL_FONT_POS_DEFAULT
 #define VALUE_ONLY (WL_FONT_POS_DEFAULT | WL_FLAG_NONE)
 #define WITH_UNIT (WL_FONT_POS_DEFAULT | WL_FLAG_UNIT)
-#define THREE_EMPTY EMPTY, D, EMPTY, D, EMPTY, D
+#define FOUR_EMPTY EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D
   static const uint8_t LEFT[] = { WL_PLUGIN_WID_BASE, D | WL_FLAG_ICONONLY, WL_PLUGIN_WID_BASE + 1, VALUE_ONLY,
                                   EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D,   // five: the Bluetooth row keeps a slot of its own
-                                  BLUETOOTH_ICON, D | WL_FLAG_ICONONLY };   // the last row: the Bluetooth alarm (default alarms: alarms.c)
+                                  WL_PLUGIN_WID_BASE + 2, VALUE_ONLY,   // the calendar event's start (slot 2)
+                                  BLUETOOTH_ICON, D | WL_FLAG_ICONONLY };   // the last row: the Bluetooth alarm, replacing the calendar row (default alarms: alarms.c)
   static const uint8_t RIGHT[] = { BATTERY_METER, D | WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,
-                                   WL_PLUGIN_WID_BASE + 2, WITH_UNIT, THREE_EMPTY,
-                                   WL_PLUGIN_WID_BASE + 3, VALUE_ONLY, WL_PLUGIN_WID_BASE + 4, D | WL_FLAG_ICONONLY };
-#undef THREE_EMPTY
+                                   WL_PLUGIN_WID_BASE + 3, WITH_UNIT, FOUR_EMPTY,
+                                   WL_PLUGIN_WID_BASE + 4, D | WL_FLAG_ICONONLY };
+#undef FOUR_EMPTY
 #undef WITH_UNIT
 #undef VALUE_ONLY
 #undef D

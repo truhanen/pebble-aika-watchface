@@ -19,7 +19,8 @@ test('default plugin_selections: slots 0..4 and the built-in plugin uuids', () =
   const s = defaultPluginSelections();
   assert.deepStrictEqual(s.map((x) => [x.plugin, x.category, x.item, x.property]), [
     [U(2), 'weather', 'location', 'condition'], [U(2), 'weather', 'location', 'temperature'],
-    [U(1), 'phone', 'phone_state', 'battery_level'], [U(4), 'calendar', 'event', 'starts_at'],
+    [U(4), 'calendar', 'event', 'starts_at'],
+    [U(1), 'phone', 'phone_state', 'battery_level'],
     [U(5), 'notifications', 'notification', '#stack:app_icon']]);
 });
 
@@ -38,10 +39,11 @@ test('default lists as the watch gets them = settings.c LEFT / RIGHT / CENTER', 
   const r = allocatePluginSlots([d.center, d.left, d.right], []);
   // payload pairs: id, flags (0x80 icon only, 0x40 unit, 0x20 value only, 31 = default font)
   assert.deepStrictEqual(widgetListToPayload(r.lists[2]),
-    [2, 0x80 | 31, 2, 0x40 | 31, 146, 0x40 | 31, 0, 31, 0, 31, 0, 31, 147, 0x20 | 31, 148, 0x80 | 31]);
+    [2, 0x80 | 31, 2, 0x40 | 31, 147, 0x40 | 31, 0, 31, 0, 31, 0, 31, 0, 31, 148, 0x80 | 31]);
   assert.deepStrictEqual(widgetListToPayload(r.lists[1]).slice(0, 4), [144, 0x80 | 31, 145, 0x20 | 31]);
+  assert.deepStrictEqual(widgetListToPayload(r.lists[1]).slice(-4), [146, 0x20 | 31, 38, 0x80 | 31]);
   assert.deepStrictEqual(widgetListToPayload(r.lists[0]).slice(0, 2), [45, 31]);
-  assert.ok(/RIGHT\[\] = \{ BATTERY_METER, D \| WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,\s*WL_PLUGIN_WID_BASE \+ 2, WITH_UNIT, THREE_EMPTY,\s*WL_PLUGIN_WID_BASE \+ 3, VALUE_ONLY, WL_PLUGIN_WID_BASE \+ 4, D \| WL_FLAG_ICONONLY \};/.test(settingsC));
+  assert.ok(/RIGHT\[\] = \{ BATTERY_METER, D \| WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,\s*WL_PLUGIN_WID_BASE \+ 3, WITH_UNIT, FOUR_EMPTY,\s*WL_PLUGIN_WID_BASE \+ 4, D \| WL_FLAG_ICONONLY \};/.test(settingsC));
   assert.ok(/CENTER\[\] = \{ DATE_WKDAY_D, /.test(settingsC));
   assert.ok(/LEFT\[\] = \{\s*WL_PLUGIN_WID_BASE,\s*D \| WL_FLAG_ICONONLY,\s*WL_PLUGIN_WID_BASE \+ 1,\s*VALUE_ONLY,/.test(settingsC));
   assert.ok(!/HEARTRATE|STEP_COUNTER/.test(settingsC.slice(settingsC.indexOf('LEFT[]'), settingsC.indexOf('Settings_setWidgetList(WIDGET_POS_LEFT'))));
@@ -51,10 +53,11 @@ test('default headers: phone battery = Category ("Phone"), calendar = Which (the
   const d = defaultWidgetLists();
   const r = allocatePluginSlots([d.center, d.left, d.right], []);
   const recs = widgetHeaderRecords(r.lists);
-  assert.deepStrictEqual(recs.map((h) => [h.list, h.slot, h.font, h.text]), [[2, 2, 0, 'Phone'], [2, 6, 0, 'Event']]);
-  assert.ok(recs[1].dyn, 'Which follows the live instance name');
-  assert.strictEqual(d.right[6].sel.instanceId, undefined, 'the first instance');
+  assert.deepStrictEqual(recs.map((h) => [h.list, h.slot, h.font, h.text]), [[1, 7, 0, 'Event'], [2, 2, 0, 'Phone']]);
+  assert.ok(recs[0].dyn, 'Which follows the live instance name');
+  assert.strictEqual(d.left[7].sel.instanceId, undefined, 'the first instance');
   assert.strictEqual(d.right[7].header, undefined);
+  assert.strictEqual(d.left[8].alarm.place, 'replace');
 });
 
 test('the default notification row is the app-icon stack with default options', () => {

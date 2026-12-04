@@ -33,13 +33,13 @@ static int s_count;
 static bool s_ready;                           // s_rec follows the current lists
 
 // The alarms of the default lists (settings.c set_defaults): the last left row (slot 8) is Bluetooth,
-// "= Off" with Show + Highlight on alarm: the disconnect rune is drawn highlighted in its own (otherwise blank) slot while the
+// "= Off" with Show + Highlight on alarm: the disconnect rune is drawn highlighted in the slot of the calendar row above it (Replace) while the
 // phone is away, like the old disconnect icon. KEEP IN SYNC with defaultWidgetLists() in src/ts/plugin_defaults.ts
 // (tests/alarm_defaults.test.js). The right edge has a battery placed, so the old auto-battery had
 // nothing to add there and there is no default battery alarm.
-#define DEFAULT_ALARM_LEFT_SLOT 7
+#define DEFAULT_ALARM_LEFT_SLOT 8
 static const uint8_t DEFAULT_ALARMS[ALARM_RECORD_BYTES] = {
-  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_PLACE_BLANK | ALARM_SIG_HIGHLIGHT, 0, 0, 0, 0, 0, 0x10, 0   // byte 8 bit 4: Signal 1 = Show (+ Highlight)
+  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_PLACE_REPLACE | ALARM_SIG_HIGHLIGHT, 0, 0, 0, 0, 0, 0x10, 0   // byte 8 bit 4: Signal 1 = Show (+ Highlight)
 };
 
 /* A persist item holds at most 256 bytes, and ALARM_MAX_RECORDS records are longer than that: the raw

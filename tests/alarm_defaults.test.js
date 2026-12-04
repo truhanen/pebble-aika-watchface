@@ -29,26 +29,31 @@ test('the default alarms: the watch record (alarms.c) = the phone payload of the
   assert.strictEqual(payload.length, 10);
   const c = C('alarms.c');
   assert.ok(/DEFAULT_ALARM_LEFT_SLOT 7/.test(c));
-  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_BLANK, 0, 0, 0, 0, 0, 0x10, 0/.test(c));
-  assert.deepStrictEqual(payload, [1, 7, (2 << 5) | 0x04, 0, 0, 0, 0, 0, 0x10, 0]);   // left list, slot 7, = Off, Show on alarm
+  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_BLANK \| ALARM_SIG_HIGHLIGHT, 0, 0, 0, 0, 0, 0x10, 0/.test(c));
+  assert.deepStrictEqual(payload, [1, 7, (2 << 5) | 0x08 | 0x04, 0, 0, 0, 0, 0, 0x10, 0]);   // left list, slot 7, = Off, Blank, Highlight + Show, never clears
+});
+
+test('the default Bluetooth alarm: = Off, Blank until alarm, Signal 1 Show + Highlight, no Signal 2', () => {
+  const bt = defaultWidgetLists().left[7];
+  assert.deepStrictEqual(bt.alarm, { op: 'eq', value: 0, place: 'blank', show: true, highlight: true });
 });
 
 test('the default left list ends with Bluetooth icon-only, like settings.c LEFT[]', () => {
   const d = defaultWidgetLists();
   const p = widgetListToPayload(d.left.map((e) => e));
   assert.deepStrictEqual(p.slice(-2), [38, 0x80 | 31]);
-  assert.ok(/STEP_COUNTER, D, BLUETOOTH_ICON, D \| WL_FLAG_ICONONLY \}/.test(C('settings.c')));
+  assert.ok(/EMPTY, D,[^\n]*\n\s*BLUETOOTH_ICON, D \| WL_FLAG_ICONONLY \}/.test(C('settings.c')));
   assert.strictEqual(d.left.length, 8);
 });
 
-test('a never-configured user with the old defaults migrates to the default lists + alarms (battery already placed on the right edge)', () => {
+test('a never-configured user with the old 1.x lists migrates to the old behaviour: Bluetooth Blank + Show, not highlighted (battery already placed on the right edge)', () => {
   const d = defaultWidgetLists();
   // the 1.x default left column: icon, temperature, FIVE Empty, steps (the 2.0 default has four
-  // Empty, since its Bluetooth row keeps a slot of its own); the migration appends the Bluetooth row
+  // Empty, since its Bluetooth row keeps a slot of its own); the migration appends the Bluetooth row as it behaved
   const empty = { id: 0, ident: 'icon', font: 31 };
-  const oldLeft = d.left.slice(0, 2).concat([empty, empty, empty, empty, empty], [d.left[6]]);
-  const s = { WidgetListCenter: d.center.slice(), WidgetList: oldLeft.slice(), WidgetListRight: d.right.slice() };
+  const oldLeft = d.left.slice(0, 2).concat([empty, empty, empty, empty, empty], [{ id: 10, ident: 'icon', font: 31 }]);
+  const s = { WidgetListCenter: d.center.slice(), WidgetList: oldLeft.slice(), WidgetListRight: d.right.slice() };   // (right = the new default, which has a battery)
   migrateAlarmSettings(s);
   assert.deepStrictEqual([s.WidgetListCenter, s.WidgetList, s.WidgetListRight],
-    [d.center, oldLeft.concat([d.left[7]]), d.right]);
+    [d.center, oldLeft.concat([Object.assign({}, d.left[7], { alarm: { op: 'eq', value: 0, place: 'blank' } })]), d.right]);   // (the old steps row stays: the user had it)
 });

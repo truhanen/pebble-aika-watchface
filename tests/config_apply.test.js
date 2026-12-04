@@ -156,7 +156,10 @@ test('ready on a fresh install or an up-to-date config sends nothing', () => {
   const fresh = loadIndex({});
   fresh.handlers.ready({ ready: true });
   assert.strictEqual(fresh.sent.length, 1);
-  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 7, (2 << 5) | 4, 0, 0, 0, 0, 0, 0x10, 0]);
+  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 7, (2 << 5) | 8 | 4, 0, 0, 0, 0, 0, 0x10, 0]);
+  // the default headers ride along: phone battery (right list slot 2) 'Phone', the calendar row (slot 6) 'Event'
+  const hb = fresh.sent[0].msg.WidgetHeaders;
+  assert.deepStrictEqual(hb, [2, 2, 0, 5].concat(Array.from('Phone', (c) => c.charCodeAt(0)), [2, 6, 0, 5], Array.from('Event', (c) => c.charCodeAt(0))));
   assert.strictEqual(fresh.ls.alarms_migrated, '1');
   const freshAgain = loadIndex(fresh.ls);
   freshAgain.handlers.ready({ ready: true });

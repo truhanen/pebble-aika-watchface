@@ -230,9 +230,9 @@ test('face: the time follows the phone clock, without a leading zero', () => {
 test('face: tapping a widget selects it; the panel shows its position, label and summary', () => {
   const m = fh.mount();
   try {
-    fire(m, m.hit('left', 6));
-    assert.strictEqual(m.title(), 'LEFT · 7 / 8');
-    assert.strictEqual(m.sum(), 'HEALTH steps');
+    fire(m, m.hit('left', 7));
+    assert.strictEqual(m.title(), 'LEFT · 8 / 8');
+    assert.ok(/^MISC bluetooth/.test(m.sum()), m.sum());
     assert.ok(m.panel().querySelector('.wl-sum'), 'the list row markup');
     assert.ok(m.svg().querySelector('rect[stroke="#ff4700"]'), 'outline of the selection');
     assert.ok(m.btn('up') && m.btn('down') && m.btn('del'));
@@ -240,11 +240,11 @@ test('face: tapping a widget selects it; the panel shows its position, label and
     assert.ok(m.panel().querySelector('.wl-main .wl-sum + button[data-act="up"]'), '▲ ▼ ✕ on the summary line');
     fire(m, m.hit('center', 0));
     assert.strictEqual(m.title(), 'CENTER · 1 / 2');
-    assert.strictEqual(m.sum(), 'DATE wkday dd');
+    assert.strictEqual(m.sum(), 'DATE wkday d');
     assert.strictEqual(m.panel().querySelector('.wl-main .wl-fnt').textContent, 'XL Bitham', 'the font as the selector writes it (a default one too)');
     assert.ok(!/sample/.test(m.title()), 'a date is no sample');
     fire(m, m.hit('right', 7));
-    assert.ok(/^RIGHT · 8 \/ 8/.test(m.title()) && /^HEALTH heart rate/.test(m.sum()));
+    assert.ok(/^RIGHT · 8 \/ 8/.test(m.title()) && /^NOTIFICATIONS/.test(m.sum()));
     assert.strictEqual(m.btn('down').disabled, true);
   } finally { m.close(); }
 });

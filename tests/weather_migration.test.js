@@ -140,7 +140,7 @@ test('1.x widget 44 migrates to the preset, which now produces a real value from
 
 // ------------------------------------------------------------ defaults consistency
 
-test('defaults: Clay left list = seeded plugin_selections = C default ids 144 / 145', () => {
+test('defaults: Clay left list = allocated plugin_selections = C default ids 144 / 145', () => {
   const lists = configArr.reduce((acc, e) => acc.concat(e.items || [e]), []).filter((i) => i.type === 'widgetList');
   const left = lists.find((l) => l.messageKey === 'WidgetList').defaultValue;
   const center = lists.find((l) => l.messageKey === 'WidgetListCenter').defaultValue;
@@ -152,7 +152,7 @@ test('defaults: Clay left list = seeded plugin_selections = C default ids 144 / 
   assert.deepStrictEqual(r.lists[1].slice(0, 2).map((e) => e.id), [144, 145]);
   // ...with the slots the seeded plugin_selections already have (nothing moves on the first save)
   assert.deepStrictEqual(r.selections, defaultPluginSelections());
-  assert.deepStrictEqual(parseSelections(JSON.stringify(defaultPluginSelections())).map((s) => toStoredSelection(cleanSel(Object.assign({}, s, { shape: s.shape === 'icon' ? 'i' : 'n' })))),
+  assert.deepStrictEqual(parseSelections(JSON.stringify(defaultPluginSelections())).map((s) => toStoredSelection(cleanSel(Object.assign({}, s, { shape: s.shape === 'icon' ? 'i' : (s.shape || 'n') })))),
     defaultPluginSelections());
   // the watch default (src/c/settings.c LEFT[]): ids 144 / 145, the icon alone, then the value only
   const c = fs.readFileSync(path.join(__dirname, '..', 'src', 'c', 'settings.c'), 'utf8');

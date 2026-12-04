@@ -1,15 +1,20 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Copyright (c) 2026 Tuukka Ruhanen
-
-/* The default left-edge weather widgets of a fresh install, in the three places that must
-   agree (tests/plugin_defaults.test.js checks them):
-     - the Clay default widget list (config_clay.ts, via weatherRow),
-     - the phone's default plugin_selections (seeded at the first 'ready', index.ts):
-       slot 0 = the Weather plugin's condition icon, slot 1 = its temperature,
-     - the watch's default list in src/c/settings.c (widget ids 144 / 145 = plugin slots 0 / 1). */
+/* The default widgets of a fresh install, in the places that must agree (tests/plugin_defaults.test.js checks them):
+     - the Clay default widget lists (config_clay.ts, via defaultWidgetLists below),
+     - the phone's default plugin_selections (seeded at the first 'ready', index.ts; the allocation of the
+       default lists gives the same slots, in the order centre, left, right):
+         slot 0 Weather condition icon, 1 Weather temperature (left list),
+         slot 2 Phone battery level, 3 Calendar event starts_at, 4 Notifications app-icon stack (right list),
+     - the watch's default lists in src/c/settings.c (widget ids 144 + n = plugin slot n).
+   The headers (phone battery: Category, calendar: Instance) and their live texts are delivered by the phone: a
+   fresh install has no saved lists, so migrateStoredConfig at the first 'ready' pushes these default lists with
+   the WidgetHeaders (the same path as a config save). The watch keeps the default alarm (src/c/alarms.c). */
 
 // The phone app's built-in Weather plugin.
 export const WEATHER_PLUGIN_UUID = '00000000-0000-0000-0001-000000000002';
+// The phone app's built-in Phone state, Calendar and Notifications plugins (libpebble3 plugin declarations).
+export const PHONE_PLUGIN_UUID = '00000000-0000-0000-0001-000000000001';
+export const CALENDAR_PLUGIN_UUID = '00000000-0000-0000-0001-000000000004';
+export const NOTIFICATIONS_PLUGIN_UUID = '00000000-0000-0000-0001-000000000005';
 
 // A widget row bound to the Weather plugin's first location (`shape` 'i' = icon, 'n' = number).
 export function weatherRow(property: string, shape: string, ident: string): any {
@@ -18,28 +23,45 @@ export function weatherRow(property: string, shape: string, ident: string): any 
     property: property, shape: shape, label: label }, ident: ident, font: 31 };
 }
 
-// plugin_selections as stored (plugins_parse.ts form): slot 0 condition icon, slot 1 temperature.
+// A plain plugin row (`font` 31 = the list's default font); `extra` = ident / header overrides.
+function pluginRow(uuid: string, category: string, item: string, property: string, shape: string, ident: string, extra?: any, label?: string): any {
+  const sel: any = { plugin: uuid, category: category, item: item, property: property, shape: shape };
+  if (label) { sel.label = label; }
+  return Object.assign({ id: 'p', sel: sel, ident: ident, font: 31 }, extra || {});
+}
+
+// plugin_selections as stored (plugins_parse.ts form), by slot: see the header comment.
 export function defaultPluginSelections(): any[] {
   return [
     { plugin: WEATHER_PLUGIN_UUID, category: 'weather', item: 'location', property: 'condition', shape: 'icon' },
     { plugin: WEATHER_PLUGIN_UUID, category: 'weather', item: 'location', property: 'temperature' },
+    { plugin: PHONE_PLUGIN_UUID, category: 'phone', item: 'phone_state', property: 'battery_level' },
+    { plugin: CALENDAR_PLUGIN_UUID, category: 'calendar', item: 'event', property: 'starts_at', shape: 't' },
+    { plugin: NOTIFICATIONS_PLUGIN_UUID, category: 'notifications', item: 'notification', property: '#stack:app_icon',
+      shape: 'icon', stack: { len: 80 } },   // len 80: an edge row's longest strip (placeStack)
   ];
 }
 
-// The default widget lists of a fresh install (Clay defaults, config_clay.ts), with the alarm rows
-// that replace the old always-on Bluetooth disconnect icon. The battery has no alarm row: the default
-// right edge already places a battery widget, which the old auto-battery fallback respected too.
+// The default widget lists of a fresh install (Clay defaults, config_clay.ts), with the alarm row that
+// replaces the old always-on Bluetooth disconnect icon: Bluetooth shows only while it is off, highlighted.
+// The battery has no alarm row: the default right edge already places a battery widget, which the old
+// auto-battery fallback respected too.
 // The watch default is src/c/settings.c + the default alarms in src/c/alarms.c (tests/alarm_defaults.test.js).
 export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[] } {
   const empty = () => ({ id: 0, ident: 'icon', font: 31 });
   return {
-    center: [{ id: 30, ident: 'icon', font: 31 }, empty()],
+    center: [{ id: 45, ident: 'icon', font: 31 }, empty()],
     left: [weatherRow('condition', 'i', 'iconly'), weatherRow('temperature', 'n', 'none'),
-      empty(), empty(), empty(), empty(),   // four: the Bluetooth alarm row keeps a slot of its own
-      { id: 10, ident: 'icon', font: 31 },
-      { id: 38, ident: 'iconly', font: 31, alarm: { op: 'eq', value: 0, place: 'blank' } }],
+      empty(), empty(), empty(), empty(), empty(),   // five: the Bluetooth alarm row keeps a slot of its own
+      { id: 38, ident: 'iconly', font: 31,
+        alarm: { op: 'eq', value: 0, place: 'blank', show: true, highlight: true } }],   // Signal 1 Show + Highlight, never clears
     right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },
-      empty(), empty(), empty(), empty(), empty(),
-      { id: 12, ident: 'icon', font: 31 }],
+      pluginRow(PHONE_PLUGIN_UUID, 'phone', 'phone_state', 'battery_level', 'n', 'unit',
+        { header: { parts: ['cat'], font: 0 } }),
+      empty(), empty(), empty(),
+      // Which = the live event name; the label snapshot is its text until the first poll
+      pluginRow(CALENDAR_PLUGIN_UUID, 'calendar', 'event', 'starts_at', 't', 'none',
+        { header: { parts: ['which'], font: 0 } }, 'CALENDAR Starts at \u00b7 Event'),
+      pluginRow(NOTIFICATIONS_PLUGIN_UUID, 'notifications', 'notification', '#stack:app_icon', 'i', 'iconly')],
   };
 }

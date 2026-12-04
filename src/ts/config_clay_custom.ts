@@ -109,11 +109,11 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   const HAND_WIDTH_KEYS = ['SettingHourWidthPct', 'SettingMinuteWidthPct'];
   const HAND_LENGTH_KEYS = ['SettingHourLengthPct', 'SettingMinuteLengthPct'];
   const HAND_WIDTH_PRESETS: { [k: string]: number[] } = {
-    thin: [40, 30],
-    slim: [50, 45],
-    normal: [70, 60],
-    bold: [100, 100],
-    extrabold: [150, 130],
+    slim: [40, 30],
+    normal: [50, 45],
+    bold: [70, 60],
+    xbold: [100, 100],
+    xxbold: [150, 130],
   };
   // A length preset whose minute length is not 100 only shows with a finite minute hand, so it also turns
   // "Minute hand runs off the screen" off (it must then be off to match on load).

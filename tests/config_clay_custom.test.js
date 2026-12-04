@@ -560,10 +560,10 @@ const fresh = (set) => {
 
 test('hand presets: each select derives on its own from the sliders (match, else Custom)', () => {
   const d = render([]);
-  assert.strictEqual(d.byId['hand-width-preset'].value, 'bold');
+  assert.strictEqual(d.byId['hand-width-preset'].value, 'xbold');
   assert.strictEqual(d.byId['hand-length-preset'].value, 'standard');
   const w = fresh({ SettingHourWidthPct: 70, SettingMinuteWidthPct: 60, SettingHourLengthPct: 85 });
-  assert.strictEqual(w.byId['hand-width-preset'].value, 'normal');
+  assert.strictEqual(w.byId['hand-width-preset'].value, 'bold');
   assert.strictEqual(w.byId['hand-length-preset'].value, 'custom');
   const l = fresh({ SettingHourLengthPct: 130, SettingMinuteWidthPct: 55 });
   assert.strictEqual(l.byId['hand-length-preset'].value, 'longhour');
@@ -577,13 +577,13 @@ test('hand presets: a width preset sets only the width pair; Custom shows just t
   [...W_KEYS, ...L_KEYS].forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
   assert.strictEqual(c.byId['hand-width-note'].shown, false);
   assert.strictEqual(c.byId['hand-length-note'].shown, false);
-  sel.set('extrabold');
+  sel.set('xxbold');
   assert.deepStrictEqual(vals(c, W_KEYS), [150, 130]);
   assert.deepStrictEqual(vals(c, L_KEYS), [100, 100]);
-  sel.set('thin'); assert.deepStrictEqual(vals(c, W_KEYS), [40, 30]);
-  sel.set('slim'); assert.deepStrictEqual(vals(c, W_KEYS), [50, 45]);
-  sel.set('normal'); assert.deepStrictEqual(vals(c, W_KEYS), [70, 60]);
-  sel.set('bold'); assert.deepStrictEqual(vals(c, W_KEYS), [100, 100]);
+  sel.set('slim'); assert.deepStrictEqual(vals(c, W_KEYS), [40, 30]);
+  sel.set('normal'); assert.deepStrictEqual(vals(c, W_KEYS), [50, 45]);
+  sel.set('bold'); assert.deepStrictEqual(vals(c, W_KEYS), [70, 60]);
+  sel.set('xbold'); assert.deepStrictEqual(vals(c, W_KEYS), [100, 100]);
   sel.set('custom');
   W_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
   L_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
@@ -619,7 +619,7 @@ test('hand presets: independent selects, collapsed section hides all, values rea
   assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, false, 'section collapsed');
   openSectionFor(c, 'SettingHourWidthPct');
   W_KEYS.concat(L_KEYS).forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
-  c.byId['hand-width-preset'].set('thin');
+  c.byId['hand-width-preset'].set('slim');
   assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, false);
   assert.strictEqual(c.byKey['SettingHourLengthPct'].shown, true, 'length select unaffected');
   assert.strictEqual(c.byId['hand-length-preset'].value, 'custom');
@@ -631,7 +631,7 @@ test('hand presets: Tiny and Short turn the off-screen toggle off; Long hour doe
   assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, true);
   c.byId['hand-length-preset'].set('longhour');
   assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, true);
-  c.byId['hand-width-preset'].set('extrabold');
+  c.byId['hand-width-preset'].set('xxbold');
   assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, true, 'width never touches it');
   c.byId['hand-length-preset'].set('short');
   assert.deepStrictEqual(vals(c, L_KEYS), [70, 80]);

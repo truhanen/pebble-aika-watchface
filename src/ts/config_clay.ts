@@ -120,12 +120,12 @@ const config = [
         'Off: a finite minute hand whose head touches the screen edge. On: a longer hand that ' +
         'always runs off the edge.' },
       // No messageKey on the two selects: derived from the sliders on load (config_clay_custom.ts), which hold the values.
-      { type: 'select', id: 'hand-width-preset', label: 'Hand width', defaultValue: 'bold', options: [
-          { label: 'Thin', value: 'thin' },
+      { type: 'select', id: 'hand-width-preset', label: 'Hand width', defaultValue: 'xbold', options: [
           { label: 'Slim', value: 'slim' },
           { label: 'Normal', value: 'normal' },
           { label: 'Bold', value: 'bold' },
-          { label: 'Extra bold', value: 'extrabold' },
+          { label: 'Extra bold', value: 'xbold' },
+          { label: '2X bold', value: 'xxbold' },
           { label: 'Custom', value: 'custom' },
         ] },
       { type: 'text', id: 'hand-width-note', defaultValue:

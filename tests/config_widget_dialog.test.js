@@ -1039,7 +1039,7 @@ test('Window slider: hourly series 1..count hours; daily series 1..count days; n
   assert.strictEqual(a.d.slider('window').getAttribute('max'), '36');
   a.d.slide('window', 5);
   assert.strictEqual(a.d.numInput('window').value, '5');
-  a.d.tap('reading', 'Daily high series');
+  a.d.tap('reading', 'Daily high: Series');
   assert.strictEqual(a.d.slider('window').getAttribute('max'), '10');
   a.d.slide('window', 3);
   assert.strictEqual(a.d.numInput('window').value, '3');

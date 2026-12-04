@@ -119,26 +119,34 @@ const config = [
         defaultValue: true, description:
         'Off: a finite minute hand whose head touches the screen edge. On: a longer hand that ' +
         'always runs off the edge.' },
-      // No messageKey: derived from the four sliders on load (config_clay_custom.ts), which hold the values.
-      { type: 'select', id: 'hand-preset', label: 'Hand size', defaultValue: 'standard', options: [
-          { label: 'Tiny (half the screen width)', value: 'tiny' },
-          { label: 'Standard', value: 'standard' },
+      // No messageKey on the two selects: derived from the sliders on load (config_clay_custom.ts), which hold the values.
+      { type: 'select', id: 'hand-width-preset', label: 'Hand width', defaultValue: 'bold', options: [
+          { label: 'Thin', value: 'thin' },
           { label: 'Slim', value: 'slim' },
-          { label: 'Fine', value: 'fine' },
+          { label: 'Normal', value: 'normal' },
           { label: 'Bold', value: 'bold' },
+          { label: 'Extra bold', value: 'extrabold' },
+          { label: 'Custom', value: 'custom' },
+        ] },
+      { type: 'text', id: 'hand-width-note', defaultValue:
+        '<span class="hand-note">Width in percent of the default. Both hands have a tail as long as half ' +
+        'the wider hand\'s width.</span>' },
+      { type: 'slider', messageKey: 'SettingHourWidthPct', label: 'Hour hand width (%)',
+        defaultValue: 100, min: 20, max: 200, step: 5 },
+      { type: 'slider', messageKey: 'SettingMinuteWidthPct', label: 'Minute hand width (%)',
+        defaultValue: 100, min: 20, max: 200, step: 5 },
+      { type: 'select', id: 'hand-length-preset', label: 'Hand length', defaultValue: 'standard', options: [
+          { label: 'Tiny (half the screen width)', value: 'tiny' },
           { label: 'Short', value: 'short' },
+          { label: 'Standard', value: 'standard' },
           { label: 'Long hour hand', value: 'longhour' },
           { label: 'Custom', value: 'custom' },
         ] },
-      { type: 'text', id: 'hand-note', defaultValue:
-        '<span class="hand-note">Hand size in percent of the default. Both hands have a tail as long as half ' +
-        'the wider hand\'s width. The minute hand length applies only when it does not run off the screen.</span>' },
-      { type: 'slider', messageKey: 'SettingHourWidthPct', label: 'Hour hand width (%)',
-        defaultValue: 100, min: 20, max: 200, step: 5 },
+      { type: 'text', id: 'hand-length-note', defaultValue:
+        '<span class="hand-note">Length in percent of the default. The minute hand length applies only ' +
+        'when it does not run off the screen.</span>' },
       { type: 'slider', messageKey: 'SettingHourLengthPct', label: 'Hour hand length (%)',
         defaultValue: 100, min: 20, max: 150, step: 5 },
-      { type: 'slider', messageKey: 'SettingMinuteWidthPct', label: 'Minute hand width (%)',
-        defaultValue: 100, min: 20, max: 200, step: 5 },
       { type: 'slider', messageKey: 'SettingMinuteLengthPct', label: 'Minute hand length (%)',
         defaultValue: 100, min: 20, max: 150, step: 5 },
     ],

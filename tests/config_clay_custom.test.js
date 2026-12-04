@@ -547,70 +547,102 @@ test('live: an error reply, a rejection or a throw stops it quietly (Save still 
   }
 });
 
-// ---- Hand size presets
-const HAND_KEYS = ['SettingHourWidthPct', 'SettingHourLengthPct', 'SettingMinuteWidthPct', 'SettingMinuteLengthPct'];
-const handVals = (c) => HAND_KEYS.map((k) => c.byKey[k].value);
+// ---- Hand width / length presets
+const W_KEYS = ['SettingHourWidthPct', 'SettingMinuteWidthPct'];
+const L_KEYS = ['SettingHourLengthPct', 'SettingMinuteLengthPct'];
+const vals = (c, keys) => keys.map((k) => c.byKey[k].value);
+const fresh = (set) => {
+  const c = makeClay([]);
+  Object.keys(set).forEach((k) => { c.byKey[k].value = set[k]; });
+  clayConfigCustom.call(c, {}); c._handlers.AFTER_BUILD();
+  return c;
+};
 
-test('hand size: derived on load from the slider values (matching preset, else Custom)', () => {
-  assert.strictEqual(render([]).byId['hand-preset'].value, 'standard');
-  const clay = makeClay([]);
-  clay.byKey['SettingHourWidthPct'].value = 70; clay.byKey['SettingHourLengthPct'].value = 100;
-  clay.byKey['SettingMinuteWidthPct'].value = 60; clay.byKey['SettingMinuteLengthPct'].value = 100;
-  clayConfigCustom.call(clay, {}); clay._handlers.AFTER_BUILD();
-  assert.strictEqual(clay.byId['hand-preset'].value, 'slim');
-  const odd = makeClay([]);
-  odd.byKey['SettingHourWidthPct'].value = 85;
-  clayConfigCustom.call(odd, {}); odd._handlers.AFTER_BUILD();
-  assert.strictEqual(odd.byId['hand-preset'].value, 'custom');
+test('hand presets: each select derives on its own from the sliders (match, else Custom)', () => {
+  const d = render([]);
+  assert.strictEqual(d.byId['hand-width-preset'].value, 'bold');
+  assert.strictEqual(d.byId['hand-length-preset'].value, 'standard');
+  const w = fresh({ SettingHourWidthPct: 70, SettingMinuteWidthPct: 60, SettingHourLengthPct: 85 });
+  assert.strictEqual(w.byId['hand-width-preset'].value, 'normal');
+  assert.strictEqual(w.byId['hand-length-preset'].value, 'custom');
+  const l = fresh({ SettingHourLengthPct: 130, SettingMinuteWidthPct: 55 });
+  assert.strictEqual(l.byId['hand-length-preset'].value, 'longhour');
+  assert.strictEqual(l.byId['hand-width-preset'].value, 'custom');
 });
 
-test('hand size: a preset sets the four sliders and hides them and the note; Custom shows them', () => {
+test('hand presets: a width preset sets only the width pair; Custom shows just that pair', () => {
   const c = render([]);
   openSectionFor(c, 'SettingHourWidthPct');
-  const sel = c.byId['hand-preset'];
-  assert.strictEqual(sel.shown, true);
-  HAND_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
-  assert.strictEqual(c.byId['hand-note'].shown, false);
-  sel.set('bold');
-  assert.deepStrictEqual(handVals(c), [150, 100, 130, 100]);
-  HAND_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
+  const sel = c.byId['hand-width-preset'];
+  [...W_KEYS, ...L_KEYS].forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
+  assert.strictEqual(c.byId['hand-width-note'].shown, false);
+  assert.strictEqual(c.byId['hand-length-note'].shown, false);
+  sel.set('extrabold');
+  assert.deepStrictEqual(vals(c, W_KEYS), [150, 130]);
+  assert.deepStrictEqual(vals(c, L_KEYS), [100, 100]);
+  sel.set('thin'); assert.deepStrictEqual(vals(c, W_KEYS), [40, 30]);
+  sel.set('slim'); assert.deepStrictEqual(vals(c, W_KEYS), [50, 45]);
+  sel.set('normal'); assert.deepStrictEqual(vals(c, W_KEYS), [70, 60]);
+  sel.set('bold'); assert.deepStrictEqual(vals(c, W_KEYS), [100, 100]);
   sel.set('custom');
-  HAND_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
-  assert.strictEqual(c.byId['hand-note'].shown, true);
-  assert.deepStrictEqual(handVals(c), [150, 100, 130, 100], 'Custom keeps the values');
+  W_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
+  L_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
+  assert.strictEqual(c.byId['hand-width-note'].shown, true);
+  assert.strictEqual(c.byId['hand-length-note'].shown, false);
+  assert.deepStrictEqual(vals(c, W_KEYS), [100, 100], 'Custom keeps the values');
   // moving a slider in Custom keeps it Custom, even onto a preset's values
   c.byKey['SettingHourWidthPct'].set(100); c.byKey['SettingMinuteWidthPct'].set(100);
-  c.byKey['SettingHourLengthPct'].set(100); c.byKey['SettingMinuteLengthPct'].set(100);
   assert.strictEqual(sel.value, 'custom');
   assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, true);
 });
 
-test('hand size: collapsed section hides everything; preset values reach the live message', () => {
+test('hand presets: a length preset sets only the length pair; Custom shows just that pair', () => {
   const c = render([]);
-  c.byId['hand-preset'].set('custom');
+  openSectionFor(c, 'SettingHourLengthPct');
+  const sel = c.byId['hand-length-preset'];
+  sel.set('longhour');
+  assert.deepStrictEqual(vals(c, L_KEYS), [130, 100]);
+  assert.deepStrictEqual(vals(c, W_KEYS), [100, 100]);
+  sel.set('custom');
+  L_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
+  W_KEYS.forEach((k) => assert.strictEqual(c.byKey[k].shown, false, k));
+  assert.strictEqual(c.byId['hand-length-note'].shown, true);
+  assert.strictEqual(c.byId['hand-width-note'].shown, false);
+  c.byKey['SettingHourLengthPct'].set(100); c.byKey['SettingMinuteLengthPct'].set(100);
+  assert.strictEqual(sel.value, 'custom');
+});
+
+test('hand presets: independent selects, collapsed section hides all, values reach the live message', () => {
+  const c = render([]);
+  c.byId['hand-width-preset'].set('custom');
+  c.byId['hand-length-preset'].set('custom');
   assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, false, 'section collapsed');
   openSectionFor(c, 'SettingHourWidthPct');
-  assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, true);
-  c.byId['hand-preset'].set('fine');
-  assert.strictEqual(c.byKey['SettingHourWidthPct'].value, 40);
+  W_KEYS.concat(L_KEYS).forEach((k) => assert.strictEqual(c.byKey[k].shown, true, k));
+  c.byId['hand-width-preset'].set('thin');
+  assert.strictEqual(c.byKey['SettingHourWidthPct'].shown, false);
+  assert.strictEqual(c.byKey['SettingHourLengthPct'].shown, true, 'length select unaffected');
+  assert.strictEqual(c.byId['hand-length-preset'].value, 'custom');
   assert.strictEqual(c.serialize().SettingMinuteWidthPct.value, 30);
 });
 
-test('hand size: a preset with a shortened minute hand turns the off-screen toggle off; derive needs it off', () => {
+test('hand presets: Tiny and Short turn the off-screen toggle off; Long hour does not; derive needs it off', () => {
   const c = render([]);
   assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, true);
-  c.byId['hand-preset'].set('tiny');
-  assert.deepStrictEqual(handVals(c), [50, 45, 45, 45]);
+  c.byId['hand-length-preset'].set('longhour');
+  assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, true);
+  c.byId['hand-width-preset'].set('extrabold');
+  assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, true, 'width never touches it');
+  c.byId['hand-length-preset'].set('short');
+  assert.deepStrictEqual(vals(c, L_KEYS), [70, 80]);
   assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, false);
   assert.strictEqual(c.byKey['SettingMinuteLengthPct'].disabled, false);
-  const on = makeClay([]);
-  HAND_KEYS.forEach((k, j) => { on.byKey[k].value = [50, 45, 45, 45][j]; });
-  clayConfigCustom.call(on, {}); on._handlers.AFTER_BUILD();
-  assert.strictEqual(on.byId['hand-preset'].value, 'custom', 'toggle still on: length would be ignored');
-  on.byKey['SettingMinuteOffscreen'].value = false;
-  const off = makeClay([]);
-  HAND_KEYS.forEach((k, j) => { off.byKey[k].value = [50, 45, 45, 45][j]; });
-  off.byKey['SettingMinuteOffscreen'].value = false;
-  clayConfigCustom.call(off, {}); off._handlers.AFTER_BUILD();
-  assert.strictEqual(off.byId['hand-preset'].value, 'tiny');
+  c.byKey['SettingMinuteOffscreen'].value = true;
+  c.byId['hand-length-preset'].set('tiny');
+  assert.deepStrictEqual(vals(c, L_KEYS), [45, 45]);
+  assert.strictEqual(c.byKey['SettingMinuteOffscreen'].value, false);
+  const on = fresh({ SettingHourLengthPct: 45, SettingMinuteLengthPct: 45 });
+  assert.strictEqual(on.byId['hand-length-preset'].value, 'custom', 'toggle still on: length would be ignored');
+  const off = fresh({ SettingHourLengthPct: 45, SettingMinuteLengthPct: 45, SettingMinuteOffscreen: false });
+  assert.strictEqual(off.byId['hand-length-preset'].value, 'tiny');
 });

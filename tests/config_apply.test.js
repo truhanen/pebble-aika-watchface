@@ -130,7 +130,7 @@ test('ready after a 1.x upgrade: the migrated lists are pushed to the watch at o
   // weather temperature + condition icon (slot 0), an Empty slot (the electricity price), steps; then the migrated
   // battery (<= 10 %, Only on alarm) and Bluetooth (= Off, Only on alarm) rows of the old defaults (docs/widget_contract.md)
   assert.deepStrictEqual(msg.SettingWidgetList, [144, 31, 0, 31, 10, 31, 2, 0x80 | 31, 38, 0x80 | 31]);
-  assert.deepStrictEqual(msg.WidgetAlarms, [1, 3, (1 << 5) | 4, 10000 & 255, 10000 >> 8, 0, 0, 1, 4, (2 << 5) | 4, 0, 0, 0, 0]);
+  assert.deepStrictEqual(msg.WidgetAlarms, [1, 3, (1 << 5) | 4, 10000 & 255, 10000 >> 8, 0, 0, 0, 1, 4, (2 << 5) | 4, 0, 0, 0, 0, 0]);
   assert.strictEqual(msg.SettingAlarmBgColor, 0xFF0000);
   assert.strictEqual(msg.SettingAlarmFgColor, 0xFFFFFF);
   assert.deepStrictEqual(msg.SettingRightWidgetList, [0, 31]);
@@ -156,7 +156,7 @@ test('ready on a fresh install or an up-to-date config sends nothing', () => {
   const fresh = loadIndex({});
   fresh.handlers.ready({ ready: true });
   assert.strictEqual(fresh.sent.length, 1);
-  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 7, (2 << 5) | 4, 0, 0, 0, 0]);
+  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 7, (2 << 5) | 4, 0, 0, 0, 0, 0]);
   assert.strictEqual(fresh.ls.alarms_migrated, '1');
   const freshAgain = loadIndex(fresh.ls);
   freshAgain.handlers.ready({ ready: true });
@@ -171,7 +171,7 @@ test('ready re-pushes the lists + alarms once after the placement bits changed (
   const p = loadIndex({ alarms_migrated: '1', 'clay-settings': JSON.stringify(clay) });
   p.handlers.ready({ ready: true });
   assert.strictEqual(p.sent.length, 1);
-  assert.deepStrictEqual(p.sent[0].msg.WidgetAlarms, [1, 1, (2 << 5) | 16, 0, 0, 0, 0]);
+  assert.deepStrictEqual(p.sent[0].msg.WidgetAlarms, [1, 1, (2 << 5) | 16, 0, 0, 0, 0, 0]);
   assert.strictEqual(p.ls.alarm_place_pushed, '1');
   const again = loadIndex(p.ls);
   again.handlers.ready({ ready: true });

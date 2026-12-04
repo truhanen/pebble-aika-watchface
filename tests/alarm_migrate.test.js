@@ -102,7 +102,7 @@ test('alarm migration: the user\'s own rows keep their order (only inserted arou
 test('alarm migration: every created alarm yields a record of the WidgetAlarms payload; every row is Only on alarm', () => {
   const { s } = run({ SettingBatteryWarnPct: '20', SettingBtWarnBorder: true });
   const payload = widgetAlarmsToPayload([s.WidgetListCenter, s.WidgetList, s.WidgetListRight]);
-  assert.strictEqual(payload.length, 3 * 7);
+  assert.strictEqual(payload.length, 3 * 8);
   s.WidgetList.filter((e) => e.alarm).forEach((e) => { assert.strictEqual(e.alarm.place, 'blank'); assert.ok(!('replace' in e.alarm)); });
 });
 

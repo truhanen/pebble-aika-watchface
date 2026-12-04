@@ -230,8 +230,11 @@ const config = [
         '<b>Blank until alarm</b> (it keeps its place and space, blank until the alarm is on, so nothing moves); ' +
         '<b>Hidden until alarm</b> (no space until the alarm is on, then the column re-flows); or ' +
         '<b>Replaces above on alarm</b> (shown in the slot of the widget above while the alarm is on; ' +
-        'several replacers rotate each minute). A row with an alarm shows ⚠ and its condition at the ' +
-        'end of its label. Rotating groups and their members have no alarms.<br><br>' +
+        'several replacers rotate each minute). <b>Clear after</b> (Never, or 1 to 240 minutes) clears an alarm ' +
+        'that has been active that long: it then counts as off (no border, highlight or replacing; ' +
+        'Blank and Hidden widgets go blank or hidden again) and stays cleared while the condition keeps holding. ' +
+        'Once the condition is false and becomes true again, the alarm fires again, with its vibration. A row with an alarm shows ⚠ and its condition at the ' +
+        'end of its label (⏱ and the clear time when set). Rotating groups and their members have no alarms.<br><br>' +
         '<b>Header.</b> A widget (not a rotating group) can show a small line of text above its ' +
         'value: pick one dropdown item, <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Instance</b> ' +
         'or <b>Reading</b>, or one of the widget\'s readings (its live value, e.g. <b>Instance count</b>, ' +

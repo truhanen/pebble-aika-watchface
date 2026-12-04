@@ -23,7 +23,7 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
-import { ALARM_OPS, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader } from './config_widget_dialog';
+import { ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader } from './config_widget_dialog';
 import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
@@ -226,13 +226,14 @@ export function widgetListToPayload(list: any): number[] {
   return out;
 }
 
-// The WidgetAlarms bytes (docs/widget_contract.md; src/c/alarm_list.c): 7 bytes per alarmed plain
+// The WidgetAlarms bytes (docs/widget_contract.md; src/c/alarm_list.c): 8 bytes per alarmed plain
 // row: list (0 centre, 1 left, 2 right), slot index in the SANITIZED payload of that list, (op << 5) |
-// signals, int32 threshold in milli-units, little-endian. `lists` = the three lists in that order
+// signals, int32 threshold in milli-units, little-endian, clear-after minutes 0..240 (0 = never). `lists` = the three lists in that order
 // (after the plugin slot allocation, as for widgetListToPayload). Rotating groups carry no alarm.
 // Placement = bits 2 and 4: none Always, 4 Blank, 16 Hidden, 20 Replace.
 const SIG_BORDER = 1, SIG_VIBE = 2, SIG_HIGHLIGHT = 8, PLACE_BITS: any = { blank: 4, hidden: 16, replace: 20 };
 const MAX_ALARM_RECORDS = 48;
+function cleanClear(v: any): number { return (typeof v === 'number' && v >= 1) ? Math.min(ALARM_CLEAR_MAX, Math.round(v)) : 0; }
 export function widgetAlarmsToPayload(lists: any[]): number[] {
   const out: number[] = [];
   for (let l = 0; l < 3 && l < lists.length; l++) {
@@ -241,7 +242,7 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
       const slot = slots[s];
       if (slot.group && slot.members.length >= 2) { continue; }
       const a = slot.members[0].alarm;
-      if (!a || out.length >= MAX_ALARM_RECORDS * 7) { continue; }
+      if (!a || out.length >= MAX_ALARM_RECORDS * 8) { continue; }
       let sig = 0;
       if (a.border) { sig |= SIG_BORDER; }
       if (a.vibe) { sig |= SIG_VIBE; }
@@ -252,7 +253,8 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
       let milli = Math.round(a.value * 1000);
       if (milli > 2147483647) { milli = 2147483647; } else if (milli < -2147483648) { milli = -2147483648; }
       const u = milli >>> 0;
-      out.push(l, s, (ALARM_OPS.indexOf(a.op) << 5) | sig, u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF);
+      out.push(l, s, (ALARM_OPS.indexOf(a.op) << 5) | sig, u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF,
+        cleanClear(a.clear));
     }
   }
   return out;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuukka Ruhanen
 #include "alarms.h"
+#include "alarm_clear.h"
 #include "widgets.h"
 #include "settings.h"
 #include "test_hooks.h"
@@ -12,7 +13,18 @@ static uint8_t s_raw[RAW_MAX];
 static int s_raw_len;
 static AlarmRec s_rec[ALARM_MAX_RECORDS];
 static uint8_t s_id[ALARM_MAX_RECORDS];        // the row's widget id
-static bool s_active[ALARM_MAX_RECORDS];
+static bool s_active[ALARM_MAX_RECORDS];       // active AND not cleared: what every signal reads
+static AlarmClearState s_cs[ALARM_MAX_RECORDS];   // since / cleared (alarm_clear.h)
+static bool s_state_dirty;                     // s_cs changed: persist ALARM_STATE_PERSIST_KEY
+
+/* The clear state persisted for the alarms with a clear time (a watchface restart is every app switch):
+   entries {list, slot, check, cleared, since u32 LE} (ALARM_STATE_BYTES each, at most 32 so the blob stays
+   within a persist item). Loaded at start, matched against the first sanitize by list + slot + check
+   (AlarmClear_check of op, threshold, clear time), then dropped from RAM. */
+#define ALARM_STATE_BYTES 8
+#define ALARM_STATE_MAX   32
+static uint8_t s_pers[ALARM_STATE_MAX * ALARM_STATE_BYTES];
+static int s_pers_n;
 static bool s_seeded[ALARM_MAX_RECORDS];       // evaluated once: a rising edge is real from here on
 static int s_count;
 static bool s_ready;                           // s_rec follows the current lists
@@ -24,18 +36,35 @@ static bool s_ready;                           // s_rec follows the current list
 // nothing to add there and there is no default battery alarm.
 #define DEFAULT_ALARM_LEFT_SLOT 7
 static const uint8_t DEFAULT_ALARMS[ALARM_RECORD_BYTES] = {
-  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_PLACE_BLANK, 0, 0, 0, 0
+  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_PLACE_BLANK, 0, 0, 0, 0, 0
 };
 
 void Alarms_init(void) {
   s_raw_len = 0;
   s_count = 0;
   s_ready = false;
+  s_pers_n = 0;
+  s_state_dirty = false;
   if (persist_exists(ALARMS_PERSIST_KEY)) {
     int n = persist_get_size(ALARMS_PERSIST_KEY);
     if (n > RAW_MAX) { n = RAW_MAX; }
     s_raw_len = persist_read_data(ALARMS_PERSIST_KEY, s_raw, n);
     if (s_raw_len < 0) { s_raw_len = 0; }
+    s_raw_len -= s_raw_len % ALARM_RECORD_BYTES;
+  } else if (persist_exists(ALARMS_V1_PERSIST_KEY)) {
+    // 7-byte records of the earlier build: widen to 8 bytes (clear after = Never), move to the new key.
+    uint8_t old[ALARM_MAX_RECORDS * ALARM_RECORD_BYTES_V1];
+    int n = persist_get_size(ALARMS_V1_PERSIST_KEY);
+    if (n > (int)sizeof old) { n = sizeof old; }
+    n = persist_read_data(ALARMS_V1_PERSIST_KEY, old, n);
+    for (int off = 0; n > 0 && off + ALARM_RECORD_BYTES_V1 <= n && s_raw_len + ALARM_RECORD_BYTES <= RAW_MAX;
+         off += ALARM_RECORD_BYTES_V1) {
+      memcpy(s_raw + s_raw_len, old + off, ALARM_RECORD_BYTES_V1);
+      s_raw[s_raw_len + ALARM_RECORD_BYTES_V1] = 0;
+      s_raw_len += ALARM_RECORD_BYTES;
+    }
+    if (s_raw_len > 0) { persist_write_data(ALARMS_PERSIST_KEY, s_raw, s_raw_len); }
+    persist_delete(ALARMS_V1_PERSIST_KEY);
   } else if (!persist_exists(SETTINGS_PERSIST_KEY)) {
     // A fresh install: the default lists come with their default alarms, persisted now because the
     // settings blob (which ends this test at the next start) is saved at exit. Anything else with no
@@ -44,6 +73,32 @@ void Alarms_init(void) {
     s_raw_len = sizeof DEFAULT_ALARMS;
     persist_write_data(ALARMS_PERSIST_KEY, s_raw, s_raw_len);
   }
+  if (persist_exists(ALARM_STATE_PERSIST_KEY)) {
+    int n = persist_get_size(ALARM_STATE_PERSIST_KEY);
+    if (n > (int)sizeof s_pers) { n = sizeof s_pers; }
+    n = persist_read_data(ALARM_STATE_PERSIST_KEY, s_pers, n);
+    s_pers_n = n > 0 ? n / ALARM_STATE_BYTES : 0;
+  }
+}
+
+static void persist_state(void) {
+  uint8_t buf[ALARM_STATE_MAX * ALARM_STATE_BYTES];
+  int n = 0;
+  for (int i = 0; i < s_count && n < ALARM_STATE_MAX; i++) {
+    if (s_rec[i].clear_min == 0 || s_cs[i].since == 0) { continue; }
+    uint8_t *e = buf + n * ALARM_STATE_BYTES;
+    e[0] = s_rec[i].list;
+    e[1] = s_rec[i].slot;
+    e[2] = AlarmClear_check(s_rec[i].op, s_rec[i].threshold_milli, s_rec[i].clear_min);
+    e[3] = s_cs[i].cleared ? 1 : 0;
+    e[4] = (uint8_t)s_cs[i].since;
+    e[5] = (uint8_t)(s_cs[i].since >> 8);
+    e[6] = (uint8_t)(s_cs[i].since >> 16);
+    e[7] = (uint8_t)(s_cs[i].since >> 24);
+    n++;
+  }
+  if (n > 0) { persist_write_data(ALARM_STATE_PERSIST_KEY, buf, n * ALARM_STATE_BYTES); }
+  else if (persist_exists(ALARM_STATE_PERSIST_KEY)) { persist_delete(ALARM_STATE_PERSIST_KEY); }
 }
 
 void Alarms_set(const uint8_t *bytes, int len) {
@@ -63,16 +118,34 @@ void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int 
   n = AlarmList_sanitize(fresh, n, lists, counts, Widgets_isAlarmable);
   bool same = s_ready && n == s_count;
   bool active[ALARM_MAX_RECORDS], seeded[ALARM_MAX_RECORDS];
+  AlarmClearState cs[ALARM_MAX_RECORDS];
   for (int i = 0; i < n; i++) {
     active[i] = false;
     seeded[i] = false;
+    cs[i].since = 0;
+    cs[i].cleared = false;
+    bool carried = false;
     // carry the state of a record that is the same alarm as before
     for (int k = 0; k < s_count; k++) {
       if (s_rec[k].list == fresh[i].list && s_rec[k].slot == fresh[i].slot && s_rec[k].op == fresh[i].op
-          && s_rec[k].signals == fresh[i].signals && s_rec[k].threshold_milli == fresh[i].threshold_milli) {
+          && s_rec[k].signals == fresh[i].signals && s_rec[k].threshold_milli == fresh[i].threshold_milli
+          && s_rec[k].clear_min == fresh[i].clear_min) {
         active[i] = s_active[k];
         seeded[i] = s_seeded[k];
+        cs[i] = s_cs[k];
+        carried = true;
         break;
+      }
+    }
+    if (!carried && fresh[i].clear_min > 0) {      // after a restart: the persisted clear state
+      uint8_t chk = AlarmClear_check(fresh[i].op, fresh[i].threshold_milli, fresh[i].clear_min);
+      for (int k = 0; k < s_pers_n; k++) {
+        const uint8_t *e = s_pers + k * ALARM_STATE_BYTES;
+        if (e[0] == fresh[i].list && e[1] == fresh[i].slot && e[2] == chk) {
+          cs[i].cleared = e[3] != 0;
+          cs[i].since = (uint32_t)e[4] | ((uint32_t)e[5] << 8) | ((uint32_t)e[6] << 16) | ((uint32_t)e[7] << 24);
+          break;
+        }
       }
     }
   }
@@ -80,24 +153,35 @@ void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int 
   memcpy(s_rec, fresh, (size_t)n * sizeof(AlarmRec));
   memcpy(s_active, active, (size_t)n * sizeof(bool));
   memcpy(s_seeded, seeded, (size_t)n * sizeof(bool));
+  memcpy(s_cs, cs, (size_t)n * sizeof(AlarmClearState));
   for (int i = 0; i < n; i++) {
     const WidgetSlot *sl = &lists[s_rec[i].list][s_rec[i].slot];
     s_id[i] = sl->members[0];
   }
   s_count = n;
   s_ready = true;
+  s_pers_n = 0;                  // consumed (a later change must not match a stale entry)
+  s_state_dirty = true;          // the records changed: re-persist which states are kept
 }
 
 void Alarms_evaluate(void) {
   if (!s_ready) { return; }
   bool rising = false;
+  uint32_t now = (uint32_t)time(NULL);
   for (int i = 0; i < s_count; i++) {
     int32_t v = 0;
     bool has = Widgets_alarmValue(s_id[i], &v);
-    bool a = AlarmCalc_active(s_rec[i].op, s_rec[i].threshold_milli, has, v);
-    if (a && !s_active[i] && s_seeded[i] && (s_rec[i].signals & ALARM_SIG_VIBE)) { rising = true; }
+    bool cond = AlarmCalc_active(s_rec[i].op, s_rec[i].threshold_milli, has, v);
+    bool edge = false, changed = false;
+    bool a = AlarmClear_step(&s_cs[i], cond, s_rec[i].clear_min, now, &edge, &changed);
+    if (changed && s_rec[i].clear_min > 0) { s_state_dirty = true; }
+    if (edge && s_seeded[i] && (s_rec[i].signals & ALARM_SIG_VIBE)) { rising = true; }
     s_active[i] = a;
     s_seeded[i] = true;
+  }
+  if (s_state_dirty) {
+    s_state_dirty = false;
+    persist_state();
   }
   if (rising && !quiet_time_is_active()) {
     static uint32_t const segments[] = { 200, 100, 100, 100, 500 };

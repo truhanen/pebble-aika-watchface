@@ -17,6 +17,7 @@ int AlarmList_parse(const uint8_t *bytes, int len, AlarmRec *out, int max) {
     out[n].op = op;
     out[n].signals = sig;
     out[n].threshold_milli = (int32_t)u;
+    out[n].clear_min = r[7] > 240 ? 240 : r[7];
     n++;
   }
   return n;
@@ -33,6 +34,7 @@ int AlarmList_encode(const AlarmRec *recs, int count, uint8_t *out) {
     out[off + 4] = (uint8_t)(u >> 8);
     out[off + 5] = (uint8_t)(u >> 16);
     out[off + 6] = (uint8_t)(u >> 24);
+    out[off + 7] = recs[i].clear_min > 240 ? 240 : recs[i].clear_min;
   }
   return off;
 }

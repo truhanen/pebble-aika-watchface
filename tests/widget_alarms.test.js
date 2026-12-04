@@ -68,7 +68,7 @@ test('dialog: a battery row: condition chips, number + unit, signals, Show; Done
   assert.deepStrictEqual(d.on('aop'), ['None']);
   assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop'], 'hidden while the condition is none');
   d.tap('aop', '≤');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'arep']);
+  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'arep', 'aclear']);
   assert.strictEqual(d.overlay.querySelector('.wd-unit').textContent, '%');
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val').getAttribute('inputmode'), 'decimal');
   assert.deepStrictEqual(d.chips('asig'), ['Border', 'Vibrate', 'Highlight']);
@@ -127,7 +127,7 @@ test('dialog: units per native reading', () => {
 test('dialog: a boolean (Bluetooth 38) gets On / Off chips instead of the number', () => {
   const { m, d } = open([w(38)]);
   d.tap('aop', '=');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'abool', 'asig', 'arep']);
+  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'abool', 'asig', 'arep', 'aclear']);
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val'), null);
   assert.deepStrictEqual(d.chips('abool'), ['Off', 'On']);
   assert.deepStrictEqual(d.on('abool'), ['Off'], 'Off (0) is the default');
@@ -230,22 +230,45 @@ function parseSlots(p) {
 }
 function records(bytes) {
   const out = [];
-  for (let i = 0; i < bytes.length; i += 7) {
+  for (let i = 0; i < bytes.length; i += 8) {
     const milli = (bytes[i + 3] | (bytes[i + 4] << 8) | (bytes[i + 5] << 16) | (bytes[i + 6] << 24));
     out.push({ list: bytes[i], slot: bytes[i + 1], op: bytes[i + 2] >> 5, sig: bytes[i + 2] & 31, milli });
   }
   return out;
 }
 
-test('widgetAlarmsToPayload: 7-byte records, op / signal bits, milli-units little-endian', () => {
+test('widgetAlarmsToPayload: 8-byte records, op / signal bits, milli-units little-endian', () => {
   const b = widgetAlarmsToPayload([[w(2, 31, { op: 'le', value: 10, border: true, vibe: true, highlight: true, place: 'blank' })], [], []]);
-  assert.deepStrictEqual(b, [0, 0, (1 << 5) | 1 | 2 | 4 | 8, 0x10, 0x27, 0, 0]);   // 10000 = 0x2710
+  assert.deepStrictEqual(b, [0, 0, (1 << 5) | 1 | 2 | 4 | 8, 0x10, 0x27, 0, 0, 0]);   // 10000 = 0x2710; clear 0 = Never
   const e = widgetAlarmsToPayload([[], [w(22, 31, { op: 'lt', value: 1.5, place: 'blank' })], [w(38, 31, { op: 'eq', value: 0, vibe: true })]]);
   assert.deepStrictEqual(records(e), [{ list: 1, slot: 0, op: 0, sig: 4, milli: 1500 }, { list: 2, slot: 0, op: 2, sig: 2, milli: 0 }]);
   const neg = records(widgetAlarmsToPayload([[w(12, 31, { op: 'gt', value: -2.5, border: true })], [], []]));
   assert.deepStrictEqual(neg, [{ list: 0, slot: 0, op: 4, sig: 1, milli: -2500 }]);
   const ops = ['lt', 'le', 'eq', 'ge', 'gt'].map((op) => records(widgetAlarmsToPayload([[w(10, 31, { op, value: 1, vibe: true })], [], []]))[0].op);
   assert.deepStrictEqual(ops, [0, 1, 2, 3, 4]);
+});
+
+test('clear after: wire byte, cleaner, dialog dropdown, apply, summary', () => {
+  const al = { op: 'le', value: 10, vibe: true };
+  assert.deepStrictEqual(widgetAlarmsToPayload([[w(2, 31, { ...al, clear: 10 })], [], []]).slice(7), [10]);
+  assert.strictEqual(widgetAlarmsToPayload([[w(2, 31, { ...al, clear: 999 })], [], []])[7], 240, 'clamped');
+  assert.strictEqual(widgetAlarmsToPayload([[w(2, 31, al)], [], []])[7], 0, 'absent = Never');
+  assert.strictEqual(dlg.cleanAlarm({ ...al, clear: 5 }, 'n').clear, 5);
+  assert.strictEqual(dlg.cleanAlarm({ ...al, clear: 0 }, 'n').clear, undefined);
+  assert.strictEqual(dlg.cleanAlarm({ ...al, clear: 'x' }, 'n').clear, undefined);
+  assert.strictEqual(dlg.cleanAlarm({ ...al, clear: 1000 }, 'n').clear, 240);
+  assert.strictEqual(dlg.alarmSummary(w(2, 31, { ...al, clear: 10 })), '⚠≤10 ⏱10m');
+  assert.strictEqual(dlg.alarmSummary(w(2, 31, { ...al, clear: 120 })), '⚠≤10 ⏱2h');
+  const row = w(2, 31, al);
+  const dd = (r) => dlg.alarmRows(r, '10').find((x) => x.key === 'aclear');
+  assert.strictEqual(dd(row).kind, 'dropdown');
+  assert.deepStrictEqual(dd(row).options.map((o) => o.value), ['0', '1', '2', '5', '10', '15', '30', '60', '120', '240']);
+  assert.ok(dd(row).options[0].on && dd(row).options[0].label === 'Never');
+  const r2 = dlg.applyDetail(row, 'aclear', '15', null);
+  assert.strictEqual(r2.alarm.clear, 15);
+  assert.ok(dd(r2).options.find((o) => o.value === '15').on);
+  assert.strictEqual(dlg.applyDetail(r2, 'aclear', '0', null).alarm.clear, undefined);
+  assert.strictEqual(dd(w(2, 31, { ...al, clear: 7 })).options.find((o) => o.value === '7').on, true, 'odd stored value listed');
 });
 
 test('widgetAlarmsToPayload: the value is rounded to milli-units and clamped to int32', () => {
@@ -289,7 +312,7 @@ test('widgetAlarmsToPayload: rows past the 64-byte list cap have no record (the 
 
 test('widgetAlarmsToPayload: at most 48 records (3 lists x 16 slots)', () => {
   const list = []; for (let i = 0; i < 16; i++) { list.push(w(2, 31, { op: 'le', value: 1, vibe: true })); }
-  assert.strictEqual(widgetAlarmsToPayload([list, list, list]).length, 48 * 7);
+  assert.strictEqual(widgetAlarmsToPayload([list, list, list]).length, 48 * 8);
 });
 
 test('applyWidgetLists: WidgetAlarms follows the allocation (plugin rows keep their alarm via the new id); none = no key', () => {

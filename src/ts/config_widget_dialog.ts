@@ -17,8 +17,8 @@
                                stat?: {fn, hours} (shape 's'), fmt?: {dp?, trim?} (shape 'n' / 's'), instanceIdx? (position of instanceId),
                                iconProperty?, label? }, ident, font }
    A plain row (not a rotating group or member) of an alarmable reading may also carry
-     alarm { op: 'lt'|'le'|'eq'|'ge'|'gt', value: number, border?: true, vibe?: true, highlight?: true,
-             place?: 'blank'|'hidden'|'replace' }   (place: absent = Always; 'blank' = keeps its slot, blank until the alarm is on; 'hidden' = no space until the alarm is on; 'replace' = drawn in the slot of the widget above while the alarm is on; value in the reading's displayed unit; booleans 1 = On / 0 = Off)
+     alarm { op: 'lt'|'le'|'eq'|'ge'|'gt', value: number, border?: true, vibe?: true, highlight?: true, clear?: 1..240,
+             place?: 'blank'|'hidden'|'replace', sig2?: { border?: true, vibe?: true, highlight?: true, clear?: 1..240 } }   (border / vibe / highlight / clear = Signal 1, sig2 = Signal 2)   (place: absent = Always; 'blank' = keeps its slot, blank until the alarm is on; 'hidden' = no space until the alarm is on; 'replace' = drawn in the slot of the widget above while the alarm is on; value in the reading's displayed unit; booleans 1 = On / 0 = Off)
    `sel.label` is a snapshot of the row summary ("WEATHER Temperature · Jyväskylä") so a row
    renders without the plugin catalogue. Catalogue = plugins_catalog.ts v2. */
 
@@ -1154,35 +1154,52 @@ export function parseAlarmValue(text: any): number | null {
   const v = parseFloat(t);
   return (isNaN(v) || Math.abs(v) > ALARM_MILLI_MAX) ? null : v;
 }
-// A clean alarm {op, value, border?, vibe?, highlight?, place?}, or null: no valid op / number (a
-// boolean: 0 or 1) or no signal. `kind` as alarmKind; '' (not alarmable) gives null.
+// The signal fields of one signal set: border / vibe / highlight true, and clear (minutes 1..240) only when the
+// set has a signal (a clear time of a set without signals does nothing). Returns {} when it has none.
+function cleanSignalSet(raw: any): any {
+  const out: any = {};
+  if (!raw || typeof raw !== 'object') { return out; }
+  if (raw.border === true) { out.border = true; }
+  if (raw.vibe === true) { out.vibe = true; }
+  if (raw.highlight === true) { out.highlight = true; }
+  if ((out.border || out.vibe || out.highlight) && typeof raw.clear === 'number' && !isNaN(raw.clear) && raw.clear >= 1) {
+    out.clear = Math.min(ALARM_CLEAR_MAX, Math.round(raw.clear));
+  }
+  return out;
+}
+export function hasSignals(set: any): boolean { return !!(set && (set.border || set.vibe || set.highlight)); }
+// A clean alarm {op, value, border?, vibe?, highlight?, clear?, place?, sig2?}, or null: no valid op / number (a
+// boolean: 0 or 1) or no signal at all. Signal 1 is the top-level border / vibe / highlight / clear (the shape of
+// every alarm saved before there were two signal sets, so those need no conversion); Signal 2 is
+// sig2: {border?, vibe?, highlight?, clear?}, absent while it has no signal. `kind` as alarmKind; '' (not
+// alarmable) gives null.
 export function cleanAlarm(raw: any, kind: string): any {
   if (kind === '' || !raw || typeof raw !== 'object' || ALARM_OPS.indexOf(raw.op) === -1) { return null; }
   const v = raw.value;
   if (typeof v !== 'number' || isNaN(v) || Math.abs(v) > ALARM_MILLI_MAX) { return null; }
   if (kind === 'b' && v !== 0 && v !== 1) { return null; }
   const out: any = { op: raw.op, value: v };
-  if (raw.border === true) { out.border = true; }
-  if (raw.vibe === true) { out.vibe = true; }
-  if (raw.highlight === true) { out.highlight = true; }
+  Object.assign(out, cleanSignalSet(raw));
   // place: 'blank' | 'hidden' | 'replace' (absent = Always). Migration: the earlier show: 'alarm' and the retired
   // replace: 'empty' | 'widget' read as place 'blank' (the old fields are dropped); idempotent.
   if (raw.place === 'blank' || raw.place === 'hidden' || raw.place === 'replace') { out.place = raw.place; }
   else if (raw.show === 'alarm' || raw.replace === 'widget' || raw.replace === 'empty') { out.place = 'blank'; }
-  // clear: minutes 1..240 after which an alarm that has been continuously active clears (absent = Never).
-  if (typeof raw.clear === 'number' && !isNaN(raw.clear) && raw.clear >= 1) { out.clear = Math.min(ALARM_CLEAR_MAX, Math.round(raw.clear)); }
-  return (out.border || out.vibe || out.highlight || out.place) ? out : null;
+  const s2 = cleanSignalSet(raw.sig2);
+  if (hasSignals(s2)) { out.sig2 = s2; }
+  return (out.border || out.vibe || out.highlight || out.place || out.sig2) ? out : null;
 }
 // "10m", "2h" (whole hours from 60 minutes) of a clear time.
 export function clearLabel(min: number): string {
   return min >= 60 && min % 60 === 0 ? (min / 60) + 'h' : min + 'm';
 }
-// The compact marker of a row summary: "⚠≤10", a boolean "⚠=Off", with a clear time "⚠≤10 ⏱10m"; '' without a (complete) alarm.
+// The compact marker of a row summary: "⚠≤10", a boolean "⚠=Off", with a clear time "⚠≤10 ⏱10m"; with a Signal 2
+// the clear times of both sets, "⚠≤10 ⏱10m/—" (— = Never); '' without a (complete) alarm.
 export function alarmSummary(e: any): string {
   const a = e ? cleanAlarm(e.alarm, alarmKind(e)) : null;
   if (!a) { return ''; }
   return '⚠' + ALARM_OP_GLYPH[a.op] + (alarmKind(e) === 'b' ? (a.value === 1 ? 'On' : 'Off') : String(a.value)) +
-    (a.clear ? ' ⏱' + clearLabel(a.clear) : '');
+    (a.sig2 ? ' ⏱' + (a.clear ? clearLabel(a.clear) : '—') + '/' + (a.sig2.clear ? clearLabel(a.sig2.clear) : '—')
+      : (a.clear ? ' ⏱' + clearLabel(a.clear) : ''));
 }
 // Why the dialog's alarm is not complete yet ('' = fine or none): Done stays disabled.
 export function alarmInvalid(row: any): string {
@@ -1196,6 +1213,20 @@ const PLACE_HINTS: any = {
   hidden: 'Takes no space until the alarm is on; the column re-flows.',
   replace: 'Shown in the slot of the widget above while the alarm is on; several rotate each minute.'
 };
+// One signal set of the Alarm block: its chips (Border, Vibrate, Highlight) and, once it has a signal, its Clear
+// after dropdown (Never, or the minutes after which the set, continuously active, clears; a stored value outside
+// the presets is listed too, so the dropdown always shows the current choice).
+function alarmSignalRows(out: any[], set: any, sigKey: string, clearKey: string, label: string): void {
+  out.push(chipRow(sigKey, label, 'alarm', [chip('border', 'Border', !!set.border), chip('vibe', 'Vibrate', !!set.vibe),
+    chip('highlight', 'Highlight', !!set.highlight)]));
+  if (!hasSignals(set)) { return; }
+  const cur = (typeof set.clear === 'number' && set.clear >= 1) ? set.clear : 0;
+  const choices = ALARM_CLEAR_CHOICES.slice();
+  if (cur && choices.indexOf(cur) === -1) { choices.push(cur); choices.sort(function (x, y) { return x - y; }); }
+  const co: any[] = [chip('0', 'Never', !cur)];
+  for (let i = 0; i < choices.length; i++) { co.push(chip(String(choices[i]), clearLabel(choices[i]).replace(/m$/, ' min').replace(/h$/, ' h'), cur === choices[i])); }
+  out.push(dropdownRow(clearKey, 'Clear after', 'alarm', co));
+}
 // The Alarm block of the dialog (only for an alarmable reading on a plain row). `text` = the number field.
 export function alarmRows(row: any, text: string): any[] {
   const out: any[] = [];
@@ -1211,24 +1242,20 @@ export function alarmRows(row: any, text: string): any[] {
   } else {
     out.push({ key: 'aval', label: 'Value', group: 'alarm', kind: 'chips', input: true, unit: alarmUnit(row), text: text, chips: [] });
   }
-  out.push(chipRow('asig', 'Signal', 'alarm', [chip('border', 'Border', !!a.border), chip('vibe', 'Vibrate', !!a.vibe),
-    chip('highlight', 'Highlight', !!a.highlight)]));
-  const rep = chipRow('arep', 'Placement', 'alarm', [chip('', 'Always', !a.place), chip('blank', 'Blank until alarm', a.place === 'blank'),
-    chip('hidden', 'Hidden until alarm', a.place === 'hidden'), chip('replace', 'Replaces above on alarm', a.place === 'replace')]);
+  const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm'], ['replace', 'Replaces above on alarm']];
+  const pl: any[] = [];
+  for (let i = 0; i < placeChoices.length; i++) { pl.push(chip(placeChoices[i][0], placeChoices[i][1], (a.place || '') === placeChoices[i][0])); }
+  const rep = dropdownRow('arep', 'Placement', 'alarm', pl);
   rep.hint = PLACE_HINTS[a.place] || '';
   out.push(rep);
-  // Clear after: Never, or the minutes after which a continuously active alarm clears (a stored value outside the
-  // presets is listed too, so the dropdown always shows the current choice).
-  const cur = (typeof a.clear === 'number' && a.clear >= 1) ? a.clear : 0;
-  const choices = ALARM_CLEAR_CHOICES.slice();
-  if (cur && choices.indexOf(cur) === -1) { choices.push(cur); choices.sort(function (x, y) { return x - y; }); }
-  const co: any[] = [chip('0', 'Never', !cur)];
-  for (let i = 0; i < choices.length; i++) { co.push(chip(String(choices[i]), clearLabel(choices[i]).replace(/m$/, ' min').replace(/h$/, ' h'), cur === choices[i])); }
-  out.push(dropdownRow('aclear', 'Clear after', 'alarm', co));
+  alarmSignalRows(out, a, 'asig', 'aclear', 'Signal 1');
+  alarmSignalRows(out, a.sig2 || {}, 'asig2', 'aclear2', 'Signal 2');
   return out;
 }
-// The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' (toggles
-// border / vibe / highlight), 'aclear' (minutes as text; '0' = Never), 'arep' (the placement: 'blank' | 'hidden' | 'replace'; '' = always shown).
+// The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' / 'asig2'
+// (toggles border / vibe / highlight of Signal 1 / Signal 2), 'aclear' / 'aclear2' (that set's minutes as text; '0' =
+// Never), 'arep' (the placement: 'blank' | 'hidden' | 'replace'; '' = always shown). A set that loses its last signal
+// loses its clear time; an emptied Signal 2 disappears.
 function applyAlarm(r: any, key: string, value: string): void {
   const kind = alarmKind(r);
   if (kind === '') { delete r.alarm; return; }
@@ -1239,7 +1266,19 @@ function applyAlarm(r: any, key: string, value: string): void {
   }
   if (!r.alarm) { return; }
   if (key === 'abool') { r.alarm.value = parseInt(value, 10) === 1 ? 1 : 0; }
-  else if (key === 'asig') { if (r.alarm[value]) { delete r.alarm[value]; } else { r.alarm[value] = true; } }
+  else if (key === 'asig') {
+    if (r.alarm[value]) { delete r.alarm[value]; } else { r.alarm[value] = true; }
+    if (!hasSignals(r.alarm)) { delete r.alarm.clear; }
+  }
+  else if (key === 'asig2') {
+    const s2 = r.alarm.sig2 || {};
+    if (s2[value]) { delete s2[value]; } else { s2[value] = true; }
+    if (!hasSignals(s2)) { delete r.alarm.sig2; } else { r.alarm.sig2 = s2; }
+  }
+  else if (key === 'aclear2') {
+    const m = parseInt(value, 10);
+    if (r.alarm.sig2) { if (m >= 1) { r.alarm.sig2.clear = Math.min(ALARM_CLEAR_MAX, m); } else { delete r.alarm.sig2.clear; } }
+  }
   else if (key === 'arep') {
     delete r.alarm.show; delete r.alarm.replace;
     if (value === 'blank' || value === 'hidden' || value === 'replace') { r.alarm.place = value; } else { delete r.alarm.place; }
@@ -1280,7 +1319,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     return r;
   }
   if (key === 'header' || key === 'hshape' || key === 'hfont') { applyHeader(r, key, value, cat); return r; }
-  if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep' || key === 'aclear') { applyAlarm(r, key, value); return r; }
+  if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep' || key === 'aclear' || key === 'asig2' || key === 'aclear2') { applyAlarm(r, key, value); return r; }
   const sel = r.sel;
   if (!sel) { return r; }
   if (key === 'which') {

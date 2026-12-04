@@ -26,11 +26,11 @@ test('the default alarms: the watch record (alarms.c) = the phone payload of the
   // the plugin rows (ids 144 / 145 after the slot allocation) are what the payload indexes
   const withIds = d.left.map((e, i) => (e.id === 'p' ? { id: 144 + i, ident: e.ident, font: 31 } : e));
   const payload = widgetAlarmsToPayload([d.center, withIds, d.right]);
-  assert.strictEqual(payload.length, 8);
+  assert.strictEqual(payload.length, 10);
   const c = C('alarms.c');
   assert.ok(/DEFAULT_ALARM_LEFT_SLOT 7/.test(c));
-  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_BLANK, 0, 0, 0, 0, 0/.test(c));
-  assert.deepStrictEqual(payload, [1, 7, (2 << 5) | 0x04, 0, 0, 0, 0, 0]);   // left list, slot 7, = Off, Show on alarm
+  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_BLANK, 0, 0, 0, 0, 0, 0, 0/.test(c));
+  assert.deepStrictEqual(payload, [1, 7, (2 << 5) | 0x04, 0, 0, 0, 0, 0, 0, 0]);   // left list, slot 7, = Off, Show on alarm
 });
 
 test('the default left list ends with Bluetooth icon-only, like settings.c LEFT[]', () => {

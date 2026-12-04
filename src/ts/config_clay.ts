@@ -235,17 +235,19 @@ const config = [
         'heart rate, sleep, a plugin number, statistic or On/Off reading, and Bluetooth) can ' +
         'carry one alarm: in the widget dialog pick a <b>condition</b> (&lt; ≤ = ≥ &gt;) and a ' +
         'value, or On / Off for an On/Off reading. While the condition holds the alarm gives ' +
-        'the <b>signals</b> you chose: a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
+        'the <b>signals</b> you chose, in up to two sets, <b>Signal 1</b> and <b>Signal 2</b> (Signal 2 starts empty), each with any of: a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
         'pulse when it starts (not in Quiet Time), and <b>Highlight</b> of the widget in the ' +
-        'alarm colours (set under Colors). <b>Placement</b> chooses where the widget is shown: <b>Always</b>; ' +
+        'alarm colours (set under Colors). <b>Placement</b> (a dropdown) chooses where the widget is shown: <b>Always</b>; ' +
         '<b>Blank until alarm</b> (it keeps its place and space, blank until the alarm is on, so nothing moves); ' +
         '<b>Hidden until alarm</b> (no space until the alarm is on, then the column re-flows); or ' +
         '<b>Replaces above on alarm</b> (shown in the slot of the widget above while the alarm is on; ' +
-        'several replacers rotate each minute). <b>Clear after</b> (Never, or 1 to 240 minutes) clears an alarm ' +
-        'that has been active that long: it then counts as off (no border, highlight or replacing; ' +
-        'Blank and Hidden widgets go blank or hidden again) and stays cleared while the condition keeps holding. ' +
-        'Once the condition is false and becomes true again, the alarm fires again, with its vibration. A row with an alarm shows ⚠ and its condition at the ' +
-        'end of its label (⏱ and the clear time when set). Rotating groups and their members have no alarms.<br><br>' +
+        'several replacers rotate each minute). Each signal set has its own <b>Clear after</b> (Never, or 1 to 240 minutes; ' +
+        'shown once the set has a signal): both sets start when the condition becomes true, and a set that has been active that long ' +
+        'clears, its signals going off while the other set carries on, and it stays cleared while the condition keeps holding. ' +
+        'The placement (Blank / Hidden / Replaces) counts the alarm as on while the condition holds and at least one set is not cleared; ' +
+        'an alarm with no signals, only a Placement, follows the condition and never clears. ' +
+        'Once the condition is false and becomes true again, both sets fire again, with their vibrations. A row with an alarm shows ⚠ and its condition at the ' +
+        'end of its label (⏱ and the clear times when set: 10m/— means Signal 1 clears after 10 minutes, Signal 2 never). Rotating groups and their members have no alarms.<br><br>' +
         '<b>Header.</b> A widget (not a rotating group) can show a small line of text above its ' +
         'value: pick one dropdown item, <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Instance</b> ' +
         'or <b>Reading</b>, or one of the widget\'s readings (its live value, e.g. <b>Instance count</b>, ' +

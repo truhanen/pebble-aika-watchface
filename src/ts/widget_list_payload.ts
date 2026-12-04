@@ -226,9 +226,11 @@ export function widgetListToPayload(list: any): number[] {
   return out;
 }
 
-// The WidgetAlarms bytes (docs/widget_contract.md; src/c/alarm_list.c): 8 bytes per alarmed plain
+// The WidgetAlarms bytes (docs/widget_contract.md; src/c/alarm_list.c): 10 bytes per alarmed plain
 // row: list (0 centre, 1 left, 2 right), slot index in the SANITIZED payload of that list, (op << 5) |
-// signals, int32 threshold in milli-units, little-endian, clear-after minutes 0..240 (0 = never). `lists` = the three lists in that order
+// signals (Signal 1 + placement), int32 threshold in milli-units, little-endian, Signal 1 clear-after minutes
+// 0..240 (0 = never), Signal 2 signals (border / vibe / highlight bits), Signal 2 clear-after minutes. A clear time of a
+// set without a signal is sent as 0. `lists` = the three lists in that order
 // (after the plugin slot allocation, as for widgetListToPayload). Rotating groups carry no alarm.
 // Placement = bits 2 and 4: none Always, 4 Blank, 16 Hidden, 20 Replace.
 const SIG_BORDER = 1, SIG_VIBE = 2, SIG_HIGHLIGHT = 8, PLACE_BITS: any = { blank: 4, hidden: 16, replace: 20 };
@@ -242,11 +244,11 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
       const slot = slots[s];
       if (slot.group && slot.members.length >= 2) { continue; }
       const a = slot.members[0].alarm;
-      if (!a || out.length >= MAX_ALARM_RECORDS * 8) { continue; }
-      let sig = 0;
-      if (a.border) { sig |= SIG_BORDER; }
-      if (a.vibe) { sig |= SIG_VIBE; }
-      if (a.highlight) { sig |= SIG_HIGHLIGHT; }
+      if (!a || out.length >= MAX_ALARM_RECORDS * 10) { continue; }
+      const bits = (x: any): number => (x ? ((x.border ? SIG_BORDER : 0) | (x.vibe ? SIG_VIBE : 0) | (x.highlight ? SIG_HIGHLIGHT : 0)) : 0);
+      const sig1 = bits(a);
+      let sig = sig1;
+      const sig2 = bits(a.sig2);
       // a row saved before `place` existed: show: 'alarm' / replace: 'empty' read as Blank
       const place = a.place || ((a.show === 'alarm' || a.replace === 'widget' || a.replace === 'empty') ? 'blank' : '');
       if (PLACE_BITS[place]) { sig |= PLACE_BITS[place]; }
@@ -254,7 +256,7 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
       if (milli > 2147483647) { milli = 2147483647; } else if (milli < -2147483648) { milli = -2147483648; }
       const u = milli >>> 0;
       out.push(l, s, (ALARM_OPS.indexOf(a.op) << 5) | sig, u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF,
-        cleanClear(a.clear));
+        sig1 ? cleanClear(a.clear) : 0, sig2, sig2 ? cleanClear(a.sig2.clear) : 0);
     }
   }
   return out;

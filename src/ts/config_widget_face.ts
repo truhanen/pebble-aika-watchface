@@ -1198,7 +1198,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         meas.push(r);
         col.push({ dims: r.dims });
         const has = !!(s && s.alarm);
-        ins.push({ place: has ? frPlaceOf(s) : FL_PLACE_ALWAYS, active: simulate && has, highlight: !!(has && s.alarm.highlight) });
+        ins.push({ place: has ? frPlaceOf(s) : FL_PLACE_ALWAYS, active: simulate && has, highlight: !!(has && (s.alarm.highlight || (s.alarm.sig2 && s.alarm.sig2.highlight))) });
       }
     }
     const act = flApplyAlarms(col, ins, minute, function(target: number, from: number): FlDims {
@@ -1254,13 +1254,13 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // Whether the alarm border shows: simulating, and any (plain) row of the given lists has an alarm with the border
-  // signal. lists = the slot arrays of the three columns.
+  // signal in either signal set (the preview counts both sets as active). lists = the slot arrays of the three columns.
   function frBorderOn(lists: any[][], simulate: boolean): boolean {
     if (!simulate) { return false; }
     for (let l = 0; l < lists.length; l++) {
       for (let i = 0; i < lists[l].length; i++) {
         const s = lists[l][i];
-        if (s && !s.rotating && s.alarm && s.alarm.border) { return true; }
+        if (s && !s.rotating && s.alarm && (s.alarm.border || (s.alarm.sig2 && s.alarm.sig2.border))) { return true; }
       }
     }
     return false;

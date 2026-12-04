@@ -333,3 +333,14 @@ test('a plugin value with nothing to show gets the Blank outline box (same slot 
   assert.strictEqual(blank.placed.slotTop, shown.placed.slotTop);
   assert.strictEqual(fr.frHighlightBox(Object.assign({}, blank, { highlight: true })), null);
 });
+
+test('alarms simulated: both signal sets count as active (the union of the signals)', () => {
+  const only2 = { op: 'lt', value: 10, place: 'blank', sig2: { highlight: true, border: true } };
+  const slots = [row(35, 'none'), row(2, 'none', 31, { alarm: only2 })];
+  const col = fr.frBuildColumn(slots, fl.FL_LEFT, ctx(), true, 0);
+  assert.strictEqual(col.items[1].highlight, true, 'a Signal 2 highlight shows');
+  assert.strictEqual(fr.frBorderOn([slots], true), true, 'a Signal 2 border shows');
+  assert.strictEqual(fr.frBorderOn([slots], false), false);
+  const none = { op: 'lt', value: 10, place: 'blank', sig2: { vibe: true } };
+  assert.strictEqual(fr.frBorderOn([[row(2, 'none', 31, { alarm: none })]], true), false);
+});

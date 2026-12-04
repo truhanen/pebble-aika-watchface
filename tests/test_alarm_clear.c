@@ -55,6 +55,63 @@ int main(void) {
   assert(AlarmClear_check(0, 100, 10) != AlarmClear_check(1, 100, 10));
   assert(AlarmClear_check(0, 100, 10) != AlarmClear_check(0, 101, 10));
 
+  // ---- two signal sets (AlarmClear_eval)
+  {
+    const uint8_t B = ALARM_SIG_BORDER, V = ALARM_SIG_VIBE, H = ALARM_SIG_HIGHLIGHT;
+    AlarmClearState s2[2] = { { 0, false }, { 0, false } };
+    AlarmEval ev;
+    // Signal 1 border, clear 5 min; Signal 2 vibrate + highlight, clear 10 min
+    AlarmClear_eval(s2, false, B, 5, V | H, 10, T0, &ev);
+    assert(!ev.place_active && ev.sig_active == 0 && ev.vibe_edge == 0 && !ev.changed[0] && !ev.changed[1]);
+    AlarmClear_eval(s2, true, B, 5, V | H, 10, T0, &ev);              // both start together
+    assert(ev.place_active && ev.sig_active == (B | V | H) && ev.vibe_edge == 2 && s2[0].since == T0 && s2[1].since == T0);
+    AlarmClear_eval(s2, true, B, 5, V | H, 10, T0 + 299, &ev);
+    assert(ev.place_active && ev.sig_active == (B | V | H) && ev.vibe_edge == 0);
+    AlarmClear_eval(s2, true, B, 5, V | H, 10, T0 + 300, &ev);        // set 1 cleared, set 2 still on
+    assert(ev.place_active && ev.sig_active == (V | H) && ev.changed[0] && !ev.changed[1] && s2[0].cleared && !s2[1].cleared);
+    AlarmClear_eval(s2, true, B, 5, V | H, 10, T0 + 600, &ev);        // both cleared: placement off too
+    assert(!ev.place_active && ev.sig_active == 0 && ev.changed[1]);
+    AlarmClear_eval(s2, true, B, 5, V | H, 10, T0 + 9000, &ev);       // stays cleared
+    assert(!ev.place_active && ev.sig_active == 0 && ev.vibe_edge == 0 && !ev.changed[0] && !ev.changed[1]);
+    AlarmClear_eval(s2, false, B, 5, V | H, 10, T0 + 9060, &ev);      // re-arm both
+    assert(!ev.place_active && s2[0].since == 0 && s2[1].since == 0 && !s2[0].cleared && !s2[1].cleared);
+    AlarmClear_eval(s2, true, B, 5, V | H, 10, T0 + 9120, &ev);
+    assert(ev.place_active && ev.vibe_edge == 2 && ev.sig_active == (B | V | H));
+
+    // Signal 2 vibrate only fires its own edge; Signal 1 vibrate is bit 0
+    AlarmClearState t[2] = { { 0, false }, { 0, false } };
+    AlarmClear_eval(t, true, V, 0, B, 0, T0, &ev);
+    assert(ev.vibe_edge == 1 && ev.sig_active == (V | B));
+
+    // Signal 2 empty: its clear time is ignored, behaves as before; Signal 1 clears -> placement off
+    AlarmClearState u[2] = { { 0, false }, { 0, false } };
+    AlarmClear_eval(u, true, B | ALARM_PLACE_BLANK, 1, 0, 99, T0, &ev);
+    assert(ev.place_active && ev.sig_active == B && u[1].since == 0);
+    AlarmClear_eval(u, true, B | ALARM_PLACE_BLANK, 1, 0, 99, T0 + 60, &ev);
+    assert(!ev.place_active && ev.sig_active == 0);
+
+    // only Signal 2 has signals (Signal 1 placement only)
+    AlarmClearState w[2] = { { 0, false }, { 0, false } };
+    AlarmClear_eval(w, true, ALARM_PLACE_HIDDEN, 7, H, 1, T0, &ev);
+    assert(ev.place_active && ev.sig_active == H && w[0].since == 0);
+    AlarmClear_eval(w, true, ALARM_PLACE_HIDDEN, 7, H, 1, T0 + 60, &ev);
+    assert(!ev.place_active && ev.sig_active == 0);
+
+    // no signals at all (placement only): placement follows the condition, never clears
+    AlarmClearState n[2] = { { 0, false }, { 0, false } };
+    AlarmClear_eval(n, true, ALARM_PLACE_REPLACE, 5, 0, 5, T0, &ev);
+    assert(ev.place_active && ev.sig_active == 0 && ev.vibe_edge == 0);
+    AlarmClear_eval(n, true, ALARM_PLACE_REPLACE, 5, 0, 5, T0 + 86400, &ev);
+    assert(ev.place_active);
+    AlarmClear_eval(n, false, ALARM_PLACE_REPLACE, 5, 0, 5, T0 + 86460, &ev);
+    assert(!ev.place_active);
+
+    // a persisted set 1 cleared / set 2 running state is honoured independently
+    AlarmClearState p[2] = { { T0, true }, { T0, false } };
+    AlarmClear_eval(p, true, B, 5, V, 10, T0 + 100, &ev);
+    assert(ev.place_active && ev.sig_active == V && ev.vibe_edge == 0);
+  }
+
   printf("alarm_clear: ok\n");
   return 0;
 }

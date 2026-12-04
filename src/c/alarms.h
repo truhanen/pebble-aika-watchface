@@ -10,10 +10,11 @@
    data, battery, Bluetooth and health event ends in. The signals are applied by their consumers:
    the layer (placement, Highlight), the face (Border) and this module (Vibrate). */
 
-#define ALARMS_PERSIST_KEY 326         // the 8-byte records (clear-after byte); the 7-byte ones lived under 324
-#define ALARMS_V1_PERSIST_KEY 324      // read once and converted (clear after = Never), then deleted
-#define ALARM_RECORD_BYTES_V1 7
-#define ALARM_STATE_PERSIST_KEY 327    // the clear state (since / cleared) of alarms with a clear time
+#define ALARMS_PERSIST_KEY 328         // the first 25 of the 10-byte records (a persist item holds at most 256 bytes) ...
+#define ALARMS_PERSIST_KEY2 329        // ... and the rest (up to 23 more)
+#define ALARMS_V2_PERSIST_KEY 326      // the 8-byte records (one clear-after byte): read once, widened, then deleted
+#define ALARMS_V1_PERSIST_KEY 324      // the 7-byte ones: likewise (clear after = Never)
+#define ALARM_STATE_PERSIST_KEY 327    // the clear state (since / cleared) per signal set with a clear time
 
 // Load the persisted records (call once at start, before the first layout).
 void Alarms_init(void);
@@ -26,7 +27,9 @@ void Alarms_set(const uint8_t *bytes, int len);
 void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int counts[ALARM_LIST_COUNT]);
 // Evaluate every alarm; vibrate on the rising edge of one with the vibrate signal (not in quiet time).
 void Alarms_evaluate(void);
-// The alarm of a row: its signals and whether it is active now. False when the row has none.
+// The alarm of a row. *signals = its placement bits plus the signal bits (border / vibrate / highlight) of
+// the signal sets that are active now (not cleared); *active = the placement's "alarm on" (the condition
+// holds and a signal set with signals is not cleared; alarm_clear.h). False when the row has none.
 bool Alarms_info(uint8_t list, uint8_t slot, uint8_t *signals, bool *active);
-// An active alarm carries the border signal.
+// An active signal set carries the border signal.
 bool Alarms_borderActive(void);

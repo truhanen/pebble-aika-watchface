@@ -40,7 +40,6 @@ typedef struct {
                                                             // false = none to show now
 } WidgetDesc;
 
-static GDrawCommandImage *s_steps_image, *s_heart_image, *s_sleep_image, *s_deep_sleep_image;
 
 // The time the date / time widgets show: the face's own, test-hook override included.
 static struct tm s_tm;
@@ -96,20 +95,15 @@ static bool bt_connected(void) {
   return s_bt_connected >= 0 ? s_bt_connected != 0 : bluetooth_connection_service_peek();
 }
 
+static void icon_cache_clear(void);
+
 void Widgets_init(void) {
-  s_steps_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_STEPS);
-  s_heart_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_HEART);
-  s_sleep_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_SLEEP);
-  s_deep_sleep_image = icon_image_create_with_resource(RESOURCE_ID_HEALTH_DEEP_SLEEP);
   health_service_events_subscribe(hr_health_handler, NULL);
   hr_seed_from_history();
 }
 
 void Widgets_deinit(void) {
-  gdraw_command_image_destroy(s_steps_image);
-  gdraw_command_image_destroy(s_heart_image);
-  gdraw_command_image_destroy(s_sleep_image);
-  gdraw_command_image_destroy(s_deep_sleep_image);
+  icon_cache_clear();
   health_service_events_unsubscribe();
 }
 
@@ -475,41 +469,73 @@ static const WidgetDesc *desc_for(uint8_t id) {
 // geometry and drawing): a nub on top of a rounded body, the fill growing upwards by
 // percent, red at 20 % or less on colour watches. While charging it is filled solid with a
 // bg-coloured bolt over it (Nyquist fills solid alone, which looks like 100 %).
-#define BATTERY_ICON_WIDTH        14   // outer width of the battery icon
-#define BATTERY_ICON_HEIGHT       20   // outer height of the body
-#define BATTERY_ICON_NUB_WIDTH     6   // width of the battery nub
-#define BATTERY_ICON_NUB_HEIGHT    3   // height of the battery nub
-#define BATTERY_ICON_BORDER        2   // border thickness inside the icon
-#define BATTERY_ICON_FILL_GAP      2   // inset gap around the fill inside the icon
-#define BATTERY_W BATTERY_ICON_WIDTH
-#define BATTERY_H (BATTERY_ICON_NUB_HEIGHT + BATTERY_ICON_HEIGHT)   // == WL_ICON_H
+//
+// Every native icon is scaled to wl_native_icon_h of its widget's font (the digit ink height, 12..46); the numbers
+// below are the designed WL_ICON_H (23) size, scaled by wl_native_icon_w. The PDC icons are rescaled vectors, kept per
+// (resource, height) in a small cache.
+static int native_h(const WidgetCtx *c) { return wl_native_icon_h(WidgetText_inkHeight(c->font)); }
+
+typedef struct { int w, h, nub_w, nub_h, body_h, border, gap; } BatteryGeo;
+static BatteryGeo battery_geo(int h) {   // at h = 23: 14 wide, 3 px nub (6 wide) over a 20 px body, 2 px border and gap
+  BatteryGeo b;
+  b.h = h;
+  b.w = wl_native_icon_w(14, h);
+  b.nub_w = wl_native_icon_w(6, h);
+  if ((b.w - b.nub_w) & 1) { b.nub_w++; }   // centred on the body
+  b.nub_h = wl_native_icon_w(3, h) < 2 ? 2 : wl_native_icon_w(3, h);
+  b.body_h = h - b.nub_h;
+  b.border = (h + 6) / 12;
+  b.gap = b.border;
+  return b;
+}
 
 // The Bluetooth rune (2 px strokes; the Bluetooth widget 38 and the disconnect fallback),
-// same box connected or not.
-#define BT_RUNE_W 14
-#define BT_RUNE_H WL_ICON_H
+// same box connected or not. Designed on 14 x 23.
+static int bt_rune_w(int h) { return wl_native_icon_w(14, h); }
 
-// Share bar of the sleep + deep widget: a vertical gauge like the battery body.
-#define SLEEP_BAR_W 12
-#define SLEEP_BAR_H WL_ICON_H
+// Share bar of the sleep + deep widget: a vertical gauge like the battery body. Designed on 12 x 23.
+static int sleep_bar_w(int h) { return wl_native_icon_w(12, h); }
 
-static GDrawCommandImage *icon_image(IconKind kind) {
-  switch (kind) {
-    case ICON_STEPS:    return s_steps_image;
-    case ICON_HEART:    return s_heart_image;
-    case ICON_SLEEP:    return s_sleep_image;
-    case ICON_DEEP_SLEEP: return s_deep_sleep_image;
-    default:            return NULL;
+typedef struct { uint32_t res; int h; GDrawCommandImage *img; } IconCacheEntry;
+#define ICON_CACHE_N 10
+static IconCacheEntry s_icon_cache[ICON_CACHE_N];
+
+static void icon_cache_clear(void) {
+  for (int i = 0; i < ICON_CACHE_N; i++) {
+    if (s_icon_cache[i].img) { gdraw_command_image_destroy(s_icon_cache[i].img); }
+    s_icon_cache[i].img = NULL;
   }
 }
 
+// The PDC icon of a kind scaled to h px high, loaded on first use. A full cache is emptied (no image pointer outlives
+// the measure / draw call that asked for it).
+static GDrawCommandImage *icon_image(IconKind kind, int h) {
+  uint32_t res;
+  switch (kind) {
+    case ICON_STEPS:      res = RESOURCE_ID_HEALTH_STEPS; break;
+    case ICON_HEART:      res = RESOURCE_ID_HEALTH_HEART; break;
+    case ICON_SLEEP:      res = RESOURCE_ID_HEALTH_SLEEP; break;
+    case ICON_DEEP_SLEEP: res = RESOURCE_ID_HEALTH_DEEP_SLEEP; break;
+    default:              return NULL;
+  }
+  int free_i = -1;
+  for (int i = 0; i < ICON_CACHE_N; i++) {
+    if (s_icon_cache[i].img && s_icon_cache[i].res == res && s_icon_cache[i].h == h) { return s_icon_cache[i].img; }
+    if (!s_icon_cache[i].img && free_i < 0) { free_i = i; }
+  }
+  if (free_i < 0) { icon_cache_clear(); free_i = 0; }
+  s_icon_cache[free_i].res = res;
+  s_icon_cache[free_i].h = h;
+  s_icon_cache[free_i].img = icon_image_create_with_resource(res, h);
+  return s_icon_cache[free_i].img;
+}
+
 // Nub and body in one colour (the icon's shape, for its shadow).
-static void draw_battery_silhouette(GContext *g, GRect box, GColor color) {
+static void draw_battery_silhouette(GContext *g, GRect box, int h, GColor color) {
+  BatteryGeo b = battery_geo(h);
   graphics_context_set_fill_color(g, color);
-  graphics_fill_rect(g, GRect(box.origin.x + (BATTERY_ICON_WIDTH - BATTERY_ICON_NUB_WIDTH) / 2, box.origin.y,
-                              BATTERY_ICON_NUB_WIDTH, BATTERY_ICON_NUB_HEIGHT), 0, GCornerNone);
-  graphics_fill_rect(g, GRect(box.origin.x, box.origin.y + BATTERY_ICON_NUB_HEIGHT,
-                              BATTERY_ICON_WIDTH, BATTERY_ICON_HEIGHT), 2, GCornersAll);
+  graphics_fill_rect(g, GRect(box.origin.x + (b.w - b.nub_w) / 2, box.origin.y, b.nub_w, b.nub_h), 0, GCornerNone);
+  graphics_fill_rect(g, GRect(box.origin.x, box.origin.y + b.nub_h, b.w, b.body_h), 2, GCornersAll);
 }
 
 // While a highlighted alarm widget is drawn (Widgets_setAlarmColors) the colours are the alarm ones.
@@ -521,25 +547,23 @@ static GColor icon_fill(void) { return s_alarm_colors ? theme.alarmBgColor : the
 
 void Widgets_setAlarmColors(bool on) { s_alarm_colors = on; }
 
-static void draw_battery(GContext *g, GRect box, GColor fg, GColor bg) {
+static void draw_battery(GContext *g, GRect box, int h, GColor fg, GColor bg) {
   BatteryChargeState st = battery_state_service_peek();
   uint8_t pct = battery_percent();
+  BatteryGeo b = battery_geo(h);
   int x = box.origin.x, y = box.origin.y;
-  int body_y = y + BATTERY_ICON_NUB_HEIGHT;
-  int inset = BATTERY_ICON_BORDER + BATTERY_ICON_FILL_GAP;
-  int fill_x = x + inset, fill_w = BATTERY_ICON_WIDTH - 2 * inset;
-  int fill_inner_h = BATTERY_ICON_HEIGHT - 2 * inset;
+  int body_y = y + b.nub_h;
+  int inset = b.border + b.gap;
+  int fill_x = x + inset, fill_w = b.w - 2 * inset;
+  int fill_inner_h = b.body_h - 2 * inset;
   int fill_h = fill_inner_h * pct / 100;
   int fill_y = body_y + inset + (fill_inner_h - fill_h);
 
   graphics_context_set_fill_color(g, fg);
-  graphics_fill_rect(g, GRect(x + (BATTERY_ICON_WIDTH - BATTERY_ICON_NUB_WIDTH) / 2, y,
-                              BATTERY_ICON_NUB_WIDTH, BATTERY_ICON_NUB_HEIGHT), 0, GCornerNone);
-  graphics_fill_rect(g, GRect(x, body_y, BATTERY_ICON_WIDTH, BATTERY_ICON_HEIGHT), 2, GCornersAll);
+  graphics_fill_rect(g, GRect(x + (b.w - b.nub_w) / 2, y, b.nub_w, b.nub_h), 0, GCornerNone);
+  graphics_fill_rect(g, GRect(x, body_y, b.w, b.body_h), 2, GCornersAll);
   graphics_context_set_fill_color(g, bg);
-  graphics_fill_rect(g, GRect(x + BATTERY_ICON_BORDER, body_y + BATTERY_ICON_BORDER,
-                              BATTERY_ICON_WIDTH - 2 * BATTERY_ICON_BORDER,
-                              BATTERY_ICON_HEIGHT - 2 * BATTERY_ICON_BORDER), 1, GCornersAll);
+  graphics_fill_rect(g, GRect(x + b.border, body_y + b.border, b.w - 2 * b.border, b.body_h - 2 * b.border), 1, GCornersAll);
 #ifdef PBL_COLOR
   graphics_context_set_fill_color(g, (pct <= 20 && !s_alarm_colors) ? GColorRed : fg);
 #else
@@ -547,14 +571,15 @@ static void draw_battery(GContext *g, GRect box, GColor fg, GColor bg) {
 #endif
   if (st.is_charging) {
     graphics_fill_rect(g, GRect(fill_x, body_y + inset, fill_w, fill_inner_h), 0, GCornerNone);
-    // the bolt: a bg zig-zag across the solid fill
+    // the bolt: a bg zig-zag across the solid fill (at h = 23 on a 6 x 12 fill: 4,0 - 1,6 - 4,6 - 1,11)
     graphics_context_set_antialiased(g, false);
     graphics_context_set_stroke_color(g, bg);
     graphics_context_set_stroke_width(g, 1);
     int bx = fill_x, by = body_y + inset;
-    graphics_draw_line(g, GPoint(bx + 4, by), GPoint(bx + 1, by + 6));
-    graphics_draw_line(g, GPoint(bx + 1, by + 6), GPoint(bx + 4, by + 6));
-    graphics_draw_line(g, GPoint(bx + 4, by + 6), GPoint(bx + 1, by + fill_inner_h - 1));
+    int xr = fill_w * 2 / 3, xl = fill_w / 6, ym = fill_inner_h / 2;
+    graphics_draw_line(g, GPoint(bx + xr, by), GPoint(bx + xl, by + ym));
+    graphics_draw_line(g, GPoint(bx + xl, by + ym), GPoint(bx + xr, by + ym));
+    graphics_draw_line(g, GPoint(bx + xr, by + ym), GPoint(bx + xl, by + fill_inner_h - 1));
     graphics_context_set_antialiased(g, true);
   } else {
     graphics_fill_rect(g, GRect(fill_x, fill_y, fill_w, fill_h), 0, GCornerNone);
@@ -574,52 +599,55 @@ static void draw_stroke2(GContext *g, int x0, int y0, int x1, int y1, GColor col
 
 // The slash across a disconnected rune, from the bottom left to the top right (start
 // and end chosen so the halo leaves the fewest 1 px slivers of the rune's strokes).
-static void draw_bt_slash(GContext *g, GRect box, GColor color) {
-  draw_stroke2(g, box.origin.x + 2, box.origin.y + BT_RUNE_H - 1, box.origin.x + BT_RUNE_W - 2, box.origin.y, color);
+static void draw_bt_slash(GContext *g, GRect box, int h, GColor color) {
+  draw_stroke2(g, box.origin.x + 2, box.origin.y + h - 1, box.origin.x + bt_rune_w(h) - 2, box.origin.y, color);
 }
 
-// The rune's strokes (and, disconnected, the slash) in one colour.
-static void draw_bt_strokes(GContext *g, GRect box, bool connected, GColor color) {
+// The rune's strokes (and, disconnected, the slash) in one colour. The 12 x 22 design (points below) is stretched to the
+// box: x by (w - 2) / 12, y by (h - 1) / 22 (the 2 px stroke adds the rest).
+static void draw_bt_strokes(GContext *g, GRect box, int h, bool connected, GColor color) {
   static const int8_t P[6][2] = { { 0, 6 }, { 12, 16 }, { 6, 22 }, { 6, 0 }, { 12, 6 }, { 0, 16 } };
   int x = box.origin.x, y = box.origin.y;
+  int sx = bt_rune_w(h) - 2, sy = h - 1;
   graphics_context_set_antialiased(g, false);
   graphics_context_set_stroke_width(g, 1);
   for (int i = 0; i < 5; i++) {
-    draw_stroke2(g, x + P[i][0], y + P[i][1], x + P[i + 1][0], y + P[i + 1][1], color);
+    draw_stroke2(g, x + (P[i][0] * sx + 6) / 12, y + (P[i][1] * sy + 11) / 22,
+                 x + (P[i + 1][0] * sx + 6) / 12, y + (P[i + 1][1] * sy + 11) / 22, color);
   }
-  if (!connected) { draw_bt_slash(g, box, color); }
+  if (!connected) { draw_bt_slash(g, box, h, color); }
   graphics_context_set_antialiased(g, true);
 }
 
 // Disconnected, the slash carries a 1 px bg gap on each side so it reads over the rune.
-static void draw_bt_rune(GContext *g, GRect box, bool connected, GColor fg, GColor bg) {
-  draw_bt_strokes(g, box, true, fg);
+static void draw_bt_rune(GContext *g, GRect box, int h, bool connected, GColor fg, GColor bg) {
+  draw_bt_strokes(g, box, h, true, fg);
   if (!connected) {
     graphics_context_set_antialiased(g, false);
     graphics_context_set_stroke_width(g, 1);
     for (int dx = -1; dx <= 1; dx++) {
       GRect b = box;
       b.origin.x += dx;
-      draw_bt_slash(g, b, bg);
+      draw_bt_slash(g, b, h, bg);
     }
-    draw_bt_slash(g, box, fg);
+    draw_bt_slash(g, box, h, fg);
     graphics_context_set_antialiased(g, true);
   }
 }
 
 // Outlined bar filled to the restful share of the night; the outline is drawn even at
 // 0 % so a dataless widget reads as an empty bar rather than a missing one.
-static void draw_sleep_bar(GContext *g, GRect box, GColor fg) {
+static void draw_sleep_bar(GContext *g, GRect box, int h, GColor fg) {
   int total, deep;
   sleep_seconds(&total, &deep);
+  int w = sleep_bar_w(h);
   graphics_context_set_stroke_color(g, fg);
   graphics_context_set_stroke_width(g, 1);
-  graphics_draw_rect(g, GRect(box.origin.x, box.origin.y, SLEEP_BAR_W, SLEEP_BAR_H));
-  int fill = sleep_bar_fill_px(total, deep, SLEEP_BAR_H - 2);
+  graphics_draw_rect(g, GRect(box.origin.x, box.origin.y, w, h));
+  int fill = sleep_bar_fill_px(total, deep, h - 2);
   if (fill > 0) {
     graphics_context_set_fill_color(g, fg);
-    graphics_fill_rect(g, GRect(box.origin.x + 1, box.origin.y + SLEEP_BAR_H - 1 - fill,
-                                SLEEP_BAR_W - 2, fill), 0, GCornerNone);
+    graphics_fill_rect(g, GRect(box.origin.x + 1, box.origin.y + h - 1 - fill, w - 2, fill), 0, GCornerNone);
   }
 }
 
@@ -679,16 +707,16 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
     case ICON_NONE:
       break;
     case ICON_BATTERY:
-      out->icon_w = BATTERY_W;
-      out->icon_h = BATTERY_H;
+      out->icon_w = battery_geo(native_h(c)).w;
+      out->icon_h = native_h(c);
       break;
     case ICON_BT_STATE:
     case ICON_BT_OFF:
-      out->icon_w = BT_RUNE_W;
-      out->icon_h = BT_RUNE_H;
+      out->icon_w = bt_rune_w(native_h(c));
+      out->icon_h = native_h(c);
       break;
     case ICON_STEPS: case ICON_HEART: case ICON_SLEEP: case ICON_DEEP_SLEEP: {
-      GDrawCommandImage *img = icon_image(d->icon);
+      GDrawCommandImage *img = icon_image(d->icon, native_h(c));
       if (img) {
         GSize s = gdraw_command_image_get_bounds_size(img);
         out->icon_w = s.w;
@@ -704,8 +732,8 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
       break;
     }
     case ICON_SLEEP_BAR:
-      out->icon_w = SLEEP_BAR_W;
-      out->icon_h = SLEEP_BAR_H;
+      out->icon_w = sleep_bar_w(native_h(c));
+      out->icon_h = native_h(c);
       break;
   }
 }
@@ -723,12 +751,12 @@ bool Widgets_iconOnTop(const WidgetCtx *c) {
 static void draw_icon_silhouette(GContext *g, const WidgetCtx *c, GRect box, GColor color) {
   const WidgetDesc *d = desc_for(c->id);
   switch (d->icon) {
-    case ICON_BT_STATE: draw_bt_strokes(g, box, bt_connected(), color); break;
-    case ICON_BT_OFF:   draw_bt_strokes(g, box, false, color); break;
-    case ICON_BATTERY:  draw_battery_silhouette(g, box, color); break;
+    case ICON_BT_STATE: draw_bt_strokes(g, box, native_h(c), bt_connected(), color); break;
+    case ICON_BT_OFF:   draw_bt_strokes(g, box, native_h(c), false, color); break;
+    case ICON_BATTERY:  draw_battery_silhouette(g, box, native_h(c), color); break;
     case ICON_PLUGIN:   Plugin_drawSilhouette(g, c->id, box.origin, color); break;
     default: {
-      GDrawCommandImage *img = icon_image(d->icon);
+      GDrawCommandImage *img = icon_image(d->icon, native_h(c));
       if (img) {
         gdraw_command_image_recolor(img, color, color);
         gdraw_command_image_draw(g, img, box.origin);
@@ -760,13 +788,13 @@ static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
   if (Widgets_iconOnTop(c)) { draw_icon_shadow(g, c, box, bg); }
   switch (kind) {
     case ICON_NONE:      break;
-    case ICON_BT_STATE:  draw_bt_rune(g, box, bt_connected(), fg, bg); break;
-    case ICON_BT_OFF:    draw_bt_rune(g, box, false, fg, bg); break;
-    case ICON_BATTERY:   draw_battery(g, box, fg, bg); break;
-    case ICON_SLEEP_BAR: draw_sleep_bar(g, box, fg); break;
+    case ICON_BT_STATE:  draw_bt_rune(g, box, native_h(c), bt_connected(), fg, bg); break;
+    case ICON_BT_OFF:    draw_bt_rune(g, box, native_h(c), false, fg, bg); break;
+    case ICON_BATTERY:   draw_battery(g, box, native_h(c), fg, bg); break;
+    case ICON_SLEEP_BAR: draw_sleep_bar(g, box, native_h(c), fg); break;
     case ICON_PLUGIN:    Plugin_drawIcon(g, c->id, box.origin, icon_stroke(), icon_fill(), bg); break;   // bg: the widget background (the alarm one when highlighted)
     default: {
-      GDrawCommandImage *img = icon_image(kind);
+      GDrawCommandImage *img = icon_image(kind, native_h(c));
       if (img) {
         gdraw_command_image_recolor(img, icon_fill(), icon_stroke());
         gdraw_command_image_draw(g, img, box.origin);

@@ -338,6 +338,16 @@ int wl_plugin_icon_h(int digit_h) {
   return digit_h < WL_ICON_H ? WL_ICON_H : (digit_h > WL_PLUGIN_ICON_MAX_H ? WL_PLUGIN_ICON_MAX_H : digit_h);
 }
 
+int wl_native_icon_h(int digit_h) {
+  return digit_h < WL_NATIVE_ICON_MIN_H ? WL_NATIVE_ICON_MIN_H
+       : (digit_h > WL_NATIVE_ICON_MAX_H ? WL_NATIVE_ICON_MAX_H : digit_h);
+}
+
+int wl_native_icon_w(int base, int h) {
+  int v = (base * h + WL_ICON_H / 2) / WL_ICON_H;
+  return v < 1 ? 1 : v;
+}
+
 WlRect wl_highlight_rect(WlRect part, bool has_head, WlRect head, int screen_w, int screen_h, int strip_w, int pad) {
   int x0 = part.x, y0 = part.y, x1 = part.x + part.w, y1 = part.y + part.h;
   if (has_head) {

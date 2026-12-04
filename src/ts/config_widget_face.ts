@@ -34,7 +34,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const FL_EDGE_INSET = 2;
   const FL_FRACTION_GAP = 1;
   const FL_HEAD_GAP = 2;
-  const FL_ICON_H = 23;
+  const FL_ICON_H = 23;        // WL_ICON_H: the designed height of the native icons
+  const FL_NATIVE_ICON_MIN_H = 12;   // WL_NATIVE_ICON_MIN_H
+  const FL_NATIVE_ICON_MAX_H = 46;   // WL_NATIVE_ICON_MAX_H
   const FL_TICK_DEPTH = 5;
   const FL_TICK_SHADOW = 2;
   const FL_UNIT_FONT = 0;       // GOTHIC_14, the font of every inline unit
@@ -140,6 +142,16 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       if (ok.indexOf(text.charAt(i)) < 0) { return false; }
     }
     return true;
+  }
+
+  // The height of a native icon beside a value (or alone) in a widget whose font has digits digitH high: the digit ink
+  // height, 12..46 (= wl_native_icon_h); and a dimension designed for the 23 px icon scaled to height h (= wl_native_icon_w).
+  function flNativeIconH(digitH: number): number {
+    return digitH < FL_NATIVE_ICON_MIN_H ? FL_NATIVE_ICON_MIN_H : (digitH > FL_NATIVE_ICON_MAX_H ? FL_NATIVE_ICON_MAX_H : digitH);
+  }
+  function flNativeIconW(base: number, h: number): number {
+    const v = flDiv(base * h + flDiv(FL_ICON_H, 2), FL_ICON_H);
+    return v < 1 ? 1 : v;
   }
 
   function flHeaderHeight(font: number, text: string): number {
@@ -1057,7 +1069,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     [FR_SANS, 700, 0.716], [FR_SANS, 700, 0.716], [FR_SANS, 400, 0.716], [FR_SANS, 400, 0.716],
     [FR_SANS, 700, 0.716]
   ];
-  // Icon boxes (w, h) of the native icons; the PDC icons' widths are approximate.
+  // Icon boxes (w, h) of the native icons at their designed 23 px height (scaled with the font: flNativeIconH); the PDC
+  // icons' widths are approximate.
   const FR_ICON_SIZES: any = {
     battery: [14, 23], bt: [14, 23], sleep_bar: [12, 23], steps: [17, 23], heart: [20, 23], sleep: [18, 23], deep_sleep: [18, 23]
   };
@@ -1142,7 +1155,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         d.iconW = fv.bmp ? fv.bmp.w : px; d.iconH = fv.bmp ? fv.bmp.h : px;   // the watch lays out the bitmap's own size
       } else {
         const sz = FR_ICON_SIZES[fv.icon] || [23, 23];
-        d.iconW = sz[0]; d.iconH = sz[1];
+        d.iconH = flNativeIconH(FL_METRICS[frFontNo(font)].digitH);   // the icon follows the font (wl_native_icon_h)
+        d.iconW = flNativeIconW(sz[0], d.iconH);
       }
     }
     let headText = '', headFont = 0;
@@ -1423,6 +1437,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // The 23 px icons as simple shapes in the foreground colour, at (x, y) in a w x h box.
+  // Designed widths of the native icons (face_render.ts FR_ICON_SIZES), the divisor of the horizontal icon scale.
+  const FR_NATIVE_W: any = { battery: 14, bt: 14, sleep_bar: 12, steps: 17, heart: 20, sleep: 18, deep_sleep: 18 };
+
   function iconSvg(fv: any, x: number, y: number, w: number, h: number, fg: string, bgc: string): string {
     const k = fv.icon;
     let g = '';
@@ -1448,6 +1465,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     } else {   // a plugin icon without a stored bitmap: a neutral placeholder
       g = '<rect x="1.5" y="1.5" width="' + (w - 3) + '" height="' + (h - 3) + '" rx="4" fill="none" stroke="' + fg + '" stroke-width="1.5" opacity=".6"/>' +
         '<path d="M' + (w / 2) + ' ' + (h / 2 - 5) + ' l5 5 l-5 5 l-5 -5 Z" fill="none" stroke="' + fg + '" stroke-width="1.5" opacity=".6"/>';
+    }
+    if (k !== 'plugin') {   // a native icon is drawn on its designed 14 x 23 / 23 px grid and scaled with the vector to the box
+      return '<g transform="translate(' + x + ',' + y + ') scale(' + (w / FR_NATIVE_W[k]) + ',' + (h / FL_ICON_H) + ')">' + g + '</g>';
     }
     return '<g transform="translate(' + x + ',' + y + ')">' + g + '</g>';
   }

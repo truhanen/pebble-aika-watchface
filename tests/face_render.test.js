@@ -38,9 +38,9 @@ test('dims: value + unit, value + icon, icon only, value only, Empty', () => {
   assert.deepStrictEqual(unit, { valueFont: 5, valueW: 16, inkH: 18, iconW: 8, iconH: 9, unitInline: true,
     valueDesc: false, unitDesc: false, headH: 0, headW: 0 });
   const icon = dimsOf(row(2, 'icon'));
-  assert.strictEqual(icon.iconW, 14); assert.strictEqual(icon.iconH, 23); assert.strictEqual(icon.unitInline, false);
+  assert.strictEqual(icon.iconW, 11); assert.strictEqual(icon.iconH, 18);   // battery in font 5 (digits 18): 14 x 23 scaled to 18 assert.strictEqual(icon.unitInline, false);
   const only = dimsOf(row(2, 'iconly'));
-  assert.strictEqual(only.inkH, 0); assert.strictEqual(only.valueW, 0); assert.strictEqual(only.iconW, 14);
+  assert.strictEqual(only.inkH, 0); assert.strictEqual(only.valueW, 0); assert.strictEqual(only.iconW, 11); assert.strictEqual(only.iconH, 18);
   const none = dimsOf(row(2, 'none'));
   assert.strictEqual(none.iconW, 0); assert.strictEqual(none.valueW, 16);
   const empty = dimsOf(row(0), ctx());
@@ -56,8 +56,22 @@ test('dims: descenders, the heart-rate / steps icon boxes, and the time with its
   const c12 = ctx({ opts: Object.assign({}, ctx().opts, { hour12: true }) });
   const t = dimsOf(row(35, 'unit'), c12);
   assert.strictEqual(t.valueW, 4 * 8); assert.strictEqual(t.iconW, 16); assert.strictEqual(t.unitInline, true);
-  assert.strictEqual(dimsOf(row(12, 'icon')).iconW, 20);
-  assert.strictEqual(dimsOf(row(25, 'icon')).iconW, 12);
+  assert.strictEqual(dimsOf(row(12, 'icon')).iconW, 16);   // heart: 20 x 23 designed, 18 px high here
+  assert.strictEqual(dimsOf(row(25, 'icon')).iconW, 9);    // sleep bar: 12 x 23 designed
+});
+
+test('dims: a native icon follows the font (digit ink height, 12..46), icon-only too', () => {
+  const heights = { 3: 14, 5: 18, 11: 30, 15: 42, 0: 12 };   // font -> icon h (font 0: digits 9 -> floor 12)
+  for (const f in heights) {
+    const d = dimsOf(row(12, 'icon', Number(f)));            // heart
+    assert.strictEqual(d.iconH, heights[f], 'font ' + f);
+    assert.strictEqual(d.iconW, fl.flNativeIconW(20, heights[f]), 'font ' + f);
+    const o = dimsOf(row(12, 'iconly', Number(f)));
+    assert.strictEqual(o.iconH, heights[f], 'iconly font ' + f);
+    assert.strictEqual(o.inkH, 0);
+  }
+  assert.strictEqual(fl.flNativeIconH(60), 46);
+  assert.strictEqual(fl.flNativeIconH(11), 12);
 });
 
 test('dims: a fraction unit and a plugin icon (23 px, and the font-fitted height of a large font)', () => {

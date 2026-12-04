@@ -16,7 +16,7 @@
 import { FL_LEFT, FL_RIGHT, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLANK, FL_PLACE_HIDDEN, FL_PLACE_REPLACE,
   FL_EDGE_INSET, FL_STRIP_W, FL_SCREEN_W, FL_SCREEN_H, FL_UNIT_FONT, FL_UNIT_TOKEN_GAP,
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn,
-  flApplyAlarms, flFractionLayout, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
+  flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
   flTextHasDescender } from './face_layout';
 import { FaceValue, FaceUnitToken, faceValue } from './face_values';
 
@@ -67,7 +67,8 @@ const FR_FACES: any[] = [
   [FR_SANS, 700, 0.716], [FR_SANS, 700, 0.716], [FR_SANS, 400, 0.716], [FR_SANS, 400, 0.716],
   [FR_SANS, 700, 0.716]
 ];
-// Icon boxes (w, h) of the native icons; the PDC icons' widths are approximate.
+// Icon boxes (w, h) of the native icons at their designed 23 px height (scaled with the font: flNativeIconH); the PDC
+// icons' widths are approximate.
 const FR_ICON_SIZES: any = {
   battery: [14, 23], bt: [14, 23], sleep_bar: [12, 23], steps: [17, 23], heart: [20, 23], sleep: [18, 23], deep_sleep: [18, 23]
 };
@@ -152,7 +153,8 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
       d.iconW = fv.bmp ? fv.bmp.w : px; d.iconH = fv.bmp ? fv.bmp.h : px;   // the watch lays out the bitmap's own size
     } else {
       const sz = FR_ICON_SIZES[fv.icon] || [23, 23];
-      d.iconW = sz[0]; d.iconH = sz[1];
+      d.iconH = flNativeIconH(FL_METRICS[frFontNo(font)].digitH);   // the icon follows the font (wl_native_icon_h)
+      d.iconW = flNativeIconW(sz[0], d.iconH);
     }
   }
   let headText = '', headFont = 0;

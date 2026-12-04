@@ -59,17 +59,17 @@ static bool icon_scale_cb(GDrawCommand *c, uint32_t index, void *context) {
   return true;
 }
 
-GDrawCommandImage *icon_image_create_with_resource(uint32_t resource_id) {
+GDrawCommandImage *icon_image_create_with_resource(uint32_t resource_id, int target_h) {
   GDrawCommandImage *img = gdraw_command_image_create_with_resource(resource_id);
   if (!img) { return NULL; }
   GDrawCommandList *list = gdraw_command_image_get_command_list(img);
   IconFit f = { .per_px = 8 };
   gdraw_command_list_iterate(list, icon_extent_cb, &f);
   if (!f.any || f.max_y <= f.min_y) { return img; }
-  f.scale = wl_icon_scale(f.max_y - f.min_y, f.per_px, f.stroke, WL_ICON_H);
+  f.scale = wl_icon_scale(f.max_y - f.min_y, f.per_px, f.stroke, target_h);
   gdraw_command_list_iterate(list, icon_scale_cb, &f);
   gdraw_command_image_set_bounds_size(
-      img, GSize(wl_icon_width_px(f.max_x - f.min_x, f.per_px, f.stroke, f.scale), WL_ICON_H));
+      img, GSize(wl_icon_width_px(f.max_x - f.min_x, f.per_px, f.stroke, f.scale), target_h));
   return img;
 }
 

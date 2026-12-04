@@ -127,6 +127,21 @@ static void test_plugin_icon_h(void) {
   assert(wl_plugin_icon_h(25) == 25 && wl_plugin_icon_h(42) == 42 && wl_plugin_icon_h(60) == 46);
 }
 
+static void test_native_icon_h(void) {
+  // the digit ink height, 12 at least, 46 at most; every font of the table lands on its own digit height (>= 12)
+  assert(wl_native_icon_h(0) == 12 && wl_native_icon_h(9) == 12 && wl_native_icon_h(11) == 12 && wl_native_icon_h(12) == 12);
+  assert(wl_native_icon_h(14) == 14 && wl_native_icon_h(18) == 18 && wl_native_icon_h(30) == 30);
+  assert(wl_native_icon_h(46) == 46 && wl_native_icon_h(60) == 46);
+  for (int f = 0; f < 17; f++) {
+    int d = wl_metrics(f)->digit_h;
+    assert(wl_native_icon_h(d) == (d < 12 ? 12 : d));
+  }
+  // scaled design dimensions: identity at the designed height, proportional (rounded) elsewhere, never 0
+  assert(wl_native_icon_w(14, WL_ICON_H) == 14 && wl_native_icon_w(12, WL_ICON_H) == 12 && wl_native_icon_w(3, WL_ICON_H) == 3);
+  assert(wl_native_icon_w(14, 46) == 28 && wl_native_icon_w(14, 12) == 7 && wl_native_icon_w(3, 12) == 2);
+  assert(wl_native_icon_w(1, 12) == 1 && wl_native_icon_w(0, 12) == 1);
+}
+
 static void test_columns(void) {
   int16_t h[4] = { 18, 18, 18, 18 }, ys[4];
   // space-between: first at top, last ends at bottom
@@ -456,6 +471,7 @@ int main(void) {
   test_vertical();
   test_icon_fit();
   test_plugin_icon_h();
+  test_native_icon_h();
   test_columns();
   test_horizontal();
   test_fraction();

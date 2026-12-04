@@ -160,6 +160,17 @@ test('fractions and header heights match the C code', { skip: !HAVE_GCC && 'no g
   });
 });
 
+test('native icon height and scaled widths match the C code', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  const cases = [];
+  for (let d = 0; d <= 60; d++) { for (const b of [3, 6, 12, 14, 17, 20]) { cases.push([d, b]); } }
+  const out = runC(cases.map((x) => 'nicon ' + x[0] + ' ' + x[1] + '\n').join(''));
+  assert.strictEqual(out.length, cases.length);
+  cases.forEach((x, i) => {
+    const h = fl.flNativeIconH(x[0]);
+    assert.deepStrictEqual(out[i], { cmd: 'nicon', h: h, w: fl.flNativeIconW(x[1], h) }, x.join(' '));
+  });
+});
+
 test('multi-token units: tokens and the shared fraction layout match the C code', { skip: !HAVE_GCC && 'no gcc' }, () => {
   const labels = ['mm/h\x1ehi/12h', 'm/s\x1ehi/24h', '\u00b0C\x1eavg/3d', 'mm\x1e12h', 'mm/h\x1e12h', 'c/kWh', 'kW', 'a/b/c',
     'mm/\x1e/h', '\x1ehi/12h\x1e', 'a\x1eb\x1ec\x1ed\x1ee', 'mm\x1e' + 'sum/.25h'];

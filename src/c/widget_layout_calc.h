@@ -19,7 +19,8 @@
 // Gap between a widget's header line (the text above its value) and the top of the value's ink.
 #define WL_HEAD_GAP 2
 
-// Every graphical icon (not the text units) is this high, ink included, so that the
+// The DESIGNED height of every graphical icon (not the text units); the icons beside a value are scaled from it to
+// wl_native_icon_h of the font. Every graphical icon was this high, ink included, so that the
 // left and right columns line up whichever widgets they hold. It is the height of the
 // vertical battery of the original Nyquist: a 20 px body plus its 3 px nub.
 #define WL_ICON_H 23
@@ -169,7 +170,7 @@ int wl_unit_tokens(const char *label, WlUnitToken *toks, int max);
 // up. The empty rows above the x-height are only dropped when ALL numerators are short ("mm", "c").
 void wl_unit_fraction_layout(const WidgetFontMetrics *m, const WlUnitToken *toks, int n, WlFraction *out);
 
-// Fitting a vector icon to WL_ICON_H. The icon's points span [min, max] on an axis in
+// Fitting a vector icon to a height (WL_ICON_H for the designed size; see wl_native_icon_h). The icon's points span [min, max] on an axis in
 // raw units (1/8 px for precise paths); `stroke` px of line is drawn around them. The
 // scale maps the raw extent onto (target_px - stroke) px, as the ratio num/den, and
 // wl_icon_coord moves one raw coordinate through it to land `origin` raw units from
@@ -187,6 +188,17 @@ int wl_icon_width_px(int raw_w, int raw_per_px, int stroke, WlIconScale s);
 // this height is only the placeholder box before it arrives.
 #define WL_PLUGIN_ICON_MAX_H 46
 int wl_plugin_icon_h(int digit_h);
+
+// The height of a NATIVE icon (battery, Bluetooth, steps, heart, sleep, sleep bar) beside a value, or alone (ICONONLY),
+// in a widget of a font whose digits are digit_h high: the digit ink height, but at least WL_NATIVE_ICON_MIN_H (so a
+// small font still has a readable icon) and at most WL_NATIVE_ICON_MAX_H (= WL_PLUGIN_ICON_MAX_H). The vector is scaled
+// to it (wl_icon_scale); the drawn-in-code icons are laid out by wl_native_icon_w / wl_native_icon_px. The plugin
+// icon readings use wl_plugin_icon_h (same ceiling, floor WL_ICON_H: a bitmap is never shrunk).
+#define WL_NATIVE_ICON_MIN_H 12
+#define WL_NATIVE_ICON_MAX_H 46
+int wl_native_icon_h(int digit_h);
+// A dimension designed for the WL_ICON_H-high icon (base) scaled to height h, rounded, at least 1.
+int wl_native_icon_w(int base, int h);
 
 // The alarm highlight rectangle: the highlighted part (value, or icon for an icon-only widget) united with the
 // header box when the item has one, grown by pad, and clamped inside the face without the tick strip.

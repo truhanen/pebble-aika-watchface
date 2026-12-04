@@ -20,7 +20,9 @@ export const FL_ICON_GAP = 3;        // WL_ICON_GAP
 export const FL_EDGE_INSET = 2;
 export const FL_FRACTION_GAP = 1;
 export const FL_HEAD_GAP = 2;
-export const FL_ICON_H = 23;
+export const FL_ICON_H = 23;        // WL_ICON_H: the designed height of the native icons
+export const FL_NATIVE_ICON_MIN_H = 12;   // WL_NATIVE_ICON_MIN_H
+export const FL_NATIVE_ICON_MAX_H = 46;   // WL_NATIVE_ICON_MAX_H
 export const FL_TICK_DEPTH = 5;
 export const FL_TICK_SHADOW = 2;
 export const FL_UNIT_FONT = 0;       // GOTHIC_14, the font of every inline unit
@@ -126,6 +128,16 @@ export function flTextIsShort(text: string): boolean {
     if (ok.indexOf(text.charAt(i)) < 0) { return false; }
   }
   return true;
+}
+
+// The height of a native icon beside a value (or alone) in a widget whose font has digits digitH high: the digit ink
+// height, 12..46 (= wl_native_icon_h); and a dimension designed for the 23 px icon scaled to height h (= wl_native_icon_w).
+export function flNativeIconH(digitH: number): number {
+  return digitH < FL_NATIVE_ICON_MIN_H ? FL_NATIVE_ICON_MIN_H : (digitH > FL_NATIVE_ICON_MAX_H ? FL_NATIVE_ICON_MAX_H : digitH);
+}
+export function flNativeIconW(base: number, h: number): number {
+  const v = flDiv(base * h + flDiv(FL_ICON_H, 2), FL_ICON_H);
+  return v < 1 ? 1 : v;
 }
 
 export function flHeaderHeight(font: number, text: string): number {

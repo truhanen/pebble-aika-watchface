@@ -9,6 +9,7 @@
 //       headText "-" = no header; slotExtra = the slot is max(item height, slotExtra) high (a rotating group's tallest member)
 //   frac label
 //   hdr font text
+//   nicon digitH baseW   (the native icon height of a font, and a 23 px design dimension scaled to it)
 //   alarm n minute
 //     n lines: place active
 #include <stdio.h>
@@ -86,6 +87,13 @@ static void cmd_hdr(void) {
   printf("{\"cmd\":\"hdr\",\"h\":%d,\"baseline\":%d}\n", wl_header_height(font, text), wl_header_baseline(font));
 }
 
+static void cmd_nicon(void) {
+  int digit_h, base;
+  if (scanf("%d %d", &digit_h, &base) != 2) { return; }
+  int h = wl_native_icon_h(digit_h);
+  printf("{\"cmd\":\"nicon\",\"h\":%d,\"w\":%d}\n", h, wl_native_icon_w(base, h));
+}
+
 static void cmd_alarm(void) {
   int n, minute;
   if (scanf("%d %d", &n, &minute) != 2 || n > AP_MAX_SLOTS) { return; }
@@ -110,6 +118,7 @@ int main(void) {
     else if (!strcmp(cmd, "frac")) { cmd_frac(); }
     else if (!strcmp(cmd, "unit")) { cmd_unit(); }
     else if (!strcmp(cmd, "hdr")) { cmd_hdr(); }
+    else if (!strcmp(cmd, "nicon")) { cmd_nicon(); }
     else if (!strcmp(cmd, "alarm")) { cmd_alarm(); }
   }
   return 0;

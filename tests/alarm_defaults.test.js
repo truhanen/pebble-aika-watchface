@@ -29,8 +29,8 @@ test('the default alarms: the watch record (alarms.c) = the phone payload of the
   assert.strictEqual(payload.length, 10);
   const c = C('alarms.c');
   assert.ok(/DEFAULT_ALARM_LEFT_SLOT 7/.test(c));
-  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_BLANK, 0, 0, 0, 0, 0, 0, 0/.test(c));
-  assert.deepStrictEqual(payload, [1, 7, (2 << 5) | 0x04, 0, 0, 0, 0, 0, 0, 0]);   // left list, slot 7, = Off, Show on alarm
+  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_BLANK, 0, 0, 0, 0, 0, 0x10, 0/.test(c));
+  assert.deepStrictEqual(payload, [1, 7, (2 << 5) | 0x04, 0, 0, 0, 0, 0, 0x10, 0]);   // left list, slot 7, = Off, Show on alarm
 });
 
 test('the default left list ends with Bluetooth icon-only, like settings.c LEFT[]', () => {

@@ -31,13 +31,12 @@ void AlarmClear_eval(AlarmClearState st[2], bool cond, uint8_t signals1, uint8_t
                      uint8_t signals2, uint8_t clear2, uint32_t now, AlarmEval *out) {
   const uint8_t sg[2] = { (uint8_t)(signals1 & ALARM_SET_MASK), (uint8_t)(signals2 & ALARM_SET_MASK) };
   const uint8_t cl[2] = { clear1, clear2 };
-  bool any_count = false, any_active = false;
+  bool any_active = false;
   out->sig_active = 0;
   out->vibe_edge = 0;
   for (int k = 0; k < 2; k++) {
     bool rising = false, ch = false;
     if (sg[k]) {
-      any_count = true;
       bool a = AlarmClear_step(&st[k], cond, cl[k], now, &rising, &ch);
       if (a) { any_active = true; out->sig_active |= sg[k]; }
       if (rising && (sg[k] & ALARM_SIG_VIBE)) { out->vibe_edge |= (uint8_t)(1u << k); }
@@ -47,7 +46,7 @@ void AlarmClear_eval(AlarmClearState st[2], bool cond, uint8_t signals1, uint8_t
     }
     out->changed[k] = ch;
   }
-  out->place_active = any_count ? any_active : cond;
+  out->place_active = any_active;
 }
 
 uint8_t AlarmClear_check(uint8_t op, int32_t threshold_milli, uint8_t clear_min) {

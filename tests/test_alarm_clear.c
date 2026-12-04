@@ -97,14 +97,28 @@ int main(void) {
     AlarmClear_eval(w, true, ALARM_PLACE_HIDDEN, 7, H, 1, T0 + 60, &ev);
     assert(!ev.place_active && ev.sig_active == 0);
 
-    // no signals at all (placement only): placement follows the condition, never clears
-    AlarmClearState n[2] = { { 0, false }, { 0, false } };
-    AlarmClear_eval(n, true, ALARM_PLACE_REPLACE, 5, 0, 5, T0, &ev);
-    assert(ev.place_active && ev.sig_active == 0 && ev.vibe_edge == 0);
-    AlarmClear_eval(n, true, ALARM_PLACE_REPLACE, 5, 0, 5, T0 + 86400, &ev);
-    assert(ev.place_active);
-    AlarmClear_eval(n, false, ALARM_PLACE_REPLACE, 5, 0, 5, T0 + 86460, &ev);
+    // Show: counts as a signal, no other effect. Signal 1 = Show (Never), Signal 2 = Vibrate + Border, 5 min:
+    // after Signal 2 clears the placement stays on, with no border
+    const uint8_t S = ALARM_SIG_SHOW;
+    AlarmClearState sh[2] = { { 0, false }, { 0, false } };
+    AlarmClear_eval(sh, true, ALARM_PLACE_REPLACE | S, 0, V | B, 5, T0, &ev);
+    assert(ev.place_active && ev.sig_active == (S | V | B) && ev.vibe_edge == 2);
+    AlarmClear_eval(sh, true, ALARM_PLACE_REPLACE | S, 0, V | B, 5, T0 + 300, &ev);
+    assert(!sh[0].cleared && sh[1].cleared && ev.place_active && ev.sig_active == S);
+    AlarmClear_eval(sh, true, ALARM_PLACE_REPLACE | S, 0, V | B, 5, T0 + 86400, &ev);
+    assert(ev.place_active);                          // Show with Never keeps it on
+    AlarmClear_eval(sh, false, ALARM_PLACE_REPLACE | S, 0, V | B, 5, T0 + 86460, &ev);
     assert(!ev.place_active);
+    // Show alone with a clear time clears like any set; Show does not vibrate
+    AlarmClearState so[2] = { { 0, false }, { 0, false } };
+    AlarmClear_eval(so, true, S, 2, 0, 0, T0, &ev);
+    assert(ev.place_active && ev.vibe_edge == 0);
+    AlarmClear_eval(so, true, S, 2, 0, 0, T0 + 120, &ev);
+    assert(!ev.place_active && ev.sig_active == 0);
+    // no counting set at all: inactive (AlarmList_parse never produces that: placement-only becomes Show)
+    AlarmClearState nn[2] = { { 0, false }, { 0, false } };
+    AlarmClear_eval(nn, true, ALARM_PLACE_REPLACE, 5, 0, 5, T0, &ev);
+    assert(!ev.place_active && ev.sig_active == 0);
 
     // a persisted set 1 cleared / set 2 running state is honoured independently
     AlarmClearState p[2] = { { T0, true }, { T0, false } };

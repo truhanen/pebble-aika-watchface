@@ -10,8 +10,10 @@ int AlarmList_parse(const uint8_t *bytes, int len, AlarmRec *out, int max) {
   for (int off = 0; off + ALARM_RECORD_BYTES <= len && n < max; off += ALARM_RECORD_BYTES) {
     const uint8_t *r = bytes + off;
     uint8_t op = (uint8_t)(r[2] >> 5), sig = (uint8_t)(r[2] & ALARM_SIG_MASK);
-    uint8_t sig2 = (uint8_t)(r[8] & ALARM_SET_MASK);
+    uint8_t sig2 = (uint8_t)((r[8] & (ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_HIGHLIGHT)) | ((r[8] & 0x04) ? ALARM_SIG_SHOW : 0));
+    if (r[8] & 0x10) { sig |= ALARM_SIG_SHOW; }
     if (r[0] >= ALARM_LIST_COUNT || op >= ALARM_OP_COUNT || (sig == 0 && sig2 == 0)) { continue; }
+    if (!(sig & ALARM_SET_MASK) && !sig2) { sig |= ALARM_SIG_SHOW; }       // placement only: Signal 1 = Show
     uint32_t u = (uint32_t)r[3] | ((uint32_t)r[4] << 8) | ((uint32_t)r[5] << 16) | ((uint32_t)r[6] << 24);
     out[n].list = r[0];
     out[n].slot = r[1];
@@ -38,7 +40,8 @@ int AlarmList_encode(const AlarmRec *recs, int count, uint8_t *out) {
     out[off + 5] = (uint8_t)(u >> 16);
     out[off + 6] = (uint8_t)(u >> 24);
     out[off + 7] = recs[i].clear_min > 240 ? 240 : recs[i].clear_min;
-    out[off + 8] = recs[i].signals2 & ALARM_SET_MASK;
+    out[off + 8] = (uint8_t)((recs[i].signals2 & (ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_HIGHLIGHT))
+                             | ((recs[i].signals2 & ALARM_SIG_SHOW) ? 0x04 : 0) | ((recs[i].signals & ALARM_SIG_SHOW) ? 0x10 : 0));
     out[off + 9] = recs[i].clear2_min > 240 ? 240 : recs[i].clear2_min;
   }
   return off;

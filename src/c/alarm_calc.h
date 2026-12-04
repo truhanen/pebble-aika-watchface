@@ -22,8 +22,12 @@ typedef enum { ALARM_OP_LT = 0, ALARM_OP_LE = 1, ALARM_OP_EQ = 2, ALARM_OP_GE = 
 #define ALARM_PLACE_HIDDEN  0x10   // takes no space until the alarm is active
 #define ALARM_PLACE_REPLACE 0x14   // no space until active; then drawn in the slot of the widget above
 #define ALARM_SIG_MASK      0x1F
-// The signal bits of one signal set (Signal 1 / Signal 2): Border, Vibrate, Highlight (never the placement).
-#define ALARM_SET_MASK      (ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_HIGHLIGHT)
+// Show: counts as a signal (keeps the placement active while its set is not cleared) and does nothing else. It has
+// no bit in the wire byte 2 (bits 0..4 are signals / placement, 5..7 the op); on the wire it lives in byte 8 of the
+// record (alarm_list.h), in memory it is this bit of `signals` / `signals2`.
+#define ALARM_SIG_SHOW      0x20
+// The signal bits of one signal set (Signal 1 / Signal 2): Show, Border, Vibrate, Highlight (never the placement).
+#define ALARM_SET_MASK      (ALARM_SIG_BORDER | ALARM_SIG_VIBE | ALARM_SIG_HIGHLIGHT | ALARM_SIG_SHOW)
 
 // True iff the alarm is active: `value_milli <op> threshold_milli`. No value (has_value false,
 // e.g. "--" / no data) is never active; an unknown op is never active.

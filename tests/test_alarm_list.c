@@ -78,12 +78,31 @@ int main(void) {
     assert(AlarmList_parse(enc, 40, back, 4) == 4 && back[2].clear_min == 240 && back[2].clear2_min == 240);
     // a clear time of a set without a signal is dropped; signals2 keeps only the three signal bits
     rec(b, 0, 0, 0, ALARM_PLACE_BLANK, 1);
-    b[7] = 20; b[8] = 0xFF; b[9] = 7;
+    b[7] = 20; b[8] = 0x0F; b[9] = 7;
     assert(AlarmList_parse(b, 10, out, 48) == 1 && out[0].clear_min == 0 && out[0].signals2 == ALARM_SET_MASK && out[0].clear2_min == 7);
     b[8] = 0; b[9] = 7;
     assert(AlarmList_parse(b, 10, out, 48) == 1 && out[0].signals2 == 0 && out[0].clear2_min == 0);
-    rec(b, 0, 0, 0, 0, 1);                           // neither set has a signal: skipped
+    rec(b, 0, 0, 0, 0, 1);                           // neither set has a signal bit at all: skipped
     assert(AlarmList_parse(b, 10, out, 48) == 0);
+
+    // Show: byte 8 bit 4 = Signal 1, bit 2 = Signal 2; no bit in byte 2
+    rec(b, 0, 0, 0, ALARM_SIG_VIBE, 1);
+    b[7] = 5; b[8] = 0x10 | 0x04 | 0x01; b[9] = 9;
+    assert(AlarmList_parse(b, 10, out, 48) == 1);
+    assert(out[0].signals == (ALARM_SIG_VIBE | ALARM_SIG_SHOW) && out[0].signals2 == (ALARM_SIG_SHOW | ALARM_SIG_BORDER));
+    assert(out[0].clear_min == 5 && out[0].clear2_min == 9);
+    uint8_t e2[10];
+    assert(AlarmList_encode(out, 1, e2) == 10 && e2[2] == ((0 << 5) | ALARM_SIG_VIBE) && e2[8] == 0x15 && e2[7] == 5 && e2[9] == 9);
+    // only Show of Signal 1 (no other bit): valid, a clear time is kept
+    rec(b, 0, 0, 0, 0, 1);
+    b[7] = 3; b[8] = 0x10;
+    assert(AlarmList_parse(b, 10, out, 48) == 1 && out[0].signals == ALARM_SIG_SHOW && out[0].clear_min == 3 && out[0].signals2 == 0);
+    // Show of Signal 2 only
+    b[7] = 0; b[8] = 0x04; b[9] = 4;
+    assert(AlarmList_parse(b, 10, out, 48) == 1 && out[0].signals == 0 && out[0].signals2 == ALARM_SIG_SHOW && out[0].clear2_min == 4);
+    // a placement-only record is read as Signal 1 = Show (never clears)
+    rec(b, 0, 0, 0, ALARM_PLACE_HIDDEN, 1);
+    assert(AlarmList_parse(b, 10, out, 48) == 1 && out[0].signals == (ALARM_PLACE_HIDDEN | ALARM_SIG_SHOW) && out[0].clear_min == 0 && out[0].signals2 == 0);
   }
 
   // widen: the 7- and 8-byte records of the earlier builds gain an empty Signal 2
@@ -94,9 +113,9 @@ int main(void) {
     AlarmRec r[4];
     assert(AlarmList_widen(v1, 14, ALARM_RECORD_BYTES_V1, w, sizeof w) == 20);
     assert(AlarmList_parse(w, 20, r, 4) == 2 && r[0].clear_min == 0 && r[0].signals == 3 && r[0].signals2 == 0 && r[0].threshold_milli == 10000);
-    assert(r[1].list == 2 && r[1].signals == 4 && r[1].clear2_min == 0);
+    assert(r[1].list == 2 && r[1].signals == (4 | ALARM_SIG_SHOW) && r[1].clear2_min == 0);
     assert(AlarmList_widen(v2, 16, ALARM_RECORD_BYTES_V2, w, sizeof w) == 20);
-    assert(AlarmList_parse(w, 20, r, 4) == 2 && r[0].clear_min == 15 && r[0].signals2 == 0 && r[1].clear_min == 0);   // slot 4: placement only: clear dropped
+    assert(AlarmList_parse(w, 20, r, 4) == 2 && r[0].clear_min == 15 && r[0].signals2 == 0 && r[1].clear_min == 240);   // slot 4: placement only = Show, keeps its clear time
     assert(r[1].slot == 4 && r[1].op == 2);
     assert(AlarmList_widen(v1, 13, ALARM_RECORD_BYTES_V1, w, sizeof w) == 10);   // truncated trailing record dropped
     assert(AlarmList_widen(v2, 16, ALARM_RECORD_BYTES_V2, w, 15) == 10);         // output cap: whole records only

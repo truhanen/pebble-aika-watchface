@@ -39,7 +39,7 @@ static bool s_ready;                           // s_rec follows the current list
 // nothing to add there and there is no default battery alarm.
 #define DEFAULT_ALARM_LEFT_SLOT 7
 static const uint8_t DEFAULT_ALARMS[ALARM_RECORD_BYTES] = {
-  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_PLACE_BLANK, 0, 0, 0, 0, 0, 0, 0
+  ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, (ALARM_OP_EQ << 5) | ALARM_PLACE_BLANK, 0, 0, 0, 0, 0, 0x10, 0   // byte 8 bit 4: Signal 1 = Show
 };
 
 /* A persist item holds at most 256 bytes, and ALARM_MAX_RECORDS records are longer than that: the raw

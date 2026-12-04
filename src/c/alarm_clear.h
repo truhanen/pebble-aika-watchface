@@ -30,8 +30,8 @@ uint8_t AlarmClear_check(uint8_t op, int32_t threshold_milli, uint8_t clear_min)
 
 /* One alarm with its two signal sets. The condition starting to hold starts both sets; each clears on its
    own clear time; while cleared that set's signals are off; the condition going false re-arms both. A set
-   COUNTS only when it has a signal (signals & ALARM_SET_MASK); a set without one is never active and
-   its clear time is ignored. */
+   COUNTS only when it has a signal (signals & ALARM_SET_MASK, Show included); a set without one is never
+   active and its clear time is ignored. */
 typedef struct {
   bool place_active;      // the widget's placement acts as "alarm on" (see below)
   uint8_t sig_active;     // union of the ALARM_SET_MASK bits of the active (counting, not cleared) sets
@@ -39,8 +39,9 @@ typedef struct {
   bool changed[2];        // st[k] changed in a way worth persisting
 } AlarmEval;
 
-// Placement rule: place_active = the condition holds AND at least one counting set is not cleared. When
-// neither set has a signal (a placement-only alarm) there is nothing to clear: place_active = the condition.
+// Placement rule: place_active = the condition holds AND at least one counting set (Show counts) is not
+// cleared. With no counting set it is false (a record always has one: AlarmList_parse reads a placement-only
+// record as Signal 1 = Show).
 // `signals1` is the byte-2 signals of the record (its placement bits are ignored here).
 void AlarmClear_eval(AlarmClearState st[2], bool cond, uint8_t signals1, uint8_t clear1,
                      uint8_t signals2, uint8_t clear2, uint32_t now, AlarmEval *out);

@@ -337,3 +337,20 @@ int wl_icon_width_px(int raw_w, int raw_per_px, int stroke, WlIconScale s) {
 int wl_plugin_icon_h(int digit_h) {
   return digit_h < WL_ICON_H ? WL_ICON_H : (digit_h > WL_PLUGIN_ICON_MAX_H ? WL_PLUGIN_ICON_MAX_H : digit_h);
 }
+
+WlRect wl_highlight_rect(WlRect part, bool has_head, WlRect head, int screen_w, int screen_h, int strip_w, int pad) {
+  int x0 = part.x, y0 = part.y, x1 = part.x + part.w, y1 = part.y + part.h;
+  if (has_head) {
+    if (head.x < x0) { x0 = head.x; }
+    if (head.y < y0) { y0 = head.y; }
+    if (head.x + head.w > x1) { x1 = head.x + head.w; }
+    if (head.y + head.h > y1) { y1 = head.y + head.h; }
+  }
+  x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  if (x0 < strip_w) { x0 = strip_w; }
+  if (y0 < strip_w) { y0 = strip_w; }
+  if (x1 > screen_w - strip_w) { x1 = screen_w - strip_w; }
+  if (y1 > screen_h - strip_w) { y1 = screen_h - strip_w; }
+  WlRect r = { x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0 };
+  return r;
+}

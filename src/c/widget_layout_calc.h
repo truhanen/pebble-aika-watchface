@@ -187,3 +187,8 @@ int wl_icon_width_px(int raw_w, int raw_per_px, int stroke, WlIconScale s);
 // this height is only the placeholder box before it arrives.
 #define WL_PLUGIN_ICON_MAX_H 46
 int wl_plugin_icon_h(int digit_h);
+
+// The alarm highlight rectangle: the highlighted part (value, or icon for an icon-only widget) united with the
+// header box when the item has one, grown by pad, and clamped inside the face without the tick strip.
+typedef struct { int x, y, w, h; } WlRect;
+WlRect wl_highlight_rect(WlRect part, bool has_head, WlRect head, int screen_w, int screen_h, int strip_w, int pad);

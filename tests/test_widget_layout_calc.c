@@ -433,6 +433,20 @@ static void test_header(void) {
   assert(wl_header_x(WL_LEFT, 100, ST, 30, 20, 0, &hp) == 100 - ST - WL_EDGE_INSET - 30);
 }
 
+static void test_highlight_rect(void) {
+  WlRect v = { 50, 100, 40, 20 }, hd = { 55, 85, 30, 12 }, none = { 0, 0, 0, 0 };
+  WlRect r = wl_highlight_rect(v, false, none, 200, 228, 5, 3);
+  assert(r.x == 47 && r.y == 97 && r.w == 46 && r.h == 26);                 // value + pad
+  r = wl_highlight_rect(v, true, hd, 200, 228, 5, 3);
+  assert(r.x == 47 && r.y == 82 && r.w == 46 && r.h == 41);                 // header above: union in y
+  WlRect wide = { 20, 85, 100, 12 };
+  r = wl_highlight_rect(v, true, wide, 200, 228, 5, 3);
+  assert(r.x == 17 && r.w == 106);                                          // a wider header widens it
+  WlRect e = { 0, 0, 300, 400 };
+  r = wl_highlight_rect(e, true, hd, 200, 228, 5, 3);
+  assert(r.x == 5 && r.y == 5 && r.w == 190 && r.h == 218);                 // clamped inside the strip
+}
+
 int main(void) {
   test_header();
   test_descender_extent();
@@ -447,6 +461,7 @@ int main(void) {
   test_fraction();
   test_unit_tokens();
   test_inline_unit_baseline();
+  test_highlight_rect();
   puts("widget_layout_calc tests passed");
   return 0;
 }

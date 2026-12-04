@@ -268,12 +268,18 @@ void WidgetLayer_prepare(GRect bounds) {
   place_column(col[2], n[2], WIDGET_POS_CENTER, bounds);
 }
 
+// A highlighted item with ink has its header inside the highlight box (the same condition as the fill).
+static bool highlight_covers_head(int i) {
+  return s_placed[i].highlight && s_placed[i].head && s_scene.item[i].used;
+}
+
 void WidgetLayer_drawIcons(GContext *ctx) {
-  // the headers, in the foreground colour and unshadowed (the alarm colours are for the value only)
+  // the headers, in the foreground colour and unshadowed; a highlighted item's header is drawn in
+  // WidgetLayer_drawValues instead, on top of its highlight box
   graphics_context_set_text_color(ctx, theme.timeColor);
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
-    if (!p->hidden && p->head) {
+    if (!p->hidden && p->head && !highlight_covers_head(i)) {
       WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
                                 p->head_box.origin.y + wl_header_baseline(p->head->font));
     }
@@ -289,21 +295,18 @@ void WidgetLayer_drawIcons(GContext *ctx) {
 #define HIGHLIGHT_RADIUS 3
 
 // The highlight rectangle of a placed item: around its VALUE only (plus the pad), so the icon / unit
-// beside it and the room for the hands stay as they are; an icon-only widget (no value drawn) gets
+// beside it and the room for the hands stay as they are (its header, if any, is inside the box too); an icon-only widget (no value drawn) gets
 // it around the icon. Kept inside the face without the tick strip.
 static GRect highlight_box(const Placed *p) {
   return (p->has_value && !Widgets_iconOnTop(&p->ctx)) ? p->value_box : p->icon_box;
 }
 
 static GRect highlight_rect(const Placed *p, GRect bounds) {
-  GRect b = highlight_box(p);
-  int x0 = b.origin.x - HIGHLIGHT_PAD, y0 = b.origin.y - HIGHLIGHT_PAD;
-  int x1 = b.origin.x + b.size.w + HIGHLIGHT_PAD, y1 = b.origin.y + b.size.h + HIGHLIGHT_PAD;
-  if (x0 < CF_STRIP_W) { x0 = CF_STRIP_W; }
-  if (y0 < CF_STRIP_W) { y0 = CF_STRIP_W; }
-  if (x1 > bounds.size.w - CF_STRIP_W) { x1 = bounds.size.w - CF_STRIP_W; }
-  if (y1 > bounds.size.h - CF_STRIP_W) { y1 = bounds.size.h - CF_STRIP_W; }
-  return GRect(x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0);
+  GRect b = highlight_box(p), h = p->head ? p->head_box : GRect(0, 0, 0, 0);
+  WlRect r = wl_highlight_rect((WlRect){ b.origin.x, b.origin.y, b.size.w, b.size.h }, p->head != NULL,
+                               (WlRect){ h.origin.x, h.origin.y, h.size.w, h.size.h },
+                               bounds.size.w, bounds.size.h, CF_STRIP_W, HIGHLIGHT_PAD);
+  return GRect(r.x, r.y, r.w, r.h);
 }
 
 void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandPose *minute, GPoint pivot) {
@@ -321,6 +324,11 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
     if (p->hidden) { continue; }
+    if (highlight_covers_head(i)) {   // on top of its box, in the alarm foreground; unshadowed like every header
+      graphics_context_set_text_color(ctx, theme.alarmFgColor);
+      WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
+                                p->head_box.origin.y + wl_header_baseline(p->head->font));
+    }
     WidgetText_setShadowScene(&s_scene, i);
     // alarm colours only on the highlighted part: the value, or an icon-only widget's icon
     Widgets_setAlarmColors(p->highlight);

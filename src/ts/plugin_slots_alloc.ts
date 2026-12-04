@@ -20,7 +20,7 @@ import { PluginSelection, normalizeFmt } from './plugins_parse';
 // A row selection -> the phone-side stored form (shape 'icon' / 't' / 'b' / 'x' / 'l' / 's' + stat / absent = numeric, no label).
 export function toStoredSelection(sel: any): PluginSelection {
   const out: PluginSelection = { category: sel.category, item: sel.item, property: sel.property };
-  if (sel.shape === 'n' && sel.property2) { out.property2 = sel.property2; }
+  if (sel.property2 && ['n', 't', 'b', 'x', 'l'].indexOf(sel.shape) !== -1) { out.property2 = sel.property2; if (sel.shape2) { out.shape2 = sel.shape2; } }
   if (sel.plugin) { out.plugin = sel.plugin; }
   if (sel.instanceId) { out.instanceId = sel.instanceId; if (typeof sel.instanceIdx === 'number') { out.instanceIdx = sel.instanceIdx; } }
   if (sel.shape === 'i') { out.shape = 'icon'; }

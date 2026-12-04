@@ -314,7 +314,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const ip = nonEmpty(raw.iconProperty);
     if (!isCount && ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && ip !== property) { sel.iconProperty = ip; }
     const p2 = nonEmpty(raw.property2);
-    if (!isCount && p2 !== '' && sel.shape === 'n' && p2 !== property) { sel.property2 = p2; }   // second reading: "first/second"
+    if (!isCount && p2 !== '' && isValueShape(sel.shape) && p2 !== property) {   // second reading: "first/second", of any value shape
+      sel.property2 = p2;
+      if (typeof raw.shape2 === 'string' && isValueShape(raw.shape2)) { sel.shape2 = raw.shape2; }   // absent = the property's first value shape
+    }
     if (!isCount && (sel.shape === 'n' || sel.shape === 's')) {
       const fmt = cleanFmt(raw.fmt);
       if (fmt) { sel.fmt = fmt; }
@@ -347,7 +350,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.px ? String(sel.px) : '',
       sel.dfmt ? 'd' + sel.dfmt : '',
       (normShape(sel.shape) === 't' && sel.week) ? 'w' + sel.week : '',
-      (normShape(sel.shape) === 't' && sel.far) ? 'f' + sel.far : ''].join('|');
+      (normShape(sel.shape) === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '');
   }
   // The selection of a plugin row as placed: cleaned, with the bitmap size (px, when not 23) its font gives
   // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
@@ -677,7 +680,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (sel.shape === 's' && !sel.plugin) { return statLabel(sel); }
     const base = catWord(sel.category) + ' ' +
       (sel.shape === 's' && sel.stat ? sel.stat.fn + ' ' + capital(humanize(sel.property)) + ' ' + statWindowText(sel.stat)
-        : propName(sel.property) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : '') +
+        : propName(sel.property) + (sel.property2 ? '/' + capital(humanize(sel.property2)) : '') +
           (sel.shape === 'x' ? ' text' : (sel.shape === 'l' ? ' long text' : '')));
     const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
     if (!it) { return sel.label ? sel.label : base; }
@@ -905,7 +908,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       rc.push(chip(p.property + '|' + p.shape, readingLabel(p, values),
         p.property === sel.property && (p.shape === cur || (p.shapes && isValueShape(cur)))));
     }
-    out.push(dropdownRow('reading', 'Reading', 'reading', rc));
+    out.push(dropdownRow('reading', 'Reading 1', 'reading', rc));
     // the value shapes the chosen property offers (2 or more: a Shape row to pick between them)
     for (let i = 0; i < props.length; i++) {
       if (props[i].property === sel.property && props[i].shapes && props[i].shapes.length > 1 && isValueShape(normShape(sel.shape))) {
@@ -916,13 +919,25 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         out.push(chipRow('shape', 'Shape', 'reading', shc));
       }
     }
-    if (normShape(sel.shape) === 'n' && !isCount) {
-      const nums: any[] = [];
-      for (let i = 0; i < props.length; i++) { if (props[i].shapes && props[i].shapes.indexOf('n') !== -1 && !props[i].count && props[i].property !== sel.property) { nums.push(props[i]); } }
-      if (nums.length) {
+    if (isValueShape(normShape(sel.shape)) && !isCount) {   // Reading 2: any other value reading, shown "first/second"
+      const others: any[] = [];
+      for (let i = 0; i < props.length; i++) { if (isValueShape(props[i].shape) && !props[i].count && props[i].property !== sel.property) { others.push(props[i]); } }
+      if (others.length) {
         const sc: any[] = [chip('', 'None', !sel.property2)];
-        for (let i = 0; i < nums.length; i++) { sc.push(chip(nums[i].property, capital(humanize(nums[i].property)), sel.property2 === nums[i].property)); }
-        out.push(chipRow('second', 'Second', 'reading', sc));
+        let cur2: any = null;
+        for (let i = 0; i < others.length; i++) {
+          if (sel.property2 === others[i].property) { cur2 = others[i]; }
+          sc.push(chip(others[i].property, readingLabel(others[i], values), sel.property2 === others[i].property));
+        }
+        out.push(dropdownRow('reading2', 'Reading 2', 'reading', sc));
+        if (cur2 && cur2.shapes && cur2.shapes.length > 1) {
+          const cur = (sel.shape2 && cur2.shapes.indexOf(sel.shape2) !== -1) ? sel.shape2 : cur2.shapes[0];
+          const sh2: any[] = [];
+          for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
+            if (cur2.shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { sh2.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k])); }
+          }
+          out.push(chipRow('shape2', 'Shape', 'reading', sh2));
+        }
       }
     }
     if (normShape(sel.shape) === 't') {
@@ -1290,10 +1305,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       } else { delete sel.stat; }
       if (sel.shape !== 't') { delete sel.dfmt; delete sel.week; delete sel.far; }
       if (isBitmapShape(sel.shape) || sel.iconProperty === sel.property) { delete sel.iconProperty; }
-      if (sel.shape !== 'n' || sel.property2 === sel.property) { delete sel.property2; }
+      if (!isValueShape(sel.shape) || sel.property2 === sel.property) { delete sel.property2; delete sel.shape2; }
       if (isBitmapShape(sel.shape) || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') { delete sel.fmt; }
       if (sel.property === COUNT_PROPERTY) {   // no instance, no second reading / icon / number format
-        delete sel.instanceId; delete sel.instanceIdx; delete sel.property2; delete sel.iconProperty; delete sel.fmt;
+        delete sel.instanceId; delete sel.instanceIdx; delete sel.property2; delete sel.shape2; delete sel.iconProperty; delete sel.fmt;
       } else if (!sel.instanceId) {   // back from Count: the first instance, as a new pick starts
         const cit = findItem(cat, sel.plugin, sel.category, sel.item);
         if (cit && cit.m && cit.n && cit.n.length) { sel.instanceId = cit.n[0].i; sel.instanceIdx = 0; }
@@ -1307,8 +1322,18 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (normShape(sel.shape) === 't' && value !== 'wd' && WEEK_IDS.indexOf(value) !== -1) { sel.week = value; } else { delete sel.week; }
     } else if (key === 'far') {
       if (normShape(sel.shape) === 't' && value !== 'same' && FAR_IDS.indexOf(value) !== -1) { sel.far = value; } else { delete sel.far; }
-    } else if (key === 'second') {
-      if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
+    } else if (key === 'reading2') {
+      delete sel.shape2;
+      if (value === '' || value === sel.property || !isValueShape(normShape(sel.shape))) { delete sel.property2; } else { sel.property2 = value; }
+    } else if (key === 'shape2') {
+      // another value shape of the second reading; its first shape is the default and is not stored
+      const sit = findItem(cat, sel.plugin, sel.category, sel.item);
+      const sps = sit ? readingProps(sit) : [];
+      for (let i = 0; i < sps.length; i++) {
+        if (sps[i].property === sel.property2 && sps[i].shapes && sps[i].shapes.indexOf(value) !== -1) {
+          if (sps[i].shapes[0] === value) { delete sel.shape2; } else { sel.shape2 = value; }
+        }
+      }
     } else if (key === 'fn' && sel.stat) {
       sel.stat.fn = value;
     } else if ((key === 'window' || key === 'windowstep') && sel.stat) {
@@ -2048,7 +2073,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sh, sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-      px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|');
+      px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '');
   }
 
   // c/widgets.c format_plugin_time: "T<week><far><date><minutes>" (plugins_parse.ts timestampValue) -> H:MM today (and for a past
@@ -2415,7 +2440,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       }
     }
     if (parts.indexOf('reading') !== -1) {
-      post.push(propName(sel.property) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
+      post.push(propName(sel.property) + (sel.property2 ? '/' + capital(humanize(sel.property2)) : ''));
     }
     return { pre: pre, which: which, post: post };
   }

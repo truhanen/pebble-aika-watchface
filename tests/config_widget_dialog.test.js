@@ -139,7 +139,7 @@ test('native entries show only Font and Shown as; Empty only Font; Rotating none
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'reading2', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
@@ -625,42 +625,45 @@ test('cleanFmt: dp 0..4 (0 counts), trim 1..3 (clamped); anything else is droppe
 
 // ------------------------------------------------------------ second reading
 
-test('Second: none + the other numeric readings, only for a numeric reading; stored as property2', () => {
+test('Reading 2: none + the other value readings (not itself, no icon / series / Instance count); stored as property2', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('second'), ['None', 'High', 'Low', 'UV index']);   // not Temperature itself, no icon / series
-  assert.deepStrictEqual(d.on('second'), ['None']);
+  assert.deepStrictEqual(d.chips('reading2'), ['None', 'High', 'Low', 'UV index']);   // not Temperature itself, no icon / series / count
+  assert.deepStrictEqual(d.on('reading2'), ['None']);
   d.tap('reading', 'Low');
-  assert.deepStrictEqual(d.chips('second'), ['None', 'Temperature', 'High', 'UV index']);
-  d.tap('second', 'High');
-  assert.deepStrictEqual(d.on('second'), ['High']);
+  assert.deepStrictEqual(d.chips('reading2'), ['None', 'Temperature', 'High', 'UV index']);
+  d.tap('reading2', 'High');
+  assert.deepStrictEqual(d.on('reading2'), ['High']);
+  assert.strictEqual(d.rowKeys().indexOf('shape2'), -1, 'one value shape: no second Shape row');
   d.done().click();
   const v = m.value()[0];
   assert.strictEqual(v.sel.property, 'low');
   assert.strictEqual(v.sel.property2, 'high');
+  assert.strictEqual(v.sel.shape2, undefined);
   assert.strictEqual(v.sel.label, 'WEATHER Low/High · Jyväskylä');
   const d2 = m.open(0);
-  d2.tap('second', 'None');
+  d2.tap('reading2', 'None');
   d2.done().click();
   assert.strictEqual(m.value()[0].sel.property2, undefined);
   const d3 = m.open(0);
-  d3.tap('second', 'High');
+  d3.tap('reading2', 'High');
   d3.tap('reading', 'Condition: Icon');
-  assert.ok(d3.rowKeys().indexOf('second') === -1, 'no Second row for an icon reading');
+  assert.ok(d3.rowKeys().indexOf('reading2') === -1, 'no Reading 2 for an icon reading');
   d3.tap('reading', 'Hourly temperature: Series');
-  assert.ok(d3.rowKeys().indexOf('second') === -1, 'nor for a series');
+  assert.ok(d3.rowKeys().indexOf('reading2') === -1, 'nor for a series');
   d3.tap('reading', 'High');
-  assert.deepStrictEqual(d3.on('second'), ['None'], 'leaving a numeric reading dropped the second one');
+  assert.deepStrictEqual(d3.on('reading2'), ['None'], 'leaving a value reading dropped the second one');
 });
 
-test('Second: picking it as the Reading drops it; property2 is part of the selection identity', () => {
+test('Reading 2: picking it as Reading 1 drops it; property2 is part of the selection identity', () => {
   const lowHigh = Object.assign({}, TEMP, { property: 'low', property2: 'high' });
   const { d } = open([plug(lowHigh)]);
   d.tap('reading', 'High');
-  assert.deepStrictEqual(d.on('second'), ['None']);
+  assert.deepStrictEqual(d.on('reading2'), ['None']);
   assert.notStrictEqual(dlg.selKey(lowHigh), dlg.selKey(Object.assign({}, lowHigh, { property2: undefined })));
   assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { property2: 'low' })).property2, undefined);
-  assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { shape: 't' })).property2, undefined);
+  assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { shape: 't' })).property2, 'high', 'a time reading keeps a second one');
+  assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { shape: 'i' })).property2, undefined);
 });
 
 // -------------------------------------------- 32 readings count icon sizes (allocation identity)
@@ -699,7 +702,7 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
 test('groups: headings only for the groups present, in the order Reading, Statistic, Number, Style, Alarm', () => {
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['Reading', 'Number', 'Style', 'Alarm']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'reading2', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   d.tap('reading', 'Hourly temperature: Series');
   assert.deepStrictEqual(d.groups(), ['Reading', 'Statistic', 'Number', 'Style', 'Alarm']);
   d.tap('reading', 'Condition: Icon');
@@ -715,12 +718,12 @@ test('groups: every row carries its group, and a heading precedes the first row 
     'statistic:fn', 'statistic:window', 'number:dp', 'number:trim', 'style:ident', 'style:font', 'style:header', 'alarm:aop']);
   const { d } = open([plug(TEMP)]);
   const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (e.className === 'wd-grp' ? '#' + e.textContent : e.getAttribute('data-row')));
-  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'second', 'icon', 'refresh', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
+  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'reading2', 'icon', 'refresh', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {
   const rows = dlg.detailRows(plug(TEMP), SAMPLE_CATALOGUE, 5, '');
-  rows.forEach((r) => assert.strictEqual(r.kind, (r.key === 'reading' || r.key === 'font' || r.key === 'header') ? 'dropdown' : 'chips', r.key));
+  rows.forEach((r) => assert.strictEqual(r.kind, (r.key === 'reading' || r.key === 'reading2' || r.key === 'font' || r.key === 'header') ? 'dropdown' : 'chips', r.key));
   assert.ok(rows.filter((r) => r.kind === 'dropdown').every((r) => r.options.length > 1 && r.chips.length === 0));
 });
 

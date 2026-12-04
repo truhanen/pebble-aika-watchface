@@ -103,7 +103,7 @@ export function pluginHeaderPieces(sel: any, parts: string[]): { pre: string[]; 
     }
   }
   if (parts.indexOf('reading') !== -1) {
-    post.push(propName(sel.property) + (sel.property2 && sel.shape === 'n' ? '/' + capital(humanize(sel.property2)) : ''));
+    post.push(propName(sel.property) + (sel.property2 ? '/' + capital(humanize(sel.property2)) : ''));
   }
   return { pre: pre, which: which, post: post };
 }

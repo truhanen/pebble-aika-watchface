@@ -22,19 +22,19 @@ test('catalogue: a boolean property gets the letter b', () => {
   assert.deepStrictEqual(cat.c[0].p[0].i[0].s, [['dnd', 'b'], ['battery', 'nb'], ['icon', 'i']]);
 });
 
-test('selection: shape b survives parse / serialize / stored form, keeps its icon property, drops fmt and property2', () => {
+test('selection: shape b survives parse / serialize / stored form, keeps its icon property, drops fmt (a second reading stays)', () => {
   const raw = Object.assign({}, SEL, { iconProperty: 'icon', fmt: { dp: 2 }, property2: 'x' });
   const n = P.normalizeSelection(raw);
   assert.strictEqual(n.shape, 'b');
   assert.strictEqual(n.iconProperty, 'icon');
   assert.strictEqual(n.fmt, undefined);
-  assert.strictEqual(n.property2, undefined);
+  assert.strictEqual(n.property2, 'x');
   assert.deepStrictEqual(P.parseSelections(P.serializeSelections([n]))[0], n);
   const row = dlg.cleanSel(raw);
   assert.strictEqual(row.shape, 'b');
   assert.strictEqual(row.iconProperty, 'icon');
   assert.strictEqual(row.fmt, undefined);
-  assert.deepStrictEqual(toStoredSelection(row), { category: 'phone', item: 'state', property: 'dnd', plugin: 'P', shape: 'b', iconProperty: 'icon' });
+  assert.deepStrictEqual(toStoredSelection(row), { category: 'phone', item: 'state', property: 'dnd', property2: 'x', plugin: 'P', shape: 'b', iconProperty: 'icon' });
   assert.ok(P.groupSelections([n])[0].icons, 'the icon property makes the group request icons');
 });
 
@@ -105,10 +105,10 @@ test('raw field: numbers keep the unrounded first reading; icon, timestamp and n
 const CAT = { v: 2, c: [{ c: 'phone', p: [{ u: 'P', n: 'Phone', i: [{ i: 'state', s: [['dnd', 'b'], ['charging', 'b'], ['battery', 'n'], ['ico', 'i']] }] }] }] };
 const prow = (sel, ident) => ({ id: 'p', sel: Object.assign({}, sel), ident: ident || 'none', font: 31 });
 
-test('dialog: boolean readings are listed in Reading and are not offered Decimals / Drop digits / Second', () => {
+test('dialog: boolean readings are listed in Reading and are not offered Decimals / Drop digits (Reading 2 is)', () => {
   const rows = dlg.pluginDetailRows(prow(SEL), CAT);
   const keys = rows.map((r) => r.key);
-  assert.deepStrictEqual(keys, ['reading', 'icon', 'refresh']);
+  assert.deepStrictEqual(keys, ['reading', 'reading2', 'icon', 'refresh']);
   assert.deepStrictEqual(rows[0].options.map((c) => c.label), ['Dnd', 'Charging', 'Battery', 'Ico: Icon']);
   assert.deepStrictEqual(rows[0].options.filter((c) => c.on).map((c) => c.value), ['dnd|b']);
 });
@@ -121,12 +121,12 @@ test('dialog: Shown as offers V alone, or V / VI / I with an iconProperty', () =
   assert.strictEqual(dlg.resolveIdentOf(prow(Object.assign({}, SEL, { iconProperty: 'ico' })), 'unit'), 'icon');
 });
 
-test('dialog: choosing a boolean reading drops fmt, property2 and stat; an icon adds I modes, removing it falls back to V', () => {
+test('dialog: choosing a boolean reading drops fmt and stat, keeps the second reading; an icon adds I modes, removing it falls back to V', () => {
   const num = prow({ plugin: 'P', category: 'phone', item: 'state', property: 'battery', shape: 'n', property2: 'x', fmt: { dp: 1 } }, 'unit');
   const r = dlg.applyDetail(num, 'reading', 'dnd|b', CAT);
   assert.strictEqual(r.sel.shape, 'b');
   assert.strictEqual(r.sel.fmt, undefined);
-  assert.strictEqual(r.sel.property2, undefined);
+  assert.strictEqual(r.sel.property2, 'x');
   assert.strictEqual(r.ident, 'none');
   const withIcon = dlg.applyDetail(r, 'icon', 'ico', CAT);
   assert.strictEqual(withIcon.sel.iconProperty, 'ico');

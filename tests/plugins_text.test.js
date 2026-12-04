@@ -37,7 +37,7 @@ test('itemProps: one reading per property for its value shapes (default n, else 
 test('dialog: the Reading dropdown lists a property once; a Shape row appears for 2+ value shapes only', () => {
   const rows = (sel) => dlg.pluginDetailRows(prow(sel), CAT);
   const r = rows({ property: 'temp', shape: 'n' });
-  assert.deepStrictEqual(r.map((x) => x.key), ['reading', 'shape', 'second', 'icon', 'refresh', 'dp', 'trim']);
+  assert.deepStrictEqual(r.map((x) => x.key), ['reading', 'shape', 'reading2', 'icon', 'refresh', 'dp', 'trim']);
   assert.deepStrictEqual(r[0].options.map((o) => o.label), ['Temp', 'Desc', 'Note', 'When', 'Ico: Icon', 'Flag', 'Plain']);
   assert.deepStrictEqual(r[1].chips.map((c) => c.label), ['Numeric', 'Short text', 'Long text']);
   assert.deepStrictEqual(r[1].chips.filter((c) => c.on).map((c) => c.value), ['n']);
@@ -50,33 +50,33 @@ test('dialog: the Reading dropdown lists a property once; a Shape row appears fo
   assert.deepStrictEqual(rows({ property: 'temp', shape: 'l' })[0].options.filter((o) => o.on).map((o) => o.value), ['temp|n']);
 });
 
-test('dialog: a text reading has no Second / Decimals / Drop digits / alarm; Shown as is V or V / VI / I', () => {
+test('dialog: a text reading has no Decimals / Drop digits / alarm; Shown as is V or V / VI / I', () => {
   const x = prow({ property: 'temp', shape: 'x' });
-  assert.deepStrictEqual(dlg.pluginDetailRows(x, CAT).map((r) => r.key), ['reading', 'shape', 'icon', 'refresh']);
+  assert.deepStrictEqual(dlg.pluginDetailRows(x, CAT).map((r) => r.key), ['reading', 'shape', 'reading2', 'icon', 'refresh']);
   assert.strictEqual(dlg.alarmKind(x), '');
   assert.deepStrictEqual(dlg.identRow(x).chips.map((c) => c.value), ['none']);
   assert.deepStrictEqual(dlg.identRow(prow({ property: 'temp', shape: 'l', iconProperty: 'ico' })).chips.map((c) => c.value), ['icon', 'none', 'iconly']);
   assert.strictEqual(dlg.resolveIdentOf(x, 'unit'), 'none');
 });
 
-test('applyDetail shape: switching keeps the property and drops what no longer applies (fmt, property2, alarm); ident follows', () => {
+test('applyDetail shape: switching keeps the property and drops what no longer applies (fmt, alarm); the second reading stays; ident follows', () => {
   const num = prow({ property: 'temp', shape: 'n', property2: 'plain', fmt: { dp: 1 }, iconProperty: 'ico' });
   num.alarm = { op: 'gt', value: 5, vibe: true };
   const x = dlg.applyDetail(num, 'shape', 'x', CAT);
   assert.strictEqual(x.sel.shape, 'x');
   assert.strictEqual(x.sel.property, 'temp');
   assert.strictEqual(x.sel.fmt, undefined);
-  assert.strictEqual(x.sel.property2, undefined);
+  assert.strictEqual(x.sel.property2, 'plain');
   assert.strictEqual(x.sel.iconProperty, 'ico', 'an icon property stays');
   assert.strictEqual(x.alarm, undefined);
   assert.strictEqual(x.ident, 'icon', 'unit is not offered for a text; it has an icon property: Value + icon');
   assert.strictEqual(dlg.applyDetail(dlg.applyDetail(x, 'icon', '', CAT), 'shape', 'l', CAT).ident, 'none');
-  assert.strictEqual(x.sel.label, 'WEATHER Temp text');
+  assert.strictEqual(x.sel.label, 'WEATHER Temp/Plain text');
   const l = dlg.applyDetail(x, 'shape', 'l', CAT);
-  assert.strictEqual(l.sel.label, 'WEATHER Temp long text');
+  assert.strictEqual(l.sel.label, 'WEATHER Temp/Plain long text');
   const back = dlg.applyDetail(l, 'shape', 'n', CAT);
   assert.strictEqual(back.sel.shape, 'n');
-  assert.strictEqual(back.sel.label, 'WEATHER Temp');
+  assert.strictEqual(back.sel.label, 'WEATHER Temp/Plain');
   // a shape that is not a value shape, or from an icon row, is ignored
   assert.strictEqual(dlg.applyDetail(num, 'shape', 'i', CAT).sel.shape, 'n');
   assert.strictEqual(dlg.applyDetail(prow({ property: 'ico', shape: 'i' }), 'shape', 'x', CAT).sel.shape, 'i');
@@ -102,14 +102,14 @@ test('rowForEntry starts on a numeric reading when there is one, else the first 
   assert.deepStrictEqual([r2.sel.property, r2.sel.shape], ['ico', 'i'], 'first plain reading');
 });
 
-test('cleanSel / selKey / stored form: x and l are shapes of their own (own slots), without fmt / property2', () => {
+test('cleanSel / selKey / stored form: x and l are shapes of their own (own slots), without fmt; the second reading stays', () => {
   const base = { plugin: 'P', category: 'weather', item: 'loc', property: 'temp', fmt: { dp: 2 }, property2: 'plain' };
   const sx = dlg.cleanSel(Object.assign({ shape: 'x' }, base));
-  assert.deepStrictEqual(sx, { plugin: 'P', category: 'weather', item: 'loc', property: 'temp', shape: 'x' });
+  assert.deepStrictEqual(sx, { plugin: 'P', category: 'weather', item: 'loc', property: 'temp', shape: 'x', property2: 'plain' });
   assert.strictEqual(dlg.cleanSel(Object.assign({ shape: 'l', iconProperty: 'ico' }, base)).iconProperty, 'ico');
   const keys = ['n', 'x', 'l', 'b', 't'].map((s) => dlg.selKey(dlg.cleanSel(Object.assign({}, base, { shape: s }))));
   assert.strictEqual(new Set(keys).size, 5);
-  assert.deepStrictEqual(toStoredSelection(sx), { category: 'weather', item: 'loc', property: 'temp', plugin: 'P', shape: 'x' });
+  assert.deepStrictEqual(toStoredSelection(sx), { category: 'weather', item: 'loc', property: 'temp', property2: 'plain', plugin: 'P', shape: 'x' });
   assert.strictEqual(toStoredSelection(dlg.cleanSel(Object.assign({ shape: 'l' }, base))).shape, 'l');
   // the phone side reads them back
   assert.strictEqual(P.normalizeSelection({ category: 'c', item: 'i', property: 'p', shape: 'x', fmt: { dp: 1 } }).shape, 'x');
@@ -195,7 +195,7 @@ test('dialog (DOM): the Shape chips switch a property between numeric and text; 
   d.tap('shape', 'Long text');
   assert.deepStrictEqual(d.on('shape'), ['Long text']);
   assert.deepStrictEqual(d.on('reading'), ['Temp'], 'the property stays');
-  assert.ok(d.rowKeys().indexOf('dp') === -1 && d.rowKeys().indexOf('second') === -1);
+  assert.ok(d.rowKeys().indexOf('dp') === -1 && d.rowKeys().indexOf('reading2') !== -1, 'Reading 2 is offered for text too');
   d.done().click();
   const r = m.value()[0];
   assert.strictEqual(r.sel.shape, 'l');

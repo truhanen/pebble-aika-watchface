@@ -16,6 +16,7 @@
 
 import { cleanRefresh } from './plugin_refresh';
 import { COUNT_PROPERTY } from './config_widget_dialog';
+import { timestampText } from './plugin_readings';
 
 export { COUNT_PROPERTY };   // the reserved instance-count pseudo-property (config_widget_dialog.ts)
 
@@ -60,7 +61,8 @@ export interface PluginSelection {
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
   instanceIdx?: number;   // the 0-based position of the chosen instance when it was chosen: the fallback when the instance is gone (notifications)
   property: string;
-  property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
+  property2?: string;     // value selections (numeric, text, time, On/Off): a second value property of the same item, shown as "first/second" (e.g. Low/High)
+  shape2?: 'n' | 't' | 'b' | 'x' | 'l';   // with property2: the value shape of the second part; absent = its first shape present (numeric when it has a number)
   shape?: 'icon' | 'image' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 'image' = a full-colour picture, sent with its own palette (PluginIcon.colour); 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1/60..744, fractional for a sub-hour series) of a series property, or (nth) the point `hours` ahead (seriesStat)
   week?: 'w' | 'dt' | 'd' | 'plus';   // timestamps: what a time 1..6 days ahead shows: 'w' (the weekday), 'dt' (date + time), 'd' (the date), 'plus' ("9:30+"); absent = weekday + time
@@ -135,7 +137,10 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   const iconProp = isCount ? undefined : str(raw.iconProperty);
   if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && iconProp !== property) { sel.iconProperty = iconProp; }
   const p2 = isCount ? undefined : str(raw.property2);
-  if (p2 && sel.shape === undefined && p2 !== property) { sel.property2 = p2; }
+  if (p2 && (sel.shape === undefined || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && p2 !== property) {
+    sel.property2 = p2;
+    if (raw.shape2 === 'n' || raw.shape2 === 't' || raw.shape2 === 'b' || raw.shape2 === 'x' || raw.shape2 === 'l') { sel.shape2 = raw.shape2; }
+  }
   if (!isCount && (sel.shape === undefined || sel.shape === 's')) {
     const fmt = normalizeFmt(raw.fmt);
     if (fmt) { sel.fmt = fmt; }
@@ -649,6 +654,33 @@ function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
   return decodeIcon(ip ? (ip as any).icon : undefined);
 }
 
+// A value selection can carry a second reading (value shapes only: not a series, icon or image).
+function hasSecond(sel: PluginSelection): boolean {
+  return sel.shape === undefined || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l';
+}
+
+// One part of a "first/second" value as plain text, in the value shape `shape` ('n' numeric, 't' time as short day / time text,
+// 'b' On / Off, 'x' / 'l' text; absent = the first the property has, in that order); NO_DATA when missing or unusable.
+function partText(prop: any, shape: string | undefined, fmt: any, allDay: boolean, nowMs: number): string {
+  if (!prop || typeof prop !== 'object') { return NO_DATA; }
+  let sh = shape;
+  if (!sh) {
+    sh = prop.numericValue ? 'n' : (prop.timestamp ? 't' : (prop.boolean ? 'b' : (prop.shortText ? 'x' : (prop.longText ? 'l' : 'n'))));
+  }
+  if (sh === 'n') {
+    const nv = prop.numericValue;
+    return (nv && typeof nv.value === 'number') ? formatValue(nv.value, fmt) : NO_DATA;
+  }
+  if (sh === 'b') { return (prop.boolean && typeof prop.boolean.value === 'boolean') ? (prop.boolean.value ? ON_TEXT : OFF_TEXT) : NO_DATA; }
+  if (sh === 't') {
+    const ts = prop.timestamp;
+    const t = (ts && typeof ts.value === 'number') ? timestampText(ts.value, allDay, nowMs) : '';
+    return t === '' ? NO_DATA : t;
+  }
+  const tv = sh === 'x' ? prop.shortText : prop.longText;
+  return tv ? textValue(tv.text) : NO_DATA;
+}
+
 // The slot's result for a selection, read from the fetched envelope: formatted value
 // + unit; EMPTY (emptyResult) when the plugin answered without the selected instance or
 // property; "--" when the property is there but unusable (wrong shape, unformattable). A timestamp selection
@@ -663,8 +695,21 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   if (!prop) {
     // "first/second" still shows the second reading when only the first is absent
-    const p2 = (sel.property2 && sel.shape === undefined && inst && inst.properties) ? inst.properties[sel.property2] : undefined;
+    const p2 = (sel.property2 && hasSecond(sel) && inst && inst.properties) ? inst.properties[sel.property2] : undefined;
     if (!p2) { return emptyResult(slot); }
+  }
+  if (sel.property2 && sel.shape !== undefined && hasSecond(sel)) {   // text / time / On-Off first reading with a second one
+    const ad2 = inst && inst.properties ? inst.properties[ALL_DAY] : undefined;
+    const allDay2 = !!ad2 && !!(ad2 as any).boolean && (ad2 as any).boolean.value === true;
+    const nowMs = (nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) * 1000;
+    const a = partText(prop, sel.shape, undefined, allDay2, nowMs);
+    const b = partText(inst && inst.properties ? inst.properties[sel.property2] : undefined, sel.shape2, undefined, allDay2, nowMs);
+    const v = (a === NO_DATA && b === NO_DATA) ? NO_DATA : a + '/' + b;
+    if (v === NO_DATA || v.length > MAX_VALUE_BYTES) { return noData(slot); }
+    const cres: PluginResult = { slot: slot, value: v, unit: '', raw: (sel.shape === 'b' && prop && (prop as any).boolean && typeof (prop as any).boolean.value === 'boolean') ? ((prop as any).boolean.value ? '1' : '0') : '' };
+    const cicon = iconOf(inst, sel);
+    if (cicon) { cres.icon = cicon; }
+    return cres;
   }
   if (sel.shape === 's') {
     const st = sel.stat ? seriesStat(prop, sel.stat, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) : null;
@@ -719,8 +764,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
   if (sel.property2) {
     // "first/second": a missing part reads "--"; both missing, or too long for the value field, "--"
     const prop2 = inst && inst.properties ? inst.properties[sel.property2] : undefined;
-    const nv2 = prop2 ? prop2.numericValue : undefined;
-    const second = (nv2 && typeof nv2.value === 'number') ? formatValue(nv2.value, sel.fmt) : NO_DATA;
+    const second = partText(prop2, sel.shape2, sel.fmt, false, 0);
     value = (first === NO_DATA && second === NO_DATA) ? NO_DATA : first + '/' + second;
     if (value.length > MAX_VALUE_BYTES) { value = NO_DATA; }
   }

@@ -273,6 +273,29 @@ export function flFractionLayout(font: number, num: string): { h: number; numBas
   return { h: denTop + cap, numBase: numBase, ruleY: ruleY, denTop: denTop };
 }
 
+// A unit label of several tokens (WL_UNIT_SEP, 0x1e): each a stacked fraction or plain text, WL_UNIT_TOKEN_GAP apart.
+// KEEP IN SYNC with wl_unit_tokens / wl_unit_fraction_layout in src/c/widget_layout_calc.c.
+export const FL_UNIT_SEP = '\x1e';
+export const FL_UNIT_MAX_TOKENS = 4;
+export const FL_UNIT_TOKEN_GAP = 3;
+export interface FlUnitToken { top: string; bot: string; frac: boolean; }
+export function flUnitTokens(label: string, max?: number): FlUnitToken[] {
+  const cap = max === undefined ? FL_UNIT_MAX_TOKENS : max;
+  const segs = label.split(FL_UNIT_SEP), out: FlUnitToken[] = [];
+  for (let i = 0; i < segs.length && out.length < cap; i++) {
+    if (segs[i] === '') { continue; }
+    const f = flSplitFraction(segs[i]);
+    out.push({ top: f.num, bot: f.den, frac: f.ok });
+  }
+  return out;
+}
+// The layout shared by every fraction of the unit (the empty rows above the x-height go only when ALL numerators are short).
+export function flUnitFractionLayout(font: number, toks: FlUnitToken[]): { h: number; numBase: number; ruleY: number; denTop: number } {
+  let nums = '';
+  toks.forEach((t) => { if (t.frac) { nums += t.top; } });
+  return flFractionLayout(font, nums);
+}
+
 // The height a rotating slot reserves: the tallest of its members' dims (resolve_slot in widget_layer.c).
 export function flSlotHeight(members: FlDims[]): number {
   let h = 0;

@@ -157,6 +157,19 @@ test('fractions and header heights match the C code', { skip: !HAVE_GCC && 'no g
   });
 });
 
+test('multi-token units: tokens and the shared fraction layout match the C code', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  const labels = ['mm/h\x1ehi/12h', 'm/s\x1ehi/24h', '\u00b0C\x1eavg/3d', 'mm\x1e12h', 'mm/h\x1e12h', 'c/kWh', 'kW', 'a/b/c',
+    'mm/\x1e/h', '\x1ehi/12h\x1e', 'a\x1eb\x1ec\x1ed\x1ee', 'mm\x1e' + 'sum/.25h'];
+  const input = labels.map((l) => 'unit ' + l + '\n').join('');
+  const out = runC(input);
+  labels.forEach((l, i) => {
+    const toks = fl.flUnitTokens(l);
+    const f = fl.flUnitFractionLayout(0, toks);
+    assert.deepStrictEqual(out[i], { cmd: 'unit', toks: toks.map((t) => ({ top: t.top, bot: t.bot, frac: t.frac })), h: f.h,
+      numBase: f.numBase, ruleY: f.ruleY, denTop: f.denTop }, JSON.stringify(l));
+  });
+});
+
 test('alarm placement matches AlarmPlace_resolve on random columns', { skip: !HAVE_GCC && 'no gcc' }, () => {
   let seed = 777;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };

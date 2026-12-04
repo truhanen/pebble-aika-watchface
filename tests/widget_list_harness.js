@@ -149,6 +149,13 @@ function dialogOf(doc) {
       el.value = text;
       el.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
     },
+    // the slider of a number row (Window): its element, and dragging it (input event)
+    slider: (key) => overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-slider'),
+    slide: (key, value) => {
+      const el = overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-slider');
+      el.value = String(value);
+      el.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
+    },
     commitNum: (key) => {
       overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val').dispatchEvent(new (doc.defaultView.Event)('change', { bubbles: true }));
     },

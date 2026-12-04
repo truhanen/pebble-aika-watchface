@@ -146,6 +146,29 @@ bool wl_split_fraction(const char *label, char *num, char *den, int cap);
 // loses the empty rows between cap top and x-height.
 void wl_fraction_layout(const WidgetFontMetrics *m, const char *num, WlFraction *out);
 
+// --- multi-token unit ("mm/h<SEP>hi/12h": two small fractions side by side) ---
+// A unit label may hold several tokens separated by WL_UNIT_SEP (0x1e, which the phone strips from
+// every plugin-supplied unit, so only it produces the separator). Each token is drawn on its own: a
+// token with a slash and both halves non-empty as a stacked fraction (wl_split_fraction), any other
+// as plain text; WL_UNIT_TOKEN_GAP px apart. A label WITHOUT the separator is one token and reads
+// exactly as before (spaces in it are ordinary characters). Statistic plugin widgets use it
+// ("mm/h hi/12h", "mm 12h": plugins_parse.ts seriesStat).
+#define WL_UNIT_SEP '\x1e'
+#define WL_UNIT_MAX_TOKENS 4
+#define WL_UNIT_TOKEN_LEN 16
+#define WL_UNIT_TOKEN_GAP 3
+typedef struct {
+  char top[WL_UNIT_TOKEN_LEN];   // the numerator, or the whole plain text
+  char bot[WL_UNIT_TOKEN_LEN];   // the denominator ('' for plain text)
+  bool frac;
+} WlUnitToken;
+// Split a label into tokens (empty ones skipped, at most `max`, a part cut to WL_UNIT_TOKEN_LEN - 1
+// bytes); returns the count.
+int wl_unit_tokens(const char *label, WlUnitToken *toks, int max);
+// Layout shared by every fraction of the unit: one height, one rule row, so side-by-side fractions line
+// up. The empty rows above the x-height are only dropped when ALL numerators are short ("mm", "c").
+void wl_unit_fraction_layout(const WidgetFontMetrics *m, const WlUnitToken *toks, int n, WlFraction *out);
+
 // Fitting a vector icon to WL_ICON_H. The icon's points span [min, max] on an axis in
 // raw units (1/8 px for precise paths); `stroke` px of line is drawn around them. The
 // scale maps the raw extent onto (target_px - stroke) px, as the ratio num/den, and

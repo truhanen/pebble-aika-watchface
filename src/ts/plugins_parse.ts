@@ -30,7 +30,8 @@ export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the iconPixelSize requested
 export const ICON_PIXEL_SIZE_LARGE = 46;   // for XL and bigger fonts (config_widget_dialog.ts LARGE_ICON_FONTS)
 export const MAX_ICON_DIM = 46;      // matches PLUGIN_ICON_MAX_DIM in src/c/plugin_slots.h
 const MAX_VALUE_BYTES = 11;          // watch buffers are 12 incl. NUL
-const MAX_UNIT_BYTES = 11;
+const MAX_UNIT_BYTES = 11;         // = PLUGIN_UNIT_LEN - 1 in src/c/plugin_slots.h: the slot struct is persisted in 32-byte records (static assert in plugin.c)
+export const UNIT_SEP = '\x1e';       // joins the tokens of a multi-token unit (statUnit); = WL_UNIT_SEP in src/c/widget_layout_calc.h. Plugin units are stripped of it (control chars)
 const DELIM = '\x1f';
 const STAT_FNS = ['hi', 'lo', 'avg', 'sum', 'nth'];
 const MAX_STAT_HOURS = 744;          // 31 days: the longest statistic window
@@ -57,7 +58,7 @@ export interface PluginSelection {
   property: string;
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
   shape?: 'icon' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
-  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1..744) of a series property, or (nth) the point `hours` of a unit ahead (seriesStat)
+  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1/60..744, fractional for a sub-hour series) of a series property, or (nth) the point `hours` ahead (seriesStat)
   week?: 'w' | 'dt' | 'd' | 'plus';   // timestamps: what a time 1..6 days ahead shows: 'w' (the weekday), 'dt' (date + time), 'd' (the date), 'plus' ("9:30+"); absent = weekday + time
   far?: 'dt' | 'd';       // timestamps: what a time 7 or more days ahead shows: 'dt' (date + time), 'd' (the date); absent = same as `week`
   dfmt?: number;          // timestamps: the date widget id (27..34, 45..53; absent = 26, d.m.) the date of an all-day event and of a tier that shows a date (week / far 'dt' / 'd') is shown in
@@ -116,8 +117,8 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   else if (raw.shape === 'x') { sel.shape = 'x'; }
   else if (raw.shape === 'l') { sel.shape = 'l'; }
   else if (raw.shape === 's') {
-    const st = raw.stat, hours = st ? parseInt(st.hours, 10) : NaN;
-    if (!st || STAT_FNS.indexOf(st.fn) === -1 || isNaN(hours) || hours < 1 || hours > MAX_STAT_HOURS) { return null; }
+    const st = raw.stat, hours = st ? cleanStatHours(st.hours) : null;
+    if (!st || STAT_FNS.indexOf(st.fn) === -1 || hours === null) { return null; }
     sel.shape = 's';
     sel.stat = { fn: st.fn, hours: hours };
   }
@@ -271,19 +272,46 @@ export function formatValue(n: any, fmt?: { dp?: number; trim?: number } | null)
   return (s === NO_DATA || s.length > MAX_VALUE_BYTES) ? NO_DATA : s;
 }
 
-// The statistic of a series property over the next `hours` (`stat.hours`, 1..744: the window in hours,
-// a 3-day window is 72): `prop` = the envelope property
+// The statistic window: `hours` as a number cleaned of float noise (4 decimals); null when it is no usable window (not a
+// number, shorter than a minute, longer than MAX_STAT_HOURS). A sub-hour series (15 min steps) takes fractional hours
+// (a multiple of stepSec / 3600: 0.25, 2.25); integer-hour selections read as before. KEEP IN SYNC with
+// config_widget_dialog.ts cleanStat.
+export function cleanStatHours(raw: any): number | null {
+  const h = typeof raw === 'number' ? raw : (typeof raw === 'string' && /^\s*[0-9]*\.?[0-9]+\s*$/.test(raw) ? parseFloat(raw) : NaN);
+  if (!isFinite(h) || h < 1 / 60 - 1e-9 || h > MAX_STAT_HOURS) { return null; }
+  return Math.round(h * 10000) / 10000;
+}
+
+// A window as compact text: at most 2 decimals, no trailing zeros ("12", "2.25", "0.33").
+export function windowNumber(n: number): string { return String(Math.round(n * 100) / 100); }
+
+// The unit label of a statistic: the series unit `base` and the statistic part `window` ("12h", "3d", "2.25h"), the tokens
+// joined by UNIT_SEP (the watch draws every token with a '/' as its own stacked fraction, any other as plain text):
+//   hi / lo / avg / sum: "<base> <fn>/<window>"  ("mm/h" + "hi/12h", "mm" + "hi/12h", "°C" + "avg/3d")
+//   nth:                 "<base> <window>"        ("mm/h" + "12h")
+//   no base unit:        the statistic part alone ("hi/12h", "12h")
+// Within MAX_UNIT_BYTES (the separator counts one): the statistic part is kept whole and the base unit is cut to the bytes
+// left (a trailing '/' dropped); nothing left of it = the statistic part alone.
+export function statUnit(base: string, fn: string, window: string): string {
+  const stat = fn === 'nth' ? window : fn + '/' + window;
+  const room = MAX_UNIT_BYTES - utf8Len(stat) - 1;
+  let b = room >= 1 ? truncateUtf8(base, room) : '';
+  b = b.replace(/\/+$/, '');
+  return b === '' ? truncateUtf8(stat, MAX_UNIT_BYTES) : b + UNIT_SEP + stat;
+}
+
+// The statistic of a series property over the next `hours` (`stat.hours`, 1/60..744: the window in hours, a 3-day window is
+// 72, fractional for a sub-hour series): `prop` = the envelope property
 // { series: { start, stepSec, numericValue: { values: (number|null)[], unit? } } } (Pebble plugin
 // SeriesShape). Point i covers [start + i*stepSec, start + (i+1)*stepSec). Hourly (stepSec < 1 day):
 // every point that overlaps [nowS, nowS + hours*3600) counts, so the step containing `nowS` counts
-// whole even when partly past, and a point starting exactly at the window end does not. Daily
+// whole even when partly past, and a point starting exactly at the end does not. Daily
 // (stepSec >= 1 day): the window is whole points, the current one (the one covering `nowS`) and the
 // next window-1, so "1 d" is today only. null / non-finite points are skipped.
 // fn: hi = max, lo = min, avg = mean, sum = sum; nth = the value of the single point covering
-// nowS + (W-1) units (W = the window in units, 1 = the current point; unit = a day for a daily series,
-// else an hour). Returns null when the property is no time series, or no point is left. The unit is
-// the function and the series unit over the window ("hi mm/12 h", "sum mm/3 d"), nth "mm/#2 d";
-// a unit that is already a fraction ("c/kWh") stays as it is (it cannot be split twice).
+// nowS + (W-1) steps (W = the window in steps, 1 = the current point; a step is a day for a daily series, the series' own step
+// for a sub-hour one, else an hour). Returns null when the property is no time series, or no point is left. The unit is
+// statUnit: "mm/h hi/12h", "mm sum/3d", nth "mm 2d".
 export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS: number): { value: number; unit: string } | null {
   const ser = prop ? prop.series : undefined;
   const nv = ser ? ser.numericValue : undefined;
@@ -291,20 +319,22 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS:
   const start = ser.start, step = ser.stepSec;
   if (typeof start !== 'number' || typeof step !== 'number' || !isFinite(start) || !(step > 0)) { return null; }
   const daily = step >= DAY_S;
-  const unitS = daily ? DAY_S : 3600;
-  const W = Math.max(1, Math.round(stat.hours * 3600 / unitS));   // the window in units
-  const wtext = '' + W + (daily ? ' d' : ' h');
+  const sub = step < 3600;                                           // sub-hour steps: windows count in steps, fractional hours
+  const stepsW = Math.max(1, Math.round(stat.hours * 3600 / step));   // the window in series steps
+  const days = Math.max(1, Math.round(stat.hours / 24)), hoursW = Math.max(1, Math.round(stat.hours));
+  const lead = daily ? (days - 1) * DAY_S : sub ? (stepsW - 1) * step : (hoursW - 1) * 3600;   // seconds from now to the nth point
+  const wtext = daily ? days + 'd' : sub ? windowNumber(stepsW * step / 3600).replace(/^0\./, '.') + 'h' : hoursW + 'h';
   const base = typeof nv.unit === 'string' ? nv.unit.replace(/[\x00-\x1f]/g, '') : '';
   let value: number;
   if (stat.fn === 'nth') {
-    const i = Math.floor((nowS + (W - 1) * unitS - start) / step);
+    const i = Math.floor((nowS + lead - start) / step);
     const v = (i >= 0 && i < nv.values.length) ? nv.values[i] : undefined;
     if (typeof v !== 'number' || !isFinite(v)) { return null; }
     value = v;
   } else {
     // a daily window is whole points from the current one; an hourly one is the seconds from now
     const cur = Math.floor((nowS - start) / step);
-    const end = (daily && cur >= 0) ? start + (cur + Math.round(stat.hours * 3600 / step)) * step : nowS + stat.hours * 3600;
+    const end = (daily && cur >= 0) ? start + (cur + stepsW) * step : nowS + stat.hours * 3600;
     let count = 0, sum = 0, hi = -Infinity, lo = Infinity;
     for (let i = 0; i < nv.values.length; i++) {
       const t0 = start + i * step;
@@ -319,18 +349,7 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS:
     if (count === 0) { return null; }
     value = stat.fn === 'hi' ? hi : stat.fn === 'lo' ? lo : stat.fn === 'avg' ? sum / count : sum;
   }
-  let unit: string;
-  if (base.indexOf('/') !== -1) { unit = truncateUtf8(base, MAX_UNIT_BYTES); }
-  else {
-    // As the 1.x rain widget: "hi mm/12 h", drawn by the watch as the fraction "hi mm" over
-    // "12 h". Within 11 bytes: drop the space before "h" / "d" first, then shorten the series unit.
-    const nth = stat.fn === 'nth';
-    const head = nth ? '' : (base ? stat.fn + ' ' : stat.fn);
-    let suffix = '/' + (nth ? '#' : '') + wtext;
-    if (utf8Len(head + base + suffix) > MAX_UNIT_BYTES) { suffix = suffix.replace(' ', ''); }
-    unit = head + truncateUtf8(base, Math.max(0, MAX_UNIT_BYTES - utf8Len(head) - suffix.length)) + suffix;
-  }
-  return { value: value, unit: unit };
+  return { value: value, unit: statUnit(base, stat.fn, wtext) };
 }
 
 // The shape of the series a selection reads: { key, stepSec, count } or null (not a series

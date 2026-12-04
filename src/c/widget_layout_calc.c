@@ -286,6 +286,36 @@ void wl_fraction_layout(const WidgetFontMetrics *m, const char *num, WlFraction 
   out->h = (int16_t)(out->den_top + cap);
 }
 
+int wl_unit_tokens(const char *label, WlUnitToken *toks, int max) {
+  int n = 0;
+  const char *p = label;
+  while (*p && n < max) {
+    char seg[WL_UNIT_TOKEN_LEN * 2];
+    int k = 0;
+    while (*p && *p != WL_UNIT_SEP) {
+      if (k < (int)sizeof(seg) - 1) { seg[k++] = *p; }
+      p++;
+    }
+    seg[k] = '\0';
+    if (*p == WL_UNIT_SEP) { p++; }
+    if (k == 0) { continue; }
+    toks[n].frac = wl_split_fraction(seg, toks[n].top, toks[n].bot, WL_UNIT_TOKEN_LEN);
+    n++;
+  }
+  return n;
+}
+
+void wl_unit_fraction_layout(const WidgetFontMetrics *m, const WlUnitToken *toks, int n, WlFraction *out) {
+  char nums[WL_UNIT_MAX_TOKENS * WL_UNIT_TOKEN_LEN];
+  int k = 0;
+  for (int i = 0; i < n; i++) {
+    if (!toks[i].frac) { continue; }
+    for (const char *c = toks[i].top; *c && k < (int)sizeof(nums) - 1; c++) { nums[k++] = *c; }
+  }
+  nums[k] = '\0';
+  wl_fraction_layout(m, nums, out);
+}
+
 WlIconScale wl_icon_scale(int raw_extent, int raw_per_px, int stroke, int target_px) {
   WlIconScale s = { 1, 1 };
   if (raw_extent <= 0 || target_px <= stroke) { return s; }

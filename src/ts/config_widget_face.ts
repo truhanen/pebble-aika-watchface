@@ -287,6 +287,29 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { h: denTop + cap, numBase: numBase, ruleY: ruleY, denTop: denTop };
   }
 
+  // A unit label of several tokens (WL_UNIT_SEP, 0x1e): each a stacked fraction or plain text, WL_UNIT_TOKEN_GAP apart.
+  // KEEP IN SYNC with wl_unit_tokens / wl_unit_fraction_layout in src/c/widget_layout_calc.c.
+  const FL_UNIT_SEP = '\x1e';
+  const FL_UNIT_MAX_TOKENS = 4;
+  const FL_UNIT_TOKEN_GAP = 3;
+  interface FlUnitToken { top: string; bot: string; frac: boolean; }
+  function flUnitTokens(label: string, max?: number): FlUnitToken[] {
+    const cap = max === undefined ? FL_UNIT_MAX_TOKENS : max;
+    const segs = label.split(FL_UNIT_SEP), out: FlUnitToken[] = [];
+    for (let i = 0; i < segs.length && out.length < cap; i++) {
+      if (segs[i] === '') { continue; }
+      const f = flSplitFraction(segs[i]);
+      out.push({ top: f.num, bot: f.den, frac: f.ok });
+    }
+    return out;
+  }
+  // The layout shared by every fraction of the unit (the empty rows above the x-height go only when ALL numerators are short).
+  function flUnitFractionLayout(font: number, toks: FlUnitToken[]): { h: number; numBase: number; ruleY: number; denTop: number } {
+    let nums = '';
+    toks.forEach((t) => { if (t.frac) { nums += t.top; } });
+    return flFractionLayout(font, nums);
+  }
+
   // The height a rotating slot reserves: the tallest of its members' dims (resolve_slot in widget_layer.c).
   function flSlotHeight(members: FlDims[]): number {
     let h = 0;
@@ -410,11 +433,13 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // BEGIN face_values
   interface FaceFraction { num: string; den: string; }
+  interface FaceUnitToken { top: string; bot: string; frac: boolean; }
   interface FaceValue {
     value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
     unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
     icon: string | null;         // 'battery' | 'steps' | 'heart' | 'sleep' | 'deep_sleep' | 'sleep_bar' | 'bt' | 'plugin' | null
     fraction?: FaceFraction;     // the unit drawn as a stacked fraction ("c/kWh")
+    tokens?: FaceUnitToken[];    // a multi-token unit with at least one fraction ("mm/h\x1ehi/12h"): drawn side by side, each a fraction or plain text
     sample: boolean;             // a typical sample, not a real reading (watch-only data)
     iconOnly: boolean;           // the icon alone: no value, no unit
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
@@ -582,6 +607,18 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return (num !== '' && den !== '') ? { num: num, den: den } : null;
   }
 
+  // widget_layout_calc.c wl_unit_tokens: the unit label split at the token separator 0x1e (at most 4 tokens, empty ones
+  // skipped), each token a fraction or plain text. A label without the separator is one token.
+  function fvUnitTokens(label: string): FaceUnitToken[] {
+    const segs = label.split('\x1e'), out: FaceUnitToken[] = [];
+    for (let i = 0; i < segs.length && out.length < 4; i++) {
+      if (segs[i] === '') { continue; }
+      const f = fvSplitFraction(segs[i]);
+      out.push(f ? { top: f.num, bot: f.den, frac: true } : { top: segs[i], bot: '', frac: false });
+    }
+    return out;
+  }
+
   // widget_list.c WidgetList_resolveIdent: 'icon' | 'unit' | 'none' | 'iconly' -> what is drawn.
   function fvResolve(req: string, hasIcon: boolean, hasUnit: boolean): string {
     if (req === 'none') { return 'none'; }
@@ -618,8 +655,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       out.mode = 'icon';
     } else if (mode === 'unit') {
       out.mode = 'unit';
-      const fr = fvSplitFraction(unitText);
-      if (fr) { out.fraction = fr; } else { out.unit = unitText; }
+      const toks = fvUnitTokens(unitText);
+      if (toks.length === 1 && toks[0].frac) { out.fraction = { num: toks[0].top, den: toks[0].bot }; }
+      else if (toks.some((t) => t.frac)) { out.tokens = toks; }
+      else { out.unit = toks.map((t) => t.top).join(' '); }
     }
     return out;
   }
@@ -959,6 +998,20 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return (ctx.defaultFont >= 0 && ctx.defaultFont <= 16) ? ctx.defaultFont : FR_DEFAULT_FONT;
   }
 
+  // The extent of a multi-token unit (widget_text.c WidgetUnit_measure): every token as wide as its wider half, FL_UNIT_TOKEN_GAP
+  // apart, and the x offset of each token from the unit's left edge.
+  function frUnitExtent(toks: FaceUnitToken[], ctx: { measure: (text: string, font: number) => number }): { w: number; h: number; xs: number[]; ws: number[] } {
+    const xs: number[] = [], ws: number[] = [];
+    let x = 0;
+    for (let i = 0; i < toks.length; i++) {
+      const a = ctx.measure(toks[i].top, FL_UNIT_FONT), b = toks[i].frac ? ctx.measure(toks[i].bot, FL_UNIT_FONT) : 0;
+      const w = a > b ? a : b;
+      xs.push(x); ws.push(w);
+      x += w + FL_UNIT_TOKEN_GAP;
+    }
+    return { w: toks.length > 0 ? x - FL_UNIT_TOKEN_GAP : 0, h: flUnitFractionLayout(FL_UNIT_FONT, toks).h, xs: xs, ws: ws };
+  }
+
   // One plain row measured as widgets.c measure() + dims_of() do. fontOverride >= 0 measures it in that font (a
   // replacer in the slot of the widget above); withHeader false = no header (members of a rotating group).
   function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean):
@@ -978,7 +1031,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         d.valueDesc = flTextHasDescender(fv.value);
       }
     }
-    if (fv.fraction) {
+    if (fv.tokens) {
+      const ue = frUnitExtent(fv.tokens, ctx);
+      d.iconW = ue.w;
+      d.iconH = ue.h;
+    } else if (fv.fraction) {
       const nw = ctx.measure(fv.fraction.num, FL_UNIT_FONT), dw = ctx.measure(fv.fraction.den, FL_UNIT_FONT);
       d.iconW = nw > dw ? nw : dw;
       d.iconH = flFractionLayout(FL_UNIT_FONT, fv.fraction.num).h;
@@ -1320,7 +1377,23 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       g += textSvg(fv.value, p.valueX, p.valueY + FL_METRICS[it.font].digitH, it.font, hl ? afg : fg);
     }
     if (p.iconW > 0) {
-      if (fv.fraction) {
+      if (fv.tokens) {
+        const ue = frUnitExtent(fv.tokens, { measure: measureText });
+        const fr = flUnitFractionLayout(FL_UNIT_FONT, fv.tokens);
+        const x0 = p.iconX + Math.floor((p.iconW - ue.w) / 2);
+        for (let k = 0; k < fv.tokens.length; k++) {
+          const tk = fv.tokens[k], tx = x0 + ue.xs[k];
+          if (tk.frac) {
+            const nw = measureText(tk.top, FL_UNIT_FONT), dw = measureText(tk.bot, FL_UNIT_FONT);
+            g += textSvg(tk.top, tx + Math.floor((ue.ws[k] - nw) / 2), p.iconY + fr.numBase, FL_UNIT_FONT, fg);
+            g += textSvg(tk.bot, tx + Math.floor((ue.ws[k] - dw) / 2), p.iconY + fr.h, FL_UNIT_FONT, fg);
+            g += '<rect x="' + tx + '" y="' + (p.iconY + fr.ruleY) + '" width="' + ue.ws[k] + '" height="1" fill="' + fg + '"/>';
+          } else {
+            const ink = FL_METRICS[FL_UNIT_FONT].digitH;
+            g += textSvg(tk.top, tx, p.iconY + flCenterOffset(fr.h, ink) + ink, FL_UNIT_FONT, fg);
+          }
+        }
+      } else if (fv.fraction) {
         const fr = flFractionLayout(FL_UNIT_FONT, fv.fraction.num);
         const nw = measureText(fv.fraction.num, FL_UNIT_FONT), dw = measureText(fv.fraction.den, FL_UNIT_FONT);
         g += textSvg(fv.fraction.num, p.iconX + Math.floor((p.iconW - nw) / 2), p.iconY + fr.numBase, FL_UNIT_FONT, fg);

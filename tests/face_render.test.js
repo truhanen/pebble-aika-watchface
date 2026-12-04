@@ -77,6 +77,26 @@ test('dims: a fraction unit and a plugin icon (23 / 46 px)', () => {
   assert.deepStrictEqual([big.iconW, big.iconH], [46, 46]);
 });
 
+test('dims: a multi-token unit is the tokens side by side (each as wide as its wider half), one shared fraction height', () => {
+  const sel = { plugin: 'u', category: 'weather', item: 'location', property: 'rain', shape: 's', stat: { fn: 'hi', hours: 12 } };
+  const prow = { id: 'p', sel, ident: 'unit', font: 31 };
+  const key = require('../src/pkjs/face_values').faceSelKey(prow, { defaultFont: 5 });
+  const cat = { c: [], lv: {} };
+  cat.lv[key] = { value: '3', unit: 'mm/h\x1ehi/12h' };
+  const d = dimsOf(prow, ctx({ cat }));
+  assert.strictEqual(d.unitInline, false);
+  assert.strictEqual(d.iconW, 2 * 8 + fl.FL_UNIT_TOKEN_GAP + 3 * 8, '"mm" over "h", gap, "hi" over "12h" (8 px a character)');
+  assert.strictEqual(d.iconH, fl.flFractionLayout(0, 'hi').h, 'a tall numerator ("hi") keeps the full stack for both');
+  cat.lv[key] = { value: '3', unit: 'mm/h\x1ec/kWh' };
+  assert.strictEqual(dimsOf(prow, ctx({ cat })).iconH, fl.flFractionLayout(0, 'mm').h, 'all numerators short: the trimmed stack');
+  cat.lv[key] = { value: '3', unit: 'mm\x1e12h' };
+  const p = dimsOf(prow, ctx({ cat }));
+  assert.strictEqual(p.unitInline, true, 'no fraction: inline text');
+  assert.strictEqual(p.iconW, 6 * 8);
+  const e = fr.frUnitExtent([{ top: 'mm', bot: 'h', frac: true }, { top: 'x', bot: '', frac: false }], ctx());
+  assert.deepStrictEqual([e.w, e.xs, e.ws], [16 + fl.FL_UNIT_TOKEN_GAP + 8, [0, 16 + fl.FL_UNIT_TOKEN_GAP], [16, 8]]);
+});
+
 test('dims: a header adds its height and width in the header font', () => {
   const d = dimsOf(row(10, 'icon', 31, { header: { parts: ['cat'], font: 0 } }));
   assert.strictEqual(d.headH, fl.flHeaderHeight(0, 'Health'));

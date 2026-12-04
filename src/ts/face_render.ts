@@ -14,11 +14,11 @@
    blocks: it may use their names and its own (prefix fr / FR) only. Plain functions, no spread / destructuring. */
 
 import { FL_LEFT, FL_RIGHT, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLANK, FL_PLACE_HIDDEN, FL_PLACE_REPLACE,
-  FL_EDGE_INSET, FL_STRIP_W, FL_SCREEN_W, FL_SCREEN_H, FL_UNIT_FONT,
+  FL_EDGE_INSET, FL_STRIP_W, FL_SCREEN_W, FL_SCREEN_H, FL_UNIT_FONT, FL_UNIT_TOKEN_GAP,
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn,
-  flApplyAlarms, flFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
+  flApplyAlarms, flFractionLayout, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
   flTextHasDescender } from './face_layout';
-import { FaceValue, faceValue } from './face_values';
+import { FaceValue, FaceUnitToken, faceValue } from './face_values';
 
 // BEGIN face_render
 export interface FrCtx {
@@ -100,6 +100,20 @@ export function frEffectiveFont(e: any, ctx: FrCtx): number {
   return (ctx.defaultFont >= 0 && ctx.defaultFont <= 16) ? ctx.defaultFont : FR_DEFAULT_FONT;
 }
 
+// The extent of a multi-token unit (widget_text.c WidgetUnit_measure): every token as wide as its wider half, FL_UNIT_TOKEN_GAP
+// apart, and the x offset of each token from the unit's left edge.
+export function frUnitExtent(toks: FaceUnitToken[], ctx: { measure: (text: string, font: number) => number }): { w: number; h: number; xs: number[]; ws: number[] } {
+  const xs: number[] = [], ws: number[] = [];
+  let x = 0;
+  for (let i = 0; i < toks.length; i++) {
+    const a = ctx.measure(toks[i].top, FL_UNIT_FONT), b = toks[i].frac ? ctx.measure(toks[i].bot, FL_UNIT_FONT) : 0;
+    const w = a > b ? a : b;
+    xs.push(x); ws.push(w);
+    x += w + FL_UNIT_TOKEN_GAP;
+  }
+  return { w: toks.length > 0 ? x - FL_UNIT_TOKEN_GAP : 0, h: flUnitFractionLayout(FL_UNIT_FONT, toks).h, xs: xs, ws: ws };
+}
+
 // One plain row measured as widgets.c measure() + dims_of() do. fontOverride >= 0 measures it in that font (a
 // replacer in the slot of the widget above); withHeader false = no header (members of a rotating group).
 export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean):
@@ -119,7 +133,11 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
       d.valueDesc = flTextHasDescender(fv.value);
     }
   }
-  if (fv.fraction) {
+  if (fv.tokens) {
+    const ue = frUnitExtent(fv.tokens, ctx);
+    d.iconW = ue.w;
+    d.iconH = ue.h;
+  } else if (fv.fraction) {
     const nw = ctx.measure(fv.fraction.num, FL_UNIT_FONT), dw = ctx.measure(fv.fraction.den, FL_UNIT_FONT);
     d.iconW = nw > dw ? nw : dw;
     d.iconH = flFractionLayout(FL_UNIT_FONT, fv.fraction.num).h;

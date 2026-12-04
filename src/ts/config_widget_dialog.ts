@@ -183,22 +183,32 @@ const FAR_IDS: string[] = FAR_FORMATS.map(function(f: any) { return f[0]; });
 const DATE_FORMAT_IDS: number[] = DATE_FORMATS.map(function(f: any) { return f[0]; });
 const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum', 'nth'];
 export const STAT_MAX_HOURS = 744;   // 31 days
-// A clean statistic {fn, hours, unit?} (hi/lo/avg/sum over the next 1..744 h; nth = the value
-// hours / unit ahead), or null. `hours` is the window in hours whatever the unit; unit 'd' (kept only
-// then) says the window is counted in whole days (hours is a multiple of 24), so labels can read "3 d".
+// A clean statistic {fn, hours, unit?} (hi/lo/avg/sum over the next 1/60..744 h; nth = the value
+// hours ahead), or null. `hours` is the window in hours whatever the unit, a decimal for a sub-hour series
+// (0.25 = one 15 min step; 4 decimals at most); unit 'd' (kept only then) says the window is counted in whole days
+// (hours is a multiple of 24), so labels can read "3 d". KEEP IN SYNC with plugins_parse.ts cleanStatHours.
 export function cleanStat(raw: any): any {
   if (!raw || typeof raw !== 'object') { return null; }
-  const hours = parseInt(raw.hours, 10);
-  if (STAT_FNS.indexOf(raw.fn) === -1 || isNaN(hours) || hours < 1 || hours > STAT_MAX_HOURS) { return null; }
+  const h = parseNumber(raw.hours);
+  if (STAT_FNS.indexOf(raw.fn) === -1 || isNaN(h) || h < 1 / 60 - 1e-9 || h > STAT_MAX_HOURS) { return null; }
+  const hours = Math.round(h * 10000) / 10000;
   const out: any = { fn: raw.fn, hours: hours };
   if (raw.unit === 'd' && hours % 24 === 0) { out.unit = 'd'; }
   return out;
 }
-// The window of a statistic as written in labels: "12 h", "3 d"; nth: "#2 d" (the 2nd point).
+// A plain decimal number (a number, or text of digits with a '.' or ',' point); NaN otherwise.
+export function parseNumber(raw: any): number {
+  if (typeof raw === 'number') { return isFinite(raw) ? raw : NaN; }
+  if (typeof raw !== 'string' || !/^\s*[0-9]*[.,]?[0-9]+\s*$/.test(raw)) { return NaN; }
+  return parseFloat(raw.replace(',', '.'));
+}
+// A window number as text: at most 2 decimals, no trailing zeros ("12", "2.25", "0.33").
+export function windowNumberText(n: number): string { return String(Math.round(n * 100) / 100); }
+// The window of a statistic as written in labels: "12 h", "2.25 h", "3 d"; nth: "#2 d" (the 2nd point).
 export function statWindowText(stat: any): string {
   const days = stat.unit === 'd' && stat.hours % 24 === 0;
   const n = days ? stat.hours / 24 : stat.hours;
-  return (stat.fn === 'nth' ? '#' : '') + n + (days ? ' d' : ' h');
+  return (stat.fn === 'nth' ? '#' : '') + windowNumberText(n) + (days ? ' d' : ' h');
 }
 // A clean number format {dp?: 0..4, trim?: 1..3} (decimals; leading digits dropped), or null when
 // it is all defaults (auto decimals, nothing dropped).
@@ -491,15 +501,39 @@ export function windowUnit(it: any, property: string): string {
   if (m) { return m[0] >= 86400 ? 'd' : 'h'; }
   return String(property).toLowerCase().indexOf('daily') !== -1 ? 'd' : 'h';
 }
-// The largest Window in that unit: the series length (rounded down), at most 31 days / 744 h; unknown length: 14 d / 48 h.
-export function windowMax(it: any, property: string): number {
-  const unit = windowUnit(it, property);
-  const unitSec = unit === 'd' ? 86400 : 3600;
-  const cap = STAT_MAX_HOURS * 3600 / unitSec;
+// The hours one position of the Window slider spans: the series' own step (0.25 for 15 min points; a daily series: its
+// whole days); no recording: one display unit (1 h / 1 d).
+export function windowStepHours(it: any, property: string): number {
   const m = seriesMeta(it, property);
-  if (!m) { return unit === 'd' ? 14 : 48; }
-  const n = Math.floor(m[0] * m[1] / unitSec);
-  return n < 1 ? 1 : (n > cap ? cap : n);
+  if (!m) { return windowUnit(it, property) === 'd' ? 24 : 1; }
+  return m[0] >= 86400 ? Math.round(m[0] / 86400) * 24 : m[0] / 3600;
+}
+// The number of Window slider positions: one per point of the series, at most 31 days; no recording: 14 d / 48 h.
+export function windowSteps(it: any, property: string): number {
+  const m = seriesMeta(it, property);
+  if (!m) { return windowUnit(it, property) === 'd' ? 14 : 48; }
+  const cap = Math.max(1, Math.floor(STAT_MAX_HOURS / windowStepHours(it, property) + 1e-9));
+  return m[1] < 1 ? 1 : (m[1] > cap ? cap : m[1]);
+}
+// The largest Window in the display unit (hours or days; may be a decimal): the series length, at most 31 days / 744 h.
+export function windowMax(it: any, property: string): number {
+  const days = windowUnit(it, property) === 'd';
+  return Math.round(windowSteps(it, property) * windowStepHours(it, property) / (days ? 24 : 1) * 10000) / 10000;
+}
+// The slider position (1..steps) of a window in hours: the closest step, clamped.
+export function windowPosition(it: any, property: string, hours: number): number {
+  const n = Math.round(hours / windowStepHours(it, property));
+  const max = windowSteps(it, property);
+  return n < 1 ? 1 : (n > max ? max : n);
+}
+// The window in hours of a slider position.
+export function windowHoursOf(it: any, property: string, position: number): number {
+  return Math.round(position * windowStepHours(it, property) * 10000) / 10000;
+}
+// The window in the display unit as text for the field next to the slider.
+export function windowFieldText(it: any, property: string, hours: number): string {
+  const days = windowUnit(it, property) === 'd';
+  return windowNumberText(windowHoursOf(it, property, windowPosition(it, property, hours)) / (days ? 24 : 1));
 }
 // A statistic for a series property: the given function (default hi) over 12 h, or 1 d for a daily series.
 export function defaultStat(it: any, property: string, fn?: string): any {
@@ -815,12 +849,14 @@ export function pluginDetailRows(row: any, cat: any): any[] {
     const fc: any[] = [];
     for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FNS[i] === 'nth' ? 'Nth value' : STAT_FNS[i], sel.stat.fn === STAT_FNS[i])); }
     out.push(chipRow('fn', 'Function', 'statistic', fc));
-    // the window as a free integer in the series' unit (hours stay the stored form: a 3-day window is 72)
+    // the window: a slider (one position per series step) and a text field in the series' unit (days for a daily
+    // series, else hours, with decimals for a sub-hour series); typing rounds to the closest step. Hours stay the stored form.
     const unit = windowUnit(it, sel.property);
-    const max = windowMax(it, sel.property);
-    const units = Math.round(sel.stat.hours / (unit === 'd' ? 24 : 1));
+    const steps = windowSteps(it, sel.property);
     out.push({ key: 'window', label: sel.stat.fn === 'nth' ? 'Point' : 'Window', group: 'statistic', kind: 'chips', number: true,
-      unit: unit, min: 1, max: max, text: String(units < 1 ? 1 : (units > max ? max : units)), chips: [] });
+      unit: unit, min: windowHoursOf(it, sel.property, 1) / (unit === 'd' ? 24 : 1), max: windowMax(it, sel.property),
+      text: windowFieldText(it, sel.property, sel.stat.hours), chips: [],
+      slider: { min: 1, max: steps, value: windowPosition(it, sel.property, sel.stat.hours) } });
   }
   const icons: any[] = [];
   for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i') { icons.push(props[i]); } }
@@ -1117,15 +1153,15 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (value === '' || value === sel.property) { delete sel.property2; } else { sel.property2 = value; }
   } else if (key === 'fn' && sel.stat) {
     sel.stat.fn = value;
-  } else if (key === 'window' && sel.stat) {
-    // value = the window in the series' unit (hours or days), clamped to 1..series length; not a number: unchanged
-    const n = /^\s*[0-9]+\s*$/.test(String(value)) ? parseInt(value, 10) : NaN;
+  } else if ((key === 'window' || key === 'windowstep') && sel.stat) {
+    // window: the window in the series' unit (hours or days, a decimal point allowed), rounded to the closest series step and
+    // clamped to 1..series length; windowstep: a slider position (1..steps); not a number: unchanged
+    const n = key === 'window' ? parseNumber(value) : (/^\s*[0-9]+\s*$/.test(String(value)) ? parseInt(value, 10) : NaN);
     if (!isNaN(n)) {
       const it = findItem(cat, sel.plugin, sel.category, sel.item);
       const days = windowUnit(it, sel.property) === 'd';
-      const max = it ? windowMax(it, sel.property) : (days ? 14 : 48);
-      const w = n < 1 ? 1 : (n > max ? max : n);
-      sel.stat.hours = days ? w * 24 : w;
+      const pos = key === 'window' ? windowPosition(it, sel.property, n * (days ? 24 : 1)) : windowPosition(it, sel.property, n * windowStepHours(it, sel.property));
+      sel.stat.hours = windowHoursOf(it, sel.property, pos);
       if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; }
     }
   } else if (key === 'refresh') {
@@ -1244,7 +1280,8 @@ export function nowText(row: any, cat: any, def: number, valueOf2: any): string 
   const fv = typeof valueOf2 === 'function' ? valueOf2(r) : null;
   if (!fv) { return ''; }
   if (fv.iconOnly) { return 'Now: icon'; }
-  const unit = fv.fraction ? fv.fraction.num + '/' + fv.fraction.den : fv.unit;
+  const unit = fv.tokens ? fv.tokens.map(function(t: any) { return t.frac ? t.top + '/' + t.bot : t.top; }).join(' ')
+    : (fv.fraction ? fv.fraction.num + '/' + fv.fraction.den : fv.unit);
   return 'Now: ' + fv.value + (unit ? ' ' + unit : '');
 }
 // The stored last bitmap (cat.li, keyed like cat.lv) of a plugin row that shows an icon, or null.
@@ -1375,9 +1412,13 @@ export function openWidgetDialog(doc: any, p: any): any {
           esc(rows[i].text) + '">' + (rows[i].unit !== '' ? '<span class="wd-unit">' + esc(rows[i].unit) + '</span>' : '');
       }
       if (rows[i].number) {
-        html += '<input type="text" class="wd-num-val" inputmode="numeric" autocomplete="off" aria-label="' + esc(rows[i].label) +
+        if (rows[i].slider) {
+          html += '<input type="range" class="wd-num-slider" aria-label="' + esc(rows[i].label) + ' (steps)" data-row="' + esc(rows[i].key) +
+            '" min="' + rows[i].slider.min + '" max="' + rows[i].slider.max + '" step="1" value="' + rows[i].slider.value + '">';
+        }
+        html += '<input type="text" class="wd-num-val" inputmode="' + (rows[i].slider ? 'decimal' : 'numeric') + '" autocomplete="off" aria-label="' + esc(rows[i].label) +
           '" data-row="' + esc(rows[i].key) + '" value="' + esc(rows[i].text) + '"><span class="wd-unit">' + esc(rows[i].unit) +
-          ' (1..' + rows[i].max + ')</span>';
+          ' (' +(rows[i].min !== undefined ? rows[i].min : 1) + '..' + rows[i].max + ')</span>';
       }
       for (let c = 0; c < rows[i].chips.length; c++) {
         const ch = rows[i].chips[c];
@@ -1473,8 +1514,26 @@ export function openWidgetDialog(doc: any, p: any): any {
     }
   });
   overlay.addEventListener('input', function(ev: any) {
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) {
+      // the slider moves the window by whole series steps; the text field follows (not rebuilt while dragging)
+      row = applyDetail(row, 'windowstep', ev.target.value, cat);
+      const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries);
+      for (let i = 0; i < rr.length; i++) {
+        if (rr[i].key === 'window' && rr[i].number) {
+          const tf = rowsEl.querySelector('.wd-num-val[data-row="window"]');
+          if (tf) { tf.value = rr[i].text; }
+        }
+      }
+      updateStatus();
+      return;
+    }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) {
       row = applyDetail(row, ev.target.getAttribute('data-row'), ev.target.value, cat);   // clamped; not rebuilt while typing
+      const sl = rowsEl.querySelector('.wd-num-slider');   // the slider follows the typed number
+      if (sl && ev.target.getAttribute('data-row') === 'window') {
+        const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries);
+        for (let i = 0; i < rr.length; i++) { if (rr[i].key === 'window' && rr[i].slider) { sl.value = String(rr[i].slider.value); } }
+      }
       updateStatus();
       return;
     }

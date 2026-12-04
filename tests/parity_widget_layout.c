@@ -65,6 +65,20 @@ static void cmd_frac(void) {
          ok ? "true" : "false", num, den, f.h, f.num_base, f.rule_y, f.den_top);
 }
 
+static void cmd_unit(void) {
+  char label[64];
+  if (scanf("%63s", label) != 1) { return; }
+  WlUnitToken t[WL_UNIT_MAX_TOKENS];
+  int n = wl_unit_tokens(label, t, WL_UNIT_MAX_TOKENS);
+  WlFraction f;
+  wl_unit_fraction_layout(wl_metrics(WL_UNIT_FONT), t, n, &f);
+  printf("{\"cmd\":\"unit\",\"toks\":[");
+  for (int i = 0; i < n; i++) {
+    printf("%s{\"top\":\"%s\",\"bot\":\"%s\",\"frac\":%s}", i ? "," : "", t[i].top, t[i].bot, t[i].frac ? "true" : "false");
+  }
+  printf("],\"h\":%d,\"numBase\":%d,\"ruleY\":%d,\"denTop\":%d}\n", f.h, f.num_base, f.rule_y, f.den_top);
+}
+
 static void cmd_hdr(void) {
   int font;
   char text[64];
@@ -94,6 +108,7 @@ int main(void) {
   while (scanf("%15s", cmd) == 1) {
     if (!strcmp(cmd, "col")) { cmd_col(); }
     else if (!strcmp(cmd, "frac")) { cmd_frac(); }
+    else if (!strcmp(cmd, "unit")) { cmd_unit(); }
     else if (!strcmp(cmd, "hdr")) { cmd_hdr(); }
     else if (!strcmp(cmd, "alarm")) { cmd_alarm(); }
   }

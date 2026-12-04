@@ -230,6 +230,21 @@ test('plugin row: a fraction unit is drawn stacked', () => {
   assert.strictEqual(half.unit, '/kWh'); assert.strictEqual(half.fraction, undefined);
 });
 
+test('plugin row: a multi-token unit (0x1e): fractions and plain text side by side; without a fraction one line of text', () => {
+  const r = prow(TEMP, 'unit');
+  const two = faceValue(r, NOW, O24, catOf([[r, { value: '5', unit: 'mm/h\x1ehi/12h' }]]));
+  assert.strictEqual(two.unit, ''); assert.strictEqual(two.fraction, undefined);
+  assert.deepStrictEqual(two.tokens, [{ top: 'mm', bot: 'h', frac: true }, { top: 'hi', bot: '12h', frac: true }]);
+  const mixed = faceValue(r, NOW, O24, catOf([[r, { value: '5', unit: '\u00b0C\x1eavg/3d' }]]));
+  assert.deepStrictEqual(mixed.tokens, [{ top: '\u00b0C', bot: '', frac: false }, { top: 'avg', bot: '3d', frac: true }]);
+  const plain = faceValue(r, NOW, O24, catOf([[r, { value: '5', unit: 'mm\x1e12h' }]]));
+  assert.strictEqual(plain.unit, 'mm 12h'); assert.strictEqual(plain.tokens, undefined);
+  const one = faceValue(r, NOW, O24, catOf([[r, { value: '5', unit: 'kW h' }]]));
+  assert.strictEqual(one.unit, 'kW h', 'no separator: spaces stay ordinary characters');
+  const same = faceValue(r, NOW, O24, catOf([[r, { value: '5', unit: 'hi mm/12 h' }]]));
+  assert.deepStrictEqual(same.fraction, { num: 'hi mm', den: '12 h' }, 'no separator: split at the first slash as before');
+});
+
 test('plugin row: timestamp -> H:MM like the watch, weekday + time on a later day (the "U" mark: "+"), 12 h without a suffix', () => {
   const sel = { plugin: 'P', category: 'calendar', item: 'event', property: 'starts_at', shape: 't' };
   const r = prow(sel, 'none');

@@ -223,6 +223,40 @@ static void test_fraction(void) {
   assert(fr.h == 19 && fr.num_base == 7 && fr.rule_y == 8 && fr.den_top == 10);
 }
 
+static void test_unit_tokens(void) {
+  WlUnitToken t[WL_UNIT_MAX_TOKENS];
+  // no separator: one token, split at the first slash only (as before); spaces are ordinary characters
+  assert(wl_unit_tokens("c/kWh", t, 4) == 1 && t[0].frac && !strcmp(t[0].top, "c") && !strcmp(t[0].bot, "kWh"));
+  assert(wl_unit_tokens("kW h", t, 4) == 1 && !t[0].frac && !strcmp(t[0].top, "kW h"));
+  assert(wl_unit_tokens("hi mm/12 h", t, 4) == 1 && t[0].frac && !strcmp(t[0].top, "hi mm") && !strcmp(t[0].bot, "12 h"));
+  assert(wl_unit_tokens("", t, 4) == 0);
+  // two fractions side by side
+  assert(wl_unit_tokens("mm/h\x1ehi/12h", t, 4) == 2);
+  assert(t[0].frac && !strcmp(t[0].top, "mm") && !strcmp(t[0].bot, "h"));
+  assert(t[1].frac && !strcmp(t[1].top, "hi") && !strcmp(t[1].bot, "12h"));
+  // a plain token beside a fraction, and two plain ones; empty tokens are skipped
+  assert(wl_unit_tokens("\xc2\xb0" "C\x1e" "avg/3d", t, 4) == 2 && !t[0].frac && !strcmp(t[0].top, "\xc2\xb0" "C") && t[1].frac);
+  assert(wl_unit_tokens("mm\x1e" "12h", t, 4) == 2 && !t[0].frac && !t[1].frac && !strcmp(t[1].top, "12h"));
+  assert(wl_unit_tokens("\x1e" "hi/12h\x1e\x1e", t, 4) == 1 && t[0].frac);
+  // a half-empty slash stays plain; more tokens than the cap are dropped
+  assert(wl_unit_tokens("mm/\x1e/h", t, 4) == 2 && !t[0].frac && !t[1].frac && !strcmp(t[0].top, "mm/"));
+  assert(wl_unit_tokens("a\x1e" "b\x1e" "c\x1e" "d\x1e" "e", t, 3) == 3);
+  // the shared layout: the empty rows above the x-height go only when every numerator is short
+  const WidgetFontMetrics *u = wl_metrics(0);
+  WlFraction both, tallone, shortone, f;
+  wl_unit_tokens("mm/h\x1ehi/12h", t, 4);
+  wl_unit_fraction_layout(u, t, 2, &both);
+  wl_fraction_layout(u, "hi", &tallone);
+  assert(both.h == tallone.h && both.rule_y == tallone.rule_y && both.num_base == tallone.num_base);
+  wl_unit_tokens("mm/h\x1e" "c/kWh", t, 4);
+  wl_unit_fraction_layout(u, t, 2, &f);
+  wl_fraction_layout(u, "mm", &shortone);
+  assert(f.h == shortone.h && f.h == tallone.h - 2);
+  wl_unit_tokens("kWh\x1e" "c/kWh", t, 4);                      // plain tokens do not count
+  wl_unit_fraction_layout(u, t, 2, &f);
+  assert(f.h == shortone.h);
+}
+
 // Heart rate in unit mode: Gothic medium value, inline "bpm" (descender on the p).
 static WlItemDims bpm_dims(void) {
   WlItemDims d = { 5, 30, 18, 25, 9, true, false, true };
@@ -404,6 +438,7 @@ int main(void) {
   test_columns();
   test_horizontal();
   test_fraction();
+  test_unit_tokens();
   test_inline_unit_baseline();
   puts("widget_layout_calc tests passed");
   return 0;

@@ -27,11 +27,13 @@
 
 // BEGIN face_values
 export interface FaceFraction { num: string; den: string; }
+export interface FaceUnitToken { top: string; bot: string; frac: boolean; }
 export interface FaceValue {
   value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
   unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
   icon: string | null;         // 'battery' | 'steps' | 'heart' | 'sleep' | 'deep_sleep' | 'sleep_bar' | 'bt' | 'plugin' | null
   fraction?: FaceFraction;     // the unit drawn as a stacked fraction ("c/kWh")
+  tokens?: FaceUnitToken[];    // a multi-token unit with at least one fraction ("mm/h\x1ehi/12h"): drawn side by side, each a fraction or plain text
   sample: boolean;             // a typical sample, not a real reading (watch-only data)
   iconOnly: boolean;           // the icon alone: no value, no unit
   mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
@@ -199,6 +201,18 @@ function fvSplitFraction(label: string): FaceFraction | null {
   return (num !== '' && den !== '') ? { num: num, den: den } : null;
 }
 
+// widget_layout_calc.c wl_unit_tokens: the unit label split at the token separator 0x1e (at most 4 tokens, empty ones
+// skipped), each token a fraction or plain text. A label without the separator is one token.
+function fvUnitTokens(label: string): FaceUnitToken[] {
+  const segs = label.split('\x1e'), out: FaceUnitToken[] = [];
+  for (let i = 0; i < segs.length && out.length < 4; i++) {
+    if (segs[i] === '') { continue; }
+    const f = fvSplitFraction(segs[i]);
+    out.push(f ? { top: f.num, bot: f.den, frac: true } : { top: segs[i], bot: '', frac: false });
+  }
+  return out;
+}
+
 // widget_list.c WidgetList_resolveIdent: 'icon' | 'unit' | 'none' | 'iconly' -> what is drawn.
 function fvResolve(req: string, hasIcon: boolean, hasUnit: boolean): string {
   if (req === 'none') { return 'none'; }
@@ -235,8 +249,10 @@ function fvBuild(value: string, unitText: string, iconKey: string | null, hasUni
     out.mode = 'icon';
   } else if (mode === 'unit') {
     out.mode = 'unit';
-    const fr = fvSplitFraction(unitText);
-    if (fr) { out.fraction = fr; } else { out.unit = unitText; }
+    const toks = fvUnitTokens(unitText);
+    if (toks.length === 1 && toks[0].frac) { out.fraction = { num: toks[0].top, den: toks[0].bot }; }
+    else if (toks.some((t) => t.frac)) { out.tokens = toks; }
+    else { out.unit = toks.map((t) => t.top).join(' '); }
   }
   return out;
 }

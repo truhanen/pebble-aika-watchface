@@ -45,11 +45,11 @@ test('bakeSeriesMeta: item.sm for the recorded series properties of that plugin 
   bakeSeriesMeta(cat, null);   // nothing recorded: no change, no throw
 });
 
-test('windowMax: capped at 31 days / 744 h; sub-hour series count whole hours; unknown = 14 d / 48 h', () => {
+test('windowMax: capped at 31 days / 744 h; sub-hour series count in their own steps (decimal hours); unknown = 14 d / 48 h', () => {
   const it = { sm: { a: [86400, 90], b: [900, 4 * 24 * 40], c: [900, 2], d: [86400, 2] } };
   assert.strictEqual(dlg.windowMax(it, 'a'), 31);
   assert.strictEqual(dlg.windowMax(it, 'b'), 744);
-  assert.strictEqual(dlg.windowMax(it, 'c'), 1, 'half an hour of data: at least 1');
+  assert.strictEqual(dlg.windowMax(it, 'c'), 0.5, 'half an hour of data: 2 steps of 0.25 h');
   assert.strictEqual(dlg.windowMax(it, 'd'), 2);
   assert.strictEqual(dlg.windowMax(it, 'daily_x'), 14);
   assert.strictEqual(dlg.windowMax(it, 'x'), 48);

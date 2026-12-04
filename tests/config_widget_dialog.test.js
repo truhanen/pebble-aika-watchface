@@ -986,3 +986,93 @@ test('Refresh: the dialog shows the row, Custom reveals the minutes field and st
   d.done().click();
   assert.strictEqual(m.value()[0].sel.refresh, 5);
 });
+
+// ----------------------------------------------------------------------- Window slider + decimal field
+
+function quarterCatalogue() {
+  const cat = seriesCatalogue();
+  cat.c[0].p[0].i[0].sm.hourly_temperature = [900, 40];   // 40 quarter-hours = 10 h
+  return cat;
+}
+
+test('Window slider: one position per series step, the field follows it (hours with decimals for 15 min steps)', () => {
+  const { m, d } = open([plug(HOURLY)], { catalogue: quarterCatalogue() });
+  const sl = d.slider('window');
+  assert.strictEqual(sl.getAttribute('min'), '1');
+  assert.strictEqual(sl.getAttribute('max'), '40');
+  assert.strictEqual(sl.value, '40', 'the stored 12 h is clamped to the 10 h of the series: step 40');
+  assert.strictEqual(d.numInput('window').value, '10');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (0.25..10)');
+  d.slide('window', 9);
+  assert.strictEqual(d.numInput('window').value, '2.25', 'the field follows the slider while dragging (no re-render)');
+  d.slide('window', 1);
+  assert.strictEqual(d.numInput('window').value, '0.25');
+  d.slide('window', 9);
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'hi', hours: 2.25 });
+  assert.strictEqual(m.label(0), 'WEATHER hi Hourly temperature 2.25 h · Jyväskylä');
+});
+
+test('Window field: any number rounds to the closest step, clamped 1..count; the slider follows the typing', () => {
+  const { m, d } = open([plug(HOURLY)], { catalogue: quarterCatalogue() });
+  d.typeNum('window', '1.1');
+  assert.strictEqual(d.slider('window').value, '4', '1.1 h is closest to 1.0 h = 4 steps');
+  d.typeNum('window', '1,4');
+  assert.strictEqual(d.slider('window').value, '6', 'a decimal comma works too: 1.5 h');
+  d.commitNum('window');
+  assert.strictEqual(d.numInput('window').value, '1.5');
+  d.typeNum('window', '0.1');
+  d.commitNum('window');
+  assert.strictEqual(d.numInput('window').value, '0.25', 'clamped to one step');
+  d.typeNum('window', '99');
+  d.commitNum('window');
+  assert.strictEqual(d.numInput('window').value, '10');
+  assert.strictEqual(d.slider('window').value, '40');
+  d.typeNum('window', '0.4');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'hi', hours: 0.5 }, '0.4 h -> 0.5 h (the closest of 0.25 / 0.5)');
+});
+
+test('Window slider: hourly series 1..count hours; daily series 1..count days; no recording: 48 h / 14 d', () => {
+  const cat = seriesCatalogue();
+  const a = open([plug(HOURLY)], { catalogue: cat });
+  assert.strictEqual(a.d.slider('window').getAttribute('max'), '36');
+  a.d.slide('window', 5);
+  assert.strictEqual(a.d.numInput('window').value, '5');
+  a.d.tap('reading', 'Daily high series');
+  assert.strictEqual(a.d.slider('window').getAttribute('max'), '10');
+  a.d.slide('window', 3);
+  assert.strictEqual(a.d.numInput('window').value, '3');
+  a.d.done().click();
+  assert.deepStrictEqual(a.m.value()[0].sel.stat, { fn: 'hi', hours: 72, unit: 'd' });
+  const bare = seriesCatalogue();
+  delete bare.c[0].p[0].i[0].sm;
+  assert.strictEqual(open([plug(HOURLY)], { catalogue: bare }).d.slider('window').getAttribute('max'), '48');
+});
+
+test('window helpers: step, positions, decimal text; cleanStat / statWindowText with fractional hours', () => {
+  const it = { sm: { q: [900, 40], h: [3600, 100], d: [86400, 10], t: [10800, 20], big: [900, 100000] } };
+  assert.strictEqual(dlg.windowStepHours(it, 'q'), 0.25);
+  assert.strictEqual(dlg.windowSteps(it, 'q'), 40);
+  assert.strictEqual(dlg.windowMax(it, 'q'), 10);
+  assert.strictEqual(dlg.windowSteps(it, 'big'), 744 * 4, 'at most 31 days');
+  assert.strictEqual(dlg.windowMax(it, 'h'), 100);
+  assert.strictEqual(dlg.windowMax(it, 'd'), 10);
+  assert.strictEqual(dlg.windowStepHours(it, 't'), 3);
+  assert.strictEqual(dlg.windowSteps(it, 't'), 20);
+  assert.strictEqual(dlg.windowPosition(it, 'q', 2.25), 9);
+  assert.strictEqual(dlg.windowPosition(it, 'q', 0), 1);
+  assert.strictEqual(dlg.windowHoursOf(it, 'q', 9), 2.25);
+  assert.strictEqual(dlg.windowFieldText(it, 'q', 2.3), '2.25');
+  assert.strictEqual(dlg.windowFieldText(it, 'd', 72), '3');
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: '2.25' }), { fn: 'hi', hours: 2.25 });
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: 12 }), { fn: 'hi', hours: 12 });
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'sum', hours: 72, unit: 'd' }), { fn: 'sum', hours: 72, unit: 'd' });
+  assert.strictEqual(dlg.cleanStat({ fn: 'hi', hours: 0 }), null);
+  assert.strictEqual(dlg.cleanStat({ fn: 'hi', hours: 745 }), null);
+  assert.strictEqual(dlg.cleanStat({ fn: 'hi', hours: 'x' }), null);
+  assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 2.25 }), '2.25 h');
+  assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 12 }), '12 h');
+  assert.strictEqual(dlg.statWindowText({ fn: 'nth', hours: 0.25 }), '#0.25 h');
+  assert.strictEqual(dlg.statWindowText({ fn: 'sum', hours: 72, unit: 'd' }), '3 d');
+});

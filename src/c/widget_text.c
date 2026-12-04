@@ -7,7 +7,6 @@
 #include <string.h>
 
 #define MAX_RUNS 6
-#define UNIT_PART_LEN 16   // room for a whole part of any unit label (a data-slot label is up to 11 chars)
 
 static int advance(const char *text, int len, int font) {
   char buf[40];
@@ -140,42 +139,88 @@ void WidgetText_drawValue(GContext *ctx, const char *text, int font, int x, int 
   draw_prepared(ctx, &pt, x, 0);
 }
 
+// A unit is up to WL_UNIT_MAX_TOKENS tokens (widget_layout_calc.h): each a stacked fraction or plain
+// text. Without any fraction it is one line of text, the tokens joined by a space.
+static int unit_tokens(const char *label, WlUnitToken *toks, bool *any_frac) {
+  int n = wl_unit_tokens(label, toks, WL_UNIT_MAX_TOKENS);
+  *any_frac = false;
+  for (int i = 0; i < n; i++) { if (toks[i].frac) { *any_frac = true; } }
+  return n;
+}
+
+static void unit_line(const WlUnitToken *toks, int n, char *out, size_t cap) {
+  size_t k = 0;
+  for (int i = 0; i < n; i++) {
+    if (i > 0 && k + 1 < cap) { out[k++] = ' '; }
+    for (const char *c = toks[i].top; *c && k + 1 < cap; c++) { out[k++] = *c; }
+  }
+  out[k] = '\0';
+}
+
+static int token_width(const WlUnitToken *t) {
+  int a = WidgetText_width(t->top, WIDGET_FONT_UNIT);
+  if (!t->frac) { return a; }
+  int b = WidgetText_width(t->bot, WIDGET_FONT_UNIT);
+  return a > b ? a : b;
+}
+
 bool WidgetUnit_isInline(const char *label) {
-  char num[UNIT_PART_LEN], den[UNIT_PART_LEN];
-  return !wl_split_fraction(label, num, den, UNIT_PART_LEN);
+  WlUnitToken toks[WL_UNIT_MAX_TOKENS];
+  bool frac;
+  unit_tokens(label, toks, &frac);
+  return !frac;
 }
 
 void WidgetUnit_measure(const char *label, int *w, int *h) {
-  char num[UNIT_PART_LEN], den[UNIT_PART_LEN];
-  if (wl_split_fraction(label, num, den, UNIT_PART_LEN)) {
-    int nw = WidgetText_width(num, WIDGET_FONT_UNIT), dw = WidgetText_width(den, WIDGET_FONT_UNIT);
+  WlUnitToken toks[WL_UNIT_MAX_TOKENS];
+  bool frac;
+  int n = unit_tokens(label, toks, &frac);
+  if (frac) {
     WlFraction fr;
-    wl_fraction_layout(wl_metrics(WIDGET_FONT_UNIT), num, &fr);
-    *w = nw > dw ? nw : dw;
+    wl_unit_fraction_layout(wl_metrics(WIDGET_FONT_UNIT), toks, n, &fr);
+    int total = (n - 1) * WL_UNIT_TOKEN_GAP;
+    for (int i = 0; i < n; i++) { total += token_width(&toks[i]); }
+    *w = total;
     *h = fr.h;
   } else {
-    *w = WidgetText_width(label, WIDGET_FONT_UNIT);
+    char line[WL_UNIT_MAX_TOKENS * WL_UNIT_TOKEN_LEN];
+    unit_line(toks, n, line, sizeof(line));
+    *w = WidgetText_width(line, WIDGET_FONT_UNIT);
     *h = WidgetText_inkHeight(WIDGET_FONT_UNIT);
   }
 }
 
 void WidgetUnit_draw(GContext *ctx, const char *label, GRect box, GColor fg) {
-  char num[UNIT_PART_LEN], den[UNIT_PART_LEN];
+  WlUnitToken toks[WL_UNIT_MAX_TOKENS];
+  bool frac;
+  int n = unit_tokens(label, toks, &frac);
   graphics_context_set_text_color(ctx, fg);
-  if (wl_split_fraction(label, num, den, UNIT_PART_LEN)) {
+  if (frac) {
     WlFraction fr;
-    wl_fraction_layout(wl_metrics(WIDGET_FONT_UNIT), num, &fr);
-    int nw = WidgetText_width(num, WIDGET_FONT_UNIT), dw = WidgetText_width(den, WIDGET_FONT_UNIT);
-    WidgetText_drawAtBaseline(ctx, num, WIDGET_FONT_UNIT, box.origin.x + (box.size.w - nw) / 2,
-                              box.origin.y + fr.num_base);
-    WidgetText_drawAtBaseline(ctx, den, WIDGET_FONT_UNIT, box.origin.x + (box.size.w - dw) / 2,
-                              box.origin.y + fr.h);
-    graphics_context_set_stroke_color(ctx, fg);
-    graphics_context_set_stroke_width(ctx, 1);
-    int y = box.origin.y + fr.rule_y;
-    graphics_draw_line(ctx, GPoint(box.origin.x, y), GPoint(box.origin.x + box.size.w - 1, y));
+    wl_unit_fraction_layout(wl_metrics(WIDGET_FONT_UNIT), toks, n, &fr);
+    int total = (n - 1) * WL_UNIT_TOKEN_GAP;
+    for (int i = 0; i < n; i++) { total += token_width(&toks[i]); }
+    int x = box.origin.x + (box.size.w - total) / 2;
+    int ink_h = WidgetText_inkHeight(WIDGET_FONT_UNIT);
+    for (int i = 0; i < n; i++) {
+      int tw = token_width(&toks[i]);
+      if (toks[i].frac) {
+        int nw = WidgetText_width(toks[i].top, WIDGET_FONT_UNIT), dw = WidgetText_width(toks[i].bot, WIDGET_FONT_UNIT);
+        WidgetText_drawAtBaseline(ctx, toks[i].top, WIDGET_FONT_UNIT, x + (tw - nw) / 2, box.origin.y + fr.num_base);
+        WidgetText_drawAtBaseline(ctx, toks[i].bot, WIDGET_FONT_UNIT, x + (tw - dw) / 2, box.origin.y + fr.h);
+        graphics_context_set_stroke_color(ctx, fg);
+        graphics_context_set_stroke_width(ctx, 1);
+        int y = box.origin.y + fr.rule_y;
+        graphics_draw_line(ctx, GPoint(x, y), GPoint(x + tw - 1, y));
+      } else {
+        WidgetText_draw(ctx, toks[i].top, WIDGET_FONT_UNIT, x, box.origin.y + wl_center_offset(fr.h, ink_h));
+      }
+      x += tw + WL_UNIT_TOKEN_GAP;
+    }
   } else {
-    int lw = WidgetText_width(label, WIDGET_FONT_UNIT);
-    WidgetText_draw(ctx, label, WIDGET_FONT_UNIT, box.origin.x + (box.size.w - lw) / 2, box.origin.y);
+    char line[WL_UNIT_MAX_TOKENS * WL_UNIT_TOKEN_LEN];
+    unit_line(toks, n, line, sizeof(line));
+    int lw = WidgetText_width(line, WIDGET_FONT_UNIT);
+    WidgetText_draw(ctx, line, WIDGET_FONT_UNIT, box.origin.x + (box.size.w - lw) / 2, box.origin.y);
   }
 }

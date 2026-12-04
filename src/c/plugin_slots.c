@@ -189,6 +189,28 @@ bool PluginIcon_validColour(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t 
   return paletteLen >= 1 && paletteLen <= PLUGIN_ICON_MAX_PALETTE && pixelLen == (uint16_t)h * ((w + 1) / 2);
 }
 
+bool PluginIcon_validAA(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen) {
+  if (w < 1 || w > PLUGIN_ICON_MAX_DIM || h < 1 || h > PLUGIN_ICON_MAX_DIM) { return false; }
+  return paletteLen == PLUGIN_ICON_AA_PALETTE_LEN && pixelLen == (uint16_t)h * ((w + 1) / 2);
+}
+
+uint8_t PluginIcon_blend(uint8_t ink, uint8_t bg, uint8_t thirds) {
+  if (thirds > 3) { thirds = 3; }
+  uint8_t out = 0xC0;
+  for (int shift = 4; shift >= 0; shift -= 2) {
+    int a = (ink >> shift) & 3, b = (bg >> shift) & 3;
+    int v = (b * (3 - thirds) + a * thirds + 1) / 3;
+    out |= (uint8_t)(v << shift);
+  }
+  return out;
+}
+
+uint8_t PluginIcon_colourAA(uint8_t idx, uint8_t stroke, uint8_t fill, uint8_t bg) {
+  if (idx == 3) { return PluginIcon_blend(stroke, bg, 1); }
+  if (idx == 4) { return PluginIcon_blend(stroke, bg, 2); }
+  return PluginIcon_colour(idx, stroke, fill);
+}
+
 void PluginIcon_copyRows(uint8_t *dst, uint16_t dstStride, const uint8_t *src, uint8_t w, uint8_t h) {
   uint16_t srcStride = (uint16_t)((w + 1) / 2);
   for (uint8_t y = 0; y < h; y++) {
@@ -293,5 +315,49 @@ bool PluginIcon_colourDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t
   memset(palette, 0, PLUGIN_ICON_MAX_PALETTE);
   memcpy(palette, rec + 4, pl);
   *w = cw; *h = ch; *paletteLen = pl;
+  return true;
+}
+
+size_t PluginIcon_aaEncode(const uint8_t *pixels, uint8_t w, uint8_t h, uint8_t *out, size_t cap) {
+  if (!pixels || !out || w < 1 || w > PLUGIN_ICON_MAX_DIM || h < 1 || h > PLUGIN_ICON_MAX_DIM || cap < 4) { return 0; }
+  size_t n = 0;
+  out[n++] = PLUGIN_ICON_AA_MARK; out[n++] = w; out[n++] = h;
+  int cur = -1, run = 0;
+  for (uint8_t y = 0; y < h; y++) {
+    for (uint8_t x = 0; x < w; x++) {
+      uint8_t v = pixel_at(pixels, w, x, y);
+      if (v > 4) { return 0; }
+      if (v == cur && run < PLUGIN_ICON_AA_RUN) { run++; continue; }
+      if (run > 0) {
+        if (n >= cap) { return 0; }
+        out[n++] = (uint8_t)((cur << 5) | (run - 1));
+      }
+      cur = v; run = 1;
+    }
+  }
+  if (n >= cap) { return 0; }
+  out[n++] = (uint8_t)((cur << 5) | (run - 1));
+  return n;
+}
+
+bool PluginIcon_aaDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t *h, uint8_t *pixels) {
+  if (!rec || !w || !h || !pixels || len < 4 || rec[0] != PLUGIN_ICON_AA_MARK) { return false; }
+  const uint8_t cw = rec[1], ch = rec[2];
+  if (cw < 1 || cw > PLUGIN_ICON_MAX_DIM || ch < 1 || ch > PLUGIN_ICON_MAX_DIM) { return false; }
+  const size_t total = (size_t)cw * ch;
+  size_t pos = 0;
+  memset(pixels, 0, (size_t)ch * ((cw + 1) / 2));
+  for (size_t i = 3; i < len; i++) {
+    uint8_t v = rec[i] >> 5;
+    size_t run = (size_t)(rec[i] & 0x1F) + 1;
+    if (v > 4 || pos + run > total) { return false; }
+    for (size_t k = 0; k < run; k++, pos++) {
+      uint8_t x = (uint8_t)(pos % cw), y = (uint8_t)(pos / cw);
+      uint8_t *b = &pixels[(size_t)y * ((cw + 1) / 2) + x / 2];
+      *b |= (x & 1) ? v : (uint8_t)(v << 4);
+    }
+  }
+  if (pos != total) { return false; }
+  *w = cw; *h = ch;
   return true;
 }

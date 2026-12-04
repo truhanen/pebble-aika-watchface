@@ -120,6 +120,31 @@ void PluginIcon_copyRows(uint8_t *dst, uint16_t dstStride, const uint8_t *src, u
 // white -> `fill`, clear -> 0x00 (transparent).
 uint8_t PluginIcon_colour(uint8_t idx, uint8_t stroke, uint8_t fill);
 
+/***** antialiased theme icons (PluginIconColor = 2) *****/
+// A mono (theme) icon whose edges carry two intermediate levels: palette exactly 5 bytes, indices 0 black (ink), 1 white
+// (fill), 2 clear, 3 = 1/3 ink, 4 = 2/3 ink. Bytes 3 and 4 of the message palette are placeholders: the watch computes
+// those two colours at draw time as blends of the ink toward the background behind the icon (PluginIcon_colourAA).
+#define PLUGIN_ICON_AA_PALETTE_LEN 5
+#define PLUGIN_ICON_AA_MARK        0x80   // first byte of its persist record (a width is 1..46, a colour image's first byte is 0)
+#define PLUGIN_ICON_AA_RUN         32
+
+// True iff a w x h icon with this palette / pixel byte count is an acceptable antialiased icon (palette exactly 5 bytes).
+bool PluginIcon_validAA(uint8_t w, uint8_t h, uint16_t paletteLen, uint16_t pixelLen);
+
+// `ink` mixed with `bg` per 2-bit argb2222 channel: `thirds` (0..3) / 3 of ink, the rest bg, rounded to nearest; the result is
+// opaque. thirds 0 = bg, 3 = ink.
+uint8_t PluginIcon_blend(uint8_t ink, uint8_t bg, uint8_t thirds);
+
+// The colour of palette index `idx` of an antialiased icon: 0 stroke, 1 fill, 2 clear (0x00), 3 = blend(stroke, bg, 1),
+// 4 = blend(stroke, bg, 2), anything else clear.
+uint8_t PluginIcon_colourAA(uint8_t idx, uint8_t stroke, uint8_t fill, uint8_t bg);
+
+// Persist record of an antialiased icon: [0x80][w][h][runs], a run byte = (index << 5) | (run - 1), index 0..4, run 1..32;
+// the pixel stream is as for icons. Encode returns the record length, or 0 on invalid arguments, an index > 4 or when it does
+// not fit `cap`. Decode: true iff the record is well formed and decodes to exactly w * h valid pixels (pads zeroed).
+size_t PluginIcon_aaEncode(const uint8_t *pixels, uint8_t w, uint8_t h, uint8_t *out, size_t cap);
+bool PluginIcon_aaDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8_t *h, uint8_t *pixels);
+
 /***** icon persistence: run-length coding of the 2-bit class values *****/
 // One byte = (index << 6) | (run - 1): index 0..2 (3 is invalid), run 1..64 (a longer run
 // continues in the next byte). The pixel stream is the icon row by row (x = 0..w-1, the

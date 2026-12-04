@@ -1778,7 +1778,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     iconOnly: boolean;           // the icon alone: no value, no unit
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
     iconPx?: number;             // plugin icon: 23 or 46 beside a value; the font-fitted height (23..46) of an icon / image reading
-    bmp?: { w: number; h: number; d: string; p?: string };   // plugin icon: the stored last bitmap (cat.li), when there is one
+    bmp?: { w: number; h: number; d: string; p?: string; a?: number };   // plugin icon: the stored last bitmap (cat.li), when there is one
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
     blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
     empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
@@ -2148,7 +2148,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (out.icon === 'plugin') {
       out.iconPx = px;
       const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
-      if (bm && fvIconPixels(bm) !== null) { out.bmp = typeof bm.p === 'string' ? { w: bm.w, h: bm.h, d: bm.d, p: bm.p } : { w: bm.w, h: bm.h, d: bm.d }; }
+      if (bm && fvIconPixels(bm) !== null) { out.bmp = typeof bm.p === 'string' ? { w: bm.w, h: bm.h, d: bm.d, p: bm.p } : (bm.a === 1 ? { w: bm.w, h: bm.h, d: bm.d, a: 1 } : { w: bm.w, h: bm.h, d: bm.d }); }
     }
     return out;
   }
@@ -2156,7 +2156,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const FV_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   // A stored plugin icon { w, h, d } (plugin_last_values.ts packIcon: 2 bits per pixel, 0 ink / 1 fill /
   // 2 clear) as one class per pixel, row-major; null when malformed. A colour image ({ w, h, d, p }: `p` the palette as hex) has
-  // 4 bits per pixel and gives its palette indices.
+  // 4 bits per pixel and gives its palette indices; so does an antialiased mono icon (`a: 1`: 0 ink, 1 fill, 2 clear, 3 / 4 = 1/3 / 2/3 ink).
   function fvIconPixels(bm: any): number[] | null {
     if (!bm || typeof bm.w !== 'number' || typeof bm.h !== 'number' || typeof bm.d !== 'string'
         || bm.w < 1 || bm.h < 1 || bm.w > 255 || bm.h > 255) { return null; }
@@ -2169,7 +2169,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (bits >= 8) { bits -= 8; bytes.push((acc >> bits) & 255); acc &= (1 << bits) - 1; }
     }
     const n = bm.w * bm.h;
-    const colour = typeof bm.p === 'string';
+    const colour = typeof bm.p === 'string' || bm.a === 1;
     if (bytes.length * (colour ? 2 : 4) < n) { return null; }
     const out: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -2177,13 +2177,41 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return out;
   }
+  // The 2-bit channels (0..3) of a #rrggbb colour of the argb2222 palette (each 8-bit channel is nearest to a multiple of 85).
+  function fvHexChans(c: string): number[] {
+    const m = /^#?([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(c || '');
+    if (!m) { return [0, 0, 0]; }
+    return [Math.round(parseInt(m[1], 16) / 85), Math.round(parseInt(m[2], 16) / 85), Math.round(parseInt(m[3], 16) / 85)];
+  }
   // SVG path elements (user units = bitmap pixels) of a stored icon: the ink pixels in `ink`, the fill
   // pixels in `fill` (the watch draws the theme's stroke / fill colours), the clear ones nothing.
   // One horizontal run per path segment. A colour image (`p`) is drawn in its own palette colours instead (an entry with
   // alpha 0 or an index past the palette is clear), one path per colour.
-  function faceIconPaths(bm: any, ink: string, fill: string): string {
+  function faceIconPaths(bm: any, ink: string, fill: string, bg?: string): string {
     const px = fvIconPixels(bm);
     if (px === null) { return ''; }
+    if (bm.a === 1 && typeof bm.p !== 'string') {   // antialiased mono: levels 3 / 4 are the ink mixed 1/3 / 2/3 toward the background (the watch: PluginIcon_blend)
+      const mix = (t: number) => {
+        const a = fvHexChans(ink), b = fvHexChans(bg || fill);
+        let out = '#';
+        for (let i = 0; i < 3; i++) { const t2 = ((b[i] * (3 - t) + a[i] * t + 1) / 3 | 0) * 85; out += (t2 < 16 ? '0' : '') + t2.toString(16); }
+        return out;
+      };
+      const cols = [ink, fill, '', mix(1), mix(2)], dAa: string[] = ['', '', '', '', ''];
+      for (let y = 0; y < bm.h; y++) {
+        let x = 0;
+        while (x < bm.w) {
+          const c = px[y * bm.w + x];
+          let e = x + 1;
+          while (e < bm.w && px[y * bm.w + e] === c) { e++; }
+          if (c < 5 && cols[c] !== '') { dAa[c] += 'M' + x + ' ' + y + 'h' + (e - x) + 'v1h-' + (e - x) + 'z'; }
+          x = e;
+        }
+      }
+      let svg = '';
+      for (let k = 0; k < 5; k++) { if (dAa[k] !== '') { svg += '<path d="' + dAa[k] + '" fill="' + cols[k] + '"/>'; } }
+      return svg;
+    }
     if (typeof bm.p === 'string') {
       const css: string[] = [];
       for (let i = 0; i + 1 < bm.p.length && i < 32; i += 2) {

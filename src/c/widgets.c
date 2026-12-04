@@ -726,7 +726,7 @@ static void draw_icon_silhouette(GContext *g, const WidgetCtx *c, GRect box, GCo
     case ICON_BT_STATE: draw_bt_strokes(g, box, bt_connected(), color); break;
     case ICON_BT_OFF:   draw_bt_strokes(g, box, false, color); break;
     case ICON_BATTERY:  draw_battery_silhouette(g, box, color); break;
-    case ICON_PLUGIN:   Plugin_drawIcon(g, c->id, box.origin, color, color); break;
+    case ICON_PLUGIN:   Plugin_drawIcon(g, c->id, box.origin, color, color, color); break;
     default: {
       GDrawCommandImage *img = icon_image(d->icon);
       if (img) {
@@ -764,7 +764,7 @@ static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
     case ICON_BT_OFF:    draw_bt_rune(g, box, false, fg, bg); break;
     case ICON_BATTERY:   draw_battery(g, box, fg, bg); break;
     case ICON_SLEEP_BAR: draw_sleep_bar(g, box, fg); break;
-    case ICON_PLUGIN:    Plugin_drawIcon(g, c->id, box.origin, icon_stroke(), icon_fill()); break;
+    case ICON_PLUGIN:    Plugin_drawIcon(g, c->id, box.origin, icon_stroke(), icon_fill(), bg); break;   // bg: the widget background (the alarm one when highlighted)
     default: {
       GDrawCommandImage *img = icon_image(kind);
       if (img) {

@@ -41,13 +41,19 @@ PluginSlot *Plugin_find(uint8_t wid);         // slot with data for a wid, or NU
 bool      Plugin_isIconWid(uint8_t wid);       // plugin widget whose slot is an icon-only slot (kind ICON)
 GBitmap  *Plugin_icon(uint8_t wid);            // the slot's bitmap (either kind), or NULL when none (yet)
 bool      Plugin_iconMissing(uint8_t wid);     // slot expecting a bitmap (hasIcon) without one
-// Apply a PluginIcon* message: slot, size, palette, 4bpp pixels. `colour` (PluginIconColor = 1): a colour image with
-// its own palette of 1..16 bytes, drawn in those colours; else a theme icon with exactly 3 palette bytes. Invalid -> ignored.
+// Apply a PluginIcon* message: slot, size, palette, 4bpp pixels. `mode` = PluginIconColor (absent = 0): 1 = a colour image with
+// its own palette of 1..16 bytes, drawn in those colours; 2 = an antialiased theme icon, palette exactly 5 bytes (indices 3 / 4
+// are blends of the ink toward the background, computed at draw time); 0 (or anything else) = a theme icon with exactly 3
+// palette bytes. Invalid -> ignored.
+#define PLUGIN_ICON_MODE_THEME  0
+#define PLUGIN_ICON_MODE_COLOUR 1
+#define PLUGIN_ICON_MODE_AA     2
 void      Plugin_setIcon(uint8_t slot, uint8_t w, uint8_t h, const uint8_t *palette, uint16_t paletteLen,
-                         const uint8_t *pixels, uint16_t pixelLen, bool colour);
-// Draw the slot's bitmap at `origin` with black -> stroke, white -> fill (clear stays clear); a colour image keeps its own colours.
+                         const uint8_t *pixels, uint16_t pixelLen, uint8_t mode);
+// Draw the slot's bitmap at `origin` with black -> stroke, white -> fill (clear stays clear); a colour image keeps its own colours;
+// the two intermediate levels of an antialiased icon are the stroke mixed 1/3 and 2/3 toward `bg`, the colour behind the icon.
 // The bitmap is drawn at its own size, never scaled (the phone resamples a plugin's raster at most once, to the size it asked for).
-void      Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill);
+void      Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill, GColor bg);
 // The size Plugin_drawIcon draws at: the bitmap's own; until it has arrived a square box of placeholder_h (WL_ICON_H if 0).
 void      Plugin_iconSize(uint8_t wid, int placeholder_h, int *w, int *h);
 void      Plugin_deinit(void);

@@ -78,7 +78,7 @@ export interface PluginSelection {
 // A decoded icon: 4bpp palette-indexed pixels (rows of ceil(w/2) bytes) + 3 palette bytes
 // (GColor8: black, white, clear). A colour image (`colour`) carries the plugin's own 1..16 GColor8 palette
 // bytes (transparent entries 0x00, every other entry made opaque) and its indices unchanged.
-export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; colour?: boolean; inkFrac?: number; }
+export interface PluginIcon { width: number; height: number; palette: number[]; pixels: number[]; colour?: boolean; aa?: boolean; inkFrac?: number; }
 
 // `icon` is the bitmap that accompanies the slot: the whole slot for an icon selection (value
 // ICON_MARK), or the extra icon of a value slot (the selection's iconProperty).
@@ -441,6 +441,8 @@ export function base64ToBytes(s: any): number[] | null {
 // Aika's watch-side icon palette (GColor8): index 0 = ink (black; drawn in the theme stroke
 // colour), 1 = fill (white), 2 = clear.
 const ICON_PALETTE = [0xc0, 0xff, 0x00];
+// The antialiased icon's palette: + two placeholder entries (indices 3, 4 = 1/3, 2/3 ink); the watch computes their colours.
+const ICON_PALETTE_AA = [0xc0, 0xff, 0x00, 0xc0, 0xc0];
 
 // Class of one GColor8 palette entry in Aika's palette: 2 = transparent (argb alpha 00),
 // 0 = dark opaque colour, 1 = light opaque colour (luma at or above the midpoint).
@@ -451,28 +453,130 @@ function paletteClass(c: number): number {
 }
 
 // The single scaling step of an icon / image READING: the bitmap (already trimmed to its drawn pixels, 4bpp indices, rows
-// of ceil(w/2) bytes, high nibble first) is resampled by nearest neighbour to `target` px high, aspect kept; a width over
-// MAX_READING_W is fitted to that width instead. A bitmap already `target` high (or no target) is returned untouched.
-// The watch draws the result at its own size, so this is the only resampling a plugin's raster ever gets.
+// of ceil(w/2) bytes, high nibble first) is brought to `target` px high, aspect kept; a width over MAX_READING_W is fitted
+// to that width instead. A bitmap within one pixel of the target (or no target) is left as it is. A reduction is an AREA
+// (box) filter, which antialiases the edges (resampleArea); an enlargement is nearest neighbour (fitHeight). The watch draws
+// the result at its own size, so this is the only resampling a plugin's raster ever gets.
 export const MAX_READING_W = 64;   // = WL_PLUGIN_ICON_MAX_W
-export function fitHeight(pixels: number[], w: number, h: number, target?: number): { pixels: number[]; w: number; h: number } {
-  if (!target || target < 1 || h === target) { return { pixels: pixels, w: w, h: h }; }
+export function fitSize(w: number, h: number, target: number): { w: number; h: number } {
   let nh = target, nw = Math.max(1, Math.floor((w * target + Math.floor(h / 2)) / h));
   if (nw > MAX_READING_W) { nw = MAX_READING_W; nh = Math.max(1, Math.floor((h * nw + Math.floor(w / 2)) / w)); }
-  const ss = Math.ceil(w / 2), ds = Math.ceil(nw / 2);
-  const out: number[] = [];
-  for (let y = 0; y < nh; y++) {
-    const sy = Math.floor(y * h / nh);
+  return { w: nw, h: nh };
+}
+export function unpackIdx(pixels: number[], w: number, h: number): number[] {
+  const ss = Math.ceil(w / 2), out: number[] = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) { const b = pixels[y * ss + (x >> 1)]; out.push((x & 1) ? (b & 0x0f) : (b >> 4)); }
+  }
+  return out;
+}
+export function packIdx(idx: number[], w: number, h: number, pad: number): number[] {
+  const ds = Math.ceil(w / 2), out: number[] = [];
+  for (let y = 0; y < h; y++) {
     for (let b = 0; b < ds; b++) {
-      const at = (x: number) => {
-        if (x >= nw) { return 0; }   // the pad nibble of an odd width is 0
-        const sx = Math.floor(x * w / nw), byte = pixels[sy * ss + (sx >> 1)];
-        return (sx & 1) ? (byte & 0x0f) : (byte >> 4);
-      };
-      out.push((at(b * 2) << 4) | at(b * 2 + 1));
+      const lo = b * 2 + 1 < w ? idx[y * w + b * 2 + 1] : pad;
+      out.push((idx[y * w + b * 2] << 4) | lo);
     }
   }
-  return { pixels: out, w: nw, h: nh };
+  return out;
+}
+// Nearest neighbour to `target` px high (an enlargement, or a mixed-class glyph). `pad` = the pad nibble of an odd width.
+export function fitHeight(pixels: number[], w: number, h: number, target?: number, pad?: number): { pixels: number[]; w: number; h: number } {
+  if (!target || target < 1 || h === target) { return { pixels: pixels, w: w, h: h }; }
+  const f = fitSize(w, h, target), nw = f.w, nh = f.h;
+  const src = unpackIdx(pixels, w, h), dst: number[] = [];
+  for (let y = 0; y < nh; y++) {
+    const sy = Math.floor(y * h / nh);
+    for (let x = 0; x < nw; x++) { dst.push(src[sy * w + Math.floor(x * w / nw)]); }
+  }
+  return { pixels: packIdx(dst, nw, nh, pad === undefined ? 0 : pad), w: nw, h: nh };
+}
+// Exact fractional coverage of the source pixels by each output pixel of a w x h -> nw x nh reduction: for output (x, y) the
+// callback gets every (source index, weight) with weight in 1/(w*h) units of the output pixel's area (weights sum to w*h).
+function areaWalk(w: number, h: number, nw: number, nh: number, visit: (x: number, y: number, src: number, wt: number) => void): void {
+  // source pixel i spans [i*nw, (i+1)*nw) and output pixel x spans [x*w, (x+1)*w) in the common unit 1/(w*nw)
+  for (let y = 0; y < nh; y++) {
+    const ya = y * h, yb = ya + h;
+    for (let sy = Math.floor(ya / nh); sy * nh < yb; sy++) {
+      const oy = Math.min(yb, (sy + 1) * nh) - Math.max(ya, sy * nh);
+      if (oy <= 0) { continue; }
+      for (let x = 0; x < nw; x++) {
+        const xa = x * w, xb = xa + w;
+        for (let sx = Math.floor(xa / nw); sx * nw < xb; sx++) {
+          const ox = Math.min(xb, (sx + 1) * nw) - Math.max(xa, sx * nw);
+          if (ox > 0) { visit(x, y, sy * w + sx, ox * oy); }
+        }
+      }
+    }
+  }
+}
+// Mono glyph (indices 0 ink, 1 fill, 2 clear; no fill pixels) reduced to nw x nh: the ink coverage 0..1 of each output pixel,
+// quantised to 4 levels: 2 = clear, 3 = 1/3 ink, 4 = 2/3 ink, 0 = full ink (the antialiased icon's palette indices).
+export function areaMono(idx: number[], w: number, h: number, nw: number, nh: number): number[] {
+  const cov: number[] = [];
+  for (let i = 0; i < nw * nh; i++) { cov.push(0); }
+  areaWalk(w, h, nw, nh, (x, y, src, wt) => { if (idx[src] === 0) { cov[y * nw + x] += wt; } });
+  const LEVEL = [2, 3, 4, 0];
+  return cov.map((c) => LEVEL[Math.round(3 * c / (w * h))]);
+}
+// A GColor8 byte's channels 0..3 (r, g, b).
+function chans(c: number): number[] { return [(c >> 4) & 3, (c >> 2) & 3, c & 3]; }
+// Colour image reduced to nw x nh: an output pixel is clear when under a third of it is opaque, else the opaque colours
+// averaged by coverage; the colours are then merged to at most 16 palette entries (clear included) by median cut.
+export function areaColour(idx: number[], pal: number[], w: number, h: number, nw: number, nh: number): { idx: number[]; palette: number[] } {
+  const n = nw * nh, opq: number[] = [], sum: number[][] = [];
+  for (let i = 0; i < n; i++) { opq.push(0); sum.push([0, 0, 0]); }
+  areaWalk(w, h, nw, nh, (x, y, src, wt) => {
+    const i = idx[src], c = i < pal.length ? pal[i] : 0;
+    if (((c >> 6) & 3) === 0) { return; }
+    const o = y * nw + x, ch = chans(c);
+    opq[o] += wt; sum[o][0] += ch[0] * wt; sum[o][1] += ch[1] * wt; sum[o][2] += ch[2] * wt;
+  });
+  const total = w * h, colour: number[] = [];   // GColor8 per output pixel, 0 = clear
+  for (let i = 0; i < n; i++) {
+    if (opq[i] * 3 < total) { colour.push(0); continue; }
+    const q = (v: number) => Math.min(3, Math.round(v / opq[i]));
+    colour.push(0xc0 | (q(sum[i][0]) << 4) | (q(sum[i][1]) << 2) | q(sum[i][2]));
+  }
+  const hasClear = colour.some((c) => c === 0);
+  const rep = reduceColours(colour, hasClear ? 15 : 16);
+  const palette: number[] = [], index: { [c: number]: number } = {};
+  colour.forEach((c) => {
+    if (c === 0) { return; }
+    const r = rep[c];
+    if (index[r] === undefined) { index[r] = palette.length; palette.push(r); }
+  });
+  let clearIdx = -1;
+  if (hasClear) { clearIdx = palette.length; palette.push(0x00); }
+  if (palette.length === 0) { palette.push(0x00); clearIdx = 0; }
+  return { idx: colour.map((c) => (c === 0 ? clearIdx : index[rep[c]])), palette: palette };
+}
+// Median cut of the opaque GColor8 values of `colour` (weighted by use) into at most `k` groups; map: colour -> its
+// group's weighted mean (a GColor8 byte).
+function reduceColours(colour: number[], k: number): { [c: number]: number } {
+  const count: { [c: number]: number } = {};
+  colour.forEach((c) => { if (c !== 0) { count[c] = (count[c] || 0) + 1; } });
+  const all = Object.keys(count).map((c) => Number(c));
+  const map: { [c: number]: number } = {};
+  let boxes: number[][] = [all];
+  const range = (b: number[], ch: number) => { let lo = 3, hi = 0; b.forEach((c) => { const v = chans(c)[ch]; if (v < lo) { lo = v; } if (v > hi) { hi = v; } }); return hi - lo; };
+  while (boxes.length < k) {
+    let bi = -1, best = 0, bch = 0;
+    boxes.forEach((b, i) => { if (b.length < 2) { return; } for (let ch = 0; ch < 3; ch++) { const r = range(b, ch); if (r > best || (r === best && r > 0 && b.length > (bi >= 0 ? boxes[bi].length : 0))) { best = r; bi = i; bch = ch; } } });
+    if (bi < 0 || best === 0) { break; }
+    const b = boxes[bi].slice().sort((p, q) => chans(p)[bch] - chans(q)[bch] || p - q);
+    let tot = 0; b.forEach((c) => { tot += count[c]; });
+    let acc = 0, cut = 1;
+    for (let i = 0; i < b.length - 1; i++) { acc += count[b[i]]; cut = i + 1; if (acc * 2 >= tot) { break; } }
+    boxes.splice(bi, 1, b.slice(0, cut), b.slice(cut));
+  }
+  boxes.forEach((b) => {
+    let tot = 0; const m = [0, 0, 0];
+    b.forEach((c) => { const ch = chans(c); tot += count[c]; m[0] += ch[0] * count[c]; m[1] += ch[1] * count[c]; m[2] += ch[2] * count[c]; });
+    const rep = 0xc0 | (Math.round(m[0] / tot) << 4) | (Math.round(m[1] / tot) << 2) | Math.round(m[2] / tot);
+    b.forEach((c) => { map[c] = rep; });
+  });
+  return map;
 }
 
 // What the phone learns about a reading's glyph so the next request can be sharper: the drawn (trimmed) height as a
@@ -480,10 +584,11 @@ export function fitHeight(pixels: number[], w: number, h: number, target?: numbe
 // reduced once, instead of a small raster being enlarged. Persisted per (plugin, category, item, property).
 export const INK_FRAC_KEY = 'plugin_icon_ink';
 export function inkKey(s: PluginSelection): string { return (s.plugin || '') + '|' + s.category + '|' + s.item + '|' + s.property; }
-// The iconPixelSize to ask for so the trimmed glyph comes out `target` high: round(target / frac), target..46.
+// The iconPixelSize to ask for so the trimmed glyph comes out about twice `target` high (a box filter then halves it with
+// antialiasing): round(2 * target / frac), target..46; without a learned fraction (first fetch) the most, 46.
 export function oversizedPx(target: number, frac?: number): number {
-  if (!frac || !(frac > 0) || frac > 1) { return target; }
-  const px = Math.round(target / frac);
+  if (!frac || !(frac > 0) || frac > 1) { return ICON_PIXEL_SIZE_LARGE; }
+  const px = Math.round(2 * target / frac);
   return px < target ? target : (px > ICON_PIXEL_SIZE_LARGE ? ICON_PIXEL_SIZE_LARGE : px);
 }
 // The size a group is subscribed at: the target, or (a group of icon / image readings only: an iconProperty icon is drawn at
@@ -509,12 +614,31 @@ export function learnInk(json: string | null, key: string, frac: number): string
   return JSON.stringify(m);
 }
 
-// The trimmed bitmap of a reading, resampled once to the target height `px` (none: left at its cropped size); `inkFrac` =
-// trimmed height / the plugin's bitmap height `boxH` (only when something was drawn).
+// The trimmed bitmap of a reading, resampled once to the target height `px` (none: left at its cropped size; within one pixel
+// of it: left as it is); `inkFrac` = trimmed height / the plugin's bitmap height `boxH` (only when something was drawn).
+// A reduction of a mono glyph antialiases to 4 ink levels (palette of 5, `aa`), of a colour image averages and re-palettes
+// (<= 16 entries); an enlargement, or a glyph with both ink and fill pixels, is nearest neighbour.
 function finishReading(ic: PluginIcon, boxH: number, drawn: boolean, px?: number): PluginIcon {
   const frac = drawn ? ic.height / boxH : undefined;
-  const r = fitHeight(ic.pixels, ic.width, ic.height, px);
-  const out: PluginIcon = { width: r.w, height: r.h, palette: ic.palette, pixels: r.pixels };
+  let out: PluginIcon = { width: ic.width, height: ic.height, palette: ic.palette, pixels: ic.pixels };
+  if (px && px >= 1 && Math.abs(ic.height - px) > 1) {
+    const f = fitSize(ic.width, ic.height, px);
+    const src = unpackIdx(ic.pixels, ic.width, ic.height);
+    if (f.h >= ic.height || f.w > ic.width) {
+      const r = fitHeight(ic.pixels, ic.width, ic.height, px, ic.colour ? 0 : 2);
+      out = { width: r.w, height: r.h, palette: ic.palette, pixels: r.pixels };
+    } else if (ic.colour) {
+      const r = areaColour(src, ic.palette, ic.width, ic.height, f.w, f.h);
+      out = { width: f.w, height: f.h, palette: r.palette, pixels: packIdx(r.idx, f.w, f.h, 0) };
+    } else if (src.indexOf(1) === -1) {
+      const r = areaMono(src, ic.width, ic.height, f.w, f.h);
+      out = { width: f.w, height: f.h, palette: ic.palette, pixels: packIdx(r, f.w, f.h, 2) };
+      if (r.some((v) => v === 3 || v === 4)) { out.palette = ICON_PALETTE_AA.slice(); out.aa = true; }
+    } else {
+      const r = fitHeight(ic.pixels, ic.width, ic.height, px, 2);
+      out = { width: r.w, height: r.h, palette: ic.palette, pixels: r.pixels };
+    }
+  }
   if (ic.colour) { out.colour = true; }
   if (frac !== undefined && px) { out.inkFrac = frac; }
   return out;
@@ -625,17 +749,18 @@ export function decodeImage(raw: any, target?: number): PluginIcon | null {
 }
 
 // The icon AppMessage of one slot (own message: ~290 bytes of byte arrays, up to ~1.1 KB for a 46 x 46 image). A colour image
-// adds PluginIconColor = 1 (its palette is its own, 1..16 bytes); a theme icon has no such key.
+// adds PluginIconColor = 1 (its palette is its own, 1..16 bytes); an antialiased icon PluginIconColor = 2 (5-byte palette: the last two are
+// placeholders, the watch blends the ink toward the background); a plain theme icon has no such key.
 export function buildIconMessage(slot: number, icon: PluginIcon): Record<string, any> {
   const m: Record<string, any> = { PluginIconSlot: slot, PluginIconWidth: icon.width, PluginIconHeight: icon.height,
     PluginIconPalette: icon.palette, PluginIconPixels: icon.pixels };
-  if (icon.colour) { m.PluginIconColor = 1; }
+  if (icon.colour) { m.PluginIconColor = 1; } else if (icon.aa) { m.PluginIconColor = 2; }
   return m;
 }
 
 // A cheap identity of an icon for the unchanged-bitmap check.
 export function iconKey(icon: PluginIcon): string {
-  return (icon.colour ? 'c' : '') + icon.width + 'x' + icon.height + ':' + icon.palette.join(',') + ':' + icon.pixels.join(',');
+  return (icon.colour ? 'c' : (icon.aa ? 'a' : '')) + icon.width + 'x' + icon.height + ':' + icon.palette.join(',') + ':' + icon.pixels.join(',');
 }
 
 // The icon messages to send now: one per result with an icon whose key differs from

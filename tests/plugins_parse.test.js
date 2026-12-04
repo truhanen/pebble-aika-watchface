@@ -560,11 +560,13 @@ test('reading resample: trim first, then one nearest-neighbour step to the targe
 });
 
 test('ink fraction: the request is target / fraction clamped to target..46, learned per reading; groups with other icons stay at target', () => {
-  assert.strictEqual(P.oversizedPx(23, undefined), 23);
+  assert.strictEqual(P.oversizedPx(23, undefined), 46, 'first fetch: the most');
   assert.strictEqual(P.oversizedPx(23, 0.5), 46);
-  assert.strictEqual(P.oversizedPx(23, 0.75), 31);
+  assert.strictEqual(P.oversizedPx(23, 0.75), 46, 'round(2 * 23 / 0.75) = 61, capped');
+  assert.strictEqual(P.oversizedPx(14, 0.7), 40, 'about 2x the target once trimmed');
+  assert.strictEqual(P.oversizedPx(23, 1), 46);
   assert.strictEqual(P.oversizedPx(30, 0.25), 46, 'capped at 46');
-  assert.strictEqual(P.oversizedPx(23, 1), 23);
+  assert.strictEqual(P.oversizedPx(23, 1.5), 46, 'a nonsense fraction: the most');
   assert.strictEqual(P.requestedIconPx(Object.assign({}, ICON_SEL, { px: 30 })), 30);
   assert.strictEqual(P.requestedIconPx(Object.assign({}, ICON_SEL, { px: undefined })), 23);
   const sel = Object.assign({}, ICON_SEL, { px: 30 });
@@ -576,7 +578,7 @@ test('ink fraction: the request is target / fraction clamped to target..46, lear
   const sels = [sel];
   const g = P.groupSelections(sels)[0];
   assert.strictEqual(g.iconPx, 30, 'the group / slot identity stays the target');
-  assert.strictEqual(P.groupRequestPx(g, sels, {}), 30);
+  assert.strictEqual(P.groupRequestPx(g, sels, {}), 46, 'no learned fraction: 46');
   assert.strictEqual(P.groupRequestPx(g, sels, { [key]: 0.6 }), 46);
   const val = { category: 'weather', item: 'location', property: 'temperature', iconProperty: 'icon', px: 46 };
   const g2 = P.groupSelections([val, Object.assign({}, ICON_SEL, { px: 46 })])[0];

@@ -423,6 +423,67 @@ int main(void) {
     assert(!PluginIcon_rleDecode(crec + 2, cn - 2, crec[0], crec[1], tdec));   // w = 0 is no theme record
   }
 
+  // ---- antialiased theme icons (PluginIconColor = 2): validity, blends, record round trip, old records ----
+  {
+    assert(PluginIcon_validAA(23, 23, 5, 276) && !PluginIcon_validAA(23, 23, 3, 276) && !PluginIcon_validAA(23, 23, 6, 276));
+    assert(!PluginIcon_validAA(47, 4, 5, 96) && !PluginIcon_validAA(0, 4, 5, 0) && !PluginIcon_validAA(5, 4, 5, 11));
+    assert(!PluginIcon_valid(23, 23, 5, 276));   // a 5-entry palette is no plain theme icon (the flag tells them apart)
+    // blend: per 2-bit channel, rounded, always opaque. ink white (0xff) over black bg (0xc0): 1/3 -> channel 1, 2/3 -> 2
+    assert(PluginIcon_blend(0xff, 0xc0, 0) == 0xc0 && PluginIcon_blend(0xff, 0xc0, 3) == 0xff);
+    assert(PluginIcon_blend(0xff, 0xc0, 1) == 0xd5 && PluginIcon_blend(0xff, 0xc0, 2) == 0xea);
+    // a mixed channel: ink r3 g0 b2 (0xf2) over bg r0 g3 b1 (0xcd): 1/3 -> r1 g2 b1; 2/3 -> r2 g1 b2
+    assert(PluginIcon_blend(0xf2, 0xcd, 1) == (0xc0 | (1 << 4) | (2 << 2) | 1));
+    assert(PluginIcon_blend(0xf2, 0xcd, 2) == (0xc0 | (2 << 4) | (1 << 2) | 2));
+    assert(PluginIcon_blend(0xc0, 0xc0, 1) == 0xc0 && PluginIcon_blend(0xff, 0xff, 2) == 0xff);   // same colour: unchanged
+    assert(PluginIcon_blend(0x00, 0xc0, 3) == 0xc0);   // a transparent ink argb is forced opaque
+    // colourAA: 0..2 as PluginIcon_colour, 3 / 4 the blends toward bg (an alarm highlight / night colours just pass others)
+    assert(PluginIcon_colourAA(0, 0xc0, 0xff, 0xf0) == 0xc0 && PluginIcon_colourAA(1, 0xc0, 0xff, 0xf0) == 0xff);
+    assert(PluginIcon_colourAA(2, 0xc0, 0xff, 0xf0) == 0x00 && PluginIcon_colourAA(9, 0xc0, 0xff, 0xf0) == 0x00);
+    assert(PluginIcon_colourAA(3, 0xc0, 0xff, 0xff) == PluginIcon_blend(0xc0, 0xff, 1));
+    assert(PluginIcon_colourAA(4, 0xc0, 0xff, 0xff) == PluginIcon_blend(0xc0, 0xff, 2));
+    assert(PluginIcon_colourAA(3, 0xc0, 0xff, 0xc0) != PluginIcon_colourAA(3, 0xc0, 0xff, 0xff));   // follows the background
+    // record round trip over every odd / even size, with levels 0..4
+    for (uint8_t w = 1; w <= 7; w++) {
+      for (uint8_t h = 1; h <= 5; h++) {
+        uint8_t src[7 * 4], dec[7 * 4], enc[64], dw = 0, dh = 0;
+        memset(src, 0, sizeof(src));
+        for (uint8_t y = 0; y < h; y++) {
+          for (uint8_t x = 0; x < w; x++) {
+            uint8_t v = (uint8_t)((x * 3 + y * 5) % 5);
+            uint8_t *b = &src[y * ((w + 1) / 2) + x / 2];
+            *b |= (x & 1) ? v : (uint8_t)(v << 4);
+          }
+        }
+        size_t n = PluginIcon_aaEncode(src, w, h, enc, sizeof(enc));
+        assert(n >= 4 && enc[0] == PLUGIN_ICON_AA_MARK && enc[1] == w && enc[2] == h);
+        assert(PluginIcon_aaDecode(enc, n, &dw, &dh, dec) && dw == w && dh == h);
+        assert(memcmp(src, dec, (size_t)h * ((w + 1) / 2)) == 0);
+        assert(!PluginIcon_aaDecode(enc, n - 1, &dw, &dh, dec));   // short
+        assert(!PluginIcon_aaDecode(enc, n + 1, &dw, &dh, dec) || n + 1 > sizeof(enc));   // long (an extra byte is never valid)
+      }
+    }
+    // long runs continue in the next byte (32 per byte); a flat 46 x 46 fits the 256-byte value; an index 5+ is rejected
+    uint8_t flat[46 * 23], enc2[256], bad[2] = { 0x50, 0x00 };
+    memset(flat, 0x33, sizeof(flat));
+    size_t fn = PluginIcon_aaEncode(flat, 46, 46, enc2, sizeof(enc2));
+    assert(fn == 3 + (46 * 46 + 31) / 32 && (enc2[3] >> 5) == 3 && (enc2[3] & 31) == 31);
+    assert(PluginIcon_aaEncode(bad, 2, 1, enc2, sizeof(enc2)) == 0);
+    assert(PluginIcon_aaEncode(flat, 46, 46, enc2, 20) == 0);   // does not fit: displayed, not persisted
+    assert(PluginIcon_aaEncode(flat, 0, 5, enc2, sizeof(enc2)) == 0 && PluginIcon_aaEncode(flat, 47, 5, enc2, sizeof(enc2)) == 0);
+    // Old records stay unambiguous: a theme record starts with its width (1..46), a colour record with 0, an AA record with
+    // 0x80; no decoder accepts another's bytes, and the old RLE decoder refuses an AA record's width.
+    uint8_t aaRec[8], tdec[8], tp[16], dw = 0, dh = 0, dpl = 0;
+    uint8_t two[4] = { 0x34, 0x34, 0x22, 0x22 };
+    size_t an = PluginIcon_aaEncode(two, 4, 2, aaRec, sizeof(aaRec));
+    assert(an > 0 && aaRec[0] == 0x80 && aaRec[0] > PLUGIN_ICON_MAX_DIM && aaRec[0] != PLUGIN_ICON_COLOUR_MARK);
+    assert(!PluginIcon_colourDecode(aaRec, an, &dw, &dh, tp, &dpl, tdec));
+    assert(!PluginIcon_rleDecode(aaRec + 3, an - 3, aaRec[0], aaRec[1], tdec));   // w = 0x80 is out of range
+    uint8_t theme[16], oneClear[4] = { 0x22, 0x22, 0x22, 0x22 };
+    size_t tn = PluginIcon_rleEncode(oneClear, 4, 2, theme + 2, sizeof(theme) - 2);
+    theme[0] = 4; theme[1] = 2;
+    assert(!PluginIcon_aaDecode(theme, tn + 2, &dw, &dh, tdec));   // a theme record is no AA record
+  }
+
   printf("PASS\n");
   return 0;
 }

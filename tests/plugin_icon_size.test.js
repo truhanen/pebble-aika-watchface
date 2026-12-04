@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuukka Ruhanen
 
-// Plugin icons follow the widget font: 46 px for XL and bigger fonts, else 23 px.
+// An icon / image reading follows the widget font (its digit ink height, 23..46); an icon beside a value is 46 px in XL and bigger fonts, else 23 px.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -33,17 +33,18 @@ test('iconPxFor: font 31 resolves to the list default', () => {
 });
 
 const isel = { plugin: 'W', category: 'weather', item: 'location', property: 'condition', shape: 'i' };
+const msel = { plugin: 'W', category: 'notifications', item: 'n', property: 'app_icon', shape: 'm' };
 const vsel = { plugin: 'W', category: 'weather', item: 'location', property: 'temperature', shape: 'n', iconProperty: 'condition' };
 const osel = { plugin: 'W', category: 'weather', item: 'location', property: 'temperature', shape: 'n' };
 const row = (s, font) => ({ id: 'p', sel: s, ident: 'icon', font });
 
 test('allocation: the same icon at two sizes takes two slots; value-only slots do not split', () => {
-  const r = allocatePluginSlots([[row(isel, 31), row(osel, 31)], [row(isel, 31), row(osel, 31), row(vsel, 31)], [row(vsel, 12)]], []);
+  const r = allocatePluginSlots([[row(isel, 11), row(osel, 31)], [row(isel, 31), row(osel, 31), row(vsel, 31)], [row(vsel, 12)]], []);
   // centre default XL (46), left edge default M (23)
   assert.deepStrictEqual(r.lists[0].map((e) => e.id), [144, 145]);
   assert.deepStrictEqual(r.lists[1].map((e) => e.id), [146, 145, 147]);
   assert.deepStrictEqual(r.lists[2].map((e) => e.id), [148]);
-  assert.deepStrictEqual(r.selections.map((s) => s.px), [46, undefined, undefined, undefined, 46]);
+  assert.deepStrictEqual(r.selections.map((s) => s.px), [30, undefined, undefined, undefined, 46]);
   assert.strictEqual(r.selections[2].property, 'condition');
 });
 
@@ -51,11 +52,11 @@ test('a saved selection without px is 23 and keeps its slot; px 46 round-trips',
   const prev = [toStoredSelection(isel)];
   const r = allocatePluginSlots([[], [row(isel, 31)], []], prev);
   assert.strictEqual(r.lists[1][0].id, 144);
-  const r2 = allocatePluginSlots([[row(isel, 31)], [], []], r.selections);
-  assert.strictEqual(r2.selections[0].px, 46);
+  const r2 = allocatePluginSlots([[row(isel, 11)], [], []], r.selections);
+  assert.strictEqual(r2.selections[0].px, 30);
   assert.strictEqual(r2.selections.length, 1);
   const back = P.parseSelections(P.serializeSelections(r2.selections));
-  assert.strictEqual(back[0].px, 46);
+  assert.strictEqual(back[0].px, 30);
   assert.strictEqual(P.parseSelections(JSON.stringify([Object.assign({}, osel, { px: 46 })]))[0].px, undefined);
 });
 
@@ -76,4 +77,48 @@ test('decodeIcon accepts a 46x46 icon, rejects 47', () => {
   assert.strictEqual(ic.width, 46);
   assert.strictEqual(ic.pixels.length, 1058);
   assert.strictEqual(P.decodeIcon({ pixels: b(px), palette: b(pal), width: 47, height: 46 }), null);
+});
+
+test('readingIconPx: the digit ink height of the resolved font, 23..46', () => {
+  const m = fs.readFileSync(path.join(__dirname, '..', 'src', 'c', 'widget_font_metrics.h'), 'utf8');
+  const heights = [];
+  const re = /\/\*\s*(\d+) [^*]*\*\/ \{ -?\d+, (\d+),/g;
+  let x;
+  while ((x = re.exec(m))) { heights[parseInt(x[1], 10)] = parseInt(x[2], 10); }
+  assert.deepStrictEqual(D.FONT_DIGIT_H, heights);
+  heights.forEach((h, f) => assert.strictEqual(D.readingIconPx(f, 5), Math.min(46, Math.max(23, h)), 'font ' + f));
+  assert.strictEqual(D.readingIconPx(31, 11), 30);
+  assert.strictEqual(D.readingIconPx(31, -1), 23, 'unknown default');
+});
+
+test('an image reading: shape m / image, px 24..46 kept, old 46 icons migrate by the row font', () => {
+  assert.strictEqual(D.normShape('image'), 'm');
+  assert.strictEqual(D.cleanSel(Object.assign({}, msel, { px: 30 })).px, 30);
+  assert.strictEqual(D.cleanSel(Object.assign({}, msel, { px: 99 })).px, undefined);
+  assert.strictEqual(D.cleanSel(Object.assign({}, osel, { px: 30 })).px, undefined, 'a plain value has no bitmap');
+  assert.notStrictEqual(D.selKey(Object.assign({}, msel, { px: 30 })), D.selKey(msel));
+  assert.notStrictEqual(D.selKey(msel), D.selKey(Object.assign({}, msel, { shape: 'i' })));
+  const stored = P.parseSelections(JSON.stringify([Object.assign({}, isel, { shape: 'icon', px: 46 })]));
+  assert.strictEqual(stored[0].px, 46, 'an old 46 px selection still parses');
+  // saving the page re-derives it from the row font: XL Bitham (21 px) -> 23 (px absent)
+  const r = allocatePluginSlots([[], [row(isel, 31)], [row(msel, 15)]], stored);
+  assert.deepStrictEqual(r.selections.map((s) => [s.shape, s.px]), [['icon', undefined], ['image', 42]]);
+  const back = P.parseSelections(P.serializeSelections(r.selections));
+  assert.strictEqual(back[1].shape, 'image');
+  assert.strictEqual(back[1].px, 42);
+  const g = P.groupSelections(back);
+  assert.deepStrictEqual(g.map((x) => [x.iconPx, x.icons]), [[23, true], [42, true]]);
+});
+
+test('Reading dropdown: an image property is "<name>: Image", listed after its icon; the icon property chip row offers icons only', () => {
+  const it = { i: 'n', s: [['app_icon', 'im'], ['count', 'n'], ['pic', 'm']] };
+  const props = D.itemProps(it);
+  assert.deepStrictEqual(props.map((p) => p.property + '|' + p.shape), ['app_icon|i', 'app_icon|m', 'count|n', 'pic|m']);
+  assert.deepStrictEqual(props.map((p) => D.readingLabel(p, {})), ['App icon: Icon', 'App icon: Image', 'Count', 'Pic: Image']);
+  const sel = { plugin: 'W', category: 'x', item: 'n', property: 'count', shape: 'n' };
+  const rows = D.pluginDetailRows({ id: 'p', sel, ident: 'unit', font: 31 }, { c: [{ c: 'x', p: [{ u: 'W', n: 'W', i: [it] }] }] });
+  const icon = rows.filter((r) => r.key === 'icon')[0];
+  assert.deepStrictEqual(icon.chips.map((c) => c.value), ['', 'app_icon']);
+  assert.deepStrictEqual(D.selIdentModes({ shape: 'm' }), []);
+  assert.strictEqual(D.selHasIcon({ shape: 'm' }), true);
 });

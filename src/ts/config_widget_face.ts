@@ -443,7 +443,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     sample: boolean;             // a typical sample, not a real reading (watch-only data)
     iconOnly: boolean;           // the icon alone: no value, no unit
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
-    iconPx?: number;             // plugin icon: 23 or 46
+    iconPx?: number;             // plugin icon: 23 or 46 beside a value; the font-fitted height (23..46) of an icon / image reading
     bmp?: { w: number; h: number; d: string };   // plugin icon: the stored last bitmap (cat.li), when there is one
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
     blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
@@ -537,6 +537,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const FV_FONT_DEFAULT = 31;
   const FV_LARGE_ICON_FONTS: number[] = [7, 10, 11, 12, 13, 14, 15, 16];   // = LARGE_ICON_FONTS (config_widget_dialog.ts)
+  const FV_DIGIT_H: number[] = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];   // = FONT_DIGIT_H (config_widget_dialog.ts)
+  const FV_ICON_MIN = 23;          // = WL_ICON_H
+  const FV_ICON_MAX = 46;          // = PLUGIN_ICON_MAX_DIM
+  const FV_ICON_MAX_W = 64;        // = WL_PLUGIN_ICON_MAX_W
 
   // Native widget ids that have an icon / a unit string (= IDENT_ICON_IDS / IDENT_UNIT_IDS in widget_options.ts)
   // and the icon each one draws.
@@ -696,7 +700,28 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // The catalogue key of a plugin row: config_widget_dialog.ts selKey(placedSel(row, defaultFont)),
   // the key the phone bakes `cat.lv` under. The label is not part of it; the icon size is (46 only).
   function fvSelHasIcon(sel: any): boolean {
-    return !!sel && (sel.shape === 'i' || sel.shape === 'icon' || !!sel.iconProperty);
+    return !!sel && (fvBitmapShape(sel) || !!sel.iconProperty);
+  }
+  // An icon or image reading: the value is the bitmap.
+  function fvBitmapShape(sel: any): boolean {
+    return !!sel && (sel.shape === 'i' || sel.shape === 'icon' || sel.shape === 'm' || sel.shape === 'image');
+  }
+  // The row's effective font index (the list's default for 'position default').
+  function fvEffFont(row: any, opts: any): number {
+    const def = (opts && typeof opts.defaultFont === 'number') ? opts.defaultFont : -1;
+    const f = parseInt(row.font, 10);
+    const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
+    return font === FV_FONT_DEFAULT ? def : font;
+  }
+  // The height an icon / image reading is requested at and drawn at (= config_widget_dialog.ts readingIconPx, widget_layout_calc.c
+  // wl_plugin_icon_h): the font's digit ink height, at least 23, at most 46; iconProperty icons 23 / 46; everything else 23.
+  function fvPluginPx(row: any, opts: any): number {
+    if (fvBitmapShape(row.sel)) {
+      const f = fvEffFont(row, opts);
+      const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
+      return h < FV_ICON_MIN ? FV_ICON_MIN : (h > FV_ICON_MAX ? FV_ICON_MAX : h);
+    }
+    return fvPluginBig(row, opts) ? 46 : 23;
   }
   // Is the row's plugin icon the large (46 px) one: an icon selection in an XL or bigger font.
   function fvPluginBig(row: any, opts: any): boolean {
@@ -708,13 +733,13 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   function fvPluginKey(row: any, opts: any): string {
     const sel = row.sel;
-    const big = fvPluginBig(row, opts);
-    const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
+    const px = fvPluginPx(row, opts);
+    const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
-      big ? '46' : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|');
+      px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|');
   }
 
   // c/widgets.c format_plugin_time: "T<week><far><date><minutes>" (plugins_parse.ts timestampValue) -> H:MM today (and for a past
@@ -759,10 +784,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const ident = row.ident || 'icon';
     if (!sel || typeof sel !== 'object') { return fvBuild('--', '', null, true, ident, false); }
     const hasIcon = fvSelHasIcon(sel);
-    const px = fvPluginBig(row, opts) ? 46 : 23;
+    const px = fvPluginPx(row, opts);
     const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts);
     const rec = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv[key] : undefined;
-    const iconSlot = sel.shape === 'i' || sel.shape === 'icon';
+    const iconSlot = fvBitmapShape(sel);
     let value = '--', unit = '';
     if (rec && typeof rec.value === 'string' && rec.value === '') {
       // the plugin answered without the selected reading: the watch draws nothing
@@ -790,7 +815,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (out.icon === 'plugin') {
       out.iconPx = px;
       const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
-      if (bm && fvIconPixels(bm) !== null) { out.bmp = { w: bm.w, h: bm.h, d: bm.d }; }
+      if (bm && fvIconPixels(bm) !== null) { out.bmp = iconSlot ? fvScaleIcon(bm, px) : { w: bm.w, h: bm.h, d: bm.d }; }
     }
     return out;
   }
@@ -800,7 +825,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // 2 clear) as one class per pixel, row-major; null when malformed.
   function fvIconPixels(bm: any): number[] | null {
     if (!bm || typeof bm.w !== 'number' || typeof bm.h !== 'number' || typeof bm.d !== 'string'
-        || bm.w < 1 || bm.h < 1 || bm.w > 46 || bm.h > 46) { return null; }
+        || bm.w < 1 || bm.h < 1 || bm.w > 255 || bm.h > 255) { return null; }
     const bytes: number[] = [];
     let acc = 0, bits = 0;
     for (let i = 0; i < bm.d.length; i++) {
@@ -814,6 +839,45 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const out: number[] = [];
     for (let i = 0; i < n; i++) { out.push((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3); }
     return out;
+  }
+  // The drawn size of a w x h bitmap fitted to `target` px high, aspect kept (widget_layout_calc.c wl_plugin_icon_h /
+  // wl_plugin_icon_w): [w, h]. A bitmap that would get wider than FV_ICON_MAX_W is fitted to that width instead.
+  function fvIconFit(w: number, h: number, target: number): number[] {
+    let th = target;
+    let tw = Math.floor((w * th + Math.floor(h / 2)) / h);
+    if (tw > FV_ICON_MAX_W) {
+      tw = FV_ICON_MAX_W;
+      th = Math.floor((h * tw + Math.floor(w / 2)) / w);
+      if (th < 1) { th = 1; }
+    }
+    if (tw < 1) { tw = 1; }
+    return [tw, th];
+  }
+  // A stored icon { w, h, d } scaled by nearest neighbour to `target` px high (the watch does the same when it draws an
+  // icon / image reading: plugin_slots.c PluginIcon_srcIndex), as a stored icon again. An icon already that high is returned as is.
+  function fvScaleIcon(bm: any, target: number): { w: number; h: number; d: string } {
+    const px = fvIconPixels(bm);
+    const fit = fvIconFit(bm.w, bm.h, target);
+    if (px === null || (fit[0] === bm.w && fit[1] === bm.h)) { return { w: bm.w, h: bm.h, d: bm.d }; }
+    let out = '', acc = 0, bits = 0, cur = 0, n = 0;
+    for (let y = 0; y < fit[1]; y++) {
+      const sy = Math.floor(y * bm.h / fit[1]);
+      for (let x = 0; x < fit[0]; x++) {
+        cur = (cur << 2) | px[sy * bm.w + Math.floor(x * bm.w / fit[0])];
+        n++;
+        if (n === 4) {
+          acc = (acc << 8) | cur; bits += 8; cur = 0; n = 0;
+          while (bits >= 6) { bits -= 6; out += FV_B64.charAt((acc >> bits) & 63); acc &= (1 << bits) - 1; }
+        }
+      }
+    }
+    if (n > 0) {
+      cur = cur << (2 * (4 - n));
+      acc = (acc << 8) | cur; bits += 8;
+      while (bits >= 6) { bits -= 6; out += FV_B64.charAt((acc >> bits) & 63); acc &= (1 << bits) - 1; }
+    }
+    if (bits > 0) { out += FV_B64.charAt((acc << (6 - bits)) & 63); }
+    return { w: fit[0], h: fit[1], d: out };
   }
   // SVG path elements (user units = bitmap pixels) of a stored icon: the ink pixels in `ink`, the fill
   // pixels in `fill` (the watch draws the theme's stroke / fill colours), the clear ones nothing.

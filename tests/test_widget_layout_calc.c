@@ -121,6 +121,21 @@ static void test_icon_fit(void) {
   assert(wl_icon_coord(10, 10, 8, wl_icon_scale(0, 8, 2, WL_ICON_H)) == 8);
 }
 
+static void test_plugin_icon_scale(void) {
+  // height: the font's digit ink height, 23 at least, 46 at most
+  assert(wl_plugin_icon_h(9) == 23 && wl_plugin_icon_h(18) == 23 && wl_plugin_icon_h(23) == 23);
+  assert(wl_plugin_icon_h(25) == 25 && wl_plugin_icon_h(42) == 42 && wl_plugin_icon_h(60) == 46);
+  int w, h;
+  wl_plugin_icon_fit(23, 23, 42, &w, &h); assert(w == 42 && h == 42);
+  wl_plugin_icon_fit(30, 20, 30, &w, &h); assert(w == 45 && h == 30);   // aspect kept, rounded
+  wl_plugin_icon_fit(7, 23, 25, &w, &h);  assert(w == 8 && h == 25);    // 7 * 25 / 23 = 7.6
+  wl_plugin_icon_fit(46, 9, 46, &w, &h);  assert(w == 64 && h == 13);   // too wide: fitted to the width cap
+  wl_plugin_icon_fit(1, 46, 23, &w, &h);  assert(w == 1 && h == 23);
+  // nearest neighbour: floor(dst * src / dst_dim)
+  assert(wl_plugin_icon_src(0, 46, 23) == 0 && wl_plugin_icon_src(1, 46, 23) == 0 && wl_plugin_icon_src(45, 46, 23) == 22);
+  assert(wl_plugin_icon_src(2, 4, 23) == 11 && wl_plugin_icon_src(3, 25, 23) == 2);
+}
+
 static void test_columns(void) {
   int16_t h[4] = { 18, 18, 18, 18 }, ys[4];
   // space-between: first at top, last ends at bottom
@@ -435,6 +450,7 @@ int main(void) {
   test_runs();
   test_vertical();
   test_icon_fit();
+  test_plugin_icon_scale();
   test_columns();
   test_horizontal();
   test_fraction();

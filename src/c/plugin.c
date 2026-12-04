@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "plugin.h"
+#include "widget_layout_calc.h"
 
 #define BLOB_BYTES (sizeof(PluginSlot) * PLUGIN_SLOTS_PER_BLOB)
 
@@ -127,14 +128,61 @@ static void load_icons(void) {
   free(buf);
 }
 
-void Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill) {
+void Plugin_iconSize(uint8_t wid, int target_h, int *w, int *h) {
+  GBitmap *bmp = Plugin_icon(wid);
+  if (!bmp) {   // not arrived yet: the box of its size (WL_ICON_H without a target)
+    *w = *h = target_h > 0 ? target_h : WL_ICON_H;
+    return;
+  }
+  GRect b = gbitmap_get_bounds(bmp);
+  if (target_h <= 0) { *w = b.size.w; *h = b.size.h; return; }
+  wl_plugin_icon_fit(b.size.w, b.size.h, target_h, w, h);
+}
+
+// The bitmap scaled to the fitted size by nearest neighbour (wl_plugin_icon_src), one filled run per row segment of a
+// colour. Not stored anywhere: the persisted bitmap stays as the phone sent it.
+static void draw_icon_scaled(GContext *g, GBitmap *bmp, GPoint origin, const GColor *pal, int dw, int dh) {
+  GRect b = gbitmap_get_bounds(bmp);
+  const uint8_t *data = gbitmap_get_data(bmp);
+  const int stride = gbitmap_get_bytes_per_row(bmp);
+  if (!data) { return; }
+  for (int y = 0; y < dh; y++) {
+    const uint8_t *row = data + wl_plugin_icon_src(y, dh, b.size.h) * stride;
+    int x = 0;
+    while (x < dw) {
+      int sx = wl_plugin_icon_src(x, dw, b.size.w);
+      uint8_t idx = (sx & 1) ? (row[sx >> 1] & 0x0f) : (row[sx >> 1] >> 4);
+      int e = x + 1;
+      while (e < dw) {
+        int ex = wl_plugin_icon_src(e, dw, b.size.w);
+        uint8_t ei = (ex & 1) ? (row[ex >> 1] & 0x0f) : (row[ex >> 1] >> 4);
+        if (ei != idx) { break; }
+        e++;
+      }
+      GColor c = idx < PLUGIN_ICON_PALETTE_LEN ? pal[idx] : GColorClear;
+      if (((c.argb >> 6) & 3) != 0) {
+        graphics_context_set_fill_color(g, c);
+        graphics_fill_rect(g, GRect(origin.x + x, origin.y + y, e - x, 1), 0, GCornerNone);
+      }
+      x = e;
+    }
+  }
+}
+
+void Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GColor fill, int target_h) {
   GBitmap *bmp = Plugin_icon(wid);
   if (!bmp) { return; }
   GColor *pal = gbitmap_get_palette(bmp);
   for (uint8_t i = 0; i < PLUGIN_ICON_PALETTE_LEN; i++) { pal[i].argb = PluginIcon_colour(i, stroke.argb, fill.argb); }
   GRect b = gbitmap_get_bounds(bmp);
-  graphics_context_set_compositing_mode(g, GCompOpSet);
-  graphics_draw_bitmap_in_rect(g, bmp, GRect(origin.x, origin.y, b.size.w, b.size.h));
+  int dw, dh;
+  Plugin_iconSize(wid, target_h, &dw, &dh);
+  if (dw == b.size.w && dh == b.size.h) {
+    graphics_context_set_compositing_mode(g, GCompOpSet);
+    graphics_draw_bitmap_in_rect(g, bmp, GRect(origin.x, origin.y, b.size.w, b.size.h));
+  } else {
+    draw_icon_scaled(g, bmp, origin, pal, dw, dh);
+  }
 }
 
 void Plugin_deinit(void) {

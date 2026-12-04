@@ -9,15 +9,15 @@
    Shape (short keys on purpose):
      { v: 2, c: [ { c: category, p: [ { u: pluginUuid, n: pluginName, i: [ item... ] } ] } ] }
      item = { i: itemId, m: 1 (supports multiple instances; omitted otherwise),
-              s: [ [propertyId, letters] ... ]   letters = any of n, b, i, t, s, x, l in that order,
+              s: [ [propertyId, letters] ... ]   letters = any of n, b, i, m, t, s, x, l in that order,
               n: [ { i: instanceId, n: name ('' = unnamed) } ... ] (multi-instance items only),
               r: the source's suggestedRefreshIntervalSec, only when it differs from the default 300,
               sm: { propertyId: [stepSec, count] } (series properties seen by the phone; added by index.ts) }
-   Shape letters: n = numericValue, i = icon (the 3-colour bitmap shape; `image` is not
-   drawable by the watch), t = timestamp (epoch seconds; the watch formats it as H:MM, with the day on a later one),
+   Shape letters: n = numericValue, i = icon (the 3-colour bitmap shape), m = image (a
+   multi-colour picture, reduced to black / white by a dither and drawn like an icon), t = timestamp (epoch seconds; the watch formats it as H:MM, with the day on a later one),
    s = series.numericValue (statistic input), b = boolean (On / Off; alarm-capable), x = shortText, l = longText (both drawn as
    plain text; the dialog's Shape row picks between a property's value shapes n, t, b, x, l). Everything else (other
-   series.*, image, ...) is skipped. Version 2 added t and s (v 1 had n / i only); b, x and l ride on v 2 (an old page
+   series.*, ...) is skipped. Version 2 added t and s (v 1 had n / i only); b, x, l and m ride on v 2 (an old page
    ignores letters it does not know). */
 
 import { sourceSeconds, DEFAULT_SOURCE_REFRESH_S } from './plugin_refresh';
@@ -38,19 +38,20 @@ export interface PluginCatalog { v: 2; c: CatCategory[]; }
 const INSTANCE_NAME_MAX = 24;   // keep the injected payload small
 
 function shapeLetters(shapes: any): string {
-  let n = false, b = false, i = false, t = false, s = false, x = false, l = false;
+  let n = false, b = false, i = false, m = false, t = false, s = false, x = false, l = false;
   if (Array.isArray(shapes)) {
     for (let k = 0; k < shapes.length; k++) {
       if (shapes[k] === 'numericValue') { n = true; }
       else if (shapes[k] === 'boolean') { b = true; }
       else if (shapes[k] === 'icon') { i = true; }
+      else if (shapes[k] === 'image') { m = true; }
       else if (shapes[k] === 'timestamp') { t = true; }
       else if (shapes[k] === 'series.numericValue') { s = true; }
       else if (shapes[k] === 'shortText') { x = true; }
       else if (shapes[k] === 'longText') { l = true; }
     }
   }
-  return (n ? 'n' : '') + (b ? 'b' : '') + (i ? 'i' : '') + (t ? 't' : '') + (s ? 's' : '') + (x ? 'x' : '') + (l ? 'l' : '');
+  return (n ? 'n' : '') + (b ? 'b' : '') + (i ? 'i' : '') + (m ? 'm' : '') + (t ? 't' : '') + (s ? 's' : '') + (x ? 'x' : '') + (l ? 'l' : '');
 }
 
 // enumeratePlugins() result -> compact catalogue. Items without any supported property

@@ -26,8 +26,8 @@ export const TIME_MARK = 'T';        // PluginData value prefix of a timestamp s
 // 'd' = date, 'plus' = "H:MM+"; sel.far: absent = same as this week, 'dt', 'd'. KEEP IN SYNC with src/c/plugin_slots.h.
 export const WEEK_MODES = ['w', 'dt', 'd', 'plus'];
 export const FAR_MODES = ['dt', 'd'];
-export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the iconPixelSize requested for small / medium fonts
-export const ICON_PIXEL_SIZE_LARGE = 46;   // for XL and bigger fonts (config_widget_dialog.ts LARGE_ICON_FONTS)
+export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the iconPixelSize of an icon beside a value (small / medium fonts) and the least of an icon / image reading
+export const ICON_PIXEL_SIZE_LARGE = 46;   // the large icon beside a value (XL and bigger fonts); the most an icon / image reading asks for (= MAX_ICON_DIM)
 export const MAX_ICON_DIM = 46;      // matches PLUGIN_ICON_MAX_DIM in src/c/plugin_slots.h
 const MAX_VALUE_BYTES = 11;          // watch buffers are 12 incl. NUL
 const MAX_UNIT_BYTES = 11;         // = PLUGIN_UNIT_LEN - 1 in src/c/plugin_slots.h: the slot struct is persisted in 32-byte records (static assert in plugin.c)
@@ -58,13 +58,13 @@ export interface PluginSelection {
   instanceIdx?: number;   // the 0-based position of the chosen instance when it was chosen: the fallback when the instance is gone (notifications)
   property: string;
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
-  shape?: 'icon' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
+  shape?: 'icon' | 'image' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 'image' = a multi-colour picture, dithered to black / white and sent as a bitmap like an icon; 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1/60..744, fractional for a sub-hour series) of a series property, or (nth) the point `hours` ahead (seriesStat)
   week?: 'w' | 'dt' | 'd' | 'plus';   // timestamps: what a time 1..6 days ahead shows: 'w' (the weekday), 'dt' (date + time), 'd' (the date), 'plus' ("9:30+"); absent = weekday + time
   far?: 'dt' | 'd';       // timestamps: what a time 7 or more days ahead shows: 'dt' (date + time), 'd' (the date); absent = same as `week`
   dfmt?: number;          // timestamps: the date widget id (27..34, 45..53; absent = 26, d.m.) the date of an all-day event and of a tier that shows a date (week / far 'dt' / 'd') is shown in
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
-  px?: number;            // slots with an icon: 46 = the icon is requested / drawn at 46 px (XL and bigger fonts); absent = 23
+  px?: number;            // slots with a bitmap: an icon / image reading: its requested height in px (24..46, the font's digit ink height; the watch scales to it); an iconProperty: 46 = the large icon; absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
   refresh?: number;       // custom refresh interval in minutes (1..240); absent = the plugin's own interval (plugin_refresh.ts)
   refreshDef?: true;      // with `refresh`: another widget on this slot uses the plugin's own interval (the slot refreshes at the shorter of the two)
@@ -107,6 +107,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
   if (inst && idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }
   if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
+  else if (raw.shape === 'image' || raw.shape === 'm') { sel.shape = 'image'; }
   else if (raw.shape === 't') {
     sel.shape = 't';
     const ml = migrateLater(raw.later);
@@ -133,7 +134,10 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     const fmt = normalizeFmt(raw.fmt);
     if (fmt) { sel.fmt = fmt; }
   }
-  if (raw.px === ICON_PIXEL_SIZE_LARGE && (sel.shape === 'icon' || sel.iconProperty)) { sel.px = ICON_PIXEL_SIZE_LARGE; }
+  if (typeof raw.px === 'number' && Math.floor(raw.px) === raw.px) {
+    if ((sel.shape === 'icon' || sel.shape === 'image') && raw.px > ICON_PIXEL_SIZE && raw.px <= ICON_PIXEL_SIZE_LARGE) { sel.px = raw.px; }
+    else if (sel.iconProperty && raw.px === ICON_PIXEL_SIZE_LARGE) { sel.px = ICON_PIXEL_SIZE_LARGE; }
+  }
   const refresh = cleanRefresh(raw.refresh);
   if (refresh !== undefined) { sel.refresh = refresh; if (raw.refreshDef === true) { sel.refreshDef = true; } }
   return sel;
@@ -183,8 +187,8 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
   for (let i = 0; i < sels.length; i++) {
     const s = sels[i];
     if (!s) { continue; }
-    const hasIcon = s.shape === 'icon' || !!s.iconProperty;
-    const px = (hasIcon && s.px === ICON_PIXEL_SIZE_LARGE) ? ICON_PIXEL_SIZE_LARGE : ICON_PIXEL_SIZE;
+    const hasIcon = s.shape === 'icon' || s.shape === 'image' || !!s.iconProperty;
+    const px = (hasIcon && s.px && s.px > ICON_PIXEL_SIZE && s.px <= ICON_PIXEL_SIZE_LARGE) ? s.px : ICON_PIXEL_SIZE;
     const key = (s.plugin || '') + '|' + s.category + '|' + s.item + '|' + px;
     let g = byKey[key];
     if (!g) {
@@ -197,7 +201,7 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
     if (s.property2 && g.properties.indexOf(s.property2) === -1) { g.properties.push(s.property2); }
     if (s.iconProperty && g.properties.indexOf(s.iconProperty) === -1) { g.properties.push(s.iconProperty); }
     g.slots.push(i);
-    if (s.shape === 'icon' || s.iconProperty) { g.icons = true; }
+    if (s.shape === 'icon' || s.shape === 'image' || s.iconProperty) { g.icons = true; }
   }
   return groups;
 }
@@ -428,6 +432,46 @@ function paletteClass(c: number): number {
   return luma < 127.5 ? 0 : 1;
 }
 
+// Luminance (0..255) of a GColor8 palette byte; -1 for a transparent entry.
+function paletteLuma(c: number): number {
+  if (((c >> 6) & 3) === 0) { return -1; }
+  return 0.299 * ((c >> 4) & 3) * 85 + 0.587 * ((c >> 2) & 3) * 85 + 0.114 * (c & 3) * 85;
+}
+
+// A picture's 4bpp pixels -> one class per pixel (0 ink, 1 fill, 2 clear), row-major w x h: Floyd-Steinberg on the
+// luminance (threshold 127.5), clear pixels stay clear and neither take nor pass on error.
+function ditherLuma(pixels: number[], palette: number[], w: number, h: number, stride: number): number[] {
+  const lum: number[] = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const byte = pixels[y * stride + (x >> 1)];
+      const idx = (x & 1) ? (byte & 0x0f) : (byte >> 4);
+      lum.push(idx < palette.length ? paletteLuma(palette[idx]) : -1);
+    }
+  }
+  const out: number[] = [];
+  for (let i = 0; i < w * h; i++) { out.push(2); }
+  const spread = (x: number, y: number, err: number, k: number) => {
+    if (x < 0 || x >= w || y >= h) { return; }
+    const i = y * w + x;
+    if (lum[i] >= 0) { lum[i] += err * k; }
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const v = lum[y * w + x];
+      if (v < 0) { continue; }
+      const on = v >= 127.5;
+      out[y * w + x] = on ? 1 : 0;
+      const err = v - (on ? 255 : 0);
+      spread(x + 1, y, err, 7 / 16);
+      spread(x - 1, y + 1, err, 3 / 16);
+      spread(x, y + 1, err, 5 / 16);
+      spread(x + 1, y + 1, err, 1 / 16);
+    }
+  }
+  return out;
+}
+
 // An envelope icon `{pixels, palette, width, height}` (base64 strings) -> PluginIcon, or
 // null when missing, undecodable, oversized or too short for width x height.
 // The plugin spec allows 1..16 palette entries (a monochrome glyph is typically 2: transparent
@@ -436,7 +480,10 @@ function paletteClass(c: number): number {
 // opaque dark entry -> ink, a light one -> fill. A glyph whose drawn pixels all fall in one
 // class (a mono glyph's single ink may be black or white) is drawn entirely as ink, so it takes
 // the theme stroke colour whichever it was.
-export function decodeIcon(raw: any): PluginIcon | null {
+// `image` (a picture, the `image` shape): the opaque pixels are reduced by their luminance with a
+// Floyd-Steinberg dither to ink / fill (the error is only passed on to opaque neighbours, transparency is kept) instead of
+// by a darkness threshold, so a multi-colour picture keeps its tones.
+export function decodeIcon(raw: any, image?: boolean): PluginIcon | null {
   if (!raw || typeof raw !== 'object') { return null; }
   const w = raw.width, h = raw.height;
   if (typeof w !== 'number' || typeof h !== 'number' || w < 1 || h < 1 || w > MAX_ICON_DIM
@@ -455,8 +502,9 @@ export function decodeIcon(raw: any): PluginIcon | null {
       if (c === 0) { seenInk = true; } else if (c === 1) { seenFill = true; }
     }
   }
-  const single = !(seenInk && seenFill);   // one opaque class only: all of it is ink
+  const single = !image && !(seenInk && seenFill);   // one opaque class only: all of it is ink
   const map = (idx: number) => { const c = cls(idx); return (single && c === 1) ? 0 : c; };
+  const dithered = image ? ditherLuma(pixels, palette, w, h, stride) : null;
   // Remap, then crop to the drawn pixels: plugin glyphs carry transparent margins (FMI's cloud
   // fills about the middle half of its box), and the watch lays out and spaces an icon by its
   // bitmap size, so a 46 px glyph would otherwise leave a band of empty space around it.
@@ -465,7 +513,7 @@ export function decodeIcon(raw: any): PluginIcon | null {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const byte = pixels[y * stride + (x >> 1)];
-      const c = map((x & 1) ? (byte & 0x0f) : (byte >> 4));
+      const c = dithered ? dithered[y * w + x] : map((x & 1) ? (byte & 0x0f) : (byte >> 4));
       px.push(c);
       if (c !== 2) {
         if (x < x0) { x0 = x; } if (x > x1) { x1 = x; }
@@ -616,8 +664,9 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     if (sicon) { sres.icon = sicon; }
     return sres;
   }
-  if (sel.shape === 'icon') {
-    const icon = decodeIcon(prop ? (prop as any).icon : undefined);
+  if (sel.shape === 'icon' || sel.shape === 'image') {
+    const isImage = sel.shape === 'image';
+    const icon = decodeIcon(prop ? (isImage ? (prop as any).image : (prop as any).icon) : undefined, isImage);
     return icon ? { slot: slot, value: ICON_MARK, unit: '', icon: icon } : noData(slot);
   }
   if (sel.shape === 'b') {

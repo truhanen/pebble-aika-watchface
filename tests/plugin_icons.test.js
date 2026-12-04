@@ -94,7 +94,10 @@ test('face value: the stored bitmap is used (size included), with a fallback', (
   const li = {}; li[keyOf(0)] = lv.packIcon(icon(ROWS));
   const lvv = {}; lvv[keyOf(0)] = { value: '@', unit: '' };
   const withIcon = fv.faceValue(row, NOW, O24, { lv: lvv, li });
-  assert.deepStrictEqual(withIcon.bmp, { w: 5, h: 3, d: li[keyOf(0)].d });
+  // an icon reading is scaled to the font's height (23 here: unknown default font), nearest neighbour, aspect kept
+  assert.deepStrictEqual(fv.fvIconFit(5, 3, 23), [38, 23]);
+  assert.deepStrictEqual([withIcon.bmp.w, withIcon.bmp.h], [38, 23]);
+  assert.deepStrictEqual(withIcon.bmp, fv.fvScaleIcon(li[keyOf(0)], 23));
   assert.strictEqual(withIcon.iconPx, 23);
   assert.strictEqual(fv.faceValue(row, NOW, O24, { lv: lvv }).bmp, undefined, 'no stored icon: placeholder');
   const bad = {}; bad[keyOf(0)] = { w: 5, h: 3, d: '!!!' };
@@ -111,7 +114,7 @@ test('face value: the stored bitmap is used (size included), with a fallback', (
   assert.strictEqual(blank.blank, true); assert.strictEqual(blank.bmp, undefined); assert.strictEqual(blank.icon, null);
   // the large icon is keyed by its size
   const big = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 11 };
-  assert.strictEqual(fv.faceValue(big, NOW, O24, { lv: lvv, li }).bmp, undefined, 'the 46 px reading has its own key');
+  assert.strictEqual(fv.faceValue(big, NOW, O24, { lv: lvv, li }).bmp, undefined, 'the 30 px reading has its own key');
 });
 
 test('face paths: ink and fill runs in their colours, clear pixels nothing', () => {
@@ -128,7 +131,7 @@ test('face render: the slot is laid out by the bitmap size', () => {
   const lvv = {}; lvv[keyOf(0)] = { value: '@', unit: '' };
   const ctx = (cat) => ({ now: NOW, opts: O24, cat, defaultFont: 5, measure: (t) => t.length * 8, headerText: () => '' });
   const a = fr.frMeasureRow(row, ctx({ lv: lvv, li }), -1, false).dims;
-  assert.strictEqual(a.iconW, 5); assert.strictEqual(a.iconH, 3);
+  assert.strictEqual(a.iconW, 38); assert.strictEqual(a.iconH, 23);   // 5 x 3 scaled to the font height
   const b = fr.frMeasureRow(row, ctx({ lv: lvv }), -1, false).dims;
   assert.strictEqual(b.iconW, 23); assert.strictEqual(b.iconH, 23);
 });
@@ -145,7 +148,8 @@ test('face component: draws the stored bitmap with the theme colours, else the p
   let m = mk(true);
   try {
     const svg = m.svg().outerHTML;
-    assert.ok(svg.indexOf('M1 0h2v1h-2z') !== -1, 'bitmap runs');
+    const want = fv.faceIconPaths(fv.fvScaleIcon(lv.packIcon(icon(ROWS)), 23), '#ff0000', '#0000ff').match(/d="([^"]{20})/)[1];
+    assert.ok(svg.indexOf(want) !== -1, 'the scaled bitmap runs');
     assert.ok(/fill="#ff0000"/i.test(svg) && /fill="#0000ff"/i.test(svg), 'ink = hands colour, fill = background colour');
   } finally { m.close(); }
   m = mk(false);
@@ -155,3 +159,41 @@ test('face component: draws the stored bitmap with the theme colours, else the p
   } finally { m.close(); }
 });
 
+
+test('scaling: nearest neighbour to the target height, aspect kept, wide results capped (same numbers as the watch)', () => {
+  assert.deepStrictEqual(fv.fvIconFit(23, 23, 42), [42, 42]);
+  assert.deepStrictEqual(fv.fvIconFit(30, 20, 30), [45, 30]);
+  assert.deepStrictEqual(fv.fvIconFit(7, 23, 25), [8, 25]);
+  assert.deepStrictEqual(fv.fvIconFit(46, 9, 46), [64, 13]);
+  assert.deepStrictEqual(fv.fvIconFit(1, 46, 23), [1, 23]);
+  // 2 x 2 (ink, fill / clear, ink) doubled to 4 x 4
+  const small = lv.packIcon(icon([[0, 1], [2, 0]]));
+  const big = fv.fvScaleIcon(small, 4);
+  assert.deepStrictEqual([big.w, big.h], [4, 4]);
+  assert.deepStrictEqual(lv.unpackIcon(big), [0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 0, 0, 2, 2, 0, 0]);
+  assert.deepStrictEqual(fv.fvScaleIcon(small, 2), small, 'already that high: unchanged');
+  // 3 x 3 scaled down to 2 x 2 takes pixels floor(i * 3 / 2) = 0 and 1
+  const three = lv.packIcon(icon([[0, 1, 2], [1, 2, 0], [2, 0, 1]]));
+  assert.deepStrictEqual(lv.unpackIcon(fv.fvScaleIcon(three, 2)), [0, 1, 1, 2]);
+});
+
+test('an icon beside a value keeps its own size (not scaled)', () => {
+  const vrow = { id: 'p', sel: dlg.cleanSel(SELS[1]), ident: 'icon', font: 11 };
+  const key = fv.faceSelKey(vrow, O24);
+  const l2 = {}; l2[key] = { value: '21', unit: '\u00b0C' };
+  const i2 = {}; i2[key] = lv.packIcon(icon(ROWS));
+  const v = fv.faceValue(vrow, NOW, O24, { lv: l2, li: i2 });
+  assert.deepStrictEqual([v.bmp.w, v.bmp.h, v.iconPx], [5, 3, 46]);
+});
+
+test('an image reading keys by shape and size and is scaled like an icon', () => {
+  const msel = { plugin: 'p', category: 'notifications', item: 'n', property: 'app_icon', shape: 'm' };
+  const row = { id: 'p', sel: msel, ident: 'icon', font: 15 };
+  const key = fv.faceSelKey(row, O24);
+  assert.ok(/\|m\|/.test(key) && /\|42\|/.test(key), key);
+  assert.strictEqual(key, dlg.selKey(Object.assign(dlg.cleanSel(msel), { px: 42 })));
+  const lvv = {}; lvv[key] = { value: '@', unit: '' };
+  const li = {}; li[key] = lv.packIcon(icon(ROWS));
+  const v = fv.faceValue(row, NOW, O24, { lv: lvv, li });
+  assert.deepStrictEqual([v.iconOnly, v.iconPx, v.bmp.h], [true, 42, 38]);   // 5 x 3 at 42 px high would be 70 wide: fitted to the 64 px width cap
+});

@@ -438,3 +438,40 @@ test('empty result: absent instance / property is an empty value (still a receiv
   assert.strictEqual(P.allNoData([P.emptyResult(0)]), false);
   assert.strictEqual(P.allNoData([P.noData(0)]), true);
 });
+
+test('image shape: parse / serialize, px 24..46 on icon and image, group iconPx', () => {
+  const img = { plugin: 'p', category: 'notifications', item: 'n', property: 'app_icon', shape: 'm', px: 30 };
+  const s = P.normalizeSelection(img);
+  assert.deepStrictEqual([s.shape, s.px], ['image', 30]);
+  assert.strictEqual(P.normalizeSelection(Object.assign({}, img, { px: 99 })).px, undefined);
+  assert.strictEqual(P.normalizeSelection(Object.assign({}, img, { px: 23 })).px, undefined);
+  assert.deepStrictEqual(P.parseSelections(P.serializeSelections([s])), [s]);
+  const g = P.groupSelections([s]);
+  assert.deepStrictEqual([g[0].icons, g[0].iconPx], [true, 30]);
+});
+
+test('decodeIcon image mode: luminance dither to ink / fill, transparency kept, no single-class rule', () => {
+  const pal = [0x00, 0xc0, 0xff, 0xea];   // transparent, black, white, 0xea = light grey (luma 170)
+  const idx = Array(16).fill(3); idx[0] = 0;
+  const r = P.decodeIcon({ pixels: b64(pack(idx, 4, 4)), palette: b64(pal), width: 4, height: 4 }, true);
+  const px = unpack(r.pixels, r.width, r.height);
+  assert.deepStrictEqual([r.width, r.height], [4, 4]);
+  assert.strictEqual(px[0], 2, 'the transparent pixel stays clear');
+  assert.ok(px.indexOf(0) !== -1 && px.indexOf(1) !== -1, 'a light grey dithers to a mix of ink and fill: ' + px.join(''));
+  assert.ok(px.filter((v) => v === 1).length > px.filter((v) => v === 0).length, 'light grey: mostly fill');
+  const ic = P.decodeIcon({ pixels: b64(pack(idx, 4, 4)), palette: b64(pal), width: 4, height: 4 });
+  assert.ok(unpack(ic.pixels, ic.width, ic.height).filter((v) => v !== 2).every((v) => v === 0), 'as an icon: one class, all ink');
+  const bw = P.decodeIcon({ pixels: b64(pack([1, 2, 2, 1], 2, 2)), palette: b64(pal), width: 2, height: 2 }, true);
+  assert.deepStrictEqual(unpack(bw.pixels, 2, 2), [0, 1, 1, 0]);
+});
+
+test('resultFor: an image selection reads properties[name].image and sends it as an icon slot', () => {
+  const img = { pixels: b64(pack([1, 2, 2, 1], 2, 2)), palette: b64([0x00, 0xc0, 0xff]), width: 2, height: 2 };
+  const env = { instances: [{ instanceId: 'a', properties: { app_icon: { image: img }, other: { icon: img } } }] };
+  const sel = P.normalizeSelection({ plugin: 'p', category: 'c', item: 'i', property: 'app_icon', shape: 'image' });
+  const res = P.resultFor(3, sel, env);
+  assert.deepStrictEqual([res.slot, res.value], [3, P.ICON_MARK]);
+  assert.deepStrictEqual(unpack(res.icon.pixels, 2, 2), [0, 1, 1, 0]);
+  const iconSel = P.normalizeSelection({ plugin: 'p', category: 'c', item: 'i', property: 'app_icon', shape: 'icon' });
+  assert.notStrictEqual(P.resultFor(3, iconSel, env).value, P.ICON_MARK, 'an icon selection does not read the image');
+});

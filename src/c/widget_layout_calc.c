@@ -333,3 +333,26 @@ int wl_icon_width_px(int raw_w, int raw_per_px, int stroke, WlIconScale s) {
   int64_t raw = (int64_t)raw_w * s.num / s.den;
   return (int)((raw + raw_per_px - 1) / raw_per_px) + stroke;
 }
+
+int wl_plugin_icon_h(int digit_h) {
+  return digit_h < WL_ICON_H ? WL_ICON_H : (digit_h > WL_PLUGIN_ICON_MAX_H ? WL_PLUGIN_ICON_MAX_H : digit_h);
+}
+
+void wl_plugin_icon_fit(int w, int h, int target, int *out_w, int *out_h) {
+  if (w < 1) { w = 1; }
+  if (h < 1) { h = 1; }
+  int th = target < 1 ? 1 : target;
+  int tw = (w * th + h / 2) / h;
+  if (tw > WL_PLUGIN_ICON_MAX_W) {
+    tw = WL_PLUGIN_ICON_MAX_W;
+    th = (h * tw + w / 2) / w;
+    if (th < 1) { th = 1; }
+  }
+  if (tw < 1) { tw = 1; }
+  *out_w = tw;
+  *out_h = th;
+}
+
+int wl_plugin_icon_src(int dst, int dst_dim, int src_dim) {
+  return dst_dim > 0 ? dst * src_dim / dst_dim : 0;
+}

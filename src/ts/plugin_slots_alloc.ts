@@ -13,7 +13,7 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, selHasIcon, iconPxFor, normFont, ICON_PX_LARGE, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { cleanSel, selKey, collectSels, selPxFor, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 
@@ -24,13 +24,14 @@ export function toStoredSelection(sel: any): PluginSelection {
   if (sel.plugin) { out.plugin = sel.plugin; }
   if (sel.instanceId) { out.instanceId = sel.instanceId; if (typeof sel.instanceIdx === 'number') { out.instanceIdx = sel.instanceIdx; } }
   if (sel.shape === 'i') { out.shape = 'icon'; }
+  else if (sel.shape === 'm') { out.shape = 'image'; }
   else if (sel.shape === 't') { out.shape = 't'; if (sel.dfmt) { out.dfmt = sel.dfmt; } if (sel.week) { out.week = sel.week; } if (sel.far) { out.far = sel.far; } }
   else if (sel.shape === 'b') { out.shape = 'b'; }
   else if (sel.shape === 'x') { out.shape = 'x'; }
   else if (sel.shape === 'l') { out.shape = 'l'; }
   else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; }
   if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
-  if (sel.px === ICON_PX_LARGE) { out.px = ICON_PX_LARGE; }   // 46 px icon (absent = 23)
+  if (sel.px && sel.px !== ICON_PX_SMALL) { out.px = sel.px; }   // the bitmap's height in px (absent = 23)
   const fmt = (sel.shape === 'n' || sel.shape === 's') ? normalizeFmt(sel.fmt) : null;
   if (fmt) { out.fmt = fmt; }
   // refresh: the shortest custom refresh (minutes) of the widgets sharing the slot; refreshDef: one of them uses the
@@ -54,7 +55,8 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   const sel = cleanSel(e.sel);
   if (sel) {
     delete sel.px;
-    if (selHasIcon(sel) && iconPxFor(normFont(e.font), def) === ICON_PX_LARGE) { sel.px = ICON_PX_LARGE; }
+    const px = selPxFor(sel, normFont(e.font), def);
+    if (px !== ICON_PX_SMALL) { sel.px = px; }
   }
   const slot = sel ? slotOf[selKey(sel)] : undefined;
   if (slot === undefined) { return { id: 0, ident: 'icon', font: e.font }; }

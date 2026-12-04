@@ -665,7 +665,7 @@ test('Second: picking it as the Reading drops it; property2 is part of the selec
 
 // -------------------------------------------- 32 readings count icon sizes (allocation identity)
 
-test('limit: an icon reading at 23 and at 46 px are two of the 32; Done is disabled before an overflow', () => {
+test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disabled before an overflow', () => {
   const COND = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'condition', shape: 'i' };
   const nums = (n) => Array.from({ length: n }, (_, i) => plug({ plugin: 'p', category: 'misc', item: 'x', property: 'p' + i, shape: 'n' }));
   const group = (rows) => ({ rotating: true, interval: 3, members: rows });
@@ -679,7 +679,7 @@ test('limit: an icon reading at 23 and at 46 px are two of the 32; Done is disab
   d.tap('reading', 'Condition: Icon');
   d.tap('font', 'M Gothic');                                  // the same icon at 23 px: nothing new
   assert.ok(!d.doneDisabled(), 'same size shares the slot');
-  d.tap('font', '5XL Leco bold');                             // 46 px: a 33rd slot
+  d.tap('font', '5XL Leco bold');                             // 42 px (the font's digit height): a 33rd slot
   assert.ok(d.doneDisabled(), 'the icon at 46 px needs its own slot');
   assert.ok(/32/.test(d.note()));
   d.tap('font', 'M Gothic');
@@ -690,7 +690,8 @@ test('limit: an icon reading at 23 and at 46 px are two of the 32; Done is disab
   assert.strictEqual(others.length, 32);
   assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 16), others, 5), true);
   assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 5), false, 'font 31 = the list default (M Gothic, 23 px)');
-  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 7), true, 'default XL Bitham = 46 px');
+  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 7), false, 'default XL Bitham: digit ink 21 px, so still the 23 px minimum');
+  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 11), true, 'default 2XL Bitham = 30 px');
 });
 
 // ----------------------------------------------------------------------- groups and dropdowns

@@ -638,6 +638,12 @@ static bool plugin_blank(const WidgetCtx *c) {
   return ps && ps->has && ps->kind != PLUGIN_KIND_ICON && ps->value[0] == '\0';
 }
 
+// The height an icon / image reading is drawn at: the font's digit ink height (23 at least). 0 for a bitmap beside a
+// value, which keeps its own size.
+static int plugin_icon_target(const WidgetCtx *c) {
+  return Plugin_isIconWid(c->id) ? wl_plugin_icon_h(WidgetText_inkHeight(c->font)) : 0;
+}
+
 static void measure(const WidgetCtx *c, WidgetSize *out) {
   memset(out, 0, sizeof(*out));
   const WidgetDesc *d = desc_for(c->id);
@@ -690,11 +696,11 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
       }
       break;
     }
-    case ICON_PLUGIN: {   // the bitmap's own size; the icon box until it has arrived
-      GBitmap *bmp = Plugin_icon(c->id);
-      GRect b = bmp ? gbitmap_get_bounds(bmp) : GRect(0, 0, WL_ICON_H, WL_ICON_H);
-      out->icon_w = b.size.w;
-      out->icon_h = b.size.h;
+    case ICON_PLUGIN: {   // the bitmap's own size (an icon reading: scaled to the font); the icon box until it has arrived
+      int w, h;
+      Plugin_iconSize(c->id, plugin_icon_target(c), &w, &h);
+      out->icon_w = w;
+      out->icon_h = h;
       break;
     }
     case ICON_SLEEP_BAR:
@@ -720,7 +726,7 @@ static void draw_icon_silhouette(GContext *g, const WidgetCtx *c, GRect box, GCo
     case ICON_BT_STATE: draw_bt_strokes(g, box, bt_connected(), color); break;
     case ICON_BT_OFF:   draw_bt_strokes(g, box, false, color); break;
     case ICON_BATTERY:  draw_battery_silhouette(g, box, color); break;
-    case ICON_PLUGIN:   Plugin_drawIcon(g, c->id, box.origin, color, color); break;
+    case ICON_PLUGIN:   Plugin_drawIcon(g, c->id, box.origin, color, color, plugin_icon_target(c)); break;
     default: {
       GDrawCommandImage *img = icon_image(d->icon);
       if (img) {
@@ -758,7 +764,7 @@ static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
     case ICON_BT_OFF:    draw_bt_rune(g, box, false, fg, bg); break;
     case ICON_BATTERY:   draw_battery(g, box, fg, bg); break;
     case ICON_SLEEP_BAR: draw_sleep_bar(g, box, fg); break;
-    case ICON_PLUGIN:    Plugin_drawIcon(g, c->id, box.origin, icon_stroke(), icon_fill()); break;
+    case ICON_PLUGIN:    Plugin_drawIcon(g, c->id, box.origin, icon_stroke(), icon_fill(), plugin_icon_target(c)); break;
     default: {
       GDrawCommandImage *img = icon_image(kind);
       if (img) {

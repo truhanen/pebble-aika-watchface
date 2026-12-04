@@ -60,7 +60,7 @@ test('dims: descenders, the heart-rate / steps icon boxes, and the time with its
   assert.strictEqual(dimsOf(row(25, 'icon')).iconW, 12);
 });
 
-test('dims: a fraction unit and a plugin icon (23 / 46 px)', () => {
+test('dims: a fraction unit and a plugin icon (23 px, and the font-fitted height of a large font)', () => {
   const sel = { plugin: 'u', category: 'electricity', item: 'spot_price', property: 'price', shape: 'n' };
   const prow = { id: 'p', sel, ident: 'unit', font: 31 };
   const key = require('../src/pkjs/face_values').faceSelKey(prow, { defaultFont: 5 });
@@ -74,7 +74,7 @@ test('dims: a fraction unit and a plugin icon (23 / 46 px)', () => {
   const small = dimsOf(irow, ctx({ cat }));
   assert.deepStrictEqual([small.iconW, small.iconH, small.inkH], [23, 23, 0]);
   const big = dimsOf(Object.assign({}, irow, { font: 11 }), ctx({ cat }));
-  assert.deepStrictEqual([big.iconW, big.iconH], [46, 46]);
+  assert.deepStrictEqual([big.iconW, big.iconH], [30, 30]);   // 2XL Bitham: digit ink 30 px
 });
 
 test('dims: a multi-token unit is the tokens side by side (each as wide as its wider half), one shared fraction height', () => {

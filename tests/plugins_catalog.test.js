@@ -33,7 +33,7 @@ test('buildCatalogue keeps supported shapes only, skips series.* and unsupported
   assert.strictEqual(loc.u, WEATHER);
   assert.strictEqual(loc.n, 'Weather');
   assert.deepStrictEqual(loc.i[0], { i: 'location', m: 1,
-    s: [['temperature', 'nxl'], ['condition', 'ix'], ['name', 'x'], ['pic', 'n']] });   // shortText x, longText l; `image` is not drawable: 'pic' stays numeric only
+    s: [['temperature', 'nxl'], ['condition', 'ix'], ['name', 'x'], ['pic', 'nm']] });   // shortText x, longText l, `image` m (after the icon letter i)
   const steps = cat.c[1].p[0];
   assert.deepStrictEqual(steps.i.map((i) => i.i), ['steps', 'sleep']);
   assert.strictEqual(steps.i[0].m, undefined);

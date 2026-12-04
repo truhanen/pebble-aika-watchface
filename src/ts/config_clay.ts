@@ -155,11 +155,32 @@ const config = [
     type: 'section',
     items: [
       { type: 'heading', defaultValue: 'Widgets & alarms' },
+      { type: 'text', id: 'widgets-intro', defaultValue:
+        'The face below shows where the widgets sit (center column, left and right edge); tap one to change it.' },
+      // Defaults: font 31 = "Default" (the watch maps it per list: Gothic medium on
+      // the edges, Bitham large in the center column). Each edge groups an icon-only
+      // widget over its value (temperature: no identifier; battery: the % unit) in the top corner and one widget in the
+      // bottom corner; the centre column holds the date at the top and an Empty slot below it; Empty slots push them apart (four on the left, where the Bluetooth alarm row keeps a slot of its own; five on the right). Ids: the Weather plugin's condition
+      // icon and temperature (plugin slots 0 / 1 = widget ids 144 / 145, see weatherRow and the phone's
+      // default plugin_selections in plugin_defaults.ts), 0 Empty, 10 steps, 2 battery (icon only / % unit), 12 heart rate,
+      // 30 date "Wkday dd". Must match the watch defaults in src/c/settings.c.
+      // The face preview (config_widget_face.ts) draws the three lists below, which render no rows of their own
+      // (`face: true`) and hand their editing to it; it has no messageKey, so nothing of it is saved.
+      { type: 'widgetFace' },
+      { type: 'widgetList', messageKey: 'WidgetListCenter', defaultFont: 7, face: true, pos: 'center',
+        defaultValue: DEFAULT_LISTS.center },
+      // The last left row: Bluetooth, an alarm "= Off" shown in its own (otherwise blank) slot while disconnected
+      // (the old disconnect icon); matches the watch's default alarm record (alarms.c).
+      { type: 'widgetList', messageKey: 'WidgetList', defaultFont: 5, face: true, pos: 'left',
+        defaultValue: DEFAULT_LISTS.left },
+      { type: 'widgetList', messageKey: 'WidgetListRight', defaultFont: 5, face: true, pos: 'right',
+        defaultValue: DEFAULT_LISTS.right },
+      { type: 'pluginCatalog', messageKey: 'PluginCatalog', defaultValue: '' },
+      // Last in the section, each its own item so Clay draws a divider above it.
       // Collapsed by default: a native <details> (Clay's text item renders HTML). No CSS: Clay
       // doesn't put the item id on the element, so the summary is one label and the webview's
       // own disclosure marker shows open/closed (tests/config_widgets_help.test.js).
       { type: 'text', id: 'widgets-help', defaultValue:
-        'The face below shows where the widgets sit (center column, left and right edge); tap one to change it.' +
         '<details><summary style="cursor:pointer;font-weight:bold;padding:4px 0">Help</summary>' +
         'The face preview shows the widgets of the three lists: the <b>center column</b> and the <b>left</b> and ' +
         '<b>right edge</b> of the screen, laid out as on the watch (the fonts are stand-ins, so widths are ' +
@@ -230,25 +251,6 @@ const config = [
         'A rotating group set to <b>5 / 10 / 30 s</b> is the same effect on a smaller ' +
         'scale (12 / 6 / 2 extra full redraws per minute). Intervals of <b>1 min or ' +
         'longer are free</b> — they ride the refresh the watchface does anyway.</details>' },
-      // Defaults: font 31 = "Default" (the watch maps it per list: Gothic medium on
-      // the edges, Bitham large in the center column). Each edge groups an icon-only
-      // widget over its value (temperature: no identifier; battery: the % unit) in the top corner and one widget in the
-      // bottom corner; the centre column holds the date at the top and an Empty slot below it; Empty slots push them apart (four on the left, where the Bluetooth alarm row keeps a slot of its own; five on the right). Ids: the Weather plugin's condition
-      // icon and temperature (plugin slots 0 / 1 = widget ids 144 / 145, see weatherRow and the phone's
-      // default plugin_selections in plugin_defaults.ts), 0 Empty, 10 steps, 2 battery (icon only / % unit), 12 heart rate,
-      // 30 date "Wkday dd". Must match the watch defaults in src/c/settings.c.
-      // The face preview (config_widget_face.ts) draws the three lists below, which render no rows of their own
-      // (`face: true`) and hand their editing to it; it has no messageKey, so nothing of it is saved.
-      { type: 'widgetFace' },
-      { type: 'widgetList', messageKey: 'WidgetListCenter', defaultFont: 7, face: true, pos: 'center',
-        defaultValue: DEFAULT_LISTS.center },
-      // The last left row: Bluetooth, an alarm "= Off" shown in its own (otherwise blank) slot while disconnected
-      // (the old disconnect icon); matches the watch's default alarm record (alarms.c).
-      { type: 'widgetList', messageKey: 'WidgetList', defaultFont: 5, face: true, pos: 'left',
-        defaultValue: DEFAULT_LISTS.left },
-      { type: 'widgetList', messageKey: 'WidgetListRight', defaultFont: 5, face: true, pos: 'right',
-        defaultValue: DEFAULT_LISTS.right },
-      { type: 'pluginCatalog', messageKey: 'PluginCatalog', defaultValue: '' },
     ],
   },
 

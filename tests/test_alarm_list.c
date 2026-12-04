@@ -9,7 +9,7 @@
 static void rec(uint8_t *b, uint8_t list, uint8_t slot, uint8_t op, uint8_t sig, int32_t th) {
   uint32_t u = (uint32_t)th;
   b[0] = list; b[1] = slot; b[2] = (uint8_t)((op << 5) | sig);
-  b[3] = (uint8_t)u; b[4] = (uint8_t)(u >> 8); b[5] = (uint8_t)(u >> 16); b[6] = (uint8_t)(u >> 24);
+  b[3] = (uint8_t)u; b[4] = (uint8_t)(u >> 8); b[5] = (uint8_t)(u >> 16); b[6] = (uint8_t)(u >> 24); b[7] = 0;
 }
 
 static bool alarmable(uint8_t id) { return id == 2 || id == 10 || id == 38 || (id >= 144 && id <= 175); }
@@ -21,37 +21,37 @@ int main(void) {
   // one record: byte layout and little-endian signed threshold
   rec(b, 1, 3, ALARM_OP_LE, ALARM_SIG_BORDER | ALARM_SIG_VIBE, 10000);
   assert(b[2] == ((1 << 5) | 3) && b[3] == 0x10 && b[4] == 0x27);
-  assert(AlarmList_parse(b, 7, out, ALARM_MAX_RECORDS) == 1);
+  assert(AlarmList_parse(b, 8, out, ALARM_MAX_RECORDS) == 1);
   assert(out[0].list == 1 && out[0].slot == 3 && out[0].op == ALARM_OP_LE);
   assert(out[0].signals == 3 && out[0].threshold_milli == 10000);
 
   // negative and extreme thresholds
   rec(b, 0, 0, ALARM_OP_GT, ALARM_PLACE_BLANK, -12345);
-  assert(AlarmList_parse(b, 7, out, 48) == 1 && out[0].threshold_milli == -12345);
+  assert(AlarmList_parse(b, 8, out, 48) == 1 && out[0].threshold_milli == -12345);
   rec(b, 2, 15, ALARM_OP_GE, ALARM_PLACE_REPLACE, INT32_MIN);
-  assert(AlarmList_parse(b, 7, out, 48) == 1 && out[0].threshold_milli == INT32_MIN && out[0].slot == 15);
+  assert(AlarmList_parse(b, 8, out, 48) == 1 && out[0].threshold_milli == INT32_MIN && out[0].slot == 15);
   rec(b, 2, 15, ALARM_OP_EQ, ALARM_SIG_HIGHLIGHT, INT32_MAX);
-  assert(AlarmList_parse(b, 7, out, 48) == 1 && out[0].threshold_milli == INT32_MAX && out[0].op == ALARM_OP_EQ);
+  assert(AlarmList_parse(b, 8, out, 48) == 1 && out[0].threshold_milli == INT32_MAX && out[0].op == ALARM_OP_EQ);
 
   // rejects: bad list, bad op, zero signals; valid neighbours survive
   rec(b, 0, 0, 0, ALARM_SIG_BORDER, 1);
-  rec(b + 7, 3, 0, 0, ALARM_SIG_BORDER, 2);          // list 3
-  rec(b + 14, 1, 1, 5, ALARM_SIG_BORDER, 3);         // op 5
-  rec(b + 21, 1, 2, 0, 0, 4);                        // no signals
-  assert(AlarmList_parse(b, 28, out, 48) == 1 && out[0].threshold_milli == 1);
-  rec(b + 7, 1, 1, 4, ALARM_SIG_BORDER, 9);
-  assert(AlarmList_parse(b, 14, out, 48) == 2 && out[1].op == 4 && out[1].threshold_milli == 9);
+  rec(b + 8, 3, 0, 0, ALARM_SIG_BORDER, 2);          // list 3
+  rec(b + 16, 1, 1, 5, ALARM_SIG_BORDER, 3);         // op 5
+  rec(b + 24, 1, 2, 0, 0, 4);                        // no signals
+  assert(AlarmList_parse(b, 32, out, 48) == 1 && out[0].threshold_milli == 1);
+  rec(b + 8, 1, 1, 4, ALARM_SIG_BORDER, 9);
+  assert(AlarmList_parse(b, 16, out, 48) == 2 && out[1].op == 4 && out[1].threshold_milli == 9);
 
   // a truncated trailing record is dropped; empty / NULL
-  assert(AlarmList_parse(b, 13, out, 48) == 1);
-  assert(AlarmList_parse(b, 6, out, 48) == 0);
+  assert(AlarmList_parse(b, 15, out, 48) == 1);
+  assert(AlarmList_parse(b, 7, out, 48) == 0);
   assert(AlarmList_parse(b, 0, out, 48) == 0);
-  assert(AlarmList_parse(NULL, 7, out, 48) == 0);
+  assert(AlarmList_parse(NULL, 8, out, 48) == 0);
 
   // at most 48 (and at most max) records
   {
     uint8_t big[ALARM_RECORD_BYTES * 60];
-    for (int i = 0; i < 60; i++) { rec(big + i * 7, (uint8_t)(i % 3), (uint8_t)(i % 16), 0, ALARM_SIG_BORDER, i); }
+    for (int i = 0; i < 60; i++) { rec(big + i * 8, (uint8_t)(i % 3), (uint8_t)(i % 16), 0, ALARM_SIG_BORDER, i); }
     AlarmRec many[60];
     assert(AlarmList_parse(big, sizeof(big), many, 60) == 48);
     assert(many[47].threshold_milli == 47);
@@ -60,12 +60,19 @@ int main(void) {
 
   // encode round-trips
   {
-    AlarmRec in[3] = { { 0, 1, ALARM_OP_LT, 1, -5 }, { 1, 2, ALARM_OP_EQ, 0x1f, 0 }, { 2, 0, ALARM_OP_GT, 4, 70000 } };
-    uint8_t enc[21];
-    assert(AlarmList_encode(in, 3, enc) == 21);
+    AlarmRec in[3] = { { 0, 1, ALARM_OP_LT, 1, -5, 0 }, { 1, 2, ALARM_OP_EQ, 0x1f, 0, 10 }, { 2, 0, ALARM_OP_GT, 4, 70000, 240 } };
+    uint8_t enc[24];
+    assert(AlarmList_encode(in, 3, enc) == 24);
+    assert(enc[7] == 0 && enc[15] == 10 && enc[23] == 240);
     AlarmRec back[3];
-    assert(AlarmList_parse(enc, 21, back, 3) == 3);
-    assert(memcmp(in, back, sizeof(in)) == 0);
+    assert(AlarmList_parse(enc, 24, back, 3) == 3);
+    for (int i = 0; i < 3; i++) {
+      assert(back[i].list == in[i].list && back[i].slot == in[i].slot && back[i].op == in[i].op);
+      assert(back[i].signals == in[i].signals && back[i].threshold_milli == in[i].threshold_milli);
+      assert(back[i].clear_min == in[i].clear_min);
+    }
+    enc[23] = 255;                                   // out of range: clamped to 240
+    assert(AlarmList_parse(enc, 24, back, 3) == 3 && back[2].clear_min == 240);
   }
 
   // find

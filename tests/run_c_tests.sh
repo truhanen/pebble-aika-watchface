@@ -39,6 +39,7 @@ run_one t_plugin_slots       tests/test_plugin_slots.c       src/c/plugin_slots.
 run_one t_date_format        tests/test_date_format.c        src/c/date_format.c src/c/plugin_slots.c src/c/text_case.c
 run_one t_alarm_calc         tests/test_alarm_calc.c         src/c/alarm_calc.c
 run_one t_alarm_list         tests/test_alarm_list.c         src/c/alarm_list.c src/c/alarm_calc.c src/c/widget_list.c
+run_one t_alarm_clear        tests/test_alarm_clear.c        src/c/alarm_clear.c
 run_one t_header_list        tests/test_header_list.c        src/c/header_list.c src/c/widget_list.c
 run_one t_text_case          tests/test_text_case.c          src/c/text_case.c
 

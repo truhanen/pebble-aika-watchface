@@ -1128,6 +1128,8 @@ export const ALARM_OP_GLYPH: any = { lt: '<', le: '≤', eq: '=', ge: '≥', gt:
 // its own setting, which the page cannot know.
 export const ALARM_UNIT: any = { 2: '%', 22: 'days', 10: 'steps', 21: 'km / mi (as shown)', 12: 'bpm',
   9: 'h', 20: 'h', 24: 'h', 25: 'h' };
+export const ALARM_CLEAR_MAX = 240;   // minutes (watch: ALARM_CLEAR_MAX_MIN, alarm_clear.h)
+export const ALARM_CLEAR_CHOICES: number[] = [1, 2, 5, 10, 15, 30, 60, 120, 240];
 const ALARM_MILLI_MAX = 2147483.647;   // int32 milli-units
 
 // 'n' numeric reading, 'b' boolean (On / Off), '' not alarmable (an icon, a timestamp, dates, time, Empty,
@@ -1167,13 +1169,20 @@ export function cleanAlarm(raw: any, kind: string): any {
   // replace: 'empty' | 'widget' read as place 'blank' (the old fields are dropped); idempotent.
   if (raw.place === 'blank' || raw.place === 'hidden' || raw.place === 'replace') { out.place = raw.place; }
   else if (raw.show === 'alarm' || raw.replace === 'widget' || raw.replace === 'empty') { out.place = 'blank'; }
+  // clear: minutes 1..240 after which an alarm that has been continuously active clears (absent = Never).
+  if (typeof raw.clear === 'number' && !isNaN(raw.clear) && raw.clear >= 1) { out.clear = Math.min(ALARM_CLEAR_MAX, Math.round(raw.clear)); }
   return (out.border || out.vibe || out.highlight || out.place) ? out : null;
 }
-// The compact marker of a row summary: "⚠≤10", a boolean "⚠=Off"; '' without a (complete) alarm.
+// "10m", "2h" (whole hours from 60 minutes) of a clear time.
+export function clearLabel(min: number): string {
+  return min >= 60 && min % 60 === 0 ? (min / 60) + 'h' : min + 'm';
+}
+// The compact marker of a row summary: "⚠≤10", a boolean "⚠=Off", with a clear time "⚠≤10 ⏱10m"; '' without a (complete) alarm.
 export function alarmSummary(e: any): string {
   const a = e ? cleanAlarm(e.alarm, alarmKind(e)) : null;
   if (!a) { return ''; }
-  return '⚠' + ALARM_OP_GLYPH[a.op] + (alarmKind(e) === 'b' ? (a.value === 1 ? 'On' : 'Off') : String(a.value));
+  return '⚠' + ALARM_OP_GLYPH[a.op] + (alarmKind(e) === 'b' ? (a.value === 1 ? 'On' : 'Off') : String(a.value)) +
+    (a.clear ? ' ⏱' + clearLabel(a.clear) : '');
 }
 // Why the dialog's alarm is not complete yet ('' = fine or none): Done stays disabled.
 export function alarmInvalid(row: any): string {
@@ -1208,10 +1217,18 @@ export function alarmRows(row: any, text: string): any[] {
     chip('hidden', 'Hidden until alarm', a.place === 'hidden'), chip('replace', 'Replaces above on alarm', a.place === 'replace')]);
   rep.hint = PLACE_HINTS[a.place] || '';
   out.push(rep);
+  // Clear after: Never, or the minutes after which a continuously active alarm clears (a stored value outside the
+  // presets is listed too, so the dropdown always shows the current choice).
+  const cur = (typeof a.clear === 'number' && a.clear >= 1) ? a.clear : 0;
+  const choices = ALARM_CLEAR_CHOICES.slice();
+  if (cur && choices.indexOf(cur) === -1) { choices.push(cur); choices.sort(function (x, y) { return x - y; }); }
+  const co: any[] = [chip('0', 'Never', !cur)];
+  for (let i = 0; i < choices.length; i++) { co.push(chip(String(choices[i]), clearLabel(choices[i]).replace(/m$/, ' min').replace(/h$/, ' h'), cur === choices[i])); }
+  out.push(dropdownRow('aclear', 'Clear after', 'alarm', co));
   return out;
 }
 // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' (toggles
-// border / vibe / highlight), 'arep' (the placement: 'blank' | 'hidden' | 'replace'; '' = always shown).
+// border / vibe / highlight), 'aclear' (minutes as text; '0' = Never), 'arep' (the placement: 'blank' | 'hidden' | 'replace'; '' = always shown).
 function applyAlarm(r: any, key: string, value: string): void {
   const kind = alarmKind(r);
   if (kind === '') { delete r.alarm; return; }
@@ -1226,6 +1243,10 @@ function applyAlarm(r: any, key: string, value: string): void {
   else if (key === 'arep') {
     delete r.alarm.show; delete r.alarm.replace;
     if (value === 'blank' || value === 'hidden' || value === 'replace') { r.alarm.place = value; } else { delete r.alarm.place; }
+  }
+  else if (key === 'aclear') {
+    const m = parseInt(value, 10);
+    if (m >= 1) { r.alarm.clear = Math.min(ALARM_CLEAR_MAX, m); } else { delete r.alarm.clear; }
   }
 }
 // The row with the number field's text applied (the value is null while it is not a number).
@@ -1259,7 +1280,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     return r;
   }
   if (key === 'header' || key === 'hshape' || key === 'hfont') { applyHeader(r, key, value, cat); return r; }
-  if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep') { applyAlarm(r, key, value); return r; }
+  if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep' || key === 'aclear') { applyAlarm(r, key, value); return r; }
   const sel = r.sel;
   if (!sel) { return r; }
   if (key === 'which') {

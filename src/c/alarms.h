@@ -10,7 +10,10 @@
    data, battery, Bluetooth and health event ends in. The signals are applied by their consumers:
    the layer (placement, Highlight), the face (Border) and this module (Vibrate). */
 
-#define ALARMS_PERSIST_KEY 324
+#define ALARMS_PERSIST_KEY 326         // the 8-byte records (clear-after byte); the 7-byte ones lived under 324
+#define ALARMS_V1_PERSIST_KEY 324      // read once and converted (clear after = Never), then deleted
+#define ALARM_RECORD_BYTES_V1 7
+#define ALARM_STATE_PERSIST_KEY 327    // the clear state (since / cleared) of alarms with a clear time
 
 // Load the persisted records (call once at start, before the first layout).
 void Alarms_init(void);

@@ -69,7 +69,7 @@ test('seriesStat unit: "<base> <fn>/<window>" (tokens joined by the 0x1e separat
   assert.strictEqual(seriesStat(series(NOW, H, [1], '°C'), stat('avg', 24), NOW).unit, '°C\x1eavg/24h', 'exactly 11 bytes: the separator counts one');
   const long = seriesStat(series(NOW, H, [1], 'millimetres'), stat('hi', 48), NOW).unit;   // 11 + "/48h" would be 15
   assert.ok(Buffer.byteLength(long) <= 11, long);
-  assert.ok(/^[^\x1e]+\x1ehi\/48h$/.test(long), 'the function and the window survive the cap: ' + long);
+  assert.strictEqual(long, 'hi/48h', 'a base that does not fit whole is left out');
   assert.strictEqual(seriesStat(series(NOW, H, [1], 'c/kWh'), stat('nth', 1), NOW).unit, 'c/kWh\x1e1h');
 });
 
@@ -202,7 +202,7 @@ test('seriesStat units stay within 11 bytes for long windows and units', () => {
   assert.ok(Buffer.byteLength(u) <= 11, u);
   assert.ok(/\/120h$/.test(u), u);
   const v = seriesStat(series(NOW, DAY, [1, 2], 'millimetres'), stat('nth', 48), NOW).unit;
-  assert.ok(Buffer.byteLength(v) <= 11 && /\x1e2d$/.test(v), v);
+  assert.strictEqual(v, '2d', v);
 });
 
 test('resultFor: an nth selection of a daily series formats the point', () => {
@@ -236,12 +236,13 @@ test('statUnit: every statistic reads "<base> <fn>/<window>", nth "<base> <windo
   assert.strictEqual(statUnit('', 'nth', '12h'), '12h');
 });
 
-test('statUnit: 11 bytes at most (the separator counts); the statistic part stays whole, the base is cut', () => {
-  assert.strictEqual(statUnit('c/kWh', 'hi', '12h'), 'c/kW' + U + 'hi/12h', '5 + 1 + 6 is 12: one byte of the base goes');
-  assert.strictEqual(statUnit('mm/h', 'sum', '12h'), 'mm' + U + 'sum/12h', 'a cut right after the slash drops it');
-  assert.strictEqual(statUnit('mm/h', 'sum', '2.5555h'), 'sum/2.5555h', 'no room for any base: the statistic part alone');
-  assert.strictEqual(statUnit('mm', 'avg', '2.25h'), 'm' + U + 'avg/2.25h');
-  assert.strictEqual(statUnit('millimetres', 'nth', '3d'), 'millimetres'.slice(0, 8) + U + '3d');
+test('statUnit: 11 bytes at most (the separator counts); the statistic part stays whole, a base that does not fit whole is left out', () => {
+  assert.strictEqual(statUnit('c/kWh', 'hi', '12h'), 'hi/12h', '5 + 1 + 6 is 12: the base goes, never cut');
+  assert.strictEqual(statUnit('c/kW', 'hi', '12h'), 'c/kW' + U + 'hi/12h', 'exactly 11 fits');
+  assert.strictEqual(statUnit('mm/h', 'sum', '12h'), 'sum/12h');
+  assert.strictEqual(statUnit('mm/h', 'sum', '2.5555h'), 'sum/2.5555h');
+  assert.strictEqual(statUnit('mm', 'avg', '2.25h'), 'avg/2.25h', 'not "m": a cut base could read as another unit');
+  assert.strictEqual(statUnit('millimetres', 'nth', '3d'), '3d');
   for (const base of ['', 'mm', 'mm/h', 'c/kWh', '°C', 'millimetres', 'km/h/s']) {
     for (const fn of ['hi', 'lo', 'avg', 'sum', 'nth']) {
       for (const w of ['1h', '12h', '744h', '31d', '2.25h', '.33h']) {
@@ -278,7 +279,7 @@ test('cleanStatHours / normalizeSelection: fractional hours (4 decimals), intege
 test('seriesStat: a sub-hour series takes fractional windows counted in steps; the unit shows them', () => {
   const p = series(NOW, 900, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'mm');
   assert.deepStrictEqual(seriesStat(p, stat('sum', 0.25), NOW), { value: 1, unit: 'mm' + U + 'sum/.25h' }, 'one 15 min step');
-  assert.deepStrictEqual(seriesStat(p, stat('sum', 2.25), NOW), { value: 45, unit: 'm' + U + 'sum/2.25h' }, 'nine steps: 1..9');
+  assert.deepStrictEqual(seriesStat(p, stat('sum', 2.25), NOW), { value: 45, unit: 'sum/2.25h' }, 'nine steps: 1..9; mm does not fit whole');
   assert.strictEqual(seriesStat(p, stat('hi', 0.5), NOW).value, 2);
   assert.deepStrictEqual(seriesStat(p, stat('nth', 0.25), NOW), { value: 1, unit: 'mm' + U + '.25h' }, 'W=1: the current step');
   assert.deepStrictEqual(seriesStat(p, stat('nth', 2.25), NOW), { value: 9, unit: 'mm' + U + '2.25h' }, 'the 9th step');

@@ -294,9 +294,8 @@ export function windowNumber(n: number): string { return String(Math.round(n * 1
 // left (a trailing '/' dropped); nothing left of it = the statistic part alone.
 export function statUnit(base: string, fn: string, window: string): string {
   const stat = fn === 'nth' ? window : fn + '/' + window;
-  const room = MAX_UNIT_BYTES - utf8Len(stat) - 1;
-  let b = room >= 1 ? truncateUtf8(base, room) : '';
-  b = b.replace(/\/+$/, '');
+  // A base unit that doesn't fit whole is left out: a cut one could read as another unit ("mm" -> "m").
+  const b = utf8Len(base) + 1 + utf8Len(stat) <= MAX_UNIT_BYTES ? base : '';
   return b === '' ? truncateUtf8(stat, MAX_UNIT_BYTES) : b + UNIT_SEP + stat;
 }
 

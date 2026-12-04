@@ -268,33 +268,6 @@ void WidgetLayer_prepare(GRect bounds) {
   place_column(col[2], n[2], WIDGET_POS_CENTER, bounds);
 }
 
-// A highlighted item's header and its icon / unit beside the value are drawn after its highlight box (above
-// it, in z-order only: the box is still around the value alone), the same condition as the fill.
-static bool highlight_lifts(int i) {
-  return s_placed[i].highlight && s_scene.item[i].used;
-}
-static bool highlight_covers_head(int i) {
-  return highlight_lifts(i) && s_placed[i].head;
-}
-
-void WidgetLayer_drawIcons(GContext *ctx) {
-  // the headers, in the foreground colour and unshadowed; a highlighted item's header is drawn in
-  // WidgetLayer_drawValues instead, above its highlight box
-  graphics_context_set_text_color(ctx, theme.timeColor);
-  for (int i = 0; i < s_placed_count; i++) {
-    const Placed *p = &s_placed[i];
-    if (!p->hidden && p->head && !highlight_covers_head(i)) {
-      WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
-                                p->head_box.origin.y + wl_header_baseline(p->head->font));
-    }
-  }
-  for (int i = 0; i < s_placed_count; i++) {
-    const Placed *p = &s_placed[i];
-    // an icon / unit beside the value, below the hands; a highlighted item's is drawn in WidgetLayer_drawValues, above its box
-    if (!p->hidden && p->has_icon && !Widgets_iconOnTop(&p->ctx) && !highlight_lifts(i)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
-  }
-}
-
 #define HIGHLIGHT_PAD 3
 #define HIGHLIGHT_RADIUS 3
 
@@ -313,29 +286,39 @@ static GRect highlight_rect(const Placed *p, GRect bounds) {
   return GRect(r.x, r.y, r.w, r.h);
 }
 
+void WidgetLayer_drawIcons(GContext *ctx) {
+  // the highlight rectangles first (below the hands, below the headers and the icons / units; the value is
+  // drawn on them in WidgetLayer_drawValues, above the hands), so no neighbour's ink is painted over
+  for (int i = 0; i < s_placed_count; i++) {
+    if (!s_placed[i].highlight || !s_scene.item[i].used) { continue; }
+    graphics_context_set_fill_color(ctx, theme.alarmBgColor);
+    graphics_fill_rect(ctx, highlight_rect(&s_placed[i], s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
+  }
+  // the headers, in the foreground colour and unshadowed, below the hands
+  graphics_context_set_text_color(ctx, theme.timeColor);
+  for (int i = 0; i < s_placed_count; i++) {
+    const Placed *p = &s_placed[i];
+    if (!p->hidden && p->head) {
+      WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
+                                p->head_box.origin.y + wl_header_baseline(p->head->font));
+    }
+  }
+  for (int i = 0; i < s_placed_count; i++) {
+    const Placed *p = &s_placed[i];
+    // an icon / unit beside the value, below the hands (above a highlight box)
+    if (!p->hidden && p->has_icon && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
+  }
+}
+
 void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandPose *minute, GPoint pivot) {
   s_scene.hand[0] = *hour;
   s_scene.hand[1] = *minute;
   s_scene.cx = pivot.x;
   s_scene.cy = pivot.y;
   s_scene.has_hands = true;
-  // the highlight rectangles first, so no neighbour's ink is painted over
-  for (int i = 0; i < s_placed_count; i++) {
-    if (!s_placed[i].highlight || !s_scene.item[i].used) { continue; }
-    graphics_context_set_fill_color(ctx, theme.alarmBgColor);
-    graphics_fill_rect(ctx, highlight_rect(&s_placed[i], s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
-  }
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
     if (p->hidden) { continue; }
-    if (highlight_covers_head(i)) {   // above its box (z-order), in the foreground colour; unshadowed like every header
-      graphics_context_set_text_color(ctx, theme.timeColor);
-      WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
-                                p->head_box.origin.y + wl_header_baseline(p->head->font));
-    }
-    if (highlight_lifts(i) && p->has_icon && !Widgets_iconOnTop(&p->ctx)) {   // the icon / unit beside the value, above the box, theme colours, unshadowed
-      Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box);
-    }
     WidgetText_setShadowScene(&s_scene, i);
     // alarm colours only on the highlighted part: the value, or an icon-only widget's icon
     Widgets_setAlarmColors(p->highlight);

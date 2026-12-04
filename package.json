@@ -82,7 +82,8 @@
       "SettingHourLengthPct",
       "SettingMinuteWidthPct",
       "SettingMinuteLengthPct",
-      "PluginIconColor"
+      "PluginIconColor",
+      "TestPoll"
     ],
     "resources": {
       "media": [

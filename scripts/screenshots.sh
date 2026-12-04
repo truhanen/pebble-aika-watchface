@@ -124,40 +124,48 @@ EOF
 )
 
 # ---------------------------------------------------------------------------------
-# Overview GIF: it opens with a 1 s still of the bare face, then one "breath" (a round of
-# bare-face minute frames, see `breath` below, 2.67 s), then one layout is built up frame by
-# frame (independent of the scenes above), at 1.5 fps (the last frame is held for 2 s). Every
-# frame advances the fake clock (TestTime/TestSeconds) by GIF_TICK s, so the minute steps
-# once per frame. The
-# `clock HHMM` line of a frame sets the clock to HH:MM:00 and restarts the running clock from
-# there; without it the clock runs on (it starts at 09:00:00). The first frame applies the defaults above and the gifdefaults; later frames send only what
-# they list; gifeach lines are re-sent in every frame (the emulator's phone side overwrites
-# the weather on its own). `delay CS` is the frame delay in 1/100 s. In a widget list
-# `A B | C D` stacks A B at the top and C D at the bottom (spacers are added
-# automatically, see autopad); bottom groups are listed top to bottom, so the corner
-# widget is the last one. `colors 0xFG 0xBG` sets the time and background colours.
-# The "bigger" frame is all Leco, one step up: S Gothic (3) -> M Leco (6), M Gothic (5) ->
-# L Leco (9), XL Bitham (7) -> XL Leco (10); the date, weekday, steps and heart rate take
-# M Leco (6) (the date then doesn't hit the corner icons). Weekday and seconds are M Gothic (5)
-# in the normal frames and seconds are L Leco (9) in the Leco frames. So they never touch the
-# digital time.
-# After the build-up the identifiers go off and back on, then the fonts go to Leco, which
-# stays for the colour frames.
-# `breath HHMM N CS` expands to N bare frames (no widgets, the first frame's default
-# colours) named breath00.., frame i showing HHMM + i minutes at :00 s with its own `clock`;
-# together they last exactly CS centiseconds (whole-cs delays, 4 and 5 cs for 60 frames in
-# 267 cs, evenly spread). The watch's moving clock centre makes the face "breathe" over the
-# hour: 08:00 -> 09:00 is one full breath (pivot down by :22, back up from :38). The
-# "time" frame that follows (09:00) restarts the main sequence's clock with `clock 0900`.
+# Overview GIF (2.0): a 1 s still of the bare face, then one "breath" (a round of bare-face minute frames,
+# see `breath` below, 2.67 s), then the hand width / length presets on the bare face, then one layout built up frame
+# by frame (independent of the scenes above) with the phone's plugin widgets, its alarms and a colour cycle, at 2 fps
+# (the last frame is held for 2 s). Every frame advances the fake clock (TestTime/TestSeconds) by GIF_TICK s, so one
+# watch minute is one GIF second. The `clock HHMM` line of a frame sets the clock to HH:MM:00 and restarts the
+# running clock from there; without it the clock runs on (it starts at 09:00:00). The first frame applies the defaults
+# above and the gifdefaults; later frames send only what they list; gifeach lines are re-sent in every frame.
+# `delay CS` is the frame delay in 1/100 s. `breath HHMM N CS` expands to N bare frames (no widgets), frame i showing
+# HHMM + i minutes at :00 s with its own `clock`; together they last exactly CS centiseconds (whole-cs delays).
+# The watch's moving clock centre makes the face "breathe" over the hour: 08:00 -> 09:00 is one full breath.
+#
+# The widgets are the phone's own: the emulator's phone runtime (pypkjs) serves the built-in plugins from a fixtures
+# file (scripts/gif_fixtures.py; PYPKJS_PLUGIN_FIXTURES, reloaded within ~1 s of a change), and Aika's phone side
+# (the real src/ts code, running in pypkjs) fetches them (the BTC/USD and EUR/USD widgets come from the separately installed
+# Crypto Prices and Currency Rates plugins, whose caches are seeded with fixed rates) and sends the values and icons to the watch. The script seeds
+# the phone's localStorage with the final layout (fullleft/fullright/fullcenter: gif_lists.js seed + gif_phone_storage.py)
+# so the plugin slots are allocated once; the frames' layouts (pleft/pright/pcenter) are then sent to the watch as
+# the same bytes the phone would send (gif_lists.js lists: lists, alarms, headers), allocated against that final layout.
+# Extra GIF lines:
+#   fullleft|fullright|fullcenter LIST   the final layout (gifdefaults only; tokens: see scripts/gif_lists.js)
+#   pleft|pright|pcenter LIST            this frame's layout of a column (kept until changed; all three are re-sent
+#                                        when any changes). Tokens top to bottom, e.g. `cond temp e e cal bt`
+#   hands HW MW HL ML OFF                Hour / Minute hand width % and length %, minute hand runs off the screen 0/1
+#   phonebattery N                       the Phone plugin's battery level (rewrites the fixtures file)
+#   poll                                 the watch asks the phone for its plugin data now (TestPoll), after the layout
+#   bt 0|1                               Bluetooth disconnected / connected (TestBt; `pebble emu-bt-connection` raises
+#                                        no connection event in this emulator)
 # README / appstore stills: "<GIF frame name> <still name>", copied to
 # screenshots/readme/NN-<still name>.png, numbered from 02 in this order (01 is the GIF).
-STILLS="corners little-widgets
-grow3 many-widgets
-bigger leco
+STILLS="grow2 little-widgets
+all many-widgets
+alarm2 alarms
 color3 night"
 
+# The alarm of the GIF (not a default): the Phone battery widget, < 20 %: Signal 1 Show + Highlight (never clears),
+# Signal 2 Border + Vibrate, clears after 2 min (gif_lists.js: `+alarm`).
 GIFFRAMES=$(cat <<'EOF'
 gifdefaults
+fullleft cond temp fc e steps hr cal bt
+fullright batic bat phone e btc eur stack
+fullcenter wk e
+int SettingHourWidthPct=100 SettingMinuteWidthPct=100 SettingHourLengthPct=100 SettingMinuteLengthPct=100 SettingMinuteOffscreen=1
 gifeach
 rain 0 0 0 0 40
 frame still
@@ -165,75 +173,144 @@ delay 100
 clock 0800
 breath 0800 60 267
 
-frame time
-delay 67
+frame hands1a
+delay 50
 clock 0900
-left 
-right 
-center date_iso/5 digital/7
+hands 40 30 45 45 0
 
-frame corners
-delay 67
-left weather_icon | date_wkday/5
-right bat_icon | seconds/5
-center date_iso/5 digital/7
+frame hands1b
+delay 50
+
+frame hands2a
+delay 50
+hands 50 45 70 80 0
+
+frame hands2b
+delay 50
+
+frame hands3a
+delay 50
+hands 70 60 100 100 0
+
+frame hands3b
+delay 50
+
+frame hands4a
+delay 50
+hands 100 100 130 100 1
+
+frame hands4b
+delay 50
+
+frame hands5a
+delay 50
+hands 150 130 100 100 1
+
+frame hands5b
+delay 50
+
+frame hands6a
+delay 50
+hands 100 100 100 100 1
+
+frame hands6b
+delay 50
+
+frame grow1
+delay 50
+pleft cond e e e e e cal bt
+pright batic e e e e stack
+pcenter wk e
 
 frame grow2
-delay 67
-left weather_icon weather/7:u | hr/5:i date_wkday/5
-right bat_icon bat/5:u | 200/3:u seconds/5
-center date_iso/5 digital/7
+delay 50
+pleft cond temp e e e hr cal bt
+pright batic bat e e eur stack
+pcenter wk e
 
-frame grow3
-delay 67
-left weather_icon weather/7:u forecast/3:u | steps/5:i hr/5:i date_wkday/5
-right bat_icon bat/5:u battery_days/5:u | 216/3:u 200/3:u seconds/5
-center date_iso/5 digital/7
+frame all
+delay 50
+pleft cond temp fc e steps hr cal bt
+pright batic bat phone e btc eur stack
+pcenter wk e
+
+frame all2
+delay 50
 
 frame no-units
-delay 67
-left weather_icon weather/7:n forecast/3:n | steps/5:n hr/5:n date_wkday/5
-right bat_icon bat/5:n battery_days/5:n | 216/3:n 200/3:n seconds/5
-center date_iso/5 digital/7
+delay 50
+pleft cond temp fc:n e steps:n hr:n cal bt
+pright batic bat:n phone:n e btc:n eur:n stack
+
+frame no-units2
+delay 50
 
 frame units
-delay 67
-left weather_icon weather/7:u forecast/3:u | steps/5:i hr/5:i date_wkday/5
-right bat_icon bat/5:u battery_days/5:u | 216/3:u 200/3:u seconds/5
-center date_iso/5 digital/7
+delay 50
+pleft cond temp fc e steps hr cal bt
+pright batic bat phone e btc eur stack
 
-frame bigger
-delay 67
-left weather_icon weather/10:u forecast/6:u | steps/6:i hr/6:i date_wkday/6
-right bat_icon bat/9:u battery_days/9:u | 216/6:u 200/6:u seconds/9
-center date_iso/6 digital/10
+frame units2
+delay 50
+
+frame alarm0
+delay 50
+
+# (alarm1 is on a whole minute: the alarm's clear-after counts whole minutes, so 4 frames later it clears)
+frame alarm0b
+delay 50
+
+frame alarm1
+delay 50
+pright batic bat phone+alarm e btc eur stack
+phonebattery 15
+poll
+
+frame alarm2
+delay 50
+
+frame alarm3
+delay 50
+
+frame alarm4
+delay 50
+
+frame alarm5
+delay 50
+
+frame alarm6
+delay 50
+
+frame bt1
+delay 50
+bt 0
+
+frame bt2
+delay 50
+
+frame recover1
+delay 50
+bt 1
+phonebattery 87
+poll
+
+frame recover2
+delay 50
 
 frame color1
-delay 67
-left weather_icon weather/10:u forecast/6:u | steps/6:i hr/6:i date_wkday/6
-right bat_icon bat/9:u battery_days/9:u | 216/6:u 200/6:u seconds/9
-center date_iso/6 digital/10
+delay 50
 colors 0x000055 0xFFFFAA
 
 frame color2
-delay 67
-left weather_icon weather/10:u forecast/6:u | steps/6:i hr/6:i date_wkday/6
-right bat_icon bat/9:u battery_days/9:u | 216/6:u 200/6:u seconds/9
-center date_iso/6 digital/10
+delay 50
 colors 0x55FF55 0x000000
 
 frame color3
-delay 67
-left weather_icon weather/10:u forecast/6:u | steps/6:i hr/6:i date_wkday/6
-right bat_icon bat/9:u battery_days/9:u | 216/6:u 200/6:u seconds/9
-center date_iso/6 digital/10
+delay 50
 colors 0xFFAA00 0x000055
 
 frame color4
 delay 200
-left weather_icon weather/10:u forecast/6:u | steps/6:i hr/6:i date_wkday/6
-right bat_icon bat/9:u battery_days/9:u | 216/6:u 200/6:u seconds/9
-center date_iso/6 digital/10
 colors 0xFFFFFF 0xAA0000
 EOF
 )
@@ -245,7 +322,7 @@ cd "$ROOT"
 OUT="$ROOT/screenshots/readme"
 EMU="$ROOT/scripts/emu.sh"
 SHOTS="$ROOT/screenshots/test"
-GIF_TICK=60   # fake-clock seconds per overview frame
+GIF_TICK=30   # fake-clock seconds per overview frame (2 fps: one watch minute per GIF second)
 
 want_gif=1
 keep=0
@@ -435,6 +512,22 @@ apply_line() {
       # plugin, so there is no message to pin it with. TODO (phase 7): a PluginData / plugin icon
       # path for the weather scenes; until then the weather / forecast / uv / rain tokens draw nothing.
       : ;;
+    fullleft)   FULL_LEFT=$rest ;;     # overview GIF lines (see the GIF section)
+    fullright)  FULL_RIGHT=$rest ;;
+    fullcenter) FULL_CENTER=$rest ;;
+    pleft)      PL=$rest; PDIRTY=1 ;;
+    pright)     PR=$rest; PDIRTY=1 ;;
+    pcenter)    PC=$rest; PDIRTY=1 ;;
+    hands)
+      # shellcheck disable=SC2086
+      set -- $rest
+      send_int SettingHourWidthPct="$1" SettingMinuteWidthPct="$2" SettingHourLengthPct="$3" \
+        SettingMinuteLengthPct="$4" SettingMinuteOffscreen="$5" ;;
+    phonebattery)
+      python3 -I "$ROOT/scripts/gif_fixtures.py" "$FIXTURES" --phone-battery "$rest"
+      sleep 2.5 ;;   # pypkjs polls the fixtures file once a second
+    poll)       PPOLL=1 ;;
+    bt)         send_int TestBt="$rest" ;;
     night)
       # The night window follows the watch's REAL hour (not TestTime): a custom window
       # of [hour, hour+2) is active right now whenever the screenshot is taken.
@@ -442,6 +535,26 @@ apply_line() {
       send_int SettingNightRotationStart="$h" SettingNightRotationEnd=$(((h + 2) % 24)) ;;
     *) die "unknown scene line: $1" ;;
   esac
+}
+
+# The GIF's layout (pleft / pright / pcenter) and the pending poll of the frame being applied.
+PL=""; PR=""; PC=""; PDIRTY=0; PPOLL=0
+FULL_LEFT=""; FULL_RIGHT=""; FULL_CENTER=""
+FIXTURES="$SHOTS/gif_fixtures.json"
+
+# Sends the changed layout (lists, alarms and headers as the phone would) and polls if the frame asked to.
+flush_frame() {
+  if [ $PDIRTY = 1 ]; then
+    local out=() l
+    while IFS= read -r l; do out+=("$l"); done < <(FULL_LEFT=$FULL_LEFT FULL_RIGHT=$FULL_RIGHT FULL_CENTER=$FULL_CENTER \
+      node "$ROOT/scripts/gif_lists.js" lists "$PL" "$PR" "$PC")
+    send_bytes "${out[@]}"
+    PDIRTY=0
+  fi
+  if [ $PPOLL = 1 ]; then
+    sleep 1; send_int TestPoll=1
+    PPOLL=0
+  fi
 }
 
 # Screenshot once the frame has settled: wait for two identical consecutive captures.
@@ -515,8 +628,38 @@ rm -rf build   # defines are not part of waf's change detection; also regenerate
 ROTATION_FAKE_SECONDS=0 "$EMU" build
 [ -f build/emery/pebble-app.elf ] || die "TEST_HOOKS build failed"
 echo "Fresh emulator..."
-"$EMU" fresh
-sleep 4   # the emulator needs a moment after install before it takes AppMessages
+if [ $want_gif = 1 ]; then
+  # The phone side serves the built-in plugins from a fixtures file (pypkjs reads $PYPKJS_PLUGIN_FIXTURES, which
+  # pebble-tool passes on when it starts the emulator). The phone's localStorage is seeded with the GIF's final layout
+  # between two starts: the first one only creates it (a wiped emulator), the second one's `ready` allocates the
+  # plugin slots and sends the layout and the plugin data to the watch.
+  export PYPKJS_PLUGIN_FIXTURES="$FIXTURES"
+  python3 -I scripts/gif_fixtures.py "$FIXTURES"
+  "$EMU" fresh
+  sleep 6
+  # the separately installed finance plugins (their repos next to this one; built if needed); they fetch from the
+  # internet, so their caches are seeded with fixed rates below
+  for plug in pebble-crypto-prices-plugin pebble-currency-rates-plugin; do
+    pbw="$ROOT/../$plug/build/$plug.pbw"
+    [ -f "$pbw" ] || (cd "$ROOT/../$plug" && pebble build >/dev/null 2>&1)
+    [ -f "$pbw" ] || die "plugin $plug is not built (../$plug)"
+    pebble install --emulator emery --vnc "$pbw" 2>&1 | tail -1
+  done
+  pebble kill >/dev/null 2>&1 || true
+  sleep 2
+  python3 -I scripts/gif_fixtures.py --plugin-storage "$WORK"
+  python3 -I scripts/gif_phone_storage.py "$WORK/crypto.json" 924ac825-961e-433f-a416-ee5ba4fa7ba3
+  python3 -I scripts/gif_phone_storage.py "$WORK/currency.json" 95489308-d60d-4347-b002-c811006eac4b
+  FL=$(sed -n 's/^fullleft //p' "$WORK/gifdefaults"); FR=$(sed -n 's/^fullright //p' "$WORK/gifdefaults")
+  FC=$(sed -n 's/^fullcenter //p' "$WORK/gifdefaults")
+  node scripts/gif_lists.js seed "$FL" "$FR" "$FC" >"$WORK/seed.json"
+  python3 -I scripts/gif_phone_storage.py "$WORK/seed.json"
+  "$EMU" install
+  sleep 20   # the phone's ready, its first plugin fetch and the icon messages
+else
+  "$EMU" fresh
+  sleep 4   # the emulator needs a moment after install before it takes AppMessages
+fi
 fi
 
 SCENEDIR="$SHOTS/scenes"
@@ -561,6 +704,7 @@ if [ $want_gif = 1 ]; then
     # the emulator's phone side refreshes the weather by itself: pin it in every frame
     while IFS= read -r l; do apply_line "$l"; done <"$WORK/gifeach"
     while IFS= read -r l; do apply_line "$l"; done <"$WORK/frame.$fn"
+    flush_frame
     while IFS= read -r l; do apply_line "$l"; done <"$WORK/gifeach"   # again: the phone side may have refreshed meanwhile
     f="$GIFDIR/$(printf '%02d' $fi)-$fn.png"
     capture "$f"

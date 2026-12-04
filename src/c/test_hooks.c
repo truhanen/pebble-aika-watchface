@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "widget_list.h"
 #include "widgets.h"
+#include "messaging.h"
 
 static int32_t s_time = -1;         // HHMM
 static int32_t s_battery = -1;      // percent, +1000 = charging
@@ -44,6 +45,10 @@ bool TestHooks_handleMessage(DictionaryIterator *iter) {
   any |= read_key(iter, MESSAGE_KEY_TestFontLeft, &s_font[WIDGET_POS_LEFT]);
   any |= read_key(iter, MESSAGE_KEY_TestFontRight, &s_font[WIDGET_POS_RIGHT]);
   any |= read_key(iter, MESSAGE_KEY_TestFontCenter, &s_font[WIDGET_POS_CENTER]);
+  // TestPoll: the watch asks the phone for its plugin data now (a cold request, so nothing is throttled); a
+  // TestTime-frozen watch makes no polls of its own.
+  int32_t poll;
+  if (read_key(iter, MESSAGE_KEY_TestPoll, &poll)) { messaging_requestData(true); any = true; }
   int32_t id;
   if (read_key(iter, MESSAGE_KEY_TestCenterWidget, &id)) {
     const uint8_t slot[2] = { (uint8_t)id, WL_FONT_POS_DEFAULT };
@@ -74,6 +79,11 @@ void TestHooks_applyTime(struct tm *t) {
   t->tm_hour = (s_time / 100) % 24;
   t->tm_min = (s_time % 100) % 60;
   if (s_seconds < 0) { t->tm_sec = 0; }
+}
+
+uint32_t TestHooks_alarmNow(uint32_t real) {
+  if (s_time < 0) { return real; }
+  return 1768435200u + (uint32_t)(((s_time / 100) % 24) * 3600 + ((s_time % 100) % 60) * 60 + (s_seconds > 0 ? s_seconds % 60 : 0));
 }
 
 int TestHooks_scene(void) { return (int)s_scene; }
@@ -124,6 +134,7 @@ HealthServiceAccessibilityMask TestHooks_healthAccessible(HealthMetric metric, t
 
 bool TestHooks_handleMessage(DictionaryIterator *iter) { (void)iter; return false; }
 void TestHooks_applyTime(struct tm *t) { (void)t; }
+uint32_t TestHooks_alarmNow(uint32_t real) { return real; }
 int TestHooks_scene(void) { return 0; }
 int TestHooks_font(int pos) { (void)pos; return -1; }
 bool TestHooks_timeFrozen(void) { return false; }

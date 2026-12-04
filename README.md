@@ -2,13 +2,13 @@
 
 A readable analog watchface for the Pebble Time 2.
 
-<p><img src="screenshots/readme/01-overview@2x.gif" width="200" alt="Aika watchface: a tour of the layouts and themes"></p>
+<p><img src="screenshots/readme/01-overview@2x.gif" width="200" alt="Aika watchface: hand width and length presets, widgets from the phone (weather, calendar, battery, notifications), alarms and colour themes"></p>
 
 <table>
   <tr>
     <td align="center"><img src="screenshots/readme/02-little-widgets.png" width="150" alt="A few widgets"><br>A few widgets</td>
-    <td align="center"><img src="screenshots/readme/03-many-widgets.png" width="150" alt="Many widgets"><br>Many widgets</td>
-    <td align="center"><img src="screenshots/readme/04-leco.png" width="150" alt="Leco fonts"><br>Leco fonts</td>
+    <td align="center"><img src="screenshots/readme/03-many-widgets.png" width="150" alt="Many widgets: weather, battery, calendar and a notification icon stack"><br>Many widgets</td>
+    <td align="center"><img src="screenshots/readme/04-alarms.png" width="150" alt="An alarm on the phone battery: highlighted value and a coloured border"><br>Alarm (phone battery)</td>
     <td align="center"><img src="screenshots/readme/05-night.png" width="150" alt="Night colours"><br>Night colours</td>
   </tr>
 </table>
@@ -65,6 +65,7 @@ npm test                # JS unit tests + host-compiled C tests
 
 - Build with `TEST_HOOKS=1 pebble build` to enable the emulator test-hook AppMessages (see `src/c/test_hooks.c` and `scripts/emu.sh`).
 - Regenerate the README images with `make screenshots` (`scripts/screenshots.sh`: the GIF frames are listed in GIFFRAMES, the stills chosen from them in STILLS).
+  The widgets in them are real: the emulator's phone runtime serves the phone app's built-in plugins (weather, phone, calendar, notifications) from a fixtures file (`PYPKJS_PLUGIN_FIXTURES`, written by `scripts/gif_fixtures.py`, with the Beeper and Gmail icons of `screenshots/assets/`), and Aika's phone side fetches them as on a real phone. The TEST_HOOKS key `TestPoll` makes a time-frozen watch ask for the plugin data.
 - Pushing a `v*` tag that matches `package.json`'s version builds the `.pbw` and publishes a GitHub release (`.github/workflows/release.yml`).
 
 ### Design notes

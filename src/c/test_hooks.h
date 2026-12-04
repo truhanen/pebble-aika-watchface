@@ -11,6 +11,7 @@
 // The SDK peek calls are redirected by the macros below, so drawing code keeps
 // calling the plain SDK names. In a normal build everything here is a no-op.
 
+// TestPoll (any value) makes the watch send its cold data-poll request to the phone at once.
 // Applies any Test* keys in `iter` (TestCenterWidget sets the centre list
 // to one widget id in the position's default font, -1 clears it; 0 is the Empty widget. For
 // anything richer send the payload itself: scripts/emu.sh bytes SettingCenterWidgetList=...); returns true if one was present.
@@ -19,6 +20,10 @@ bool TestHooks_handleMessage(DictionaryIterator *iter);
 // Overwrites hour/minute (TestTime), seconds (TestSeconds) and the calendar date (TestDate, YYYYMMDD) in `t`
 // while those overrides are active.
 void TestHooks_applyTime(struct tm *t);
+
+// The clock the alarms' clear-after times run on: `real` (epoch seconds) normally, the fake TestTime /
+// TestSeconds clock while TestTime is set (so two fake minutes clear an alarm, not two real ones).
+uint32_t TestHooks_alarmNow(uint32_t real);
 
 // Current TestScene value (0 = normal watchface).
 int TestHooks_scene(void);

@@ -201,7 +201,7 @@ void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int 
 void Alarms_evaluate(void) {
   if (!s_ready) { return; }
   bool rising = false;
-  uint32_t now = (uint32_t)time(NULL);
+  uint32_t now = TestHooks_alarmNow((uint32_t)time(NULL));
   for (int i = 0; i < s_count; i++) {
     int32_t v = 0;
     bool has = Widgets_alarmValue(s_id[i], &v);

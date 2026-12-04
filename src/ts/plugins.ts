@@ -87,7 +87,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[],
       onData: (env) => {
         // the live instance names, for the headers that follow them (header_live.ts)
         const names: Record<string, string> = {};
-        g.slots.forEach((slot) => { names[String(slot)] = instanceName(env, (sels[slot] as PluginSelection).instanceId); });
+        g.slots.forEach((slot) => { names[String(slot)] = instanceName(env, (sels[slot] as PluginSelection).instanceId, (sels[slot] as PluginSelection).instanceIdx); });
         // remember the shape of the series being read (the config page's Window unit and maximum)
         g.slots.forEach((slot) => {
           const m = seriesMetaOf(sels[slot] as PluginSelection, env);

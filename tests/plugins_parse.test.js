@@ -48,14 +48,31 @@ test('groupSelections groups by plugin/category/item and merges properties', () 
   assert.deepStrictEqual(g[1].slots, [3]);
 });
 
-test('pickInstance: by id, by 1-based number, first when none chosen, null otherwise', () => {
+test('pickInstance: by id, by 1-based number, first when none chosen, else the position (clamped); null for no instances', () => {
   assert.strictEqual(P.pickInstance(env, 'bbb').instanceId, 'bbb');
   assert.strictEqual(P.pickInstance(env, undefined).instanceId, 'aaa');
   assert.strictEqual(P.pickInstance(env, '2').instanceId, 'bbb');
-  assert.strictEqual(P.pickInstance(env, '3'), null);
-  assert.strictEqual(P.pickInstance(env, 'zzz'), null);
+  assert.strictEqual(P.pickInstance(env, '3').instanceId, 'aaa', 'a bare number past the end, no position: the first');
+  assert.strictEqual(P.pickInstance(env, 'zzz').instanceId, 'aaa', 'a gone instance without a position: the first');
+  assert.strictEqual(P.pickInstance(env, 'zzz', 1).instanceId, 'bbb', 'a gone instance: its position');
+  assert.strictEqual(P.pickInstance(env, 'zzz', 7).instanceId, 'bbb', 'a position past the end: the last');
+  assert.strictEqual(P.pickInstance(env, 'aaa', 1).instanceId, 'aaa', 'an id match beats the position');
+  assert.strictEqual(P.pickInstance(env, '2', 0).instanceId, 'aaa', 'with a position a bare number is just an id');
   assert.strictEqual(P.pickInstance({ instances: [] }, undefined), null);
   assert.strictEqual(P.pickInstance(null, undefined), null);
+});
+
+test('normalizeSelection keeps instanceIdx (an integer >= 0) next to an instanceId only; selSig ignores it', () => {
+  const base = { category: 'c', item: 'i', property: 'p' };
+  assert.strictEqual(P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: 2 }, base)).instanceIdx, 2);
+  assert.strictEqual(P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: 0 }, base)).instanceIdx, 0);
+  assert.strictEqual(P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: '3' }, base)).instanceIdx, 3);
+  ['x', -1, 1.5, null, undefined].forEach((v) => assert.strictEqual(P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: v }, base)).instanceIdx, undefined));
+  assert.strictEqual(P.normalizeSelection(Object.assign({ instanceIdx: 2 }, base)).instanceIdx, undefined, 'no instanceId: no position');
+  const R = require('../src/pkjs/plugin_refresh.js');
+  const a = P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: 0 }, base));
+  const b = P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: 3 }, base));
+  assert.strictEqual(R.selSig(a), R.selSig(b), 'the position is not part of the kept-result signature');
 });
 
 test('formatNumber: short, no float noise, sign kept', () => {
@@ -84,7 +101,8 @@ test('resultFor reads the chosen instance; missing instance / property -> empty,
   assert.deepStrictEqual(P.resultFor(0, { category: 'weather', item: 'location', property: 'temperature' }, env),
     { slot: 0, value: '18.3', unit: '°C', raw: '18.3' });
   assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'nope' }, env), P.emptyResult(1));   // the plugin answered without it: empty
-  assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'temperature', instanceId: 'zzz' }, env), P.emptyResult(1));
+  assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'temperature', instanceId: 'zzz' }, env), { slot: 1, value: '18.3', unit: '°C', raw: '18.3' }, 'a gone instance reads the first');
+  assert.deepStrictEqual(P.resultFor(1, { category: 'weather', item: 'location', property: 'temperature', instanceId: 'zzz', instanceIdx: 1 }, env), { slot: 1, value: '-4', unit: '°C', raw: '-4' }, 'or the one at its position');
   assert.deepStrictEqual(P.resultFor(1, sel, { instances: [{ instanceId: 'bbb', properties: { temperature: { shortText: { text: '1' } } } }] }), P.noData(1));
 });
 

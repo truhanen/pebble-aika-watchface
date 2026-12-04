@@ -38,7 +38,7 @@ test('dialog: the Reading dropdown lists a property once; a Shape row appears fo
   const rows = (sel) => dlg.pluginDetailRows(prow(sel), CAT);
   const r = rows({ property: 'temp', shape: 'n' });
   assert.deepStrictEqual(r.map((x) => x.key), ['reading', 'shape', 'second', 'icon', 'refresh', 'dp', 'trim']);
-  assert.deepStrictEqual(r[0].options.map((o) => o.label), ['Temp', 'Desc', 'Note', 'When', 'Ico icon', 'Flag', 'Plain']);
+  assert.deepStrictEqual(r[0].options.map((o) => o.label), ['Temp', 'Desc', 'Note', 'When', 'Ico: Icon', 'Flag', 'Plain']);
   assert.deepStrictEqual(r[1].chips.map((c) => c.label), ['Numeric', 'Short text', 'Long text']);
   assert.deepStrictEqual(r[1].chips.filter((c) => c.on).map((c) => c.value), ['n']);
   assert.deepStrictEqual(rows({ property: 'when', shape: 't' })[1].chips.map((c) => c.label), ['Short text', 'Time']);

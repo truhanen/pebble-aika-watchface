@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Tuukka Ruhanen
 
 // The last plugin icons stored at fetch time (plugin_last_values.ts), baked into the catalogue (`li`), drawn by
-// the face preview (face_values.ts faceIconPaths / bmp) and shown inline in the dialog's Now line.
+// the face preview (face_values.ts faceIconPaths / bmp).
 const test = require('node:test');
 const assert = require('node:assert');
 const lv = require('../src/pkjs/plugin_last_values');
@@ -155,32 +155,3 @@ test('face component: draws the stored bitmap with the theme colours, else the p
   } finally { m.close(); }
 });
 
-test('Now line: inline icon for an icon reading and for a value with an icon, text fallbacks', () => {
-  const li = {}, lvv = {};
-  lvv[keyOf(0)] = { value: '@', unit: '' }; li[keyOf(0)] = lv.packIcon(icon(ROWS));
-  lvv[keyOf(1)] = { value: '21.5', unit: '°C' }; li[keyOf(1)] = lv.packIcon(icon(ROWS));
-  const cat = { v: 2, c: [], lv: lvv, li };
-  const valueOf = (r) => fv.faceValue(r, NOW, O24, cat);
-  const r0 = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 31 };
-  const r1 = { id: 'p', sel: dlg.cleanSel(SELS[1]), ident: 'icon', font: 31 };
-  const h0 = dlg.nowHtml(r0, cat, 5, valueOf, fv.faceIconPaths);
-  assert.ok(/^Now: <svg [^>]*viewBox="0 0 5 3"/.test(h0) && /<\/svg>$/.test(h0), h0);
-  const h1 = dlg.nowHtml(r1, cat, 5, valueOf, fv.faceIconPaths);
-  assert.ok(/^Now: <svg .*<\/svg> 21\.5 °C$/.test(h1), h1);
-  // no stored bitmap or no renderer: the text
-  const noLi = { v: 2, c: [], lv: lvv };
-  const vo2 = (r) => fv.faceValue(r, NOW, O24, noLi);
-  assert.strictEqual(dlg.nowHtml(r0, noLi, 5, vo2, fv.faceIconPaths), 'Now: icon');
-  assert.strictEqual(dlg.nowHtml(r1, noLi, 5, vo2, fv.faceIconPaths), 'Now: 21.5 °C');
-  assert.strictEqual(dlg.nowHtml(r0, cat, 5, valueOf, undefined), 'Now: icon');
-  // status lines stay text
-  assert.strictEqual(dlg.nowHtml(r0, { v: 2, c: [], li }, 5, valueOf, fv.faceIconPaths), 'Now: not fetched yet');
-  // a large (46 px) icon is scaled down to an inline size
-  const bigRows = []; for (let y = 0; y < 46; y++) { bigRows.push(new Array(46).fill(0)); }
-  const bigSel = Object.assign(dlg.cleanSel(SELS[0]), { px: 46 });
-  const li2 = {}; li2[dlg.selKey(bigSel)] = lv.packIcon(icon(bigRows));
-  const lv2 = {}; lv2[dlg.selKey(bigSel)] = { value: '@', unit: '' };
-  const cat2 = { v: 2, c: [], lv: lv2, li: li2 };
-  const hb = dlg.nowHtml({ id: 'p', sel: SELS[0], ident: 'icon', font: 11 }, cat2, 5, (r) => fv.faceValue(r, NOW, O24, cat2), fv.faceIconPaths);
-  assert.ok(/width="16" height="16"/.test(hb), hb);
-});

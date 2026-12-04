@@ -174,15 +174,15 @@ test('all-day events follow This week / Later: 0, 1, 6, 7 days ahead, the past, 
   assert.strictEqual(faceValue(row, NOW(8), O, { lv: { [faceSelKey(row, O)]: { value: endV, unit: '' } } }).value, 'Thu');
 });
 
-test('Now line: an all-day event shows the tier format (no time)', () => {
+test('Reading last value: an all-day event shows the tier format (no time)', () => {
   const row = { id: 'p', sel: dlg.cleanSel(Object.assign({ week: 'w', far: 'd', dfmt: 46 }, SEL)), ident: 'none', font: 31 };
   const key = dlg.selKey(dlg.placedSel(row, 7));
   const v = P.allDayValue(Date.UTC(2026, 11, 10) / 1000, 'w', 'd', 46);
-  const now = (d) => dlg.nowText(row, { lv: { [key]: { value: v, unit: '' } } }, 7, (r) => faceValue(r, d, { defaultFont: 7, lang: 0 }, { lv: { [key]: { value: v, unit: '' } } }));
-  assert.strictEqual(now(new Date(2026, 11, 8, 9, 30)), 'Now: Thu');
-  assert.strictEqual(now(new Date(2026, 11, 1, 9, 30)), 'Now: 10 Dec');
-  assert.strictEqual(now(new Date(2026, 11, 10, 9, 30)), 'Now: Today');
-  assert.strictEqual(now(new Date(2026, 11, 11, 9, 30)), 'Now: Today', 'under way: Today');
+  const now = (d) => dlg.lastValueText(row, { lv: { [key]: { value: v, unit: '' } } }, 7, (r) => faceValue(r, d, { defaultFont: 7, lang: 0 }, { lv: { [key]: { value: v, unit: '' } } }));
+  assert.strictEqual(now(new Date(2026, 11, 8, 9, 30)), 'Thu');
+  assert.strictEqual(now(new Date(2026, 11, 1, 9, 30)), '10 Dec');
+  assert.strictEqual(now(new Date(2026, 11, 10, 9, 30)), 'Today');
+  assert.strictEqual(now(new Date(2026, 11, 11, 9, 30)), 'Today', 'under way: Today');
 });
 
 test('all-day today: the word of the watch language (Finnish, Russian, Japanese, French)', () => {

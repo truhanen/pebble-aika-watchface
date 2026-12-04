@@ -21,6 +21,7 @@ import { isWatchPollRequest, isColdPollRequest } from './poll_request';
 import { restoreRetiredKeys, alarmColorDict } from './config_send_keys';
 import { buildConfigDict, flattenClayValues } from './config_dict';
 import { createLiveConfig } from './live_config';
+import { READINGS_MESSAGE_TYPE, handleReadingsRequest } from './plugin_readings';
 import { migrateAlarmSettings } from './alarm_migrate';
 import { defaultWidgetLists } from './plugin_defaults';
 
@@ -254,6 +255,15 @@ const live = createLiveConfig({
 
 // A config page on a phone app with config messaging applies each change at once (config_clay_custom.ts).
 Pebble.addEventListener('configmessage', (e: any) => {
+  if (e && e.data && e.data.type === READINGS_MESSAGE_TYPE) {   // the widget dialog's Reading dropdown asks for the current values
+    handleReadingsRequest(e.data, {
+      subscribe: (typeof Pebble.subscribeToSource === 'function') ? (req) => Pebble.subscribeToSource!(req) : undefined,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (t) => clearTimeout(t),
+      now: () => Date.now(),
+    }, (reply) => { if (typeof e.respond === 'function') { e.respond(reply); } });
+    return;
+  }
   live.handle(e && e.data, (reply) => { if (e && typeof e.respond === 'function') { e.respond(reply); } });
 });
 

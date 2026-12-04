@@ -151,10 +151,10 @@ test('Which: only for multi-instance items, labelled by name else 1st / 2nd', ()
   assert.deepStrictEqual(o.d.chips('which'), ['1st', '2nd', '3rd']);
 });
 
-test('Reading: numeric, timestamp and icon and series properties (icon "Name icon", series "Name series")', () => {
+test('Reading: numeric, timestamp and icon and series properties (icon "Name: Icon", series "Name: Series")', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition icon', 'Hourly temperature series']);
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series']);
   assert.deepStrictEqual(d.on('reading'), ['Temperature'], 'first property');
   d.pick('ELECTR Spot price: spot price');
   assert.deepStrictEqual(d.chips('reading'), ['Price', 'Next cheap']);
@@ -165,7 +165,7 @@ test('Icon: only for a numeric / timestamp reading of an item with an icon prope
   d.pick('WEATHER Weather: location');
   assert.deepStrictEqual(d.chips('icon'), ['None', 'Condition']);
   assert.deepStrictEqual(d.on('icon'), ['None']);
-  d.tap('reading', 'Condition icon');
+  d.tap('reading', 'Condition: Icon');
   assert.ok(d.rowKeys().indexOf('icon') === -1, 'no Icon row for an icon reading');
   d.tap('reading', 'High');
   assert.ok(d.rowKeys().indexOf('icon') !== -1);
@@ -244,7 +244,7 @@ test('Shown as: a plugin value with an icon property offers VI / VU / V / I', ()
 test('Shown as: a plugin icon property is I only, fixed', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
-  d.tap('reading', 'Condition icon');
+  d.tap('reading', 'Condition: Icon');
   assert.deepStrictEqual(d.chips('ident'), ['Icon']);
   assert.ok(d.chip('ident', 'Icon').hasAttribute('disabled'));
   d.done().click();
@@ -257,7 +257,7 @@ test('switching the reading to an icon and back keeps a valid identifier', () =>
   const { d } = open();
   d.pick('WEATHER Weather: location');
   d.tap('ident', 'Value');
-  d.tap('reading', 'Condition icon');
+  d.tap('reading', 'Condition: Icon');
   d.tap('reading', 'High');
   assert.deepStrictEqual(d.on('ident'), ['Value + unit'], 'back on a value the invalid \u25C9 falls back to the first mode');
 });
@@ -419,7 +419,7 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
-  d.tap('reading', 'Hourly temperature series');
+  d.tap('reading', 'Hourly temperature: Series');
   assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'refresh', 'fn', 'window', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum', 'Nth value']);
   assert.deepStrictEqual(d.on('fn'), ['hi']);
@@ -465,7 +465,7 @@ test('Window: any integer 1..series length in the series unit; typing clamps, ba
 test('Window of a daily series counts days (max = series length), stores hours with unit d; the label reads "3 d"', () => {
   const cat = seriesCatalogue();
   const { m, d } = open([plug(HOURLY)], { catalogue: cat });
-  d.tap('reading', 'Daily high series');
+  d.tap('reading', 'Daily high: Series');
   assert.strictEqual(d.numInput('window').value, '1', 'default window of a daily series: 1 d');
   assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'd (1..10)');
   d.typeNum('window', '3');
@@ -483,9 +483,9 @@ test('Window unit without a recording: a property named "daily..." counts days (
   const cat = seriesCatalogue();
   delete cat.c[0].p[0].i[0].sm;
   const { d } = open([plug(HOURLY)], { catalogue: cat });
-  d.tap('reading', 'Daily rain series');
+  d.tap('reading', 'Daily rain: Series');
   assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'd (1..14)');
-  d.tap('reading', 'Hourly temperature series');
+  d.tap('reading', 'Hourly temperature: Series');
   assert.strictEqual(d.numInput('window').value, '12', 'another unit restarts the window');
   assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..48)');
 });
@@ -493,7 +493,7 @@ test('Window unit without a recording: a property named "daily..." counts days (
 test('Nth value: the Window row reads "Point" and the summary "nth Reading #N unit"', () => {
   const cat = seriesCatalogue();
   const { m, d } = open([plug(HOURLY)], { catalogue: cat });
-  d.tap('reading', 'Daily high series');
+  d.tap('reading', 'Daily high: Series');
   assert.strictEqual(d.rowKeys().indexOf('window') !== -1, true);
   d.tap('fn', 'Nth value');
   assert.deepStrictEqual(d.on('fn'), ['Nth value']);
@@ -518,7 +518,7 @@ test('cleanStat: 1..744 hours (31 days), nth allowed, the d unit only for whole 
 
 test('leaving a series reading drops Function / Window and the statistic; an icon chip is allowed on a series reading', () => {
   const { m, d } = open([plug(HOURLY)]);
-  assert.deepStrictEqual(d.on('reading'), ['Hourly temperature series']);
+  assert.deepStrictEqual(d.on('reading'), ['Hourly temperature: Series']);
   d.tap('icon', 'Condition');
   d.tap('reading', 'High');
   assert.ok(d.rowKeys().indexOf('fn') === -1);
@@ -581,7 +581,7 @@ test('Decimals (auto, 0..4) and Drop digits (0..3) chips exist for numeric and s
   assert.deepStrictEqual(d.on('dp'), ['auto']);
   assert.deepStrictEqual(d.chips('trim'), ['0', '1', '2', '3']);
   assert.deepStrictEqual(d.on('trim'), ['0']);
-  d.tap('reading', 'Condition icon');
+  d.tap('reading', 'Condition: Icon');
   assert.ok(d.rowKeys().indexOf('dp') === -1 && d.rowKeys().indexOf('trim') === -1, 'no format for an icon');
   d.pick('CALENDAR Calendar: event');
   assert.ok(d.rowKeys().indexOf('dp') === -1, 'no format for a timestamp');
@@ -610,7 +610,7 @@ test('the format chips write sel.fmt (omitted when default); different formats a
 
 test('switching to an icon or timestamp reading clears the format', () => {
   const { m, d } = open([plug(Object.assign({}, TEMP, { fmt: { dp: 1 } }))]);
-  d.tap('reading', 'Condition icon');
+  d.tap('reading', 'Condition: Icon');
   d.done().click();
   assert.strictEqual(m.value()[0].sel.fmt, undefined);
 });
@@ -645,9 +645,9 @@ test('Second: none + the other numeric readings, only for a numeric reading; sto
   assert.strictEqual(m.value()[0].sel.property2, undefined);
   const d3 = m.open(0);
   d3.tap('second', 'High');
-  d3.tap('reading', 'Condition icon');
+  d3.tap('reading', 'Condition: Icon');
   assert.ok(d3.rowKeys().indexOf('second') === -1, 'no Second row for an icon reading');
-  d3.tap('reading', 'Hourly temperature series');
+  d3.tap('reading', 'Hourly temperature: Series');
   assert.ok(d3.rowKeys().indexOf('second') === -1, 'nor for a series');
   d3.tap('reading', 'High');
   assert.deepStrictEqual(d3.on('second'), ['None'], 'leaving a numeric reading dropped the second one');
@@ -676,7 +676,7 @@ test('limit: an icon reading at 23 and at 46 px are two of the 32; Done is disab
   assert.strictEqual(dlg.collectSels([m.value()], [5]).length, 32);
   const d = m.open(m.rows().length - 1);
   d.pick('WEATHER Weather: location');
-  d.tap('reading', 'Condition icon');
+  d.tap('reading', 'Condition: Icon');
   d.tap('font', 'M Gothic');                                  // the same icon at 23 px: nothing new
   assert.ok(!d.doneDisabled(), 'same size shares the slot');
   d.tap('font', '5XL Leco bold');                             // 46 px: a 33rd slot
@@ -699,9 +699,9 @@ test('groups: headings only for the groups present, in the order Reading, Statis
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['Reading', 'Number', 'Style', 'Alarm']);
   assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'second', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
-  d.tap('reading', 'Hourly temperature series');
+  d.tap('reading', 'Hourly temperature: Series');
   assert.deepStrictEqual(d.groups(), ['Reading', 'Statistic', 'Number', 'Style', 'Alarm']);
-  d.tap('reading', 'Condition icon');
+  d.tap('reading', 'Condition: Icon');
   assert.deepStrictEqual(d.groups(), ['Reading', 'Style'], 'an icon reading: no statistic / number / alarm');
   d.pick('EMPTY');
   assert.deepStrictEqual(d.groups(), ['Style']);
@@ -713,8 +713,8 @@ test('groups: every row carries its group, and a heading precedes the first row 
   assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['reading:which', 'reading:reading', 'reading:icon', 'reading:refresh',
     'statistic:fn', 'statistic:window', 'number:dp', 'number:trim', 'style:ident', 'style:font', 'style:header', 'alarm:aop']);
   const { d } = open([plug(TEMP)]);
-  const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (e.className === 'wd-grp' ? '#' + e.textContent : (e.className === 'wd-now' ? '~now' : e.getAttribute('data-row'))));
-  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', '~now', 'second', 'icon', 'refresh', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
+  const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (e.className === 'wd-grp' ? '#' + e.textContent : e.getAttribute('data-row')));
+  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'second', 'icon', 'refresh', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {
@@ -734,7 +734,7 @@ test('dropdown: closed shows the current choice and an arrow; open lists every o
   assert.strictEqual(d.ddField('reading').getAttribute('aria-expanded'), 'true');
   const opts = d.ddOptions('reading');
   assert.deepStrictEqual(opts.map((e) => e.querySelector('.wd-lbl').textContent),
-    ['Temperature', 'High', 'Low', 'UV index', 'Condition icon', 'Hourly temperature series']);
+    ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series']);
   assert.strictEqual(opts[0].querySelector('.wd-mark').textContent, '●');
   assert.strictEqual(opts[1].querySelector('.wd-mark').textContent, '');
   assert.strictEqual(opts[0].getAttribute('role'), 'option');
@@ -1075,4 +1075,109 @@ test('window helpers: step, positions, decimal text; cleanStat / statWindowText 
   assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 12 }), '12 h');
   assert.strictEqual(dlg.statWindowText({ fn: 'nth', hours: 0.25 }), '#0.25 h');
   assert.strictEqual(dlg.statWindowText({ fn: 'sum', hours: 72, unit: 'd' }), '3 d');
+});
+
+// ----------------------------------------------------------------------- Reading dropdown values + instance position
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const READINGS = {
+  'u-jkl': { temperature: '21.3 °C', high: '25 °C', low: '12 °C', uv_index: '3.4', condition: 'Cloudy' },
+  'u-hki': { temperature: '19 °C', high: '22 °C' },
+};
+// m.dom.window.Pebble.sendMessage answering with `reply` (a function of the request, or a value); returns the request log
+function liveChannel(m, reply) {
+  const sent = [];
+  m.dom.window.Pebble = { sendMessage: (to, msg) => { sent.push([to, msg]); return Promise.resolve(typeof reply === 'function' ? reply(msg) : reply); } };
+  return sent;
+}
+
+test('readingLabel: "<name>: <value>", icons and series by shape, a missing value is the bare name, long text is cut at 20', () => {
+  assert.strictEqual(dlg.readingLabel({ property: 'temperature', shape: 'n' }, { temperature: '21.3 °C' }), 'Temperature: 21.3 °C');
+  assert.strictEqual(dlg.readingLabel({ property: 'temperature', shape: 'n' }, {}), 'Temperature');
+  assert.strictEqual(dlg.readingLabel({ property: 'temperature', shape: 'n' }, null), 'Temperature');
+  assert.strictEqual(dlg.readingLabel({ property: 'condition', shape: 'i' }, { condition: 'Cloudy' }), 'Condition: Icon');
+  assert.strictEqual(dlg.readingLabel({ property: 'hourly_temperature', shape: 's' }, null), 'Hourly temperature: Series');
+  const long = dlg.readingLabel({ property: 'note', shape: 'x' }, { note: 'abcdefghijklmnopqrstuvwxyz' });
+  assert.strictEqual(long, 'Note: abcdefghijklmnopqrs…');
+  assert.strictEqual(long.length, 'Note: '.length + 20);
+});
+
+test('Reading dropdown: asks the phone once per item and lists "<name>: <value>" of the shown instance', async () => {
+  const m = mount([plug(TEMP)], { catalogue: SAMPLE_CATALOGUE });
+  const sent = liveChannel(m, { ok: true, readings: READINGS });
+  const d = m.open(0);
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(sent[0][0], 'pkjs');
+  assert.deepStrictEqual(sent[0][1], { type: 'aikaReadings', plugin: WEATHER, category: 'weather', item: 'location',
+    properties: ['temperature', 'high', 'low', 'uv_index', 'condition', 'hourly_temperature'] });
+  await tick();
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature: 21.3 °C', 'High: 25 °C', 'Low: 12 °C', 'UV index: 3.4', 'Condition: Icon', 'Hourly temperature: Series']);
+  assert.ok(/Temperature: 21\.3 °C/.test(d.ddField('reading').textContent), 'the closed field shows it too');
+  d.tap('which', 'Helsinki');
+  assert.deepStrictEqual(d.chips('reading'), ['Temperature: 19 °C', 'High: 22 °C', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series'], 'no new request: all instances came at once');
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(d.overlay.querySelector('.wd-now'), null, 'no "Now" line any more');
+});
+
+test('Reading dropdown: the answer is kept for the page session; switching entries asks for the new item', async () => {
+  const m = mount([plug(TEMP)], { catalogue: SAMPLE_CATALOGUE });
+  const sent = liveChannel(m, (req) => ({ ok: true, readings: req.item === 'location' ? READINGS : { '1': { battery_level: '80 %' } } }));
+  let d = m.open(0);
+  await tick();
+  d.pick('PHONE Phone: phone state');
+  assert.strictEqual(sent.length, 2);
+  await tick();
+  assert.deepStrictEqual(d.chips('reading'), ['Battery level: 80 %']);
+  d.overlay.querySelector('.wd-cancel').click();
+  d = m.open(0);
+  assert.strictEqual(sent.length, 2, 'reopening asks nothing: cached');
+  assert.deepStrictEqual(d.chips('reading').slice(0, 2), ['Temperature: 21.3 °C', 'High: 25 °C'], 'and shows at once');
+});
+
+test('Reading dropdown: no live channel, an error or a refusal leaves the bare names (and never breaks the dialog)', async () => {
+  const none = open([plug(TEMP)]);
+  assert.deepStrictEqual(none.d.chips('reading'), ['Temperature', 'High', 'Low', 'UV index', 'Condition: Icon', 'Hourly temperature: Series']);
+  for (const reply of [{ ok: false, error: 'timeout' }, undefined, { ok: true }]) {
+    const m = mount([plug(TEMP)], { catalogue: SAMPLE_CATALOGUE });
+    liveChannel(m, reply);
+    const d = m.open(0);
+    await tick();
+    assert.deepStrictEqual(d.chips('reading').slice(0, 2), ['Temperature', 'High']);
+  }
+  const m = mount([plug(TEMP)], { catalogue: SAMPLE_CATALOGUE });
+  m.dom.window.Pebble = { sendMessage: () => Promise.reject(new Error('gone')) };
+  const d = m.open(0);
+  await tick();
+  assert.deepStrictEqual(d.chips('reading').slice(0, 2), ['Temperature', 'High']);
+  m.dom.window.Pebble = { sendMessage: () => { throw new Error('no channel'); } };
+  d.pick('PHONE Phone: phone state');
+  assert.deepStrictEqual(d.chips('reading'), ['Battery level']);
+});
+
+test('Reading dropdown: the catalogue\'s last value stands in for the current reading when the phone gives nothing', () => {
+  const row = plug(dlg.cleanSel(TEMP));
+  const key = dlg.selKey(dlg.placedSel(row, 7));
+  const cat = Object.assign({}, SAMPLE_CATALOGUE, { lv: { [key]: { value: '20.5', unit: '°C' } } });
+  const vals = { temperature: dlg.lastValueText(row, cat, 7, () => ({ value: '20.5', unit: '°C' })) };
+  assert.strictEqual(vals.temperature, '20.5 °C');
+  assert.deepStrictEqual(dlg.pluginDetailRows(row, cat, vals).filter((r) => r.key === 'reading')[0].options.map((o) => o.label).slice(0, 2), ['Temperature: 20.5 °C', 'High']);
+  assert.strictEqual(dlg.lastValueText(row, SAMPLE_CATALOGUE, 7, () => null), '', 'never fetched: nothing');
+  assert.strictEqual(dlg.lastValueText(row, { lv: { [key]: { value: '--', unit: '' } } }, 7, () => ({ value: '--' })), '', 'no data: nothing');
+});
+
+test('the dialog stores the position of the chosen instance (default row, Which chip) and keeps it through cleanSel', () => {
+  const { m, d } = open();
+  d.pick('WEATHER Weather: location');
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.instanceId, 'u-jkl');
+  assert.strictEqual(m.value()[0].sel.instanceIdx, 0);
+  const o = open([m.value()[0]]);
+  o.d.tap('which', 'Helsinki');
+  o.d.done().click();
+  assert.strictEqual(o.m.value()[0].sel.instanceIdx, 1);
+  assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: 2 }).instanceIdx, 2);
+  assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: -1 }).instanceIdx, undefined);
+  assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceIdx: 2 }).instanceIdx, undefined);
+  const a = dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: 0 });
+  const b = dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: 3 });
+  assert.strictEqual(dlg.selKey(a), dlg.selKey(b), 'the position is not part of the slot identity');
 });

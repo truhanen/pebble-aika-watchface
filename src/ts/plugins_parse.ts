@@ -55,6 +55,7 @@ export interface PluginSelection {
   category: string;
   item: string;
   instanceId?: string;    // instance UUID (or its 1-based number); absent = first
+  instanceIdx?: number;   // the 0-based position of the chosen instance when it was chosen: the fallback when the instance is gone (notifications)
   property: string;
   property2?: string;     // numeric selections: a second numeric property of the same item, shown as "first/second" (e.g. Low/High)
   shape?: 'icon' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
@@ -103,6 +104,8 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   if (plugin) { sel.plugin = plugin; }
   const inst = (typeof raw.instanceId === 'number') ? String(raw.instanceId) : str(raw.instanceId);
   if (inst) { sel.instanceId = inst; }
+  const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
+  if (inst && idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }
   if (raw.shape === 'icon' || raw.shape === 'i') { sel.shape = 'icon'; }
   else if (raw.shape === 't') {
     sel.shape = 't';
@@ -199,9 +202,11 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
   return groups;
 }
 
-// The instance a selection reads: the one whose instanceId matches, else (for a bare
-// number) the 1-based n-th, else -- only when no instanceId was chosen -- the first.
-export function pickInstance(envelope: any, instanceId?: string): PebblePluginInstance | null {
+// The instance a selection reads: the one whose instanceId matches, else (for a bare number stored without a position:
+// the earlier form) the 1-based n-th, else the instance at the position it was chosen at (instanceIdx, clamped to the last
+// one: the notifications' ids are per notification, so a dismissed one leaves the position to follow), else -- only when no
+// instanceId was chosen -- the first. null only for an empty list.
+export function pickInstance(envelope: any, instanceId?: string, instanceIdx?: number): PebblePluginInstance | null {
   const list: PebblePluginInstance[] =
     (envelope && Array.isArray(envelope.instances)) ? envelope.instances : [];
   if (list.length === 0) { return null; }
@@ -209,17 +214,18 @@ export function pickInstance(envelope: any, instanceId?: string): PebblePluginIn
   for (let i = 0; i < list.length; i++) {
     if (list[i] && list[i].instanceId === instanceId) { return list[i]; }
   }
-  if (/^\d+$/.test(instanceId)) {
+  if (instanceIdx === undefined && /^\d+$/.test(instanceId)) {
     const n = parseInt(instanceId, 10);
     if (n >= 1 && n <= list.length) { return list[n - 1]; }
   }
-  return null;
+  const at = (typeof instanceIdx === 'number' && instanceIdx > 0) ? Math.floor(instanceIdx) : 0;
+  return list[Math.min(at, list.length - 1)] || null;
 }
 
 // The live name of the instance a selection reads (properties.name.shortText.text), or '' when the instance or its
 // name is missing. Picked like the widget value (pickInstance).
-export function instanceName(envelope: any, instanceId?: string): string {
-  const inst: any = pickInstance(envelope, instanceId);
+export function instanceName(envelope: any, instanceId?: string, instanceIdx?: number): string {
+  const inst: any = pickInstance(envelope, instanceId, instanceIdx);
   const n = inst && inst.properties ? inst.properties.name : undefined;
   return (n && n.shortText && typeof n.shortText.text === 'string') ? n.shortText.text : '';
 }
@@ -356,7 +362,7 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS:
 // the key plugin_series_meta.ts records and bakes it under.
 export function seriesMetaOf(sel: PluginSelection, envelope: any): { key: string; stepSec: number; count: number } | null {
   if (sel.shape !== 's') { return null; }
-  const inst: any = pickInstance(envelope, sel.instanceId);
+  const inst: any = pickInstance(envelope, sel.instanceId, sel.instanceIdx);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   const ser = prop ? prop.series : undefined;
   const nv = ser ? ser.numericValue : undefined;
@@ -594,7 +600,7 @@ function iconOf(inst: any, sel: PluginSelection): PluginIcon | null {
 // carries "T<epoch>" (timestampValue), formatted on the watch. A numeric selection with an iconProperty also carries that
 // property's icon when it decoded (else the slot is a plain value slot).
 export function resultFor(slot: number, sel: PluginSelection, envelope: any, nowS?: number): PluginResult {
-  const inst = pickInstance(envelope, sel.instanceId);
+  const inst = pickInstance(envelope, sel.instanceId, sel.instanceIdx);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   if (!prop) {
     // "first/second" still shows the second reading when only the first is absent

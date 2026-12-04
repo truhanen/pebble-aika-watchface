@@ -273,12 +273,12 @@ test('face preview: today H:MM; this week (1..6 days) and later (7+) each by the
   assert.strictEqual(show({}, day(1), Object.assign({}, O24, { lang: 17 })), 'Пт 9:30');
 });
 
-test('Now line: shows the tier format', () => {
+test('Reading last value: shows the tier format', () => {
   const row = { id: 'p', sel: dlg.cleanSel(Object.assign({ far: 'd', dfmt: 46 }, SEL)), ident: 'none', font: 31 };
   const key = dlg.selKey(dlg.placedSel(row, 7));
   const at = (d) => ({ lv: { [key]: { value: P.timestampValue(d.getTime() / 1000, row.sel.week, row.sel.far, row.sel.dfmt), unit: '' } } });
-  const now = (d) => dlg.nowText(row, at(d), 7, (r) => faceValue(r, NOW, O24, at(d)));
-  assert.strictEqual(now(day(1)), 'Now: Fri 9:30');
-  assert.strictEqual(now(day(7)), 'Now: 10 Dec');
-  assert.strictEqual(now(day(0)), 'Now: 9:30');
+  const now = (d) => dlg.lastValueText(row, at(d), 7, (r) => faceValue(r, NOW, O24, at(d)));
+  assert.strictEqual(now(day(1)), 'Fri 9:30');
+  assert.strictEqual(now(day(7)), '10 Dec');
+  assert.strictEqual(now(day(0)), '9:30');
 });

@@ -172,7 +172,7 @@ test('dialog: plugin rows: n and s readings and booleans are alarmable, icons an
   assert.strictEqual(d.overlay.querySelector('.wd-unit'), null, 'the catalogue has no units');
   d.tap('asig', 'Highlight');
   typeValue(d, '-5');
-  d.tap('reading', 'Condition icon');
+  d.tap('reading', 'Condition: Icon');
   assert.ok(d.rowKeys().indexOf('aop') === -1, 'an icon reading has no alarm');
   d.tap('reading', 'High');
   assert.deepStrictEqual(d.on('aop'), ['None'], 'the alarm was dropped with the icon');

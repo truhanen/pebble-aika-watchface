@@ -22,7 +22,7 @@ export function toStoredSelection(sel: any): PluginSelection {
   const out: PluginSelection = { category: sel.category, item: sel.item, property: sel.property };
   if (sel.shape === 'n' && sel.property2) { out.property2 = sel.property2; }
   if (sel.plugin) { out.plugin = sel.plugin; }
-  if (sel.instanceId) { out.instanceId = sel.instanceId; }
+  if (sel.instanceId) { out.instanceId = sel.instanceId; if (typeof sel.instanceIdx === 'number') { out.instanceIdx = sel.instanceIdx; } }
   if (sel.shape === 'i') { out.shape = 'icon'; }
   else if (sel.shape === 't') { out.shape = 't'; if (sel.dfmt) { out.dfmt = sel.dfmt; } if (sel.week) { out.week = sel.week; } if (sel.far) { out.far = sel.far; } }
   else if (sel.shape === 'b') { out.shape = 'b'; }

@@ -115,11 +115,11 @@ export function groupDue(lastFetchS: number | undefined, nowS: number, intervalM
 // selection never reuses it.
 export interface CachedResult { k: string; r: PluginResult; }
 
-// The refresh fields are left out: changing only a refresh keeps the kept result.
+// The refresh fields and the instance position (a fallback, never a different reading) are left out: changing only those keeps the kept result.
 export function selSig(sel: PluginSelection | null): string {
   if (!sel) { return JSON.stringify(sel); }
   const c: any = {};
-  Object.keys(sel).forEach((key) => { if (key !== 'refresh' && key !== 'refreshDef') { c[key] = (sel as any)[key]; } });
+  Object.keys(sel).forEach((key) => { if (key !== 'refresh' && key !== 'refreshDef' && key !== 'instanceIdx') { c[key] = (sel as any)[key]; } });
   return JSON.stringify(c);
 }
 

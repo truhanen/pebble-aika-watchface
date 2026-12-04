@@ -272,7 +272,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const plugin = nonEmpty(raw.plugin);
     if (plugin !== '') { sel.plugin = plugin; }
     const inst = nonEmpty(raw.instanceId);
-    if (inst !== '') { sel.instanceId = inst; }
+    if (inst !== '') {
+      sel.instanceId = inst;
+      const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
+      if (idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }   // the position it was chosen at (plugins_parse.ts pickInstance)
+    }
     const ip = nonEmpty(raw.iconProperty);
     if (ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && ip !== property) { sel.iconProperty = ip; }
     const p2 = nonEmpty(raw.property2);
@@ -751,7 +755,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const sel: any = { plugin: entry.plugin, category: entry.category, item: entry.item,
       property: first ? first.property : '', shape: first ? first.shape : 'n' };
     if (sel.shape === 's') { sel.stat = defaultStat(entry.it, sel.property); }
-    if (entry.it.m && entry.it.n && entry.it.n.length) { sel.instanceId = entry.it.n[0].i; }
+    if (entry.it.m && entry.it.n && entry.it.n.length) { sel.instanceId = entry.it.n[0].i; sel.instanceIdx = 0; }
     const r: any = { id: 'p', sel: sel, ident: 'icon', font: normFont(prev.font) };
     r.ident = defaultIdentOf(r);
     sel.label = selLabel(sel, cat);
@@ -808,7 +812,23 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (custom) { r.number = true; r.unit = 'min'; r.min = 1; r.max = REFRESH_MAX; r.text = String(sel.refresh); }
     return r;
   }
-  function pluginDetailRows(row: any, cat: any): any[] {
+  // The longest value text a Reading option shows before the ellipsis.
+  const READING_VALUE_MAX = 20;
+  function clipReadingValue(t: any): string {
+    const v = (typeof t === 'string') ? t : '';
+    return v.length > READING_VALUE_MAX ? v.substring(0, READING_VALUE_MAX - 1) + '…' : v;
+  }
+  // A Reading option's label: "<name>: <current value>" (the value as the watch shows it, with its unit; `values` =
+  // {property: text} of the shown instance, absent / without the property = just the name); an icon reading is
+  // "<name>: Icon", a series "<name>: Series".
+  function readingLabel(p: any, values: any): string {
+    const name = capital(humanize(p.property));
+    if (p.shape === 'i') { return name + ': Icon'; }
+    if (p.shape === 's') { return name + ': Series'; }
+    const v = (values && typeof values === 'object') ? clipReadingValue(values[p.property]) : '';
+    return v === '' ? name : name + ': ' + v;
+  }
+  function pluginDetailRows(row: any, cat: any, values?: any): any[] {
     const out: any[] = [];
     if (!row || row.id !== 'p') { return out; }
     const sel = row.sel;
@@ -828,7 +848,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
       const cur = normShape(sel.shape);
-      rc.push(chip(p.property + '|' + p.shape, capital(humanize(p.property)) + (p.shape === 'i' ? ' icon' : (p.shape === 's' ? ' series' : '')),
+      rc.push(chip(p.property + '|' + p.shape, readingLabel(p, values),
         p.property === sel.property && (p.shape === cur || (p.shapes && isValueShape(cur)))));
     }
     out.push(dropdownRow('reading', 'Reading', 'reading', rc));
@@ -1108,8 +1128,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (r.alarm) { r.alarm.value = parseAlarmValue(text); }
     return r;
   }
-  function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[]): any[] {
-    let out = pluginDetailRows(row, cat);
+  function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any): any[] {
+    let out = pluginDetailRows(row, cat, values);
     const nr = nativeReadingRow(row, entries);
     if (nr) { out.push(nr); }
     const id = identRow(row);
@@ -1138,6 +1158,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!sel) { return r; }
     if (key === 'which') {
       sel.instanceId = value;
+      const wit = findItem(cat, sel.plugin, sel.category, sel.item);
+      const wi = wit ? instanceIndex(wit, value) : -1;
+      if (wi >= 0) { sel.instanceIdx = wi; } else { delete sel.instanceIdx; }
     } else if (key === 'reading' || key === 'shape') {
       if (key === 'shape') {   // another value shape of the same property
         if (!isValueShape(value) || !isValueShape(normShape(sel.shape))) { return r; }
@@ -1282,56 +1305,31 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       try { if (win && win.scrollTo) { win.scrollTo(x, y); } } catch (e) { /* no scrolling here */ }
     };
   }
-  // The "Now: ..." line of a plugin row: the latest value the phone baked into the catalogue (cat.lv, keyed by the
-  // row's selection key) as the watch would show it. valueOf(row) = the face preview's value of a row (faceValue);
-  // the row is asked in the unit identifier mode so the unit shows. '' for a non-plugin row.
-  function nowText(row: any, cat: any, def: number, valueOf2: any): string {
+  // The latest value of a plugin row as the watch would show it ("12.3 °C", "Icon" for an icon reading), from the value the
+  // phone baked into the catalogue (cat.lv, keyed by the row's selection key): the Reading dropdown's fallback when the live
+  // request gets no answer. valueOf(row) = the face preview's value of a row (faceValue); the row is asked in the unit
+  // identifier mode so the unit shows. '' for a non-plugin row, a reading never fetched, empty or without data.
+  function lastValueText(row: any, cat: any, def: number, valueOf2: any): string {
     const sel = placedSel(row, def);
     if (!sel) { return ''; }
     const lv = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv : null;
     const rec = lv ? lv[selKey(sel)] : undefined;
-    if (!rec || typeof rec !== 'object' || typeof rec.value !== 'string') { return 'Now: not fetched yet'; }
-    if (rec.value === '') { return 'Now: nothing to show'; }
-    if (rec.value === '--') { return 'Now: no data'; }
+    if (!rec || typeof rec !== 'object' || typeof rec.value !== 'string' || rec.value === '' || rec.value === '--') { return ''; }
     const r: any = {};
     for (const k in row) { if (Object.prototype.hasOwnProperty.call(row, k)) { r[k] = row[k]; } }
     r.ident = 'unit';
     const fv = typeof valueOf2 === 'function' ? valueOf2(r) : null;
     if (!fv) { return ''; }
-    if (fv.iconOnly) { return 'Now: icon'; }
+    if (fv.iconOnly) { return 'Icon'; }
     const unit = fv.tokens ? fv.tokens.map(function(t: any) { return t.frac ? t.top + '/' + t.bot : t.top; }).join(' ')
       : (fv.fraction ? fv.fraction.num + '/' + fv.fraction.den : fv.unit);
-    return 'Now: ' + fv.value + (unit ? ' ' + unit : '');
-  }
-  // The stored last bitmap (cat.li, keyed like cat.lv) of a plugin row that shows an icon, or null.
-  function nowIcon(row: any, cat: any, def: number): any {
-    const sel = placedSel(row, def);
-    if (!sel || !selHasIcon(sel)) { return null; }
-    const li = (cat && cat.li && typeof cat.li === 'object') ? cat.li : null;
-    const bm = li ? li[selKey(sel)] : undefined;
-    return (bm && typeof bm === 'object' && typeof bm.w === 'number' && typeof bm.h === 'number' && typeof bm.d === 'string') ? bm : null;
-  }
-  // The Now line as HTML: nowText with the stored bitmap inline (an icon reading: "Now: [icon]", a value with an
-  // icon: "Now: [icon] 12.3 °C"; no stored bitmap or no renderer: the plain text, "Now: icon" for an icon reading).
-  // iconPaths(bm, ink, fill) = face_values.ts faceIconPaths (SVG paths in bitmap pixels).
-  function nowHtml(row: any, cat: any, def: number, valueOf2: any, iconPaths: any): string {
-    const txt = nowText(row, cat, def, valueOf2);
-    const bm = nowIcon(row, cat, def);
-    const plain = txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    if (!bm || typeof iconPaths !== 'function' || txt.indexOf('Now: ') !== 0
-        || txt === 'Now: not fetched yet' || txt === 'Now: nothing to show' || txt === 'Now: no data') { return plain; }
-    const paths = iconPaths(bm, '#ddd', '#333');
-    if (paths === '') { return plain; }
-    const big = bm.w > bm.h ? bm.w : bm.h;
-    const sc = big > 16 ? 16 / big : 1;   // at most 16 css px: an inline glyph
-    const svg = '<svg class="wd-now-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + bm.w + ' ' + bm.h + '" width="' + Math.round(bm.w * sc) +
-      '" height="' + Math.round(bm.h * sc) + '" shape-rendering="crispEdges" style="vertical-align:middle">' + paths + '</svg>';
-    const rest = txt === 'Now: icon' ? '' : ' ' + plain.substring(5);
-    return 'Now: ' + svg + rest;
+    return fv.value + (unit ? ' ' + unit : '');
   }
   // Opens the sheet on `doc`. p = { title, natives, catalogue, top (EMPTY / Rotating offered),
-  // current (a row), defaultFont, othersSels, faceValueOf(row) (optional: the face preview's value of a row, for the
-  // "Now" line), onDone(row) }. Cancel / backdrop close without
+  // current (a row), defaultFont, othersSels, faceValueOf(row) (optional: the face preview's value of a row, the fallback
+  // of a Reading option's value), fetchReadings(plugin, category, item, done) (optional: asks the phone for the current
+  // text of every reading of an item, done({instanceId: {property: text}}) -- at once or later, never when there is no
+  // answer), onDone(row) }. Cancel / backdrop close without
   // calling onDone. Returns { close, overlay }.
   function openWidgetDialog(doc: any, p: any): any {
     const cat = p.catalogue || null;
@@ -1363,6 +1361,59 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const rowsEl = overlay.querySelector('.wd-rows');
     const doneEl = overlay.querySelector('.wd-done');
 
+    // ---- the Reading dropdown's values: one request per item shown (the phone answers for all its instances and readings)
+    const readings: any = {};     // 'plugin|category|item' -> {instanceId: {property: text}}
+    const asked: any = {};
+    let ensuring = false;
+    function readingsKey(sel: any): string { return (sel.plugin || '') + '|' + sel.category + '|' + sel.item; }
+    function ensureReadings(): void {
+      if (row.id !== 'p' || !row.sel.plugin || typeof p.fetchReadings !== 'function' || !findItem(cat, row.sel.plugin, row.sel.category, row.sel.item)) { return; }
+      const key = readingsKey(row.sel);
+      if (asked[key]) { return; }
+      asked[key] = true;
+      ensuring = true;
+      try {
+        p.fetchReadings(row.sel.plugin, row.sel.category, row.sel.item, function(map: any): void {
+          if (!map || typeof map !== 'object') { return; }
+          readings[key] = map;
+          if (!ensuring && overlay.parentNode) { renderDetail(); }
+        });
+      } catch (e) { /* no live channel: names only */ }
+      ensuring = false;
+    }
+    // {property: text} for the shown instance (the chosen one, else the one at its position, else the first), the
+    // catalogue's last value standing in for the current reading when the phone gave none.
+    function readingValues(): any {
+      if (row.id !== 'p') { return null; }
+      const sel = row.sel;
+      const map = readings[readingsKey(sel)];
+      let vals: any = null;
+      if (map) {
+        const it = findItem(cat, sel.plugin, sel.category, sel.item);
+        const list = (it && Array.isArray(it.n)) ? it.n : [];
+        const keys = Object.keys(map);
+        let id = '';
+        if (sel.instanceId && map[sel.instanceId]) { id = sel.instanceId; }
+        else if (list.length) {
+          const at = (typeof sel.instanceIdx === 'number' && sel.instanceIdx > 0) ? sel.instanceIdx : 0;
+          const li = list[Math.min(at, list.length - 1)];
+          if (li && map[li.i]) { id = li.i; }
+        }
+        if (id === '' && keys.length) { id = keys[0]; }
+        if (id !== '' && map[id] && typeof map[id] === 'object') { vals = map[id]; }
+      }
+      if (!vals || typeof vals[sel.property] !== 'string') {
+        const last = lastValueText(row, cat, p.defaultFont, p.faceValueOf);
+        if (last !== '') {
+          const merged: any = {};
+          if (vals) { for (const k in vals) { if (Object.prototype.hasOwnProperty.call(vals, k)) { merged[k] = vals[k]; } } }
+          merged[sel.property] = last;
+          vals = merged;
+        }
+      }
+      return vals;
+    }
+
     function close(): void {
       if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); }
       unlock();
@@ -1385,7 +1436,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     function renderDetail(): void {
       if (!row.alarm) { alarmText = ''; }
       else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
-      const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries);
+      ensureReadings();
+      const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues());
       let html = '';
       let lastGroup = '';
       if (openDd !== '') {
@@ -1393,14 +1445,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         for (let i = 0; i < rows.length; i++) { if (rows[i].key === openDd && rows[i].kind === 'dropdown') { still = true; } }
         if (!still) { openDd = ''; }
       }
-      let nowAt = -1;   // the Now line sits under the Reading row (else the last row of the Reading group)
-      if (row.id === 'p' && typeof p.faceValueOf === 'function') {
-        for (let i = 0; i < rows.length; i++) {
-          if (rows[i].key === 'reading') { nowAt = i; break; }
-          if (rows[i].group === 'reading') { nowAt = i; }
-        }
-      }
-      if (nowAt === -1 && row.id === 'p' && typeof p.faceValueOf === 'function') { html += '<div class="wd-now"></div>'; }
       for (let i = 0; i < rows.length; i++) {
         if (rows[i].group !== lastGroup) {
           lastGroup = rows[i].group;
@@ -1446,7 +1490,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             '>' + esc(ch.label) + '</button>';
         }
         html += '</div></div>';
-        if (i === nowAt) { html += '<div class="wd-now"></div>'; }
       }
       rowsEl.innerHTML = html;
       if (openDd !== '') {
@@ -1465,8 +1508,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
       const incomplete = alarmInvalid(row);
       if (incomplete !== '' && !over) { note = incomplete; }
-      const nowEl = rowsEl.querySelector('.wd-now');
-      if (nowEl) { nowEl.innerHTML = nowHtml(row, cat, p.defaultFont, p.faceValueOf, p.iconPaths); }
       noteEl.textContent = note;
       noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' ? ' wd-note-bad' : '');
       if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
@@ -2578,6 +2619,34 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return -1;
   }
 
+  // The current text of every reading of a plugin item, for the dialog's Reading dropdown: asked of the phone app over the live
+  // channel (plugin_readings.ts answers { ok, readings: { instanceId: { property: text } } }), kept for the page session
+  // (shared by the three lists). Without Pebble.sendMessage, or when the phone gives nothing, `done` is never called.
+  function fetchReadings(plugin: string, category: string, item: string, done: (map: any) => void): void {
+    const w: any = (typeof window !== 'undefined') ? window : null;
+    if (!w) { return; }
+    const st: any = w.__aikaReadings || (w.__aikaReadings = { done: {}, wait: {} });
+    const key = plugin + '|' + category + '|' + item;
+    if (st.done[key]) { done(st.done[key]); return; }
+    if (st.wait[key]) { st.wait[key].push(done); return; }
+    const P: any = w.Pebble;
+    const it = findItem(getCatalogue(), plugin, category, item);
+    if (!P || typeof P.sendMessage !== 'function' || !it || !Array.isArray(it.s)) { return; }
+    const props: string[] = [];
+    for (let i = 0; i < it.s.length; i++) { props.push(it.s[i][0]); }
+    st.wait[key] = [done];
+    let pending: any;
+    try { pending = P.sendMessage('pkjs', { type: 'aikaReadings', plugin: plugin, category: category, item: item, properties: props }); }
+    catch (e) { delete st.wait[key]; return; }
+    Promise.resolve(pending).then(function(reply: any) {
+      const cbs = st.wait[key] || [];
+      delete st.wait[key];
+      if (!reply || reply.ok !== true || !reply.readings || typeof reply.readings !== 'object') { return; }
+      st.done[key] = reply.readings;
+      for (let i = 0; i < cbs.length; i++) { try { cbs[i](reply.readings); } catch (e) { /* the dialog is gone */ } }
+    }, function() { delete st.wait[key]; });
+  }
+
   // Open the picker dialog for slot idx (member mi of a rotating group; -1 = the slot itself).
   function openAt(idx: number, mi: number): void {
     if (!slots[idx]) { return; }
@@ -2601,7 +2670,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         o.defaultFont = cfgDefFont;
         return faceValue(r, new Date(), o, getCatalogue());
       },
-      iconPaths: faceIconPaths,
+      fetchReadings: fetchReadings,
       onDone: function(r: any) { applyRow(idx, mi, r); },
     });
   }
@@ -2898,7 +2967,6 @@ const widgetListComponent = {
     '.wd-note{display:none;margin:.2rem 0;font-size:.8rem;color:#f0c674}' +
     '.wd-note-on{display:block}' +
     '.wd-note-bad{color:#ff8a80}' +
-    '.wd-now{margin:.1rem 0 .25rem 3.9rem;color:#bbb;font-size:.72rem}' +
     '.wd-drow{display:flex;align-items:flex-start;margin:.15rem 0}' +
     '.wd-dlbl{flex:0 0 3.9rem;padding-top:.4rem;color:#bbb;font-size:.78rem}' +
     '.wd-chips{display:flex;flex-wrap:wrap;flex:1 1 0;min-width:0;max-width:100%}' +

@@ -75,7 +75,7 @@ test('withNameProperty adds name only to groups of a dynamic slot', () => {
 test('instanceName picks the instance like the value (instanceId, else first); missing -> ""', () => {
   assert.strictEqual(P.instanceName(env('Oulu'), 'gps'), 'Oulu');
   assert.strictEqual(P.instanceName(env('Oulu'), undefined), 'Oulu');
-  assert.strictEqual(P.instanceName(env('Oulu'), 'other'), '');
+  assert.strictEqual(P.instanceName(env('Oulu'), 'other'), 'Oulu', 'a gone instance: the one at its position (first)');
   assert.strictEqual(P.instanceName(env(), 'gps'), '');
   assert.strictEqual(P.instanceName(null, 'gps'), '');
 });

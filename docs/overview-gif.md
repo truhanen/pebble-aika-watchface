@@ -49,7 +49,7 @@ Every widget the GIF uses. The frames show subsets of it; only these widgets get
 | Row | Left | Centre | Right |
 |---|---|---|---|
 | 1 | Weather condition icon | ISO date (M Gothic) | Watch battery icon |
-| 2 | Temperature | Empty | Watch battery % (alarm) |
+| 2 | Temperature (unit shown) | Empty | Watch battery % (alarm) |
 | 3 | Temperature hi/lo (S Gothic) | Digital time (XL Bitham) | Phone battery % ("Phone" header) |
 | 4 | Rain hi/12 h (S Gothic, alarm) | | Empty |
 | 5 | Empty | | Empty |
@@ -157,7 +157,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature hi/lo, rain, sleep, steps, heart rate, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
+| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature, temperature hi/lo, rain, sleep, steps, heart rate, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
 | no-units2 | 0.5 s | 09:03:30 | (hold) |
 | units | 0.5 s | 09:04 | Units back (the hands stay Normal / Short for the rest of the GIF) |
 | units2 | 0.5 s | 09:04:30 | (hold) |
@@ -175,12 +175,14 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 ### 6. Colours (5 s)
 
+The clock moves on one minute in every colour frame.
+
 | Frame | Duration | Time | Time colour / background |
 |---|---|---|---|
 | color1 | 1 s | 09:08 | navy `0x000055` on light yellow `0xFFFFAA` |
-| color2 | 1 s | 09:08:30 | green `0x55FF55` on black |
-| color3 | 1 s | 09:09 | orange `0xFFAA00` on navy `0x000055` |
-| color4 | 2 s | 09:09:30 | white on dark red `0xAA0000` |
+| color2 | 1 s | 09:09 | green `0x55FF55` on black |
+| color3 | 1 s | 09:10 | orange `0xFFAA00` on navy `0x000055` |
+| color4 | 2 s | 09:11 | white on dark red `0xAA0000` |
 
 ## Stills
 
@@ -201,7 +203,7 @@ The widget names used above. In `scripts/gif_lists.js` tokens, for reference.
 |---|---|---|
 | Empty | `e`, `e/3` … | Empty slot; `/F` = the font of the widget that will replace it |
 | Weather condition icon | `cond` | Weather plugin, condition, icon only |
-| Temperature | `temp` | Weather plugin, temperature, value only |
+| Temperature | `temp` | Weather plugin, temperature, unit shown |
 | Temperature hi/lo | `hilo` (new) | Weather plugin, Reading 1 high, Reading 2 low, S Gothic, unit shown |
 | Rain hi/12 h | `rain` | Weather statistic: hi of the hourly precipitation rate over 12 h, S Gothic, unit shown |
 | Steps | `steps/3` | Native steps, S Gothic, icon |

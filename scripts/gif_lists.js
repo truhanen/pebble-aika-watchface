@@ -15,7 +15,7 @@
      iso dig          DATE ISO date (M Gothic) / digital time (XL Bitham)     wd   DATE weekday alone ("Thu")
      bt               Bluetooth icon, alarm: replaces the row above while it is off (the default row)
      btn              Bluetooth icon without the alarm (always in its own row)
-     cond temp        Weather condition icon / temperature
+     cond temp        Weather condition icon / temperature (unit shown)
      hilo             Weather location Reading 1 high, Reading 2 low (S Gothic, unit shown)
      rain             Weather statistic: hi of the rain rate over 12 h (S Gothic, unit shown)
      sleep steps hr   native Total sleep / Steps / Heart rate (use /3 for S Gothic)
@@ -53,7 +53,7 @@ const BASE = {
   bt: () => ({ id: 38, ident: 'icon', font: 31, alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }),
   btn: () => ({ id: 38, ident: 'iconly', font: 31 }),
   cond: () => weatherRow('condition', 'i', 'iconly'),
-  temp: () => weatherRow('temperature', 'n', 'none'),
+  temp: () => weatherRow('temperature', 'n', 'unit'),
   hilo: () => plug({ category: 'weather', item: 'location', property: 'high', shape: 'n', property2: 'low', shape2: 'n',
     label: 'WEATHER High/Low' }, 'unit', { font: 3 }),
   rain: () => plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',

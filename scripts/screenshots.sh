@@ -210,7 +210,7 @@ delay 50
 frame no-units
 delay 50
 hands 50 45 70 80 0
-pleft cond temp hilo:n rain:n+alarm e e sleep/3:n steps/3:n hr/3:n wd bt
+pleft cond temp:n hilo:n rain:n+alarm e e sleep/3:n steps/3:n hr/3:n wd bt
 pright batic bat:n+alarm phone:n e e eur:n cal stack
 frame no-units2
 delay 50
@@ -250,15 +250,19 @@ frame alarm3b
 delay 50
 
 frame color1
+clock 0908
 delay 100
 colors 0x000055 0xFFFFAA
 frame color2
+clock 0909
 delay 100
 colors 0x55FF55 0x000000
 frame color3
+clock 0910
 delay 100
 colors 0xFFAA00 0x000055
 frame color4
+clock 0911
 delay 200
 colors 0xFFFFFF 0xAA0000
 EOF

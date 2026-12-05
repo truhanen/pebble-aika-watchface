@@ -6,13 +6,12 @@ kinds, `scripts/gif_lists.js` / `scripts/gif_fixtures.py`) from it and re-render
 
 How to read it:
 
-- 2 fps by default. Every frame moves the watch clock on by 30 s, so one watch minute = one GIF second.
+- A step is one frame of 0.67 s that shows the next watch minute (09:01, 09:02, ...).
 - A column is listed **top to bottom**. Write widgets by their name in the [widget catalogue](#widget-catalogue);
   plain words are fine for something new ("weather high temperature, S Gothic"), Claude will map them.
 - A frame only lists what **changes**; everything else stays as in the previous frame.
 - The number of rows in each column never changes (left 11, centre 3, right 8). A widget appears by replacing
   an Empty that already has the widget's font, so nothing else on the face moves.
-- "Step" = two frames of 0.5 s (one watch minute): the change shows on the first frame, the second holds it.
 
 ## Setup (applies to every frame)
 
@@ -62,7 +61,7 @@ Every widget the GIF uses. The frames show subsets of it; only these widgets get
 
 ## Frames
 
-Time is the watch time shown on the frame. Total: 17 s.
+Time is the watch time shown on the frame. Total: 14.4 s.
 
 The face sketches are approximate (positions, not pixels). Every row is written out: `(Empty)` is an Empty in the
 column's default font, `(Empty S)` / `(Empty M)` / `(Empty XL)` an Empty in S Gothic / M Gothic / XL Bitham, holding the
@@ -97,18 +96,17 @@ The four corner widgets are on the face from the first frame.
 └────────────────────────────────────────────────────┘
 ```
 
-### 2. Pause (1 s)
+### 2. Pause (0.67 s)
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| pause1 | 0.5 s | 09:00 | Corner widgets, default hands (as the opening) |
-| pause2 | 0.5 s | 09:00:30 | (hold) |
+| pause | 0.67 s | 09:00 | Corner widgets, default hands (as the opening) |
 
-### 3. Widgets appear (2 s, 2 steps)
+### 3. Widgets appear (1.33 s, 2 steps)
 
 Each step fills Empties; the hands stay at the defaults (Extra bold / Default, minute hand runs off the screen).
 
-**Step 1: step1a / step1b (09:01)**
+**Step 1: step1 (09:01, 0.67 s)**
 
 - Appear: temperature, steps, weekday (in the calendar's old row), watch battery %, ISO date, digital time; the
   calendar moves from the bottom left to the right column, above the notification icon stack
@@ -132,7 +130,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 └────────────────────────────────────────────────────┘
 ```
 
-**Step 2: step2a / step2b (09:02)**
+**Step 2: step2 (09:02, 0.67 s)**
 
 - Appear: temperature lo/hi, rain, total sleep and heart rate (the health widgets rise from the bottom: steps, then sleep, then heart rate), phone battery, EUR/USD
 - Left / Centre / Right: the [final layout](#final-layout)
@@ -153,25 +151,20 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 └────────────────────────────────────────────────────┘
 ```
 
-### 4. Units and hand preset (2 s)
+### 4. Units and hand preset (1.33 s)
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature, temperature lo/hi, rain, heart rate, sleep, steps, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
-| no-units2 | 0.5 s | 09:03:30 | (hold) |
-| units | 0.5 s | 09:04 | Units back (the hands stay Normal / Short for the rest of the GIF) |
-| units2 | 0.5 s | 09:04:30 | (hold) |
+| no-units | 0.67 s | 09:03 | Units hidden (identifier None) on: temperature, temperature lo/hi, rain, heart rate, sleep, steps, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
+| units | 0.67 s | 09:04 | Units back (the hands stay Normal / Short for the rest of the GIF) |
 
-### 5. Alarms (3 s, 3 steps)
+### 5. Alarms (2 s, 3 steps)
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| alarm1a | 0.5 s | 09:05 | Watch and phone battery alarms on; watch battery drops to 8 %, phone battery to 15 %; Bluetooth disconnects → both battery % widgets highlighted, Bluetooth "Off" + rune replaces the weekday, highlighted |
-| alarm1b | 0.5 s | 09:05:30 | (hold) |
-| alarm2a | 0.5 s | 09:06 | Rain rate 1.4 mm/h 3 h ahead → rain widget highlighted, red border around the screen |
-| alarm2b | 0.5 s | 09:06:30 | (hold) |
-| alarm3a | 0.5 s | 09:07 | Bluetooth reconnects, watch battery back to 63 %, phone battery to 87 %, rain 0 → everything clears |
-| alarm3b | 0.5 s | 09:07:30 | (hold) |
+| alarm1 | 0.67 s | 09:05 | Watch and phone battery alarms on; watch battery drops to 8 %, phone battery to 15 %; Bluetooth disconnects → both battery % widgets highlighted, Bluetooth "Off" + rune replaces the weekday, highlighted |
+| alarm2 | 0.67 s | 09:06 | Rain rate 1.4 mm/h 3 h ahead → rain widget highlighted, red border around the screen |
+| alarm3 | 0.67 s | 09:07 | Bluetooth reconnects, watch battery back to 63 %, phone battery to 87 %, rain 0 → everything clears |
 
 ### 6. Colours (5 s)
 
@@ -190,9 +183,9 @@ Frames copied as the README / app store stills (`screenshots/readme/NN-<name>.pn
 
 | Still | From frame |
 |---|---|
-| 02-little-widgets | step1b |
+| 02-little-widgets | step1 |
 | 03-many-widgets | units |
-| 04-alarms | alarm2b |
+| 04-alarms | alarm2 |
 | 05-night | color3 |
 
 ## Widget catalogue

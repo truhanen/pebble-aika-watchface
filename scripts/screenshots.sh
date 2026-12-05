@@ -126,9 +126,9 @@ EOF
 # ---------------------------------------------------------------------------------
 # Overview GIF (2.0): a 1 s still of the bare face, then one "breath" (a round of bare-face minute frames,
 # see `breath` below, 3 s: with the 1 s still the opening is 4 s), then the hand width / length presets on the bare face, then one layout built up frame
-# by frame (independent of the scenes above) with the phone's plugin widgets, its alarms and a colour cycle, at 2 fps
-# (the last frame is held for 2 s). Every frame advances the fake clock (TestTime/TestSeconds) by GIF_TICK s, so one
-# watch minute is one GIF second. The `clock HHMM` line of a frame sets the clock to HH:MM:00 and restarts the
+# by frame (independent of the scenes above) with the phone's plugin widgets, its alarms and a colour cycle: one 0.67 s frame
+# per step, 1 s colour frames (the last held for 2 s). Every frame advances the fake clock (TestTime/TestSeconds) by GIF_TICK s;
+# the step and colour frames set their minute with `clock`. The `clock HHMM` line of a frame sets the clock to HH:MM:00 and restarts the
 # running clock from there; without it the clock runs on (it starts at 09:00:00). The first frame applies the defaults
 # above and the gifdefaults; later frames send only what they list; gifeach lines are re-sent in every frame.
 # `delay CS` is the frame delay in 1/100 s. `breath HHMM N CS` expands to N frames (the layout of the frame before), frame i showing
@@ -154,13 +154,13 @@ EOF
 #                                        no connection event in this emulator)
 # README / appstore stills: "<GIF frame name> <still name>", copied to
 # screenshots/readme/NN-<still name>.png, numbered from 02 in this order (01 is the GIF).
-STILLS="step1b little-widgets
+STILLS="step1 little-widgets
 units many-widgets
-alarm2b alarms
+alarm2 alarms
 color3 night"
 
-# A pause on the bare face (default hands) before the steps; each appearance step is one watch minute (two frames) and
-# the widgets appear on the minute boundaries too (the first frame of a step), a few per step.
+# A pause on the bare face (default hands) before the steps; each step (appearance, units, alarms) is one frame of 0.67 s that shows the
+# next watch minute (its own `clock`), a few widgets per appearance step.
 #
 # The alarms of the GIF (not defaults; Signal 1 only, never clearing; gif_lists.js `+alarm`): Phone battery < 20 % = Show +
 # Highlight (the watch battery % likewise at < 10 %), rain > 0 = Show + Highlight + Border. Bluetooth is the default row (Replaces above, Show + Highlight). Steps:
@@ -184,70 +184,58 @@ pright batic e e e e e/3 e/3 stack
 pcenter e/5 e e/7
 breath 0800 60 300
 
-frame pause1
-delay 50
+frame pause
+delay 67
 clock 0900
-frame pause2
-delay 50
-
-frame step1a
-delay 50
+frame step1
+delay 67
+clock 0901
 pleft cond temp e/3 e/3 e e e/3 e/3 steps/3 wd bt
 pright batic bat+alarm e e e e/3 cal stack
 pcenter iso e dig
 
-frame step1b
-delay 50
-
-frame step2a
-delay 50
+frame step2
+delay 67
+clock 0902
 pleft cond temp hilo rain+alarm e e hr/3 sleep/3 steps/3 wd bt
 pright batic bat+alarm phone e e eur cal stack
 
-frame step2b
-delay 50
-
 frame no-units
-delay 50
+delay 67
+clock 0903
 hands 50 45 70 80 0
 pleft cond temp:n hilo:n rain:n+alarm e e hr/3:n sleep/3:n steps/3:n wd bt
 pright batic bat:n+alarm phone:n e e eur:n cal stack
-frame no-units2
-delay 50
 
 frame units
-delay 50
+delay 67
+clock 0904
 pleft cond temp hilo rain+alarm e e hr/3 sleep/3 steps/3 wd bt
 pright batic bat+alarm phone e e eur cal stack
-frame units2
-delay 50
 
-frame alarm1a
-delay 50
+frame alarm1
+delay 67
+clock 0905
 pright batic bat+alarm phone+alarm e e eur cal stack
 battery 8
 phonebattery 15
 bt 0
 poll
-frame alarm1b
-delay 50
 
-frame alarm2a
-delay 50
+frame alarm2
+delay 67
+clock 0906
 rainrate 1.4
 poll
-frame alarm2b
-delay 50
 
-frame alarm3a
-delay 50
+frame alarm3
+delay 67
+clock 0907
 bt 1
 battery 63
 phonebattery 87
 rainrate 0
 poll
-frame alarm3b
-delay 50
 
 frame color1
 clock 0908
@@ -275,7 +263,7 @@ cd "$ROOT"
 OUT="$ROOT/screenshots/readme"
 EMU="$ROOT/scripts/emu.sh"
 SHOTS="$ROOT/screenshots/test"
-GIF_TICK=30   # fake-clock seconds per overview frame (2 fps: one watch minute per GIF second)
+GIF_TICK=30   # fake-clock seconds per overview frame (the step frames set their own minute with `clock`)
 
 want_gif=1
 keep=0

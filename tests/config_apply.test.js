@@ -152,11 +152,12 @@ test('ready after a 1.x upgrade: the migrated lists are pushed to the watch at o
 });
 
 test('ready on a fresh install or an up-to-date config sends nothing', () => {
-  // a fresh install: the default lists (with the Bluetooth alarm row) go to the watch once, then nothing
+  // a fresh install: the default lists (with the Bluetooth and battery alarm rows) go to the watch once, then nothing
   const fresh = loadIndex({});
   fresh.handlers.ready({ ready: true });
   assert.strictEqual(fresh.sent.length, 1);
-  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 8, (2 << 5) | 8 | 0x14, 0, 0, 0, 0, 0, 0x10, 0]);
+  assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 8, (2 << 5) | 8 | 0x14, 0, 0, 0, 0, 0, 0x10, 0,
+    2, 1, 8, 0x10, 0x27, 0, 0, 0, 0, 0, 2, 2, 8, 0x20, 0x4E, 0, 0, 0, 0, 0]);   // + battery < 10, phone battery < 20
   // the default headers ride along: the calendar row (left list slot 7) 'Event', phone battery (right list slot 2) 'Phone'
   const hb = fresh.sent[0].msg.WidgetHeaders;
   assert.deepStrictEqual(hb, [1, 7, 0, 5].concat(Array.from('Event', (c) => c.charCodeAt(0)), [2, 2, 0, 5], Array.from('Phone', (c) => c.charCodeAt(0))));

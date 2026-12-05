@@ -24,18 +24,41 @@ test('the Clay default lists are defaultWidgetLists()', () => {
 test('the default alarms: the watch record (alarms.c) = the phone payload of the default lists', () => {
   const d = defaultWidgetLists();
   // the plugin rows (ids 144 / 145 after the slot allocation) are what the payload indexes
-  const withIds = d.left.map((e, i) => (e.id === 'p' ? { id: 144 + i, ident: e.ident, font: 31 } : e));
-  const payload = widgetAlarmsToPayload([d.center, withIds, d.right]);
-  assert.strictEqual(payload.length, 10);
+  const withIds = d.left.map((e, i) => (e.id === 'p' ? { id: 144 + i, ident: e.ident, font: 31, alarm: e.alarm } : e));
+  // right list: the phone battery is slot 3 (id 147), the notification stack slot 4 (id 148)
+  const rightIds = d.right.map((e) => (e.id === 'p' ? { id: e.sel.property === 'battery_level' ? 147 : 148, ident: e.ident, font: 31, alarm: e.alarm } : e));
+  const payload = widgetAlarmsToPayload([d.center, withIds, rightIds]);
+  assert.strictEqual(payload.length, 30);
   const c = C('alarms.c');
   assert.ok(/DEFAULT_ALARM_LEFT_SLOT 8/.test(c));
-  assert.ok(/ALARM_LIST_LEFT, DEFAULT_ALARM_LEFT_SLOT, \(ALARM_OP_EQ << 5\) \| ALARM_PLACE_REPLACE \| ALARM_SIG_HIGHLIGHT, 0, 0, 0, 0, 0, 0x10, 0/.test(c));
-  assert.deepStrictEqual(payload, [1, 8, (2 << 5) | 0x08 | 0x14, 0, 0, 0, 0, 0, 0x10, 0]);   // left list, slot 8, = Off, Replace above, Highlight + Show, never clears
+  assert.ok(/DEFAULT_ALARM_COUNT 3/.test(c));
+  // the C records, evaluated: the ALARM_* names resolved to their numbers
+  const names = { ALARM_LIST_LEFT: 1, ALARM_LIST_RIGHT: 2, DEFAULT_ALARM_LEFT_SLOT: 8, ALARM_OP_LT: 0, ALARM_OP_EQ: 2,
+    ALARM_PLACE_REPLACE: 0x14, ALARM_SIG_HIGHLIGHT: 0x08 };
+  const body = c.slice(c.indexOf('DEFAULT_ALARMS['), c.indexOf('};', c.indexOf('DEFAULT_ALARMS[')))
+    .split('{')[1].replace(/\/\/[^\n]*/g, '');
+  const fromC = body.split(',').map((t) => t.trim()).filter((t) => t).map((t) =>
+    // eslint-disable-next-line no-new-func
+    Function(...Object.keys(names), 'return (' + t + ');')(...Object.values(names)));
+  assert.deepStrictEqual(fromC, payload);
+  assert.deepStrictEqual(payload, [
+    1, 8, (2 << 5) | 0x08 | 0x14, 0, 0, 0, 0, 0, 0x10, 0,   // left list, slot 8: = Off, Replace above, Highlight + Show, never clears
+    2, 1, 0x08, 0x10, 0x27, 0, 0, 0, 0, 0,                   // right slot 1: watch battery < 10 % (10000 milli), Highlight only, Always
+    2, 2, 0x08, 0x20, 0x4E, 0, 0, 0, 0, 0]);                 // right slot 2: phone battery < 20 % (20000 milli), Highlight only, Always
 });
 
 test('the default Bluetooth alarm: = Off, Replaces above, Signal 1 Show + Highlight, no Signal 2', () => {
   const bt = defaultWidgetLists().left[8];
   assert.deepStrictEqual(bt.alarm, { op: 'eq', value: 0, place: 'replace', show: true, highlight: true });
+});
+
+test('the default battery alarms: watch % < 10 and phone % < 20, Highlight only, Always, never clears', () => {
+  const d = defaultWidgetLists();
+  assert.deepStrictEqual(d.right[1].alarm, { op: 'lt', value: 10, highlight: true });
+  assert.deepStrictEqual(d.right[2].alarm, { op: 'lt', value: 20, highlight: true });
+  assert.strictEqual(d.right[1].id, 2);
+  assert.strictEqual(d.right[2].id, 'p');
+  assert.strictEqual(d.right[0].alarm, undefined);
 });
 
 test('the default left list ends with Bluetooth value + icon, like settings.c LEFT[]', () => {

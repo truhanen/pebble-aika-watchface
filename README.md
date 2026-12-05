@@ -25,7 +25,7 @@ A readable analog watchface for the Pebble Time 2.
 
 Widget categories: time, date, health, sleep, battery, Bluetooth, and whatever the phone's plugins offer: weather, calendar, ... Aika serves no data of its own. (A battery-life estimate, "days left", can come from a phone plugin; the 1.x built-in one is gone and its widget rows become Empty.) The 1.x electricity, crypto and currency widgets became Empty slots.
 
-Other settings: colors, night mode, per-widget alarms (battery, Bluetooth, steps, any plugin number, ...), rotating widget groups, languages and periodic vibrations.
+Other settings: colors, night mode, per-widget alarms (battery, Bluetooth, steps, any plugin number, ...), rotating widget groups, languages and periodic vibrations. A fresh install highlights the watch battery below 10 % and the phone battery below 20 %, and the Bluetooth rune while it is off.
 
 ## Install
 

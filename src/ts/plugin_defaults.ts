@@ -7,7 +7,7 @@
      - the watch's default lists in src/c/settings.c (widget ids 144 + n = plugin slot n).
    The headers (phone battery: Category, calendar: Instance) and their live texts are delivered by the phone: a
    fresh install has no saved lists, so migrateStoredConfig at the first 'ready' pushes these default lists with
-   the WidgetHeaders (the same path as a config save). The watch keeps the default alarm (src/c/alarms.c). */
+   the WidgetHeaders (the same path as a config save). The watch keeps the default alarms (src/c/alarms.c). */
 
 // The phone app's built-in Weather plugin.
 export const WEATHER_PLUGIN_UUID = '00000000-0000-0000-0001-000000000002';
@@ -44,8 +44,7 @@ export function defaultPluginSelections(): any[] {
 
 // The default widget lists of a fresh install (Clay defaults, config_clay.ts), with the alarm row that
 // replaces the old always-on Bluetooth disconnect icon: Bluetooth shows only while it is off, highlighted.
-// The battery has no alarm row: the default right edge already places a battery widget, which the old
-// auto-battery fallback respected too.
+// The two batteries carry a highlight-only alarm each (watch battery < 10 %, phone battery < 20 %).
 // The watch default is src/c/settings.c + the default alarms in src/c/alarms.c (tests/alarm_defaults.test.js).
 export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[] } {
   const empty = () => ({ id: 0, ident: 'icon', font: 31 });
@@ -59,9 +58,9 @@ export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[]
       // Bluetooth replaces the calendar row above while it is off; Signal 1 Show + Highlight, never clears
       { id: 38, ident: 'icon', font: 31,
         alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }],
-    right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31 },
+    right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31, alarm: { op: 'lt', value: 10, highlight: true } },
       pluginRow(PHONE_PLUGIN_UUID, 'phone', 'phone_state', 'battery_level', 'n', 'unit',
-        { header: { parts: ['cat'], font: 0 } }),
+        { header: { parts: ['cat'], font: 0 }, alarm: { op: 'lt', value: 20, highlight: true } }),
       empty(), empty(), empty(), empty(),
       pluginRow(NOTIFICATIONS_PLUGIN_UUID, 'notifications', 'notification', '#stack:app_icon', 'i', 'iconly')],
   };

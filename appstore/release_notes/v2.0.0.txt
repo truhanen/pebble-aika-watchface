@@ -1,0 +1,11 @@
+- Plugin widgets everywhere: one widget picker lists the built-in widgets and every reading of your phone's Pebble plugins. Numbers, texts, times and dates, On/Off, icons and full-colour images, a second reading (e.g. low/high), number formats, the instance to follow, and statistics over forecast series (hi, lo, average, sum or the Nth value over the next hours or days).
+- Notification icon stack: the app icons of all your notifications in one overlapping row.
+- Headers: an optional line above a widget, e.g. "Phone" or the event name above its start time.
+- Alarms: any widget with a number can raise an alarm (battery, steps, Bluetooth, rain coming, a price limit, ...). Signals: highlight, border around the screen, vibration, show the widget; two signal sets with their own "clear after" times. A widget can stay hidden or blank until its alarm, or take the place of the widget above it.
+- New default layout: weather, calendar, watch and phone battery, notifications, and Bluetooth "Off" while the phone is away. The watch battery below 10 % and the phone battery below 20 % are highlighted.
+- Face preview on the settings page: tap a widget to edit, move or remove it. Settings apply to the watch instantly on the new Pebble app.
+- Hand width and length presets and sliders.
+- More date formats, including US ones, and calendar dates for all-day and later events.
+- Each plugin widget refreshes on its own schedule.
+- Weather now comes from the phone's Weather plugin; 1.x weather widgets convert automatically.
+- Removed: Tuya lights, the built-in electricity, crypto and currency sources (now separate plugins), the battery days-left estimate and the leading-zero setting. Their widgets become Empty.

@@ -1,0 +1,6 @@
+- Plugins: show numeric values or icons from your phone's Pebble plugins in widgets.
+- New display button: V◉, VU, V or ◉, so it's clear what each widget shows.
+- Icon-only mode: any widget with an icon can show just the icon.
+- Merged widgets: weather temperature and condition icon are one widget, and the battery icon is part of battery percentage. Existing layouts convert automatically.
+- Permissions: Location and Internet are now declared.
+- Config page: layout and text fixes in Widgets and Tuya sections.

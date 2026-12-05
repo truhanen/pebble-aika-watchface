@@ -127,7 +127,7 @@ EOF
 # Overview GIF (2.0): a 1 s still of the bare face, then one "breath" (a round of bare-face minute frames,
 # see `breath` below, 3 s: with the 1 s still the opening is 4 s), then the hand width / length presets on the bare face, then one layout built up frame
 # by frame (independent of the scenes above) with the phone's plugin widgets, its alarms and a colour cycle: one 0.67 s frame
-# per step, 1 s colour frames (the last held for 2 s). Every frame advances the fake clock (TestTime/TestSeconds) by GIF_TICK s;
+# per step and colour frame (the last held for 2 s). Every frame advances the fake clock (TestTime/TestSeconds) by GIF_TICK s;
 # the step and colour frames set their minute with `clock`. The `clock HHMM` line of a frame sets the clock to HH:MM:00 and restarts the
 # running clock from there; without it the clock runs on (it starts at 09:00:00). The first frame applies the defaults
 # above and the gifdefaults; later frames send only what they list; gifeach lines are re-sent in every frame.
@@ -154,7 +154,7 @@ EOF
 #                                        no connection event in this emulator)
 # README / appstore stills: "<GIF frame name> <still name>", copied to
 # screenshots/readme/NN-<still name>.png, numbered from 02 in this order (01 is the GIF).
-STILLS="step1 little-widgets
+STILLS="pause little-widgets
 units many-widgets
 alarm2 alarms
 color3 night"
@@ -239,15 +239,15 @@ poll
 
 frame color1
 clock 0908
-delay 100
+delay 67
 colors 0x000055 0xFFFFAA
 frame color2
 clock 0909
-delay 100
+delay 67
 colors 0x55FF55 0x000000
 frame color3
 clock 0910
-delay 100
+delay 67
 colors 0xFFAA00 0x000055
 frame color4
 clock 0911

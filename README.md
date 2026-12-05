@@ -2,11 +2,11 @@
 
 A readable analog watchface for the Pebble Time 2.
 
-<p><img src="screenshots/readme/01-overview@2x.gif" width="200" alt="Aika watchface: hand width and length presets, widgets from the phone (weather, rain, calendar, battery, notifications), alarms and colour themes"></p>
+<p><img src="screenshots/readme/01-overview@2x.gif" width="200" alt="Aika watchface: widgets from the phone (weather, rain, calendar, battery, notifications), units on and off, a hand preset, alarms and colour themes"></p>
 
 <table>
   <tr>
-    <td align="center"><img src="screenshots/readme/02-little-widgets.png" width="150" alt="A few widgets"><br>A few widgets</td>
+    <td align="center"><img src="screenshots/readme/02-little-widgets.png" width="150" alt="A few widgets: the weather condition, battery, calendar and notification icons in the corners"><br>A few widgets</td>
     <td align="center"><img src="screenshots/readme/03-many-widgets.png" width="150" alt="Many widgets: weather, rain, battery, calendar and a notification icon stack"><br>Many widgets</td>
     <td align="center"><img src="screenshots/readme/04-alarms.png" width="150" alt="Alarms: the watch and phone battery, the rain forecast and Bluetooth off highlighted"><br>Alarms (battery, rain)</td>
     <td align="center"><img src="screenshots/readme/05-night.png" width="150" alt="Night colours"><br>Night colours</td>
@@ -20,6 +20,7 @@ A readable analog watchface for the Pebble Time 2.
 - **Units instead of ambiguous icons:** a widget can show its measurement unit (°C, %, mm/h, c/kWh, …), its icon, or nothing.
 - **Weather comes from the phone's Weather plugin:** Aika fetches no weather itself. Pick a *WEATHER Weather: location* entry in the widget picker (temperature, high, low, UV index, the condition icon, ...). A temperature can carry the condition icon beside it, and any value reading (number, text, time, On/Off) can show a second one beside it (*Reading 2*, e.g. low/high shown as `3/8`; a second reading with several value shapes has its own *Shape* row). Weather widgets saved by version 1.x (current weather, forecast, UV index, the weather icon, max rain 12 h) are migrated to the plugin automatically; the other max-rain windows (1 to 9 h) are dropped.
 - **Units and icons are drawn under the hands.** You see them most of the time; the hands come first.
+- **Colours are not used for graphics**, but for information and contrast.
 - **A "breathing" clock centre** (on by default): the centre moves up and down with the minute hand's direction. This reduces the distortion from the minute hand's changing length and makes the face feel closer to a square than the rectangular screen really is.
 - **Fully customizable widgets:** fonts, sizes, positions, icons and units, in three columns (left edge, right edge, centre).
 

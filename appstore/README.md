@@ -11,6 +11,7 @@ ready to upload. **Watchface** listing (lighter asset set than a watchapp).
 | `description.txt` | Listing description (EN) |
 | `source_url.txt` | Source code URL |
 | `support_email.txt` | Support email |
+| `release_notes/vN.N.N.txt` | Release notes of each version (the listing's "Version information"; 1.0.0 and 1.1.0 copied from the listing) |
 
 Watchfaces need no category, but **do** take a large/small icon on the rePebble
 appstore (the listing looks bare without one).

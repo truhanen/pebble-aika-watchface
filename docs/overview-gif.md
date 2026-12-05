@@ -24,7 +24,7 @@ How to read it:
 | Steps / heart rate | 2 870 (shown as "2.8k") / 64 bpm, a typical morning |
 | Sleep | 7 h 24 min total (shown as "7.4" h), 1 h 36 min restful |
 | Phone battery | 87 % |
-| Weather | Helsinki, partly cloudy, 18 °C, low 9 °C / high 17 °C; rain rate series dry (0 mm/h) |
+| Weather | Helsinki, partly cloudy, 14 °C, low 9 °C / high 17 °C; rain rate series dry (0 mm/h) |
 | Calendar | "Design review" 10:30–11:30 (Work), "Lunch with Sam" 12:30–13:30 (Personal) |
 | Notifications | Beeper ("Alex: Are we still on for 6?"), Gmail ("Build passed") with the real app icons |
 | EUR/USD | 1.0432 (Currency Rates plugin, cache seeded) |
@@ -61,7 +61,7 @@ Every widget the GIF uses. The frames show subsets of it; only these widgets get
 
 ## Frames
 
-Time is the watch time shown on the frame. Total: 14.4 s.
+Time is the watch time shown on the frame. Total: 13.4 s.
 
 The face sketches are approximate (positions, not pixels). Every row is written out: `(Empty)` is an Empty in the
 column's default font, `(Empty S)` / `(Empty M)` / `(Empty XL)` an Empty in S Gothic / M Gothic / XL Bitham, holding the
@@ -117,7 +117,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 ```
 ┌────────────────────────────────────────────────────┐
 │ [cloud]             2026-01-15              [batt] │
-│ 18°C                                          63 % │
+│ 14°C                                          63 % │
 │ (Empty S)                                  (Empty) │
 │ (Empty S)                                          │
 │ (Empty)                                    (Empty) │
@@ -138,7 +138,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 ```
 ┌────────────────────────────────────────────────────┐
 │ [cloud]             2026-01-15              [batt] │
-│ 18°C                                          63 % │
+│ 14°C                                          63 % │
 │ 9/17°C                                       Phone │
 │ 0 mm/h hi/12h                                 87 % │
 │ (Empty)                                    (Empty) │
@@ -166,15 +166,15 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 | alarm2 | 0.67 s | 09:06 | Rain rate 1.4 mm/h 3 h ahead → rain widget highlighted, red border around the screen |
 | alarm3 | 0.67 s | 09:07 | Bluetooth reconnects, watch battery back to 63 %, phone battery to 87 %, rain 0 → everything clears |
 
-### 6. Colours (5 s)
+### 6. Colours (4 s)
 
 The clock moves on one minute in every colour frame.
 
 | Frame | Duration | Time | Time colour / background |
 |---|---|---|---|
-| color1 | 1 s | 09:08 | navy `0x000055` on light yellow `0xFFFFAA` |
-| color2 | 1 s | 09:09 | green `0x55FF55` on black |
-| color3 | 1 s | 09:10 | orange `0xFFAA00` on navy `0x000055` |
+| color1 | 0.67 s | 09:08 | navy `0x000055` on light yellow `0xFFFFAA` |
+| color2 | 0.67 s | 09:09 | green `0x55FF55` on black |
+| color3 | 0.67 s | 09:10 | orange `0xFFAA00` on navy `0x000055` |
 | color4 | 2 s | 09:11 | white on dark red `0xAA0000` |
 
 ## Stills
@@ -183,7 +183,7 @@ Frames copied as the README / app store stills (`screenshots/readme/NN-<name>.pn
 
 | Still | From frame |
 |---|---|
-| 02-little-widgets | step1 |
+| 02-little-widgets | pause (the corner widgets alone) |
 | 03-many-widgets | units |
 | 04-alarms | alarm2 |
 | 05-night | color3 |

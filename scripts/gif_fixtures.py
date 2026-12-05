@@ -151,7 +151,7 @@ def fixtures(phone_battery, rain=0.0):
     values[3] = rain
     rain_series = {'series': {'start': int(datetime.datetime.now().timestamp()) - 1800, 'stepSec': 3600,
                               'numericValue': {'values': values, 'unit': 'mm/h'}}}
-    temp = {'shortText': {'text': '18°C'}, 'longText': {'text': '18°C'}, 'numericValue': numeric(18, '°C')}
+    temp = {'shortText': {'text': '14°C'}, 'longText': {'text': '14°C'}, 'numericValue': numeric(14, '°C')}
     return {
         'weather/location': [{'instanceId': 'home', 'properties': {
             'name': short('Helsinki'), 'temperature': temp, 'condition': condition,

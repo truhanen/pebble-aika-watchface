@@ -143,7 +143,7 @@ def fixtures(phone_battery, rain=0.0):
     at = lambda h, m: day.replace(hour=h, minute=m)
     one_h = datetime.timedelta(hours=1)
     glyph = partly_cloudy()
-    condition = {'shortText': {'text': 'Partly cloudy'}, 'longText': {'text': 'Partly cloudy, high of 22°C.'},
+    condition = {'shortText': {'text': 'Partly cloudy'}, 'longText': {'text': 'Partly cloudy, high of 17°C.'},
                  'icon': glyph, 'image': {'placeholder': 'disc', 'color': '#FFAA00', 'glyph': 'cloud'}}
     # the hourly precipitation rate (mm/h) of the next hours, a series the "STAT hi rain 12 h" widget reads: dry, or a
     # shower 3 h ahead (the step containing now counts, so the series starts half an hour ago)
@@ -155,9 +155,9 @@ def fixtures(phone_battery, rain=0.0):
     return {
         'weather/location': [{'instanceId': 'home', 'properties': {
             'name': short('Helsinki'), 'temperature': temp, 'condition': condition,
-            'high': {'shortText': {'text': '22\u00b0C'}, 'longText': {'text': '22\u00b0C'}, 'numericValue': numeric(22, '\u00b0C')},
+            'high': {'shortText': {'text': '17\u00b0C'}, 'longText': {'text': '17\u00b0C'}, 'numericValue': numeric(17, '\u00b0C')},
             'hourly_precipitation_amount': rain_series,
-            'low': {'shortText': {'text': '11\u00b0C'}, 'longText': {'text': '11\u00b0C'}, 'numericValue': numeric(11, '\u00b0C')},
+            'low': {'shortText': {'text': '9\u00b0C'}, 'longText': {'text': '9\u00b0C'}, 'numericValue': numeric(9, '\u00b0C')},
             'condition_code': {'longText': {'text': 'partly_cloudy'}}}}],
         'phone/phone_state': [{'instanceId': 'phone', 'properties': {
             'battery_level': {'numericValue': numeric(phone_battery, '%', 0, 100),

@@ -25,7 +25,7 @@ How to read it:
 | Steps / heart rate | 2 870 (shown as "2.8k") / 64 bpm, a typical morning |
 | Sleep | 7 h 24 min total (shown as "7.4" h), 1 h 36 min restful |
 | Phone battery | 87 % |
-| Weather | Helsinki, partly cloudy, 18 °C; rain rate series dry (0 mm/h) |
+| Weather | Helsinki, partly cloudy, 18 °C, low 9 °C / high 17 °C; rain rate series dry (0 mm/h) |
 | Calendar | "Design review" 10:30–11:30 (Work), "Lunch with Sam" 12:30–13:30 (Personal) |
 | Notifications | Beeper ("Alex: Are we still on for 6?"), Gmail ("Build passed") with the real app icons |
 | EUR/USD | 1.0432 (Currency Rates plugin, cache seeded) |
@@ -50,7 +50,7 @@ Every widget the GIF uses. The frames show subsets of it; only these widgets get
 |---|---|---|---|
 | 1 | Weather condition icon (2XL Leco 36) | ISO date (M Gothic) | Watch battery icon (2XL Leco 36) |
 | 2 | Temperature (unit shown) | Empty | Watch battery % (alarm) |
-| 3 | Temperature hi/lo (S Gothic) | Digital time (XL Bitham) | Phone battery % ("Phone" header) |
+| 3 | Temperature lo/hi (S Gothic) | Digital time (XL Bitham) | Phone battery % ("Phone" header) |
 | 4 | Rain hi/12 h (S Gothic, alarm) | | Empty |
 | 5 | Empty | | Empty |
 | 6 | Empty | | EUR/USD (S Gothic) |
@@ -110,9 +110,9 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 **Step 1: step1a / step1b (09:01)**
 
-- Appear: temperature, steps, heart rate, weekday (in the calendar's old row), watch battery %, ISO date, digital time; the
+- Appear: temperature, steps, weekday (in the calendar's old row), watch battery %, ISO date, digital time; the
   calendar moves from the bottom left to the right column, above the notification icon stack
-- Left: Weather condition icon, Temperature, Empty S, Empty S, Empty, Empty, Heart rate, Empty S, Steps, Weekday, Bluetooth
+- Left: Weather condition icon, Temperature, Empty S, Empty S, Empty, Empty, Empty S, Empty S, Steps, Weekday, Bluetooth
 - Centre: ISO date, Empty, Digital time
 - Right: Watch battery icon, Watch battery %, Empty ×3, Empty S, Calendar starts at, Notification icon stack
 
@@ -124,7 +124,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 │ (Empty S)                                          │
 │ (Empty)                                    (Empty) │
 │ (Empty)              (Empty)               (Empty) │
-│ [heart] 64                               (Empty S) │
+│ (Empty S)                                (Empty S) │
 │ (Empty S)                            Design review │
 │ [steps] 2.8k                                 10:30 │
 │ Thu                   09:01         [Beeper/Gmail] │
@@ -134,14 +134,14 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 **Step 2: step2a / step2b (09:02)**
 
-- Appear: temperature hi/lo, rain, total sleep (between heart rate and steps), phone battery, EUR/USD
+- Appear: temperature lo/hi, rain, total sleep and heart rate (the health widgets rise from the bottom: steps, then sleep, then heart rate), phone battery, EUR/USD
 - Left / Centre / Right: the [final layout](#final-layout)
 
 ```
 ┌────────────────────────────────────────────────────┐
 │ [cloud]             2026-01-15              [batt] │
 │ 18°C                                          63 % │
-│ 22° / 11°C                                   Phone │
+│ 9/17°C                                       Phone │
 │ 0 mm/h hi/12h                                 87 % │
 │ (Empty)                                    (Empty) │
 │ (Empty)              (Empty)               (Empty) │
@@ -157,7 +157,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature, temperature hi/lo, rain, heart rate, sleep, steps, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
+| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature, temperature lo/hi, rain, heart rate, sleep, steps, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
 | no-units2 | 0.5 s | 09:03:30 | (hold) |
 | units | 0.5 s | 09:04 | Units back (the hands stay Normal / Short for the rest of the GIF) |
 | units2 | 0.5 s | 09:04:30 | (hold) |
@@ -204,7 +204,7 @@ The widget names used above. In `scripts/gif_lists.js` tokens, for reference.
 | Empty | `e`, `e/3` … | Empty slot; `/F` = the font of the widget that will replace it |
 | Weather condition icon | `cond` | Weather plugin, condition, icon only, 2XL Leco 36 (the default) |
 | Temperature | `temp` | Weather plugin, temperature, unit shown |
-| Temperature hi/lo | `hilo` (new) | Weather plugin, Reading 1 high, Reading 2 low, S Gothic, unit shown |
+| Temperature lo/hi | `hilo` (new) | Weather plugin, Reading 1 low, Reading 2 high, S Gothic, unit shown |
 | Rain hi/12 h | `rain` | Weather statistic: hi of the hourly precipitation rate over 12 h, S Gothic, unit shown |
 | Steps | `steps/3` | Native steps, S Gothic, icon |
 | Total sleep | `sleep/3` (new) | Native total sleep hours, S Gothic, icon |

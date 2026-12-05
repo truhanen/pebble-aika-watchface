@@ -192,7 +192,7 @@ delay 50
 
 frame step1a
 delay 50
-pleft cond temp e/3 e/3 e e hr/3 e/3 steps/3 wd bt
+pleft cond temp e/3 e/3 e e e/3 e/3 steps/3 wd bt
 pright batic bat+alarm e e e e/3 cal stack
 pcenter iso e dig
 

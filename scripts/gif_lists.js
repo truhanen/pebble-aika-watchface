@@ -16,7 +16,7 @@
      bt               Bluetooth icon, alarm: replaces the row above while it is off (the default row)
      btn              Bluetooth icon without the alarm (always in its own row)
      cond temp        Weather condition icon / temperature (unit shown)
-     hilo             Weather location Reading 1 high, Reading 2 low (S Gothic, unit shown)
+     hilo             Weather location Reading 1 low, Reading 2 high (S Gothic, unit shown)
      rain             Weather statistic: hi of the rain rate over 12 h (S Gothic, unit shown)
      sleep steps hr   native Total sleep / Steps / Heart rate (use /3 for S Gothic)
      cal              Calendar Starts at of the first event (header = its name; S Gothic)
@@ -54,8 +54,8 @@ const BASE = {
   btn: () => ({ id: 38, ident: 'iconly', font: 31 }),
   cond: () => Object.assign(weatherRow('condition', 'i', 'iconly'), { font: 12 }),   // 2XL Leco 36, as the default
   temp: () => weatherRow('temperature', 'n', 'unit'),
-  hilo: () => plug({ category: 'weather', item: 'location', property: 'high', shape: 'n', property2: 'low', shape2: 'n',
-    label: 'WEATHER High/Low' }, 'unit', { font: 3 }),
+  hilo: () => plug({ category: 'weather', item: 'location', property: 'low', shape: 'n', property2: 'high', shape2: 'n',
+    label: 'WEATHER Low/High' }, 'unit', { font: 3 }),
   rain: () => plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
     stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, 'unit', { font: 3 }),
   sleep: () => ({ id: 9, ident: 'icon', font: 31 }),

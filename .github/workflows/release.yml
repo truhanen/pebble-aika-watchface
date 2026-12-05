@@ -36,11 +36,12 @@ jobs:
       - name: Install npm deps
         run: npm ci
 
-      - name: Run tests
-        run: make test
-
+      # the build compiles src/ts to src/pkjs, which the tests load
       - name: Build Pebble app
         run: make build
+
+      - name: Run tests
+        run: make test
 
       - name: Upload release artifact
         run: gh release create ${{ github.ref_name }} build/*.pbw --title ${{ github.ref_name }} --notes "See commit messages for details."

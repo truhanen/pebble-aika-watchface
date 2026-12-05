@@ -167,18 +167,19 @@ color3 night"
 # phone battery 15 % and Bluetooth off, then the rain rises (the border shows), then everything clears.
 GIFFRAMES=$(cat <<'EOF'
 gifdefaults
-fullleft cond temp hilo rain+alarm e e e steps/3 hr/3 wd bt
+fullleft cond temp hilo rain+alarm e e sleep/3 steps/3 hr/3 wd bt
 fullright batic bat+alarm phone e e eur cal stack
 fullcenter iso e dig
 steps 2870
 hr 64
+sleep 444 96
 int SettingHourWidthPct=100 SettingMinuteWidthPct=100 SettingHourLengthPct=100 SettingMinuteLengthPct=100 SettingMinuteOffscreen=1
 gifeach
 rain 0 0 0 0 40
 frame still
 delay 100
 clock 0800
-pleft cond e e/3 e/3 e e e e/3 e/3 cal bt
+pleft cond e e/3 e/3 e e e/3 e/3 e/3 cal bt
 pright batic e e e e e/3 e/3 stack
 pcenter e/5 e e/7
 breath 0800 60 300
@@ -192,7 +193,7 @@ delay 50
 frame hands1a
 delay 50
 hands 50 45 70 80 0
-pleft cond temp e/3 e/3 e e e e/3 hr/3 wd bt
+pleft cond temp e/3 e/3 e e e/3 steps/3 hr/3 wd bt
 pright batic bat+alarm e e e e/3 cal stack
 pcenter iso e dig
 
@@ -202,7 +203,7 @@ delay 50
 frame hands2a
 delay 50
 hands 100 100 100 100 1
-pleft cond temp hilo rain+alarm e e e steps/3 hr/3 wd bt
+pleft cond temp hilo rain+alarm e e sleep/3 steps/3 hr/3 wd bt
 pright batic bat+alarm phone e e eur cal stack
 
 frame hands2b
@@ -210,14 +211,14 @@ delay 50
 
 frame no-units
 delay 50
-pleft cond temp hilo:n rain:n+alarm e e e steps/3:n hr/3:n wd bt
+pleft cond temp hilo:n rain:n+alarm e e sleep/3:n steps/3:n hr/3:n wd bt
 pright batic bat:n+alarm phone:n e e eur:n cal stack
 frame no-units2
 delay 50
 
 frame units
 delay 50
-pleft cond temp hilo rain+alarm e e e steps/3 hr/3 wd bt
+pleft cond temp hilo rain+alarm e e sleep/3 steps/3 hr/3 wd bt
 pright batic bat+alarm phone e e eur cal stack
 frame units2
 delay 50

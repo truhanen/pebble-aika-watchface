@@ -18,7 +18,7 @@
      cond temp        Weather condition icon / temperature
      hilo             Weather location Reading 1 high, Reading 2 low (S Gothic, unit shown)
      rain             Weather statistic: hi of the rain rate over 12 h (S Gothic, unit shown)
-     steps hr         native Steps / Heart rate (S Gothic)
+     sleep steps hr   native Total sleep / Steps / Heart rate (use /3 for S Gothic)
      cal              Calendar Starts at of the first event (header = its name; S Gothic)
      phone            Phone battery % (header = the category)    stack  notification app-icon stack
      eur              Currency Rates EUR/USD (the separately installed plugin)
@@ -58,6 +58,7 @@ const BASE = {
     label: 'WEATHER High/Low' }, 'unit', { font: 3 }),
   rain: () => plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
     stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, 'unit', { font: 3 }),
+  sleep: () => ({ id: 9, ident: 'icon', font: 31 }),
   steps: () => ({ id: 10, ident: 'icon', font: 31 }),
   hr: () => ({ id: 12, ident: 'icon', font: 31 }),
   cal: () => cal(0),

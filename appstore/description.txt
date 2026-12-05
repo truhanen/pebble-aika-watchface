@@ -1,33 +1,35 @@
-A readable watchface.
+A readable and clean analog watchface, with extensive widget, plugin, & alarm support.
 
-Extremely bold analog hands, with the minute hand extending past the edges of the screen, for the highest visibility.
+READABLE FIRST
+- Extremely bold analog hands, with the minute hand running past the edges of the screen, for the highest visibility. Hand width and length presets, or custom sizes.
+- Widget values are drawn on top of the clock hands. Values are what counts.
+- Units instead of ambiguous icons: a widget can show its unit (°C, %, mm/h, ...), its icon, or nothing.
+- Units and icons are drawn under the hands. It's alright to see them most of the time. The readability of the hands is the priority.
+- The clock centre optionally "breathes" up and down with the minute hand's direction, so the face feels closer to a square than the screen really is.
 
-Widget values are drawn on top of the clock hands. Values are what counts.
+PLUGIN WIDGETS
+Probably the most extensive phone plugin support of any Pebble watchface. Any plugin on your phone can feed a widget: weather, calendar, notifications, phone battery, and any third-party plugin you install.
+- Pick any reading of a plugin: numbers, text, times and dates, On/Off, icons and full-colour images, drawn at the widget's font size.
+- Two readings in one widget (e.g. low/high), number formats, and the instance to follow (a location, a coin, an event).
+- Statistics over forecast series: the high, low, average or sum over the next hours or days (e.g. the most rain in the next 12 hours), or the value N steps ahead.
+- A stack of app icons from all your notifications, overlapping to fit.
+- The number of instances as a value (e.g. how many notifications).
+- A header line above a widget: its category, name, instance, or the live value of any other reading (e.g. the event name above its start time).
+- Each widget refreshes on its own schedule; the phone only reads what is due.
 
-Widgets can show their measurement units (°C, %, ...), instead of ambiguous & duplicated icons.
+ALARMS
+Any widget with a number can raise an alarm: battery, steps, heart rate, Bluetooth, or any plugin value (rain coming, a cheap electricity hour, a price limit).
+- Signals: highlight the value, draw a border around the screen, vibrate, or just show the widget.
+- Two signals per alarm, each with its own "clear after" time.
+- Placement: a widget can stay hidden or blank until its alarm, or take the place of the widget above it.
+- Out of the box: the watch battery below 10 % and the phone battery below 20 % are highlighted, and a Bluetooth "Off" appears while the phone is away.
 
-Widget units & icons are drawn under the clock hands. It's alright to see them most of the time. The hands are the more important component.
+ALSO
+- Widget fonts, sizes, positions, icons and units are fully customizable, in three columns.
+- Built-in widgets: time, date, health, sleep, battery and Bluetooth.
+- A face preview on the settings page, and settings that apply to the watch instantly (on the new Pebble app).
+- Colours, night mode, rotating widget groups, languages and periodic vibrations.
 
-The clock center (optionally) "breathes" up & down following the minute hand's direction. This reduces the distortion from the minute hand's changing length, and makes the face feel closer to a square than the rectangular screen really is.
-
-Widget fonts, sizes, positions, icons, & units are fully customizable. Available widget categories include:
-- Time
-- Date
-- Plugins from your phone (weather, calendar, ...)
-- Aika's own plugin: electricity spot price, crypto, currency
-- Health
-- Sleep
-- Battery
-- Bluetooth
-
-Other configurable features:
-- Colors
-- Night mode
-- Battery & Bluetooth warning signals (border & widget)
-- Rotating widget groups
-- Language options
-- Periodic vibrations
-
-The comprehensive widget system is adopted from another open source watchface, Sykerö TimeStyle, github.com/Sykero-Software/TimeStylePebble, which is based on TimeStyle by freakified.
+The face is originally forked from another great watchface, Sykerö TimeStyle, github.com/Sykero-Software/TimeStylePebble, which is based on TimeStyle by freakified.
 
 The analog hands are adopted from an earlier watchface of mine, Nyquist, github.com/truhanen/pebble-nyquist-watchface.

@@ -24,7 +24,7 @@ appstore (the listing looks bare without one).
 - **Screenshots** — ≥1 per supported platform, **unframed**, native resolution.
   Generated on the emulator with `scripts/screenshots.sh` (`make screenshots`):
   `screenshots/readme/01-overview.gif` plus the stills `02-little-widgets.png`,
-  `03-many-widgets.png`, `04-leco.png` and `05-night.png` (frames of the GIF, 200x228).
+  `03-many-widgets.png`, `04-alarms.png` and `05-night.png` (frames of the GIF, 200x228).
   Version-controlled because the main README shows them too.
 
 ## Status

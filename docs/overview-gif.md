@@ -48,15 +48,15 @@ Every widget the GIF uses. The frames show subsets of it; only these widgets get
 
 | Row | Left | Centre | Right |
 |---|---|---|---|
-| 1 | Weather condition icon | ISO date (M Gothic) | Watch battery icon |
+| 1 | Weather condition icon (2XL Leco 36) | ISO date (M Gothic) | Watch battery icon (2XL Leco 36) |
 | 2 | Temperature (unit shown) | Empty | Watch battery % (alarm) |
 | 3 | Temperature hi/lo (S Gothic) | Digital time (XL Bitham) | Phone battery % ("Phone" header) |
 | 4 | Rain hi/12 h (S Gothic, alarm) | | Empty |
 | 5 | Empty | | Empty |
 | 6 | Empty | | EUR/USD (S Gothic) |
-| 7 | Total sleep (S Gothic) | | Calendar starts at (S Gothic, event-name header) |
-| 8 | Steps (S Gothic) | | Notification icon stack |
-| 9 | Heart rate (S Gothic) | | |
+| 7 | Heart rate (S Gothic) | | Calendar starts at (S Gothic, event-name header) |
+| 8 | Total sleep (S Gothic) | | Notification icon stack |
+| 9 | Steps (S Gothic) | | |
 | 10 | Weekday ("Thu") | | |
 | 11 | Bluetooth (value + icon, alarm) | | |
 
@@ -112,7 +112,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 - Appear: temperature, steps, heart rate, weekday (in the calendar's old row), watch battery %, ISO date, digital time; the
   calendar moves from the bottom left to the right column, above the notification icon stack
-- Left: Weather condition icon, Temperature, Empty S, Empty S, Empty, Empty, Empty S, Steps, Heart rate, Weekday, Bluetooth
+- Left: Weather condition icon, Temperature, Empty S, Empty S, Empty, Empty, Heart rate, Empty S, Steps, Weekday, Bluetooth
 - Centre: ISO date, Empty, Digital time
 - Right: Watch battery icon, Watch battery %, Empty ×3, Empty S, Calendar starts at, Notification icon stack
 
@@ -124,9 +124,9 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 │ (Empty S)                                          │
 │ (Empty)                                    (Empty) │
 │ (Empty)              (Empty)               (Empty) │
-│ (Empty S)                                (Empty S) │
-│ [steps] 2.8k                         Design review │
-│ [heart] 64                                   10:30 │
+│ [heart] 64                               (Empty S) │
+│ (Empty S)                            Design review │
+│ [steps] 2.8k                                 10:30 │
 │ Thu                   09:01         [Beeper/Gmail] │
 │ (Bluetooth, hidden)                                │
 └────────────────────────────────────────────────────┘
@@ -134,7 +134,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 **Step 2: step2a / step2b (09:02)**
 
-- Appear: temperature hi/lo, rain, total sleep (above steps), phone battery, EUR/USD
+- Appear: temperature hi/lo, rain, total sleep (between heart rate and steps), phone battery, EUR/USD
 - Left / Centre / Right: the [final layout](#final-layout)
 
 ```
@@ -145,9 +145,9 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 │ 0 mm/h hi/12h                                 87 % │
 │ (Empty)                                    (Empty) │
 │ (Empty)              (Empty)               (Empty) │
-│ [sleep] 7.4                                   1.04 │
-│ [steps] 2.8k                         Design review │
-│ [heart] 64                                   10:30 │
+│ [heart] 64                                    1.04 │
+│ [sleep] 7.4                          Design review │
+│ [steps] 2.8k                                 10:30 │
 │ Thu                   09:02         [Beeper/Gmail] │
 │ (Bluetooth, hidden)                                │
 └────────────────────────────────────────────────────┘
@@ -157,7 +157,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature, temperature hi/lo, rain, sleep, steps, heart rate, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
+| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature, temperature hi/lo, rain, heart rate, sleep, steps, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
 | no-units2 | 0.5 s | 09:03:30 | (hold) |
 | units | 0.5 s | 09:04 | Units back (the hands stay Normal / Short for the rest of the GIF) |
 | units2 | 0.5 s | 09:04:30 | (hold) |
@@ -202,7 +202,7 @@ The widget names used above. In `scripts/gif_lists.js` tokens, for reference.
 | Name | Token | What it is |
 |---|---|---|
 | Empty | `e`, `e/3` … | Empty slot; `/F` = the font of the widget that will replace it |
-| Weather condition icon | `cond` | Weather plugin, condition, icon only |
+| Weather condition icon | `cond` | Weather plugin, condition, icon only, 2XL Leco 36 (the default) |
 | Temperature | `temp` | Weather plugin, temperature, unit shown |
 | Temperature hi/lo | `hilo` (new) | Weather plugin, Reading 1 high, Reading 2 low, S Gothic, unit shown |
 | Rain hi/12 h | `rain` | Weather statistic: hi of the hourly precipitation rate over 12 h, S Gothic, unit shown |
@@ -213,7 +213,7 @@ The widget names used above. In `scripts/gif_lists.js` tokens, for reference.
 | Bluetooth | `bt` | Bluetooth value + icon; default alarm (replaces the row above while off) |
 | ISO date | `iso` | DATE yyyy-mm-dd, M Gothic |
 | Digital time | `dig` | TIME digital, XL Bitham |
-| Watch battery icon | `batic` | Battery, icon only |
+| Watch battery icon | `batic` | Battery, icon only, 2XL Leco 36 (the default) |
 | Watch battery % | `bat` | Battery %, unit |
 | Phone battery % | `phone` | Phone plugin battery level, unit, "Phone" category header (3XS Gothic) |
 | EUR/USD | `eur` | Currency Rates plugin, rate, S Gothic, unit |

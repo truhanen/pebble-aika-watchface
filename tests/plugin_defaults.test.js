@@ -37,15 +37,16 @@ test('the allocation of the default lists gives exactly the default plugin_selec
 test('default lists as the watch gets them = settings.c LEFT / RIGHT / CENTER', () => {
   const d = defaultWidgetLists();
   const r = allocatePluginSlots([d.center, d.left, d.right], []);
-  // payload pairs: id, flags (0x80 icon only, 0x40 unit, 0x20 value only, 31 = default font)
+  // payload pairs: id, flags (0x80 icon only, 0x40 unit, 0x20 value only, 31 = default font, 12 = 2XL Leco 36)
   assert.deepStrictEqual(widgetListToPayload(r.lists[2]),
-    [2, 0x80 | 31, 2, 0x40 | 31, 147, 0x40 | 31, 0, 31, 0, 31, 0, 31, 0, 31, 148, 0x80 | 31]);
-  assert.deepStrictEqual(widgetListToPayload(r.lists[1]).slice(0, 4), [144, 0x80 | 31, 145, 0x20 | 31]);
+    [2, 0x80 | 12, 2, 0x40 | 31, 147, 0x40 | 31, 0, 31, 0, 31, 0, 31, 0, 31, 148, 0x80 | 31]);
+  assert.deepStrictEqual(widgetListToPayload(r.lists[1]).slice(0, 4), [144, 0x80 | 12, 145, 0x20 | 31]);
   assert.deepStrictEqual(widgetListToPayload(r.lists[1]).slice(-4), [146, 0x20 | 31, 38, 31]);
   assert.deepStrictEqual(widgetListToPayload(r.lists[0]).slice(0, 2), [45, 31]);
-  assert.ok(/RIGHT\[\] = \{ BATTERY_METER, D \| WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,\s*WL_PLUGIN_WID_BASE \+ 3, WITH_UNIT, FOUR_EMPTY,\s*WL_PLUGIN_WID_BASE \+ 4, D \| WL_FLAG_ICONONLY \};/.test(settingsC));
+  assert.ok(/RIGHT\[\] = \{ BATTERY_METER, ICON_FONT \| WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,\s*WL_PLUGIN_WID_BASE \+ 3, WITH_UNIT, FOUR_EMPTY,\s*WL_PLUGIN_WID_BASE \+ 4, D \| WL_FLAG_ICONONLY \};/.test(settingsC));
   assert.ok(/CENTER\[\] = \{ DATE_WKDAY_D, /.test(settingsC));
-  assert.ok(/LEFT\[\] = \{\s*WL_PLUGIN_WID_BASE,\s*D \| WL_FLAG_ICONONLY,\s*WL_PLUGIN_WID_BASE \+ 1,\s*VALUE_ONLY,/.test(settingsC));
+  assert.ok(/#define ICON_FONT 12\b/.test(settingsC), 'the corner icons: 2XL Leco 36');
+  assert.ok(/LEFT\[\] = \{\s*WL_PLUGIN_WID_BASE,\s*ICON_FONT \| WL_FLAG_ICONONLY,\s*WL_PLUGIN_WID_BASE \+ 1,\s*VALUE_ONLY,/.test(settingsC));
   assert.ok(!/HEARTRATE|STEP_COUNTER/.test(settingsC.slice(settingsC.indexOf('LEFT[]'), settingsC.indexOf('Settings_setWidgetList(WIDGET_POS_LEFT'))));
 });
 

@@ -49,10 +49,10 @@ const BASE = {
   dig: () => ({ id: 35, ident: 'icon', font: 7 }),
   wd: () => ({ id: 32, ident: 'icon', font: 31 }),
   bat: () => ({ id: 2, ident: 'unit', font: 31 }),
-  batic: () => ({ id: 2, ident: 'iconly', font: 31 }),
+  batic: () => ({ id: 2, ident: 'iconly', font: 12 }),   // 2XL Leco 36, as the default
   bt: () => ({ id: 38, ident: 'icon', font: 31, alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }),
   btn: () => ({ id: 38, ident: 'iconly', font: 31 }),
-  cond: () => weatherRow('condition', 'i', 'iconly'),
+  cond: () => Object.assign(weatherRow('condition', 'i', 'iconly'), { font: 12 }),   // 2XL Leco 36, as the default
   temp: () => weatherRow('temperature', 'n', 'unit'),
   hilo: () => plug({ category: 'weather', item: 'location', property: 'high', shape: 'n', property2: 'low', shape2: 'n',
     label: 'WEATHER High/Low' }, 'unit', { font: 3 }),

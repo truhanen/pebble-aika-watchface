@@ -33,7 +33,7 @@ function pluginRow(uuid: string, category: string, item: string, property: strin
 // plugin_selections as stored (plugins_parse.ts form), by slot: see the header comment.
 export function defaultPluginSelections(): any[] {
   return [
-    { plugin: WEATHER_PLUGIN_UUID, category: 'weather', item: 'location', property: 'condition', shape: 'icon' },
+    { plugin: WEATHER_PLUGIN_UUID, category: 'weather', item: 'location', property: 'condition', shape: 'icon', px: 25 },   // 2XL Leco 36: digit height 25
     { plugin: WEATHER_PLUGIN_UUID, category: 'weather', item: 'location', property: 'temperature' },
     { plugin: CALENDAR_PLUGIN_UUID, category: 'calendar', item: 'event', property: 'starts_at', shape: 't' },
     { plugin: PHONE_PLUGIN_UUID, category: 'phone', item: 'phone_state', property: 'battery_level' },
@@ -44,13 +44,14 @@ export function defaultPluginSelections(): any[] {
 
 // The default widget lists of a fresh install (Clay defaults, config_clay.ts), with the alarm row that
 // replaces the old always-on Bluetooth disconnect icon: Bluetooth shows only while it is off, highlighted.
+// The corner icons (weather condition, battery icon) are in 2XL Leco 36 (font 12), where they look best.
 // The two batteries carry a highlight-only alarm each (watch battery < 10 %, phone battery < 20 %).
 // The watch default is src/c/settings.c + the default alarms in src/c/alarms.c (tests/alarm_defaults.test.js).
 export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[] } {
   const empty = () => ({ id: 0, ident: 'icon', font: 31 });
   return {
     center: [{ id: 45, ident: 'icon', font: 31 }, empty()],
-    left: [weatherRow('condition', 'i', 'iconly'), weatherRow('temperature', 'n', 'none'),
+    left: [Object.assign(weatherRow('condition', 'i', 'iconly'), { font: 12 }), weatherRow('temperature', 'n', 'none'),
       empty(), empty(), empty(), empty(), empty(),
       // Which = the live event name; the label snapshot is its text until the first poll
       pluginRow(CALENDAR_PLUGIN_UUID, 'calendar', 'event', 'starts_at', 't', 'none',
@@ -58,7 +59,7 @@ export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[]
       // Bluetooth replaces the calendar row above while it is off; Signal 1 Show + Highlight, never clears
       { id: 38, ident: 'icon', font: 31,
         alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }],
-    right: [{ id: 2, ident: 'iconly', font: 31 }, { id: 2, ident: 'unit', font: 31, alarm: { op: 'lt', value: 10, highlight: true } },
+    right: [{ id: 2, ident: 'iconly', font: 12 }, { id: 2, ident: 'unit', font: 31, alarm: { op: 'lt', value: 10, highlight: true } },
       pluginRow(PHONE_PLUGIN_UUID, 'phone', 'phone_state', 'battery_level', 'n', 'unit',
         { header: { parts: ['cat'], font: 0 }, alarm: { op: 'lt', value: 20, highlight: true } }),
       empty(), empty(), empty(), empty(),

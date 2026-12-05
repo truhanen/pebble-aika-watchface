@@ -372,8 +372,9 @@ test('Widgets section: three widgetLists in order (centre first), with the expec
   assert.deepStrictEqual(ids(lists[0]), [45, 0]);   // date at the top, Empty below it
   assert.deepStrictEqual(ids(lists[1]), ['p', 'p', 0, 0, 0, 0, 0, 'p', 38]);   // ... and Bluetooth, whose alarm is the old disconnect icon   // the Weather plugin's condition icon + temperature
   assert.deepStrictEqual(ids(lists[2]), [2, 2, 'p', 0, 0, 0, 0, 'p']);   // battery, phone battery, 4 Empty, notification stack
-  lists.forEach((l) => l.defaultValue.forEach((e) => {
-    assert.strictEqual(e.font, 31, 'defaults use the position default font');
+  lists.forEach((l) => l.defaultValue.forEach((e, i) => {
+    const corner = (l === lists[1] || l === lists[2]) && i === 0;   // the weather condition / battery icon: 2XL Leco 36
+    assert.strictEqual(e.font, corner ? 12 : 31, 'defaults use the position default font, the corner icons 2XL Leco 36');
   }));
   // the weather icon (the Weather plugin's condition, icon only) over the temperature, which shows its value only (no identifier); battery shows icon and the % unit
   assert.deepStrictEqual(lists[1].defaultValue.map((e) => e.ident),

@@ -145,7 +145,7 @@ test('defaults: Clay left list = allocated plugin_selections = C default ids 144
   const left = lists.find((l) => l.messageKey === 'WidgetList').defaultValue;
   const center = lists.find((l) => l.messageKey === 'WidgetListCenter').defaultValue;
   const right = lists.find((l) => l.messageKey === 'WidgetListRight').defaultValue;
-  assert.deepStrictEqual(left[0], weatherRow('condition', 'i', 'iconly'));
+  assert.deepStrictEqual(left[0], Object.assign(weatherRow('condition', 'i', 'iconly'), { font: 12 }));   // 2XL Leco 36
   assert.deepStrictEqual(left[1], weatherRow('temperature', 'n', 'none'));
   // what the first config save would send...
   const r = allocatePluginSlots([center, left, right], defaultPluginSelections().map((s) => normalizeSelection(s)));
@@ -156,7 +156,7 @@ test('defaults: Clay left list = allocated plugin_selections = C default ids 144
     defaultPluginSelections());
   // the watch default (src/c/settings.c LEFT[]): ids 144 / 145, the icon alone, then the value only
   const c = fs.readFileSync(path.join(__dirname, '..', 'src', 'c', 'settings.c'), 'utf8');
-  const m = /LEFT\[\] = \{\s*WL_PLUGIN_WID_BASE,\s*D \| WL_FLAG_ICONONLY,\s*WL_PLUGIN_WID_BASE \+ 1,\s*VALUE_ONLY,/.exec(c);
+  const m = /LEFT\[\] = \{\s*WL_PLUGIN_WID_BASE,\s*ICON_FONT \| WL_FLAG_ICONONLY,\s*WL_PLUGIN_WID_BASE \+ 1,\s*VALUE_ONLY,/.exec(c);
   assert.ok(m, 'settings.c LEFT[] must start with the plugin slots 0 / 1: condition icon, temperature value only');
   const payload = widgetListToPayload(r.lists[1]);
   assert.deepStrictEqual([payload[0], payload[2]], [144, 145]);

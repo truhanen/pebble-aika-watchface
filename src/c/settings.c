@@ -52,19 +52,21 @@ static void set_defaults(void) {
   // (slot 2) and Bluetooth below it, which replaces the calendar row while it is off (the default alarm, alarms.c).
   // Right: battery icon + percent, the phone battery (slot 3), Empty rows and the notification app-icon stack (slot 4).
 #define D WL_FONT_POS_DEFAULT
+#define ICON_FONT 12   // 2XL Leco 36: the corner icons (weather condition, battery) look best at its scale
 #define VALUE_ONLY (WL_FONT_POS_DEFAULT | WL_FLAG_NONE)
 #define WITH_UNIT (WL_FONT_POS_DEFAULT | WL_FLAG_UNIT)
 #define FOUR_EMPTY EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D
-  static const uint8_t LEFT[] = { WL_PLUGIN_WID_BASE, D | WL_FLAG_ICONONLY, WL_PLUGIN_WID_BASE + 1, VALUE_ONLY,
+  static const uint8_t LEFT[] = { WL_PLUGIN_WID_BASE, ICON_FONT | WL_FLAG_ICONONLY, WL_PLUGIN_WID_BASE + 1, VALUE_ONLY,
                                   EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D,   // five: the Bluetooth row keeps a slot of its own
                                   WL_PLUGIN_WID_BASE + 2, VALUE_ONLY,   // the calendar event's start (slot 2)
                                   BLUETOOTH_ICON, D };   // the last row, value + icon ("Off" and the rune): the Bluetooth alarm, replacing the calendar row (default alarms: alarms.c)
-  static const uint8_t RIGHT[] = { BATTERY_METER, D | WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,
+  static const uint8_t RIGHT[] = { BATTERY_METER, ICON_FONT | WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,
                                    WL_PLUGIN_WID_BASE + 3, WITH_UNIT, FOUR_EMPTY,
                                    WL_PLUGIN_WID_BASE + 4, D | WL_FLAG_ICONONLY };
 #undef FOUR_EMPTY
 #undef WITH_UNIT
 #undef VALUE_ONLY
+#undef ICON_FONT
 #undef D
   static const uint8_t CENTER[] = { DATE_WKDAY_D, WL_FONT_POS_DEFAULT, EMPTY, WL_FONT_POS_DEFAULT };
   Settings_setWidgetList(WIDGET_POS_LEFT, LEFT, sizeof LEFT);

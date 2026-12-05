@@ -5,6 +5,7 @@ READABLE FIRST
 - Widget values are drawn on top of the clock hands. Values are what counts.
 - Units instead of ambiguous icons: a widget can show its unit (°C, %, mm/h, ...), its icon, or nothing.
 - Units and icons are drawn under the hands. It's alright to see them most of the time. The readability of the hands is the priority.
+- Colors are not used for graphics, but for information & contrast.
 - The clock centre optionally "breathes" up and down with the minute hand's direction, so the face feels closer to a square than the screen really is.
 
 PLUGIN WIDGETS

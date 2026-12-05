@@ -27,7 +27,7 @@ test('STATIC_WIDGETS includes the Distance widget (id 21)', () => {
 
 test('STATIC_WIDGETS offers exactly the contract ids (no 1, no retired 4, no retired electricity / crypto ids)', () => {
   const ids = STATIC_WIDGETS.map((o) => o.id).sort((a, b) => a - b);
-  assert.deepStrictEqual(ids, [0, 2, 3, 5, 6, 9, 10, 11, 12, 20, 21, 22, 24, 25,
+  assert.deepStrictEqual(ids, [0, 2, 3, 5, 6, 9, 10, 11, 12, 20, 21, 24, 25,
     26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 38, 45, 46, 47, 48, 49, 50, 51, 52, 53, 255]);
   assert.strictEqual(new Set(ids).size, ids.length, 'ids are unique');
 });
@@ -74,10 +74,8 @@ test('FONT_OPTIONS has the 17 contract labels; FONT_DEFAULT is 31', () => {
   assert.strictEqual(FONT_OPTIONS[16], '5XL Leco bold');
 });
 
-test('STATIC_WIDGETS includes the Battery Days widget (id 22)', () => {
-  const opt = STATIC_WIDGETS.find((o) => o.id === 22);
-  assert.ok(opt, 'Battery Days option present');
-  assert.strictEqual(opt.label, 'BATTERY days left');
+test('STATIC_WIDGETS no longer offers the retired Battery Days widget (id 22)', () => {
+  assert.strictEqual(STATIC_WIDGETS.find((o) => o.id === 22), undefined);
 });
 
 test('buildOptions is the static list (no per-row RATE options any more)', () => {

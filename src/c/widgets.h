@@ -27,7 +27,7 @@ typedef enum {
   HEARTRATE                 = 12,
   DEEP_SLEEP_TIMER          = 20,
   DISTANCE                  = 21,
-  BATTERY_DAYS              = 22,
+  BATTERY_DAYS_RETIRED      = 22,   // retired (built-in days-left estimate removed): draws as Empty; id reserved
   SLEEP_COMBINED            = 24,
   SLEEP_DEEP_BAR            = 25,
   DATE_D_M_DOT              = 26,   // 4.7.
@@ -109,10 +109,10 @@ void Widgets_deinit(void);
 void Widgets_updateTime(const struct tm *t);
 
 // Alarms (alarm_calc.h): the numeric reading of widget `id` in milli-units of the unit it DISPLAYS --
-// battery % (2), battery days (22), steps (10), distance in km or mi as shown (21), heart rate bpm
+// battery % (2), steps (10), distance in km or mi as shown (21), heart rate bpm
 // (12), the main sleep value in hours (9, 20, 24, 25), Bluetooth connected 1000 / disconnected 0
 // (38), a plugin slot (144..175) the raw reading the phone sent in the plugin's own unit. Returns
-// false when the widget has no value now (charging / warm-up battery days, health not accessible,
+// false when the widget has no value now (health not accessible,
 // no heart rate, a plugin slot without raw), and for every other id: no value never alarms.
 bool Widgets_alarmValue(uint8_t id, int32_t *milli);
 // Does the widget id have an alarm value at all (the ids above; every plugin id, the phone only

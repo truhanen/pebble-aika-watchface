@@ -15,7 +15,6 @@
 #include "theme.h"
 #include "util.h"
 #include "plugin.h"
-#include "battery_days.h"
 #include "sleep_calc.h"
 #include "clock_face.h"
 #include "widget_text.h"
@@ -135,25 +134,6 @@ static bool value_battery(const WidgetCtx *c, char *buf, size_t n) {
 
 static bool unit_battery(const WidgetCtx *c, char *buf, size_t n) {
   snprintf(buf, n, "%%");
-  return true;
-}
-
-// Estimated days left, one decimal. The estimate is meaningless while charging: the
-// icon's bolt says it all then.
-static bool value_battery_days(const WidgetCtx *c, char *buf, size_t n) {
-  if (battery_state_service_peek().is_charging) { return false; }
-  int tenths = BatteryDays_currentEstimateTenths();
-  if (tenths == BATTERY_DAYS_NONE) {
-    snprintf(buf, n, "--");   // warm-up / not enough data
-  } else {
-    snprintf(buf, n, "%d%c%d", tenths / 10, settings.decimalSeparator, tenths % 10);
-  }
-  return true;
-}
-
-static bool unit_battery_days(const WidgetCtx *c, char *buf, size_t n) {
-  if (battery_state_service_peek().is_charging) { return false; }   // no value, so no unit
-  snprintf(buf, n, "d");
   return true;
 }
 
@@ -416,7 +396,6 @@ static const WidgetDesc DESC_EMPTY = { NULL, ICON_NONE, NULL };
 static const WidgetDesc DESC_BT = { NULL, ICON_BT_OFF, NULL };
 static const WidgetDesc DESC_BT_ICON = { value_bluetooth, ICON_BT_STATE, NULL };
 static const WidgetDesc DESC_BATTERY = { value_battery, ICON_BATTERY, unit_battery };
-static const WidgetDesc DESC_BATTERY_DAYS = { value_battery_days, ICON_BATTERY, unit_battery_days };
 static const WidgetDesc DESC_STEPS = { value_steps, ICON_STEPS, unit_steps };
 static const WidgetDesc DESC_DISTANCE = { value_distance, ICON_STEPS, unit_distance };
 static const WidgetDesc DESC_HEART = { value_heart, ICON_HEART, unit_heart };
@@ -454,7 +433,7 @@ static const WidgetDesc *desc_for(uint8_t id) {
     case HEARTRATE:            return &DESC_HEART;
     case DEEP_SLEEP_TIMER:     return &DESC_DEEP_SLEEP;
     case DISTANCE:             return &DESC_DISTANCE;
-    case BATTERY_DAYS:         return &DESC_BATTERY_DAYS;
+    case BATTERY_DAYS_RETIRED: return &DESC_EMPTY;   // the retired days-left widget: a stored row is harmless
     case SLEEP_COMBINED:       return &DESC_SLEEP_COMBINED;
     case SLEEP_DEEP_BAR:       return &DESC_SLEEP_BAR;
     case DIGITAL_TIME:         return &DESC_DIGITAL_TIME;
@@ -833,13 +812,6 @@ bool Widgets_alarmValue(uint8_t id, int32_t *milli) {
     case BATTERY_METER:   // %
       *milli = (int32_t)battery_percent() * 1000;
       return true;
-    case BATTERY_DAYS: {  // days; none while charging or warming up
-      if (battery_state_service_peek().is_charging) { return false; }
-      int tenths = BatteryDays_currentEstimateTenths();
-      if (tenths == BATTERY_DAYS_NONE) { return false; }
-      *milli = (int32_t)tenths * 100;
-      return true;
-    }
     case STEP_COUNTER: {  // steps
       int steps;
       if (!read_steps(&steps)) { return false; }
@@ -876,7 +848,7 @@ bool Widgets_alarmValue(uint8_t id, int32_t *milli) {
 bool Widgets_isAlarmable(uint8_t id) {
   if (Plugin_isWid(id)) { return true; }
   switch (id) {
-    case BATTERY_METER: case BATTERY_DAYS: case STEP_COUNTER: case DISTANCE: case HEARTRATE:
+    case BATTERY_METER: case STEP_COUNTER: case DISTANCE: case HEARTRATE:
     case SLEEP_TIMER: case DEEP_SLEEP_TIMER: case SLEEP_COMBINED: case SLEEP_DEEP_BAR:
     case BLUETOOTH_ICON:
       return true;

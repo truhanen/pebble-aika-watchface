@@ -20,7 +20,6 @@
 #include "theme.h"
 #include "warn_border_calc.h"
 #include "alarms.h"
-#include "battery_days.h"
 #include "test_hooks.h"
 #include "font_specimen.h"
 #include "widget_layer.h"

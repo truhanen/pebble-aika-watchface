@@ -24,8 +24,8 @@ test('Aika\'s (former) plugin uuid is the app uuid of package.json (one constant
 
 /***** migration table *****/
 
-test('migration: the retired electricity, crypto and currency ids 14..19, 200..222 -> Empty, the font kept; other ids untouched', () => {
-  [14, 15, 16, 17, 18, 19, 200, 215, 216, 222].forEach((id) => {
+test('migration: the retired battery days-left (22), electricity, crypto and currency ids 14..19, 200..222 -> Empty, the font kept; other ids untouched', () => {
+  [14, 15, 16, 17, 18, 19, 22, 200, 215, 216, 222].forEach((id) => {
     assert.deepStrictEqual(migrateLegacyEntry(old(id, 'unit', 5), []), { id: 0, font: 5 }, String(id));
   });
   const n = old(223); assert.strictEqual(migrateLegacyEntry(n, []), n);
@@ -217,4 +217,14 @@ test('a statistic and its format are stored for the phone poll (shape s, stat, f
   const sel = { plugin: '00000000-0000-0000-0001-000000000002', category: 'weather', item: 'location', property: 'hourly_temperature', shape: 's', stat: { fn: 'avg', hours: 6 }, fmt: { dp: 1 } };
   applyWidgetLists({ WidgetList: [{ id: 'p', sel, ident: 'unit', font: 31 }], WidgetListCenter: [], WidgetListRight: [] }, store);
   assert.deepStrictEqual(JSON.parse(store.getItem('plugin_selections')), [{ plugin: sel.plugin, category: 'weather', item: 'location', property: 'hourly_temperature', shape: 's', stat: { fn: 'avg', hours: 6 }, fmt: { dp: 1 } }]);
+});
+
+test('migration: a saved battery days-left row (22), alone or in a rotating group, becomes Empty with its font; its alarm is dropped', () => {
+  const r = require('../src/pkjs/config_widget_dialog').migrateLegacyList(
+    [{ id: 22, font: 4, alarm: { op: 'le', value: 2, border: true } }, { id: 10 },
+     { rotating: true, members: [{ id: 22, font: 6 }, { id: 2 }] }], []);
+  assert.strictEqual(r.changed, true);
+  assert.deepStrictEqual(r.list[0], { id: 0, font: 4 });
+  assert.deepStrictEqual(r.list[1], { id: 10 });
+  assert.deepStrictEqual(r.list[2].members, [{ id: 0, font: 6 }, { id: 2 }]);
 });

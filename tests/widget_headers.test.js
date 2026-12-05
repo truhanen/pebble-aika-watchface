@@ -80,7 +80,7 @@ test('native header text: category word and the rest of the label, capitalised',
   assert.strictEqual(ht.nativeHeaderText(10, ['name']), 'Steps');
   assert.strictEqual(ht.nativeHeaderText(12, ['name']), 'Heart rate');
   assert.strictEqual(ht.nativeHeaderText(12, ['cat']), 'Health');
-  assert.strictEqual(ht.nativeHeaderText(22, ['cat', 'name']), 'Battery Days lef');
+  assert.strictEqual(ht.nativeHeaderText(22, ['cat', 'name']), '', 'the retired days-left id has no header');
   assert.strictEqual(ht.nativeHeaderText(2, ['which', 'reading']), '', 'Which / Reading are not offered');
 });
 
@@ -120,9 +120,9 @@ test('dialog: ONE Header dropdown (None, Category, Name for a native); the font 
   const { m, d } = open([w(2)]);
   assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name']);
   assert.deepStrictEqual(d.on('header'), ['None']);
-  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop'], 'no font while None');
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop'], 'no font while None');
   d.tap('header', 'Name');
-  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'hfont', 'aop'], 'no parts chips any more');
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'hfont', 'aop'], 'no parts chips any more');
   assert.deepStrictEqual(d.on('header'), ['Name']);
   assert.deepStrictEqual(d.on('hfont'), ['3XS Gothic'], 'default 0');
   assert.deepStrictEqual(d.chips('hfont').length, 17);
@@ -136,7 +136,7 @@ test('dialog: ONE Header dropdown (None, Category, Name for a native); the font 
   assert.deepStrictEqual(d2.on('header'), ['Category']);
   assert.deepStrictEqual(d2.on('hfont'), ['M Gothic']);
   d2.tap('header', 'None');
-  assert.deepStrictEqual(d2.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop'], 'None: the font row goes');
+  assert.deepStrictEqual(d2.rowKeys(), ['ident', 'font', 'header', 'aop'], 'None: the font row goes');
   d2.done().click();
   assert.strictEqual(m.value()[0].header, undefined);
   assert.strictEqual(m.root.querySelector('.wl-hdr').textContent, '');

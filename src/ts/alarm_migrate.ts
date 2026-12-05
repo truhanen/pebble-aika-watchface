@@ -16,7 +16,6 @@ import { RETIRED_WATCH_KEYS } from './config_send_keys';
 export const MAX_LIST_ROWS = 16;      // MAX_WIDGET_SLOTS
 const MAX_LIST_BYTES = 64;
 const BATTERY = 2;
-const BATTERY_DAYS = 22;
 const BLUETOOTH = 38;
 const DEFAULT_THRESHOLD = 10;
 const DEFAULT_ALARM_BG = 0xFF0000;
@@ -95,7 +94,6 @@ export function migrateAlarmSettings(stored: any): boolean {
   const btVibe = num(stored.SettingBluetoothVibe, 0) !== 0;
   const btBorder = num(stored.SettingBtWarnBorder, 0) !== 0;
   const warnPct = Math.round(num(stored.SettingBatteryWarnPct, 0));
-  const warnTenths = num(stored.SettingBatteryWarnDays, 0);
 
   // The old fallback column. Automatic: the left edge when it holds anything, else the right.
   const manual = fbCol === 1 || fbCol === 2;
@@ -131,17 +129,6 @@ export function migrateAlarmSettings(stored: any): boolean {
         add(alarmRow(BATTERY, 'iconly', { op: 'le', value: warnPct, border: true }));
       }
     }
-  }
-
-  // Border at battery days left (the setting is in tenths of a day).
-  if (warnTenths > 0) {
-    const days = warnTenths / 10;
-    let plain: any = null;
-    [left, right, centre].forEach((l) => l.forEach((e: any) => {
-      if (!plain && e && e.id === BATTERY_DAYS && !e.rotating && !e.alarm) { plain = e; }
-    }));
-    if (plain) { plain.alarm = { op: 'le', value: days, border: true }; }
-    else { add(alarmRow(BATTERY_DAYS, 'icon', { op: 'le', value: days, border: true })); }
   }
 
   // The Bluetooth rune row: the old icon, vibration and border all hang on it.

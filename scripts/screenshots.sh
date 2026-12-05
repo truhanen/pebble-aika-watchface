@@ -316,13 +316,13 @@ ALIASES = {
   'empty': 0, 'battery': 2, 'bat': 2, 'altclock': 3, 'seconds': 5, 'week': 6,
   'weather': 7, 'forecast': 8, 'sleep': 9, 'steps': 10, 'beats': 11, 'hr': 12,
   'uv': 13, 'distance': 21,
-  'battery_days': 22, 'date_d_m': 26, 'date_dd_mm': 27, 'date_wkday_dd': 30,
+  'date_d_m': 26, 'date_dd_mm': 27, 'date_wkday_dd': 30,
   'date_wkday_d_m': 31, 'date_wkday': 32, 'date_dd_mon': 33, 'date_iso': 34,
   'digital': 35, 'bat_icon': 2, 'weather_icon': 7, 'bt_icon': 38,
   'sleep_bar': 25, 'deep': 20, 'sleep_deep': 24,
   'rain1': 40, 'rain3': 41, 'rain6': 42, 'rain9': 43, 'rain12': 44,
 }
-ICONLY = (2, 7, 8, 9, 10, 12, 20, 21, 22, 24, 25, 40, 41, 42, 43, 44)   # widget_list.c WidgetList_iconOnlyId
+ICONLY = (2, 7, 8, 9, 10, 12, 20, 21, 24, 25, 40, 41, 42, 43, 44)   # widget_list.c WidgetList_iconOnlyId
 def member(tok):
   ident = 0
   if ':' in tok:

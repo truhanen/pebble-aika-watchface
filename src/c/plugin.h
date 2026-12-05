@@ -16,7 +16,7 @@
 // (PluginIcon_rleEncode; at most 2 + 254 bytes), or for a colour image [0][w][h][palLen][palette][4-bit runs]
 // (PluginIcon_colourEncode, at most 256 bytes). The sum over all slots is capped at
 // PLUGIN_ICON_PERSIST_BUDGET bytes. The 4 KB store holds settings (<= 256 + 4), poll state (12),
-// battery days (blob + version), slot blobs (864) = ~1.3 KB at most, leaving ~2.7 KB; 1.8 KB for icons
+// slot blobs (864) = ~1.3 KB at most, leaving ~2.7 KB; 1.8 KB for icons
 // keeps ~0.9 KB spare. An icon that does not encode into one value or does not fit the budget is
 // shown but not persisted (it comes back with the phone's cold refresh).
 #define PLUGIN_ICON_PERSIST_KEY_BASE 330

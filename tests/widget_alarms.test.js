@@ -24,9 +24,9 @@ const BOOL_CAT = { v: 2, c: [{ c: 'home', p: [{ u: 'home-uuid', n: 'Home', i: [{
 /***** model *****/
 
 test('alarmKind: the native ids and the plugin shapes n / s / b are alarmable, the rest is not', () => {
-  [2, 22, 10, 21, 12, 9, 20, 24, 25].forEach((id) => assert.strictEqual(dlg.alarmKind({ id }), 'n', String(id)));
+  [2, 10, 21, 12, 9, 20, 24, 25].forEach((id) => assert.strictEqual(dlg.alarmKind({ id }), 'n', String(id)));
   assert.strictEqual(dlg.alarmKind({ id: 38 }), 'b');
-  [0, 3, 5, 6, 11, 26, 30, 35, 45, 255].forEach((id) => assert.strictEqual(dlg.alarmKind({ id }), '', String(id)));
+  [0, 3, 5, 6, 11, 22, 26, 30, 35, 45, 255].forEach((id) => assert.strictEqual(dlg.alarmKind({ id }), '', String(id)));
   const sel = (shape) => ({ id: 'p', sel: { category: 'c', item: 'i', property: 'p', shape } });
   assert.deepStrictEqual(['n', 's', 'b', 'i', 't'].map((s) => dlg.alarmKind(sel(s))), ['n', 'n', 'b', '', '']);
 });
@@ -53,7 +53,7 @@ test('parseAlarmValue: decimals with a point or comma, a minus; nothing else', (
 
 test('alarmSummary: "⚠≤10", booleans "⚠=Off"; none without an alarm', () => {
   assert.strictEqual(dlg.alarmSummary(w(2, 31, { op: 'le', value: 10, vibe: true })), '⚠≤10');
-  assert.strictEqual(dlg.alarmSummary(w(22, 31, { op: 'lt', value: 1.5, border: true })), '⚠<1.5');
+  assert.strictEqual(dlg.alarmSummary(w(21, 31, { op: 'lt', value: 1.5, border: true })), '⚠<1.5');
   assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 0, place: 'blank' })), '⚠=Off');
   assert.strictEqual(dlg.alarmSummary(w(38, 31, { op: 'eq', value: 1, vibe: true })), '⚠=On');
   assert.strictEqual(dlg.alarmSummary(w(2)), '');
@@ -110,10 +110,10 @@ test('dialog: reopening shows the saved alarm; condition none removes it; Show i
 });
 
 test('dialog: decimals are accepted (comma too); garbage keeps Done disabled', () => {
-  const { m, d } = open([w(22)]);
+  const { m, d } = open([w(21)]);
   d.tap('aop', '<');
   d.tap('asig', 'Border');
-  assert.strictEqual(d.overlay.querySelector('.wd-unit').textContent, 'days');
+  assert.strictEqual(d.overlay.querySelector('.wd-unit').textContent, 'km / mi (as shown)');
   typeValue(d, '1,5');
   assert.ok(!d.doneDisabled());
   typeValue(d, 'abc');
@@ -244,7 +244,7 @@ function records(bytes) {
 test('widgetAlarmsToPayload: 10-byte records, op / signal bits, milli-units little-endian', () => {
   const b = widgetAlarmsToPayload([[w(2, 31, { op: 'le', value: 10, border: true, vibe: true, highlight: true, place: 'blank' })], [], []]);
   assert.deepStrictEqual(b, [0, 0, (1 << 5) | 1 | 2 | 4 | 8, 0x10, 0x27, 0, 0, 0, 0, 0]);   // 10000 = 0x2710; clear 0 = Never; no Signal 2
-  const e = widgetAlarmsToPayload([[], [w(22, 31, { op: 'lt', value: 1.5, place: 'blank' })], [w(38, 31, { op: 'eq', value: 0, vibe: true })]]);
+  const e = widgetAlarmsToPayload([[], [w(21, 31, { op: 'lt', value: 1.5, place: 'blank' })], [w(38, 31, { op: 'eq', value: 0, vibe: true })]]);
   assert.deepStrictEqual(records(e), [{ list: 1, slot: 0, op: 0, sig: 4, milli: 1500, clear: 0, sig2: 16, clear2: 0 }, { list: 2, slot: 0, op: 2, sig: 2, milli: 0, clear: 0, sig2: 0, clear2: 0 }]);
   const neg = records(widgetAlarmsToPayload([[w(12, 31, { op: 'gt', value: -2.5, border: true })], [], []]));
   assert.deepStrictEqual(neg, [{ list: 0, slot: 0, op: 4, sig: 1, milli: -2500, clear: 0, sig2: 0, clear2: 0 }]);

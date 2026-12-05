@@ -154,7 +154,6 @@ test('sample readings: values, units and icons per identifier mode', () => {
     [24, '7.2/1.6', 'h', 'sleep'],
     [25, '7.2', 'h', 'sleep_bar'],
     [2, '80', '%', 'battery'],
-    [22, '6.0', 'd', 'battery'],
     [38, 'On', '', 'bt'],
   ];
   cases.forEach((c) => {
@@ -180,7 +179,7 @@ test('sample readings use the decimal separator; steps thresholds; the sleep bar
   assert.strictEqual(show(21, 'none', comma).value, '4,8');
   assert.strictEqual(show(9, 'none', comma).value, '7,2');
   assert.strictEqual(show(24, 'none', comma).value, '7,2/1,6');
-  assert.strictEqual(show(22, 'none', comma).value, '6,0');
+  assert.strictEqual(show(22, 'none', comma).value, '', 'the retired days-left id shows nothing');
   assert.strictEqual(show(2, 'none', comma).value, '80');
   assert.strictEqual(show(25, 'icon').bar.toFixed(3), '0.222');
   assert.strictEqual(show(25, 'none').bar, undefined);

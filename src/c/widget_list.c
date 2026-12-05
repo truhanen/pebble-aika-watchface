@@ -31,7 +31,7 @@ uint8_t WidgetList_cleanFlags(uint8_t flags) {
 bool WidgetList_iconOnlyId(uint8_t id) {
   switch (id) {
     case 2: case 9: case 10: case 12:
-    case 20: case 21: case 22: case 24: case 25: case 38:
+    case 20: case 21: case 24: case 25: case 38:
       return true;
     default:
       return id >= WL_PLUGIN_WID_BASE && id < WL_PLUGIN_WID_BASE + WL_MAX_PLUGINS;

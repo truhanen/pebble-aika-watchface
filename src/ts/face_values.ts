@@ -138,10 +138,10 @@ const FV_ICON_MAX = 46;          // = PLUGIN_ICON_MAX_DIM
 // Native widget ids that have an icon / a unit string (= IDENT_ICON_IDS / IDENT_UNIT_IDS in widget_options.ts)
 // and the icon each one draws.
 const FV_ICON_OF: { [id: string]: string } = {
-  '2': 'battery', '22': 'battery', '10': 'steps', '21': 'steps', '12': 'heart', '9': 'sleep', '24': 'sleep',
+  '2': 'battery', '10': 'steps', '21': 'steps', '12': 'heart', '9': 'sleep', '24': 'sleep',
   '20': 'deep_sleep', '25': 'sleep_bar', '38': 'bt'
 };
-const FV_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
+const FV_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 24, 25, 35];
 
 // Samples of the watch-only readings
 const FV_SAMPLE_STEPS = 6543;
@@ -150,7 +150,6 @@ const FV_SAMPLE_HEART = 72;
 const FV_SAMPLE_SLEEP_S = 25920;               // 7.2 h
 const FV_SAMPLE_DEEP_S = 5760;                 // 1.6 h
 const FV_SAMPLE_BATTERY = 80;
-const FV_SAMPLE_DAYS_TENTHS = 60;              // 6.0 days
 
 function fvPad2(n: number): string { return n < 10 ? '0' + n : '' + n; }
 
@@ -594,7 +593,6 @@ export function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
       bar = FV_SAMPLE_DEEP_S / FV_SAMPLE_SLEEP_S;
       break;
     case 2: value = '' + FV_SAMPLE_BATTERY; unit = '%'; sample = true; break;
-    case 22: value = fvDecimal(FV_SAMPLE_DAYS_TENTHS, sep); unit = 'd'; sample = true; break;
     case 38: value = 'On'; sample = true; break;
     default: return empty;
   }

@@ -23,7 +23,7 @@ test('list: EMPTY, Rotating, then one entry per native category (a lone native k
   const { d } = open();
   const items = d.items();
   assert.deepStrictEqual(items.slice(0, 2), ['EMPTY', '🔁 Rotating']);
-  const natives = ['TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY', 'MISC bluetooth'];
+  const natives = ['TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY percentage', 'MISC bluetooth'];
   // the native entries appear in order (plugin entries are interleaved, never reorder them)
   const filtered = items.filter((l) => natives.indexOf(l) !== -1);
   assert.deepStrictEqual(filtered, natives);
@@ -805,7 +805,7 @@ const nat = (id, extra) => Object.assign({ id, ident: 'icon', font: 31 }, extra 
 test('buildEntries: natives of a category collapse into one entry with their readings as members', () => {
   const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
   const labels = es.filter((e) => e.kind === 'native').map((e) => e.label);
-  assert.deepStrictEqual(labels, ['EMPTY', '🔁 Rotating', 'TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY', 'MISC bluetooth']);
+  assert.deepStrictEqual(labels, ['EMPTY', '🔁 Rotating', 'TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY percentage', 'MISC bluetooth']);
   const date = es.find((e) => e.key === 'gDATE');
   assert.strictEqual(date.id, 30, 'the first member');
   assert.strictEqual(date.members.length, 19);
@@ -813,7 +813,8 @@ test('buildEntries: natives of a category collapse into one entry with their rea
   assert.deepStrictEqual(date.members[18], { id: 6, label: 'week number' });
   assert.deepStrictEqual(es.find((e) => e.key === 'gTIME').members.map((m) => m.label), ['digital', 'alt time zone', 'seconds', 'swatch beats']);
   assert.strictEqual(es.find((e) => e.key === 'gSLEEP').members.length, 4);
-  assert.strictEqual(es.find((e) => e.key === 'gBATTERY').members.length, 2);
+  assert.strictEqual(es.find((e) => e.key === 'gBATTERY'), undefined, 'battery has one reading left: a plain entry');
+  assert.strictEqual(es.find((e) => e.id === 2).label, 'BATTERY percentage');
   assert.strictEqual(es.find((e) => e.key === 'gHEALTH').members.length, 3);
   const blue = es.find((e) => e.id === 38);
   assert.strictEqual(blue.members, undefined, 'a lone native stays a plain entry');
@@ -828,12 +829,12 @@ test('buildEntries: plugin entries still follow the last entry of their category
   cat.c.push({ c: 'date', p: [{ u: 'dt', n: 'Dt', i: [{ i: 'x', s: [['v', 'n']] }] }] });
   const labels = dlg.buildEntries(natives(), cat, true).map((e) => e.label);
   assert.strictEqual(labels[labels.indexOf('DATE') + 1], 'DATE Dt: x');
-  assert.strictEqual(labels[labels.indexOf('BATTERY') + 1], 'BATTERY Bat: pack');
+  assert.strictEqual(labels[labels.indexOf('BATTERY percentage') + 1], 'BATTERY Bat: pack');
 });
 
 test('buildEntries: the rotating member picker (top = false) groups too, without Empty / Rotating', () => {
   const es = dlg.buildEntries(natives(), null, false);
-  assert.deepStrictEqual(es.filter((e) => e.kind === 'native').map((e) => e.label), ['TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY', 'MISC bluetooth']);
+  assert.deepStrictEqual(es.filter((e) => e.kind === 'native').map((e) => e.label), ['TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY percentage', 'MISC bluetooth']);
   assert.strictEqual(es[0].members.length, 4);
 });
 
@@ -850,7 +851,6 @@ test('filterEntries: a category entry matches by its readings; the others by lab
   assert.deepStrictEqual(f('week'), ['DATE']);
   assert.deepStrictEqual(f('beats'), ['TIME']);
   assert.deepStrictEqual(f('heart'), ['HEALTH']);
-  assert.deepStrictEqual(f('days left'), ['BATTERY']);
   assert.deepStrictEqual(f('sleep deep'), ['SLEEP']);
   assert.deepStrictEqual(f('bluetooth'), ['MISC bluetooth']);
   assert.deepStrictEqual(f('digital time'), ['TIME']);
@@ -875,7 +875,7 @@ test('rowForEntry: a category entry starts on its first member; font and header 
   assert.strictEqual(r.ident, 'icon');
   assert.deepStrictEqual(r.header, dlg.rowForEntry(es.find((e) => e.key === 'gDATE'), nat(10, { header }), SAMPLE_CATALOGUE).header);
   assert.strictEqual(dlg.rowForEntry(es.find((e) => e.key === 'gTIME'), nat(0), null).id, 35);
-  assert.strictEqual(dlg.rowForEntry(es.find((e) => e.key === 'gBATTERY'), nat(0), null).id, 2);
+  assert.strictEqual(dlg.rowForEntry(es.find((e) => e.id === 2), nat(0), null).id, 2);
 });
 
 test('Reading detail row of a native: the members, the current marked; absent for a lone native, Empty and plugins', () => {
@@ -897,10 +897,10 @@ test('Reading detail row of a native: the members, the current marked; absent fo
 
 test('applyDetail nreading: switches the member; font and header stay, ident resolves, the alarm follows its kind', () => {
   const header = { parts: ['name'], font: 2 };
-  // BATTERY percentage -> days left: both numeric, alarm kept; ident kept (both offer icon / unit)
+  // HEALTH steps -> distance: both numeric, alarm kept; ident kept (both offer icon / unit)
   const alarm = { op: 'lt', value: 20, vibe: true };
-  let r = dlg.applyDetail(nat(2, { font: 7, ident: 'unit', header, alarm }), 'nreading', '22', SAMPLE_CATALOGUE);
-  assert.strictEqual(r.id, 22);
+  let r = dlg.applyDetail(nat(10, { font: 7, ident: 'unit', header, alarm }), 'nreading', '21', SAMPLE_CATALOGUE);
+  assert.strictEqual(r.id, 21);
   assert.strictEqual(r.font, 7);
   assert.strictEqual(r.ident, 'unit');
   assert.deepStrictEqual(r.header, header);
@@ -918,9 +918,9 @@ test('applyDetail nreading: switches the member; font and header stay, ident res
   r = dlg.applyDetail(nat(3, { ident: 'icon' }), 'nreading', '35', SAMPLE_CATALOGUE);
   assert.strictEqual(r.ident, 'unit');
   // the input row is not touched
-  const before = nat(2, { alarm });
-  dlg.applyDetail(before, 'nreading', '22', SAMPLE_CATALOGUE);
-  assert.strictEqual(before.id, 2);
+  const before = nat(10, { alarm });
+  dlg.applyDetail(before, 'nreading', '21', SAMPLE_CATALOGUE);
+  assert.strictEqual(before.id, 10);
   // the rest of the rows follows the new id
   const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
   const keys = (row) => dlg.detailRows(row, SAMPLE_CATALOGUE, 5, '', es).map((x) => x.key);

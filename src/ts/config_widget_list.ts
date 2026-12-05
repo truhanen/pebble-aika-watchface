@@ -123,9 +123,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // Identifier modes of the native widgets. KEEP IN SYNC with identModes() in widget_options.ts
   // (tests/config_widget_list.test.js compares them for every offered id).
-  const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
-  const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
-  const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
+  const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 24, 25, 38];
+  const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 24, 25, 35];
+  const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 24, 25, 38];
   // The built-in Weather plugin of the phone app (the 1.x weather widgets migrate to it).
   const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
   // Aika's former own plugin (plugin.js in the pbw): its uuid is the app uuid, package.json `pebble.uuid`
@@ -526,7 +526,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return { id: 0, font: normFont(raw.font) };
   }
   // A 1.x entry -> its 2.0 form. Weather ids (see migrateWeatherEntry) become Weather plugin
-  // rows; the retired electricity, crypto and currency ids (14, 15..19, 200..222) and the rows of
+  // rows; the retired battery days-left (22), electricity, crypto and currency ids (14, 15..19, 200..222) and the rows of
   // Aika's own (removed) plugin become EMPTY; id 144+n (slot n of the old Plugins section) -> the
   // plugin row of that selection, or EMPTY when no selection is known for n (or it is one of Aika's
   // own plugin's). Anything else is returned as is.
@@ -534,7 +534,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!raw || typeof raw !== 'object') { return raw; }
     if (raw.id === 'p') { return migrateRainPreset(migrateAikaRow(raw)); }
     const id = parseInt(raw.id, 10);
-    if (id === 14 || (id >= 15 && id <= 19) || (id >= 200 && id <= 222)) { return { id: 0, font: normFont(raw.font) }; }
+    if (id === 22 || id === 14 || (id >= 15 && id <= 19) || (id >= 200 && id <= 222)) { return { id: 0, font: normFont(raw.font) }; }
     if (raw.id !== 'p' && (id === 7 || id === 8 || id === 13 || id === 37 || (id >= 40 && id <= 44))) {
       const w = migrateWeatherEntry(raw);
       if (w) { return w; }
@@ -1224,12 +1224,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // ---- alarms (one per plain row, on an alarmable reading; sent as WidgetAlarms, widget_list_payload.ts)
 
   // Native widgets with an alarm. KEEP IN SYNC with Widgets_isAlarmable / Widgets_alarmValue in src/c/widgets.c.
-  const ALARM_NATIVE_IDS: number[] = [2, 22, 10, 21, 12, 9, 20, 24, 25, 38];
+  const ALARM_NATIVE_IDS: number[] = [2, 10, 21, 12, 9, 20, 24, 25, 38];
   const ALARM_OPS: string[] = ['lt', 'le', 'eq', 'ge', 'gt'];
   const ALARM_OP_GLYPH: any = { lt: '<', le: '≤', eq: '=', ge: '≥', gt: '>' };
   // The unit the threshold is in (the widget's displayed unit); the watch measures distance in km or mi by
   // its own setting, which the page cannot know.
-  const ALARM_UNIT: any = { 2: '%', 22: 'days', 10: 'steps', 21: 'km / mi (as shown)', 12: 'bpm',
+  const ALARM_UNIT: any = { 2: '%', 10: 'steps', 21: 'km / mi (as shown)', 12: 'bpm',
     9: 'h', 20: 'h', 24: 'h', 25: 'h' };
   const ALARM_CLEAR_MAX = 240;   // minutes (watch: ALARM_CLEAR_MAX_MIN, alarm_clear.h)
   const ALARM_CLEAR_CHOICES: number[] = [1, 2, 5, 10, 15, 30, 60, 120, 240];
@@ -2042,10 +2042,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // Native widget ids that have an icon / a unit string (= IDENT_ICON_IDS / IDENT_UNIT_IDS in widget_options.ts)
   // and the icon each one draws.
   const FV_ICON_OF: { [id: string]: string } = {
-    '2': 'battery', '22': 'battery', '10': 'steps', '21': 'steps', '12': 'heart', '9': 'sleep', '24': 'sleep',
+    '2': 'battery', '10': 'steps', '21': 'steps', '12': 'heart', '9': 'sleep', '24': 'sleep',
     '20': 'deep_sleep', '25': 'sleep_bar', '38': 'bt'
   };
-  const FV_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
+  const FV_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 24, 25, 35];
 
   // Samples of the watch-only readings
   const FV_SAMPLE_STEPS = 6543;
@@ -2054,7 +2054,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const FV_SAMPLE_SLEEP_S = 25920;               // 7.2 h
   const FV_SAMPLE_DEEP_S = 5760;                 // 1.6 h
   const FV_SAMPLE_BATTERY = 80;
-  const FV_SAMPLE_DAYS_TENTHS = 60;              // 6.0 days
 
   function fvPad2(n: number): string { return n < 10 ? '0' + n : '' + n; }
 
@@ -2498,7 +2497,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         bar = FV_SAMPLE_DEEP_S / FV_SAMPLE_SLEEP_S;
         break;
       case 2: value = '' + FV_SAMPLE_BATTERY; unit = '%'; sample = true; break;
-      case 22: value = fvDecimal(FV_SAMPLE_DAYS_TENTHS, sep); unit = 'd'; sample = true; break;
       case 38: value = 'On'; sample = true; break;
       default: return empty;
     }
@@ -2648,7 +2646,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { id: 24, label: 'SLEEP + deep hours' },
     { id: 25, label: 'SLEEP hours + deep bar' },
     { id: 2, label: 'BATTERY percentage' },
-    { id: 22, label: 'BATTERY days left' },
     { id: 38, label: 'MISC bluetooth' },
   ];
 

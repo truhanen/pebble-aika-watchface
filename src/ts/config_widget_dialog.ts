@@ -104,9 +104,9 @@ export const FONT_PICKER_ORDER: number[] = [0, 1, 2, 3, 4, 5, 6, 9, 8, 7, 10, 12
 
 // Identifier modes of the native widgets. KEEP IN SYNC with identModes() in widget_options.ts
 // (tests/config_widget_list.test.js compares them for every offered id).
-export const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
-export const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
-export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
+export const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 24, 25, 38];
+export const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 24, 25, 35];
+export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 24, 25, 38];
 // The built-in Weather plugin of the phone app (the 1.x weather widgets migrate to it).
 export const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
 // Aika's former own plugin (plugin.js in the pbw): its uuid is the app uuid, package.json `pebble.uuid`
@@ -507,7 +507,7 @@ function migrateAikaRow(raw: any): any {
   return { id: 0, font: normFont(raw.font) };
 }
 // A 1.x entry -> its 2.0 form. Weather ids (see migrateWeatherEntry) become Weather plugin
-// rows; the retired electricity, crypto and currency ids (14, 15..19, 200..222) and the rows of
+// rows; the retired battery days-left (22), electricity, crypto and currency ids (14, 15..19, 200..222) and the rows of
 // Aika's own (removed) plugin become EMPTY; id 144+n (slot n of the old Plugins section) -> the
 // plugin row of that selection, or EMPTY when no selection is known for n (or it is one of Aika's
 // own plugin's). Anything else is returned as is.
@@ -515,7 +515,7 @@ export function migrateLegacyEntry(raw: any, legacy: any): any {
   if (!raw || typeof raw !== 'object') { return raw; }
   if (raw.id === 'p') { return migrateRainPreset(migrateAikaRow(raw)); }
   const id = parseInt(raw.id, 10);
-  if (id === 14 || (id >= 15 && id <= 19) || (id >= 200 && id <= 222)) { return { id: 0, font: normFont(raw.font) }; }
+  if (id === 22 || id === 14 || (id >= 15 && id <= 19) || (id >= 200 && id <= 222)) { return { id: 0, font: normFont(raw.font) }; }
   if (raw.id !== 'p' && (id === 7 || id === 8 || id === 13 || id === 37 || (id >= 40 && id <= 44))) {
     const w = migrateWeatherEntry(raw);
     if (w) { return w; }
@@ -1205,12 +1205,12 @@ function applyHeader(r: any, key: string, value: string, cat?: any): void {
 // ---- alarms (one per plain row, on an alarmable reading; sent as WidgetAlarms, widget_list_payload.ts)
 
 // Native widgets with an alarm. KEEP IN SYNC with Widgets_isAlarmable / Widgets_alarmValue in src/c/widgets.c.
-export const ALARM_NATIVE_IDS: number[] = [2, 22, 10, 21, 12, 9, 20, 24, 25, 38];
+export const ALARM_NATIVE_IDS: number[] = [2, 10, 21, 12, 9, 20, 24, 25, 38];
 export const ALARM_OPS: string[] = ['lt', 'le', 'eq', 'ge', 'gt'];
 export const ALARM_OP_GLYPH: any = { lt: '<', le: '≤', eq: '=', ge: '≥', gt: '>' };
 // The unit the threshold is in (the widget's displayed unit); the watch measures distance in km or mi by
 // its own setting, which the page cannot know.
-export const ALARM_UNIT: any = { 2: '%', 22: 'days', 10: 'steps', 21: 'km / mi (as shown)', 12: 'bpm',
+export const ALARM_UNIT: any = { 2: '%', 10: 'steps', 21: 'km / mi (as shown)', 12: 'bpm',
   9: 'h', 20: 'h', 24: 'h', 25: 'h' };
 export const ALARM_CLEAR_MAX = 240;   // minutes (watch: ALARM_CLEAR_MAX_MIN, alarm_clear.h)
 export const ALARM_CLEAR_CHOICES: number[] = [1, 2, 5, 10, 15, 30, 60, 120, 240];

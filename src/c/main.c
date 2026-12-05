@@ -7,7 +7,6 @@
 #include "plugin.h"
 #include "widgets.h"
 #include "widget_list.h"
-#include "battery_days.h"
 #include "poll_state_calc.h"
 #include "night_window_calc.h"
 #include "theme.h"
@@ -375,7 +374,6 @@ void bluetoothStateChanged(bool newConnectionState) {
 
 // force the face (battery widgets) to redraw any time the battery state changes
 void batteryStateChanged(BatteryChargeState charge_state) {
-  BatteryDays_onBattery(charge_state);
   ClockFace_redraw();
 }
 
@@ -411,11 +409,15 @@ static void init() {
   // Restore the poll clock (see poll_state_load): a relaunch must NOT restart it.
   poll_state_load();
 
-  BatteryDays_init();
-
   // The built-in weather's persisted blob (key 223, never reused) is dead since weather became
   // a phone plugin: free its space. Deleting an absent key is a no-op.
   persist_delete(223);
+
+  // The built-in battery days-left estimator is gone (a phone plugin can provide it): free its keys
+  // (state blob, version, legacy rate; never reused).
+  persist_delete(314);
+  persist_delete(315);
+  persist_delete(316);
   // Likewise the electricity table (310..312), crypto (313) and currency (316) blobs: those sources are
   // separate phone plugins now. Deleting an absent key is a no-op.
   persist_delete(310);
@@ -474,7 +476,6 @@ static void deinit() {
 
   Plugin_deinit();
   Settings_deinit();
-  BatteryDays_save();
 
   tick_timer_service_unsubscribe();
   if (rotationTimer) { app_timer_cancel(rotationTimer); rotationTimer = NULL; }

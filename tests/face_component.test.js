@@ -99,10 +99,10 @@ test('face mode: edit(idx) opens the dialog; Done applies it and notifies', () =
   api.edit(1);
   const d = lh.dialogOf(m.doc);
   assert.ok(d, 'dialog open');
-  assert.deepStrictEqual(d.current(), ['BATTERY']);
-  d.pick('BATTERY days left');
+  assert.deepStrictEqual(d.current(), ['BATTERY percentage']);
+  d.pick('BATTERY percentage');
   d.done().click();
-  assert.strictEqual(m.value()[1].id, 22);
+  assert.strictEqual(m.value()[1].id, 2);
   assert.strictEqual(n, 1);
   assert.strictEqual(m.changes.n, 1);
   assert.strictEqual(lh.dialogOf(m.doc), null);
@@ -256,11 +256,11 @@ test('face: tapping the summary opens the dialog for the selected slot and the f
     fire(m, m.panel().querySelector('.wl-sum'));
     const d = lh.dialogOf(m.doc);
     assert.ok(d);
-    d.pick('BATTERY days left');
+    d.pick('BATTERY percentage');
     d.done().click();
-    assert.strictEqual(m.value('right')[7].id, 22);
+    assert.strictEqual(m.value('right')[7].id, 2);
     assert.strictEqual(m.changes('right'), 1);
-    assert.ok(/BATTERY days left/.test(m.sum()), m.sum());
+    assert.ok(/BATTERY/.test(m.sum()), m.sum());
   } finally { m.close(); }
 });
 

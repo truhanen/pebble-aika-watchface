@@ -24,7 +24,6 @@ run_one() {
   "$tmp/$name"
 }
 
-run_one t_battery_days       tests/test_battery_days.c       src/c/battery_days_calc.c
 run_one t_widget_list        tests/test_widget_list.c        src/c/widget_list.c
 run_one t_alarm_place        tests/test_alarm_place.c        src/c/alarm_place.c src/c/alarm_calc.c
 run_one t_night_window       tests/test_night_window_calc.c  src/c/night_window_calc.c

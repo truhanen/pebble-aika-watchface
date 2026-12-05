@@ -33,7 +33,7 @@ const RETIRED_WEATHER_IDS: number[] = [7, 8, 13, 37, 39, 40, 41, 42, 43, 44];   
 // Electricity (14, 18, 19) and the legacy crypto ids (15, 16, 17) lie inside the range; crypto
 // 200..215 and currency 216..222 above it. All migrate to Empty on the phone (config_widget_dialog.ts
 // rewrites saved lists) and are not accepted as widget ids.
-const RETIRED_AIKA_SOURCE_IDS: number[] = [14, 15, 16, 17, 18, 19];
+const RETIRED_AIKA_SOURCE_IDS: number[] = [14, 15, 16, 17, 18, 19, 22];   // 22 = the retired battery days-left
 const RETIRED_TUYA_LEDS = 23;       // retired with Tuya support (128..143 are retired too: not accepted)
 const PLUGIN_WID_BASE = 144;
 const MAX_PLUGINS = 32;
@@ -50,7 +50,7 @@ const BATTERY_METER = 2;
 // Ids that offer the icon alone (bit 7): every widget with an icon beside a value. KEEP IN SYNC with
 // ICONLY_IDS in widget_options.ts (a test compares them) and WidgetList_iconOnlyId() in src/c/widget_list.c.
 // Every plugin slot (144..175) offers it too (a value + icon slot; see isPluginId).
-const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
+const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 24, 25, 38];
 const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 

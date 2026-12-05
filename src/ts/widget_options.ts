@@ -49,7 +49,6 @@ export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 24, label: 'SLEEP + deep hours' },
   { id: 25, label: 'SLEEP hours + deep bar' },
   { id: 2, label: 'BATTERY percentage' },
-  { id: 22, label: 'BATTERY days left' },
   { id: 38, label: 'MISC bluetooth' },
 ];
 
@@ -112,14 +111,14 @@ export function memberOptions(): WidgetOption[] {
 // the WidgetDesc table in src/c/widgets.c (widgets with an icon and a value) and
 // WidgetList_iconOnlyId() in src/c/widget_list.c. Battery's mode is the old widget 36.
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
+export const ICONLY_IDS: number[] = [2, 9, 10, 12, 20, 21, 24, 25, 38];
 // Config button labels: V = the value is shown, I = the icon symbol, U = the unit.
 export const IDENT_GLYPH: { [m: string]: string } = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
 export const IDENT_TITLE: { [m: string]: string } = {
   icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only'
 };
-const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 22, 24, 25, 38];
-const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 22, 24, 25, 35];
+const IDENT_ICON_IDS: number[] = [2, 9, 10, 12, 20, 21, 24, 25, 38];
+const IDENT_UNIT_IDS: number[] = [2, 3, 6, 9, 10, 12, 20, 21, 24, 25, 35];
 
 // The modes the picker offers for a native widget id, in order; [] = the widget has no
 // identifier. Plugin rows ({id:'p'}) get their modes from the selection (selIdentModes in

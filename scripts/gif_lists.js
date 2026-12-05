@@ -16,13 +16,14 @@
      bt               Bluetooth icon, alarm: replaces the row above while it is off (the default row)
      btn              Bluetooth icon without the alarm (always in its own row)
      cond temp        Weather condition icon / temperature
+     hilo             Weather location Reading 1 high, Reading 2 low (S Gothic, unit shown)
      rain             Weather statistic: hi of the rain rate over 12 h (S Gothic, unit shown)
      steps hr         native Steps / Heart rate (S Gothic)
      cal              Calendar Starts at of the first event (header = its name; S Gothic)
      phone            Phone battery % (header = the category)    stack  notification app-icon stack
      eur              Currency Rates EUR/USD (the separately installed plugin)
    Suffixes: :i icon  :u unit  :n none  :o icon only (the identifier), /F font, +alarm (the GIF's alarms, Signal 1 only, never
-   clearing: phone "< 20 %" = Show + Highlight; rain "> 0" = Show + Highlight + Border). */
+   clearing: watch battery "< 10 %" and phone "< 20 %" = Show + Highlight; rain "> 0" = Show + Highlight + Border). */
 const fs = require('fs');
 const path = require('path');
 const pkjs = path.join(__dirname, '..', 'src', 'pkjs');
@@ -53,6 +54,8 @@ const BASE = {
   btn: () => ({ id: 38, ident: 'iconly', font: 31 }),
   cond: () => weatherRow('condition', 'i', 'iconly'),
   temp: () => weatherRow('temperature', 'n', 'none'),
+  hilo: () => plug({ category: 'weather', item: 'location', property: 'high', shape: 'n', property2: 'low', shape2: 'n',
+    label: 'WEATHER High/Low' }, 'unit', { font: 3 }),
   rain: () => plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
     stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, 'unit', { font: 3 }),
   steps: () => ({ id: 10, ident: 'icon', font: 31 }),
@@ -65,7 +68,8 @@ const BASE = {
   eur: () => plug({ plugin: '95489308-d60d-4347-b002-c811006eac4b', category: 'finance', item: 'currency', instanceId: '1', instanceIdx: 0,
     property: 'rate', shape: 'n' }, 'unit', { font: 3 }),
 };
-const ALARMS = { phone: { op: 'lt', value: 20, show: true, highlight: true },
+const ALARMS = { bat: { op: 'lt', value: 10, show: true, highlight: true },
+  phone: { op: 'lt', value: 20, show: true, highlight: true },
   rain: { op: 'gt', value: 0, show: true, highlight: true, border: true } };
 
 function column(text) {

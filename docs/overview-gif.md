@@ -10,6 +10,8 @@ How to read it:
 - A column is listed **top to bottom**. Write widgets by their name in the [widget catalogue](#widget-catalogue);
   plain words are fine for something new ("weather high temperature, S Gothic"), Claude will map them.
 - A frame only lists what **changes**; everything else stays as in the previous frame.
+- The number of rows in each column never changes (left 11, centre 3, right 8). A widget appears by replacing
+  an Empty that already has the widget's font, so nothing else on the face moves.
 - "Step" = two frames of 0.5 s (one watch minute): the change shows on the first frame, the second holds it.
 
 ## Setup (applies to every frame)
@@ -20,7 +22,7 @@ How to read it:
 | Date | Thu 2026-01-15 |
 | Colours | black on white (Aika defaults) until the colour frames |
 | Watch battery | 63 % |
-| Steps / heart rate | 4321 / 72 bpm |
+| Steps / heart rate | 2 870 (shown as "2.8k") / 64 bpm, a typical morning |
 | Phone battery | 87 % |
 | Weather | Helsinki, partly cloudy, 18 °C; rain rate series dry (0 mm/h) |
 | Calendar | "Design review" 10:30–11:30 (Work), "Lunch with Sam" 12:30–13:30 (Personal) |
@@ -34,6 +36,7 @@ Not defaults; Signal 1 only, never clearing.
 
 | Widget | Condition | Signals | Placement |
 |---|---|---|---|
+| Watch battery % | < 10 % | Show + Highlight | Always |
 | Phone battery | < 20 % | Show + Highlight | Always |
 | Rain | > 0 mm/h | Show + Highlight + Border | Always |
 | Bluetooth (default row) | = Off | Show + Highlight | Replaces the row above |
@@ -45,91 +48,140 @@ Every widget the GIF uses. The frames show subsets of it; only these widgets get
 | Row | Left | Centre | Right |
 |---|---|---|---|
 | 1 | Weather condition icon | ISO date (M Gothic) | Watch battery icon |
-| 2 | Temperature | Empty | Watch battery % |
-| 3 | Rain hi/12 h (S Gothic, alarm) | Digital time (XL Bitham) | Phone battery % ("Phone" header) |
-| 4 | Empty | | Empty |
-| 5 | Empty | | EUR/USD (S Gothic) |
-| 6 | Steps (S Gothic) | | Calendar starts at (S Gothic, event-name header) |
-| 7 | Heart rate (S Gothic) | | Notification icon stack |
-| 8 | Weekday ("Thu") | | |
-| 9 | Bluetooth (value + icon, alarm) | | |
+| 2 | Temperature | Empty | Watch battery % (alarm) |
+| 3 | Temperature hi/lo (S Gothic) | Digital time (XL Bitham) | Phone battery % ("Phone" header) |
+| 4 | Rain hi/12 h (S Gothic, alarm) | | Empty |
+| 5 | Empty | | Empty |
+| 6 | Empty | | EUR/USD (S Gothic) |
+| 7 | Empty | | Calendar starts at (S Gothic, event-name header) |
+| 8 | Steps (S Gothic) | | Notification icon stack |
+| 9 | Heart rate (S Gothic) | | |
+| 10 | Weekday ("Thu") | | |
+| 11 | Bluetooth (value + icon, alarm) | | |
 
 ## Frames
 
-Time is the watch time shown on the frame. Total: 17.5 s.
+Time is the watch time shown on the frame. Total: 17 s.
+
+The face sketches are approximate (positions, not pixels). Every row is written out: `(Empty)` is an Empty in the
+column's default font, `(Empty S)` / `(Empty M)` / `(Empty XL)` an Empty in S Gothic / M Gothic / XL Bitham, holding the
+place of the widget that appears there later. The Bluetooth row is hidden while Bluetooth is connected.
 
 ### 1. Opening (4 s)
 
+The four corner widgets are on the face from the first frame.
+
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| still | 1 s | 08:00 | Bare face, default hands (Extra bold / Default, minute hand runs off the screen) |
-| breath ×60 | 3 s (0.05 s each) | 08:00 → 08:59 | Bare face, one watch minute per frame: the moving clock centre "breathes" over the hour |
+| still | 1 s | 08:00 | Corner widgets, default hands (Extra bold / Default, minute hand runs off the screen) |
+| breath ×60 | 3 s (0.05 s each) | 08:00 → 08:59 | Same, one watch minute per frame: the moving clock centre "breathes" over the hour |
+
+- Left: Weather condition icon, Empty, Empty S, Empty S, Empty ×3, Empty S, Empty S, Calendar starts at, Bluetooth
+- Centre: Empty M, Empty, Empty XL
+- Right: Watch battery icon, Empty ×4, Empty S, Empty S, Notification icon stack
+
+```
+┌────────────────────────────────────────────────────┐
+│ [cloud]             (Empty M)               [batt] │
+│ (Empty)                                    (Empty) │
+│ (Empty S)                                  (Empty) │
+│ (Empty S)                                          │
+│ (Empty)                                    (Empty) │
+│ (Empty)              (Empty)               (Empty) │
+│ (Empty)                                  (Empty S) │
+│ (Empty S)                                          │
+│ (Empty S)                                (Empty S) │
+│ Design review 10:30 (Empty XL)      [Beeper/Gmail] │
+│ (Bluetooth, hidden)                                │
+└────────────────────────────────────────────────────┘
+```
 
 ### 2. Pause (1 s)
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| pause1 | 0.5 s | 09:00 | Bare face, default hands |
+| pause1 | 0.5 s | 09:00 | Corner widgets, default hands (as the opening) |
 | pause2 | 0.5 s | 09:00:30 | (hold) |
 
-### 3. Hand presets + widgets appear (3 s, 3 steps)
+### 3. Hand presets + widgets appear (2 s, 2 steps)
 
-Each step changes the hands and adds widgets at the same time.
+Each step changes the hands and fills Empties at the same time.
 
 **Step 1: hands1a / hands1b (09:01)**
 
-- Hands: Slim / Tiny (hour width 40 %, minute width 30 %, both lengths 45 %), finite minute hand
-- Left: Weather condition icon, Empty ×6, Weekday, Bluetooth
-- Centre: (nothing)
-- Right: Watch battery icon, Empty ×5, Notification icon stack
+- Hands: Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand
+- Appear: temperature, heart rate, weekday (in the calendar's old row), watch battery %, ISO date, digital time; the
+  calendar moves from the bottom left to the right column, above the notification icon stack
+- Left: Weather condition icon, Temperature, Empty S, Empty S, Empty ×3, Empty S, Heart rate, Weekday, Bluetooth
+- Centre: ISO date, Empty, Digital time
+- Right: Watch battery icon, Watch battery %, Empty ×3, Empty S, Calendar starts at, Notification icon stack
+
+```
+┌────────────────────────────────────────────────────┐
+│ [cloud]             2026-01-15              [batt] │
+│ 18°C                                          63 % │
+│ (Empty S)                                  (Empty) │
+│ (Empty S)                                          │
+│ (Empty)                                    (Empty) │
+│ (Empty)              (Empty)               (Empty) │
+│ (Empty)                                  (Empty S) │
+│ (Empty S)                            Design review │
+│ [heart] 64                                   10:30 │
+│ Thu                   09:01         [Beeper/Gmail] │
+│ (Bluetooth, hidden)                                │
+└────────────────────────────────────────────────────┘
+```
 
 **Step 2: hands2a / hands2b (09:02)**
 
-- Hands: Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand
-- Left: Weather condition icon, Temperature, Empty ×4, Heart rate, Weekday, Bluetooth
-- Centre: ISO date, Empty, Digital time
-- Right: Watch battery icon, Watch battery %, Empty, Empty, Calendar starts at, Notification icon stack
-
-**Step 3: hands3a / hands3b (09:03)**
-
 - Hands: Extra bold / Default (all 100 %), minute hand runs off the screen
+- Appear: temperature hi/lo, rain, steps, phone battery, EUR/USD
 - Left / Centre / Right: the [final layout](#final-layout)
+
+```
+┌────────────────────────────────────────────────────┐
+│ [cloud]             2026-01-15              [batt] │
+│ 18°C                                          63 % │
+│ 22° / 11°C                                   Phone │
+│ 0 mm/h hi/12h                                 87 % │
+│ (Empty)                                    (Empty) │
+│ (Empty)              (Empty)               (Empty) │
+│ (Empty)                                       1.04 │
+│ [steps] 2.8k                         Design review │
+│ [heart] 64                                   10:30 │
+│ Thu                   09:02         [Beeper/Gmail] │
+│ (Bluetooth, hidden)                                │
+└────────────────────────────────────────────────────┘
+```
 
 ### 4. Units off and on (2 s)
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| no-units | 0.5 s | 09:04 | Units hidden (identifier None) on: rain, steps, heart rate, watch battery %, phone battery, EUR/USD |
-| no-units2 | 0.5 s | 09:04:30 | (hold) |
-| units | 0.5 s | 09:05 | Units back |
-| units2 | 0.5 s | 09:05:30 | (hold) |
+| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature hi/lo, rain, steps, heart rate, watch battery %, phone battery, EUR/USD |
+| no-units2 | 0.5 s | 09:03:30 | (hold) |
+| units | 0.5 s | 09:04 | Units back |
+| units2 | 0.5 s | 09:04:30 | (hold) |
 
-### 5. Hold (1 s)
-
-| Frame | Duration | Time | Content |
-|---|---|---|---|
-| alarm0 | 0.5 s | 09:06 | (hold, final layout) |
-| alarm0b | 0.5 s | 09:06:30 | (hold) |
-
-### 6. Alarms (3 s, 3 steps)
+### 5. Alarms (3 s, 3 steps)
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| alarm1a | 0.5 s | 09:07 | Phone battery alarm on; phone battery drops to 15 %; Bluetooth disconnects → phone battery highlighted, Bluetooth "Off" + rune replaces the weekday, highlighted |
-| alarm1b | 0.5 s | 09:07:30 | (hold) |
-| alarm2a | 0.5 s | 09:08 | Rain rate 1.4 mm/h 3 h ahead → rain widget highlighted, red border around the screen |
-| alarm2b | 0.5 s | 09:08:30 | (hold) |
-| alarm3a | 0.5 s | 09:09 | Bluetooth reconnects, phone battery back to 87 %, rain 0 → everything clears |
-| alarm3b | 0.5 s | 09:09:30 | (hold) |
+| alarm1a | 0.5 s | 09:05 | Watch and phone battery alarms on; watch battery drops to 8 %, phone battery to 15 %; Bluetooth disconnects → both battery % widgets highlighted, Bluetooth "Off" + rune replaces the weekday, highlighted |
+| alarm1b | 0.5 s | 09:05:30 | (hold) |
+| alarm2a | 0.5 s | 09:06 | Rain rate 1.4 mm/h 3 h ahead → rain widget highlighted, red border around the screen |
+| alarm2b | 0.5 s | 09:06:30 | (hold) |
+| alarm3a | 0.5 s | 09:07 | Bluetooth reconnects, watch battery back to 63 %, phone battery to 87 %, rain 0 → everything clears |
+| alarm3b | 0.5 s | 09:07:30 | (hold) |
 
-### 7. Colours (3.5 s)
+### 6. Colours (5 s)
 
 | Frame | Duration | Time | Time colour / background |
 |---|---|---|---|
-| color1 | 0.5 s | 09:10 | navy `0x000055` on light yellow `0xFFFFAA` |
-| color2 | 0.5 s | 09:10:30 | green `0x55FF55` on black |
-| color3 | 0.5 s | 09:11 | orange `0xFFAA00` on navy `0x000055` |
-| color4 | 2 s | 09:11:30 | white on dark red `0xAA0000` |
+| color1 | 1 s | 09:08 | navy `0x000055` on light yellow `0xFFFFAA` |
+| color2 | 1 s | 09:08:30 | green `0x55FF55` on black |
+| color3 | 1 s | 09:09 | orange `0xFFAA00` on navy `0x000055` |
+| color4 | 2 s | 09:09:30 | white on dark red `0xAA0000` |
 
 ## Stills
 
@@ -137,7 +189,7 @@ Frames copied as the README / app store stills (`screenshots/readme/NN-<name>.pn
 
 | Still | From frame |
 |---|---|
-| 02-little-widgets | hands2b |
+| 02-little-widgets | hands1b |
 | 03-many-widgets | units |
 | 04-alarms | alarm2b |
 | 05-night | color3 |
@@ -148,9 +200,10 @@ The widget names used above. In `scripts/gif_lists.js` tokens, for reference.
 
 | Name | Token | What it is |
 |---|---|---|
-| Empty | `e` | Empty slot |
+| Empty | `e`, `e/3` … | Empty slot; `/F` = the font of the widget that will replace it |
 | Weather condition icon | `cond` | Weather plugin, condition, icon only |
 | Temperature | `temp` | Weather plugin, temperature, value only |
+| Temperature hi/lo | `hilo` (new) | Weather plugin, Reading 1 high, Reading 2 low, S Gothic, unit shown |
 | Rain hi/12 h | `rain` | Weather statistic: hi of the hourly precipitation rate over 12 h, S Gothic, unit shown |
 | Steps | `steps/3` | Native steps, S Gothic, icon |
 | Heart rate | `hr/3` | Native heart rate, S Gothic, icon |

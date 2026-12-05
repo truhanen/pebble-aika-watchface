@@ -12,7 +12,7 @@
 #   scripts/screenshots.sh --keep scene...   same on an already running TEST_HOOKS emulator:
 #                                     no build, no fresh start, nothing stopped (tuning)
 # GIF frames are saved to screenshots/gif_frames/ (gitignored). --gif-only (make overview_gif) is
-# the same as no arguments.
+# the same as no arguments. GIF_FRAMES_ONLY=1 stops after the frames (no GIF, no stills).
 #
 # Needs: pebble-tool, ImageMagick (magick), python3.
 # The screenshots come from a TEST_HOOKS build (fixed time/date/battery/health data over
@@ -131,7 +131,7 @@ EOF
 # watch minute is one GIF second. The `clock HHMM` line of a frame sets the clock to HH:MM:00 and restarts the
 # running clock from there; without it the clock runs on (it starts at 09:00:00). The first frame applies the defaults
 # above and the gifdefaults; later frames send only what they list; gifeach lines are re-sent in every frame.
-# `delay CS` is the frame delay in 1/100 s. `breath HHMM N CS` expands to N bare frames (no widgets), frame i showing
+# `delay CS` is the frame delay in 1/100 s. `breath HHMM N CS` expands to N frames (the layout of the frame before), frame i showing
 # HHMM + i minutes at :00 s with its own `clock`; together they last exactly CS centiseconds (whole-cs delays).
 # The watch's moving clock centre makes the face "breathe" over the hour: 08:00 -> 09:00 is one full breath.
 #
@@ -154,7 +154,7 @@ EOF
 #                                        no connection event in this emulator)
 # README / appstore stills: "<GIF frame name> <still name>", copied to
 # screenshots/readme/NN-<still name>.png, numbered from 02 in this order (01 is the GIF).
-STILLS="hands2b little-widgets
+STILLS="hands1b little-widgets
 units many-widgets
 alarm2b alarms
 color3 night"
@@ -163,19 +163,24 @@ color3 night"
 # the widgets appear on the minute boundaries too (the first frame of a step), a few per step.
 #
 # The alarms of the GIF (not defaults; Signal 1 only, never clearing; gif_lists.js `+alarm`): Phone battery < 20 % = Show +
-# Highlight, rain > 0 = Show + Highlight + Border. Bluetooth is the default row (Replaces above, Show + Highlight). Steps:
+# Highlight (the watch battery % likewise at < 10 %), rain > 0 = Show + Highlight + Border. Bluetooth is the default row (Replaces above, Show + Highlight). Steps:
 # phone battery 15 % and Bluetooth off, then the rain rises (the border shows), then everything clears.
 GIFFRAMES=$(cat <<'EOF'
 gifdefaults
-fullleft cond temp rain+alarm e e steps/3 hr/3 wd bt
-fullright batic bat phone e eur cal stack
+fullleft cond temp hilo rain+alarm e e e steps/3 hr/3 wd bt
+fullright batic bat+alarm phone e e eur cal stack
 fullcenter iso e dig
+steps 2870
+hr 64
 int SettingHourWidthPct=100 SettingMinuteWidthPct=100 SettingHourLengthPct=100 SettingMinuteLengthPct=100 SettingMinuteOffscreen=1
 gifeach
 rain 0 0 0 0 40
 frame still
 delay 100
 clock 0800
+pleft cond e e/3 e/3 e e e e/3 e/3 cal bt
+pright batic e e e e e/3 e/3 stack
+pcenter e/5 e e/7
 breath 0800 60 300
 
 frame pause1
@@ -186,57 +191,41 @@ delay 50
 
 frame hands1a
 delay 50
-hands 40 30 45 45 0
-pleft cond e e e e e e wd bt
-pright batic e e e e e stack
-pcenter 
+hands 50 45 70 80 0
+pleft cond temp e/3 e/3 e e e e/3 hr/3 wd bt
+pright batic bat+alarm e e e e/3 cal stack
+pcenter iso e dig
 
 frame hands1b
 delay 50
 
 frame hands2a
 delay 50
-hands 50 45 70 80 0
-pleft cond temp e e e e hr/3 wd bt
-pright batic bat e e cal stack
-pcenter iso e dig
+hands 100 100 100 100 1
+pleft cond temp hilo rain+alarm e e e steps/3 hr/3 wd bt
+pright batic bat+alarm phone e e eur cal stack
 
 frame hands2b
 delay 50
 
-frame hands3a
-delay 50
-hands 100 100 100 100 1
-pleft cond temp rain+alarm e e steps/3 hr/3 wd bt
-pright batic bat phone e eur cal stack
-pcenter iso e dig
-
-frame hands3b
-delay 50
-
 frame no-units
 delay 50
-pleft cond temp rain:n+alarm e e steps/3:n hr/3:n wd bt
-pright batic bat:n phone:n e eur:n cal stack
+pleft cond temp hilo:n rain:n+alarm e e e steps/3:n hr/3:n wd bt
+pright batic bat:n+alarm phone:n e e eur:n cal stack
 frame no-units2
 delay 50
 
 frame units
 delay 50
-pleft cond temp rain+alarm e e steps/3 hr/3 wd bt
-pright batic bat phone e eur cal stack
+pleft cond temp hilo rain+alarm e e e steps/3 hr/3 wd bt
+pright batic bat+alarm phone e e eur cal stack
 frame units2
-delay 50
-
-frame alarm0
-delay 50
-
-frame alarm0b
 delay 50
 
 frame alarm1a
 delay 50
-pright batic bat phone+alarm e eur cal stack
+pright batic bat+alarm phone+alarm e e eur cal stack
+battery 8
 phonebattery 15
 bt 0
 poll
@@ -253,6 +242,7 @@ delay 50
 frame alarm3a
 delay 50
 bt 1
+battery 63
 phonebattery 87
 rainrate 0
 poll
@@ -260,13 +250,13 @@ frame alarm3b
 delay 50
 
 frame color1
-delay 50
+delay 100
 colors 0x000055 0xFFFFAA
 frame color2
-delay 50
+delay 100
 colors 0x55FF55 0x000000
 frame color3
-delay 50
+delay 100
 colors 0xFFAA00 0x000055
 frame color4
 delay 200
@@ -650,6 +640,14 @@ if [ $want_gif = 1 ]; then
   [ ${#fnames[@]} -le 99 ] || die "more than 99 GIF frames (two-digit frame numbers)"
   elapsed=0; total=0; base=$((9 * 3600)); fi=0; gifargs=(); gifargs2=()
   for fn in "${fnames[@]}"; do
+    # GIF_ONLY_FRAMES="still breath00 ...": render just these frames (a quick check; the others are skipped)
+    # (a skipped frame still applies its state lines: layout, hands, battery, bt, colours, clock; sent with the next shown one)
+    if [ -n "${GIF_ONLY_FRAMES:-}" ] && [[ " $GIF_ONLY_FRAMES " != *" $fn "* ]]; then
+      clk=$(sed -n 's/^clock //p' "$WORK/frame.$fn" | tail -1)
+      if [ -n "$clk" ]; then base=$((10#${clk:0:2} * 3600 + 10#${clk:2:2} * 60)); elapsed=0; fi
+      while IFS= read -r l; do apply_line "$l"; done <"$WORK/frame.$fn"
+      elapsed=$((elapsed + 1)); continue
+    fi
     fi=$((fi + 1))
     echo "Frame $(printf '%02d' $fi) $fn"
     # the clock is read before the frame's lines are applied: a `clock` line restarts it here
@@ -674,6 +672,7 @@ if [ $want_gif = 1 ]; then
     gifargs+=(-delay "$FRAME_DELAY" "$f")
     elapsed=$((elapsed + 1)); total=$((total + FRAME_DELAY))
   done
+  [ -z "${GIF_FRAMES_ONLY:-}" ] || { echo "GIF_FRAMES_ONLY: frames in $GIFDIR"; exit 0; }
   echo "Assembling 01-overview.gif ($fi frames, $((total / 100)).$(printf '%02d' $((total % 100))) s)..."
   # One palette over all frames: the watch is 8-bit colour, so this is lossless.
   magick "$GIFDIR"/[0-9][0-9]-*.png +append -colors 256 -unique-colors "$WORK/palette.png"

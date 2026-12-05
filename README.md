@@ -8,7 +8,7 @@ A readable analog watchface for the Pebble Time 2.
   <tr>
     <td align="center"><img src="screenshots/readme/02-little-widgets.png" width="150" alt="A few widgets"><br>A few widgets</td>
     <td align="center"><img src="screenshots/readme/03-many-widgets.png" width="150" alt="Many widgets: weather, rain, battery, calendar and a notification icon stack"><br>Many widgets</td>
-    <td align="center"><img src="screenshots/readme/04-alarms.png" width="150" alt="Alarms: the phone battery and the rain forecast highlighted"><br>Alarms (battery, rain)</td>
+    <td align="center"><img src="screenshots/readme/04-alarms.png" width="150" alt="Alarms: the watch and phone battery, the rain forecast and Bluetooth off highlighted"><br>Alarms (battery, rain)</td>
     <td align="center"><img src="screenshots/readme/05-night.png" width="150" alt="Night colours"><br>Night colours</td>
   </tr>
 </table>

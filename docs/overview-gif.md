@@ -104,13 +104,12 @@ The four corner widgets are on the face from the first frame.
 | pause1 | 0.5 s | 09:00 | Corner widgets, default hands (as the opening) |
 | pause2 | 0.5 s | 09:00:30 | (hold) |
 
-### 3. Hand presets + widgets appear (2 s, 2 steps)
+### 3. Widgets appear (2 s, 2 steps)
 
-Each step changes the hands and fills Empties at the same time.
+Each step fills Empties; the hands stay at the defaults (Extra bold / Default, minute hand runs off the screen).
 
-**Step 1: hands1a / hands1b (09:01)**
+**Step 1: step1a / step1b (09:01)**
 
-- Hands: Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand
 - Appear: temperature, steps, heart rate, weekday (in the calendar's old row), watch battery %, ISO date, digital time; the
   calendar moves from the bottom left to the right column, above the notification icon stack
 - Left: Weather condition icon, Temperature, Empty S, Empty S, Empty, Empty, Empty S, Steps, Heart rate, Weekday, Bluetooth
@@ -133,9 +132,8 @@ Each step changes the hands and fills Empties at the same time.
 └────────────────────────────────────────────────────┘
 ```
 
-**Step 2: hands2a / hands2b (09:02)**
+**Step 2: step2a / step2b (09:02)**
 
-- Hands: Extra bold / Default (all 100 %), minute hand runs off the screen
 - Appear: temperature hi/lo, rain, total sleep (above steps), phone battery, EUR/USD
 - Left / Centre / Right: the [final layout](#final-layout)
 
@@ -155,13 +153,13 @@ Each step changes the hands and fills Empties at the same time.
 └────────────────────────────────────────────────────┘
 ```
 
-### 4. Units off and on (2 s)
+### 4. Units and hand preset (2 s)
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature hi/lo, rain, sleep, steps, heart rate, watch battery %, phone battery, EUR/USD |
+| no-units | 0.5 s | 09:03 | Units hidden (identifier None) on: temperature hi/lo, rain, sleep, steps, heart rate, watch battery %, phone battery, EUR/USD; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
 | no-units2 | 0.5 s | 09:03:30 | (hold) |
-| units | 0.5 s | 09:04 | Units back |
+| units | 0.5 s | 09:04 | Units back (the hands stay Normal / Short for the rest of the GIF) |
 | units2 | 0.5 s | 09:04:30 | (hold) |
 
 ### 5. Alarms (3 s, 3 steps)
@@ -190,7 +188,7 @@ Frames copied as the README / app store stills (`screenshots/readme/NN-<name>.pn
 
 | Still | From frame |
 |---|---|
-| 02-little-widgets | hands1b |
+| 02-little-widgets | step1b |
 | 03-many-widgets | units |
 | 04-alarms | alarm2b |
 | 05-night | color3 |

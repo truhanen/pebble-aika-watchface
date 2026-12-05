@@ -154,12 +154,12 @@ EOF
 #                                        no connection event in this emulator)
 # README / appstore stills: "<GIF frame name> <still name>", copied to
 # screenshots/readme/NN-<still name>.png, numbered from 02 in this order (01 is the GIF).
-STILLS="hands1b little-widgets
+STILLS="step1b little-widgets
 units many-widgets
 alarm2b alarms
 color3 night"
 
-# A pause on the bare face (default hands) before the presets; each preset step is one watch minute (two frames) and
+# A pause on the bare face (default hands) before the steps; each appearance step is one watch minute (two frames) and
 # the widgets appear on the minute boundaries too (the first frame of a step), a few per step.
 #
 # The alarms of the GIF (not defaults; Signal 1 only, never clearing; gif_lists.js `+alarm`): Phone battery < 20 % = Show +
@@ -190,27 +190,26 @@ clock 0900
 frame pause2
 delay 50
 
-frame hands1a
+frame step1a
 delay 50
-hands 50 45 70 80 0
 pleft cond temp e/3 e/3 e e e/3 steps/3 hr/3 wd bt
 pright batic bat+alarm e e e e/3 cal stack
 pcenter iso e dig
 
-frame hands1b
+frame step1b
 delay 50
 
-frame hands2a
+frame step2a
 delay 50
-hands 100 100 100 100 1
 pleft cond temp hilo rain+alarm e e sleep/3 steps/3 hr/3 wd bt
 pright batic bat+alarm phone e e eur cal stack
 
-frame hands2b
+frame step2b
 delay 50
 
 frame no-units
 delay 50
+hands 50 45 70 80 0
 pleft cond temp hilo:n rain:n+alarm e e sleep/3:n steps/3:n hr/3:n wd bt
 pright batic bat:n+alarm phone:n e e eur:n cal stack
 frame no-units2

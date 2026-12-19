@@ -171,7 +171,15 @@ export function allocatePluginSlots(lists0: any[], prev: (PluginSelection | null
       if (isGroup(slot)) {
         const g: any = {};
         Object.keys(slot).forEach((key) => { g[key] = slot[key]; });
-        g.members = (Array.isArray(slot.members) ? slot.members : []).map((m: any) => rewriteEntry(m, slotOf, LIST_DEFAULT_FONTS[a]));
+        const hidden = slot.group === 'hstack';   // an hstack draws member 0's header only: a stored header of members 1.. is not sent
+        g.members = (Array.isArray(slot.members) ? slot.members : []).map((m: any, mi: number) => {
+          if (hidden && mi > 0 && m && typeof m === 'object' && m.header) {
+            const c: any = {};
+            Object.keys(m).forEach((key) => { if (key !== 'header') { c[key] = m[key]; } });
+            m = c;
+          }
+          return rewriteEntry(m, slotOf, LIST_DEFAULT_FONTS[a]);
+        });
         return g;
       }
       return rewriteEntry(slot, slotOf, LIST_DEFAULT_FONTS[a]);

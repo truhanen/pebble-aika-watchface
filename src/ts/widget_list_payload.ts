@@ -297,7 +297,7 @@ export function widgetHeaderRecords(lists: any[]): HeaderRecord[] {
      const nm = (slot.group && slot.members.length >= 2) ? slot.members.length : 1;
      for (let mi = 0; mi < nm; mi++) {
       const h = slot.members[mi].header;
-      if (!h) { continue; }
+      if (!h || (mi > 0 && slot.group && slot.type === 2)) { continue; }   // (an hstack draws member 0's header only: a stored one of members 1.. stays unsent)
       const bytes = headerBytes(h.text || '');
       const isReading = typeof h.reading === 'string';   // kept without text: the live value fills it in later
       if ((bytes.length === 0 && !isReading) || bytes.length > HEADER_MAX_BYTES) { continue; }

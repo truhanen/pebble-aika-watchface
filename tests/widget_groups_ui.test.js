@@ -48,7 +48,7 @@ test('members: rotate / vstack / hstack keep alarm and header; Placement only on
   assert.ok(keys0.indexOf('header') !== -1 && keys0.indexOf('arep') !== -1);
   assert.ok(keys1.indexOf('header') === -1 && keys1.indexOf('aop') !== -1 && keys1.indexOf('arep') === -1);
   assert.ok(h.value()[0].members[1].alarm, 'its alarm stays');
-  assert.strictEqual(h.value()[0].members[1].header, undefined, 'an hstack member 1.. has no header to keep');
+  assert.ok(h.value()[0].members[1].header, 'an hstack member 1.. keeps a stored header, hidden');
 });
 
 test('a stored placement of a "first" member is not stripped silently', () => {

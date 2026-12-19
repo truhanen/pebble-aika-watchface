@@ -214,12 +214,12 @@ test('dialog: header readings carry the live values of the row\'s instance (and 
   assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Instance', 'Reading', 'Custom text', 'Temperature: 21.3 °C', 'High: 25 °C', 'Low', 'UV index', 'Instance count: 2']);
 });
 
-test('dialog: a group member keeps its header; an hstack stores one for member 0 only', () => {
+test('dialog: a group member keeps its header; an hstack keeps a hidden one on later members', () => {
   const m = mount([{ group: 'rotate', interval: 3, members: [w(2, { parts: ['cat'], font: 0 }), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
   assert.deepStrictEqual(m.value()[0].members[0].header, { parts: ['cat'], font: 0 });
   const h = mount([{ group: 'hstack', members: [w(2, { parts: ['cat'], font: 0 }), w(10, { parts: ['cat'], font: 0 })] }], { catalogue: SAMPLE_CATALOGUE });
   assert.ok(h.value()[0].members[0].header);
-  assert.strictEqual(h.value()[0].members[1].header, undefined, 'only member 0 of an hstack has a header');
+  assert.ok(h.value()[0].members[1].header, 'a stored header of a later hstack member is kept (hidden; not sent)');
 });
 
 /***** payload *****/

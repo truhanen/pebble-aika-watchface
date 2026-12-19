@@ -178,8 +178,10 @@ test('dialog: plugin rows: n and s readings and booleans are alarmable, icons an
   typeValue(d, '-5');
   d.tap('reading', 'Condition: Icon');
   assert.ok(d.rowKeys().indexOf('aop') === -1, 'an icon reading has no alarm');
+  assert.strictEqual(d.note(), 'Alarm will be removed', 'kept as a draft until Done');
   d.tap('reading', 'High');
-  assert.deepStrictEqual(d.on('aop'), ['None'], 'the alarm was dropped with the icon');
+  assert.deepStrictEqual(d.on('aop'), ['≤'], 'the alarm comes back with a reading of its kind (it was only set aside)');
+  assert.strictEqual(d.note(), '');
   d.cancel();
   const o = open([{ id: 'p', sel: sel('hourly_temperature', 's', { stat: { fn: 'hi', hours: 12 } }), ident: 'unit', font: 31 }]);
   assert.ok(o.d.rowKeys().indexOf('aop') !== -1, 'a series statistic');

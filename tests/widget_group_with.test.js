@@ -213,7 +213,7 @@ test('Ungroup keeps member 1 as a plain widget in the slot', () => {
 test('switching to Side by side hides the later members\' headers but keeps them: switching back restores them', () => {
   const m = mount([grp('vstack', [w(2, { header: HDR }), w(10, { header: { parts: ['name'], font: 1 } })])], { catalogue: SAMPLE_CATALOGUE });
   fire(m, '.wl-gtype', 'hstack');
-  assert.strictEqual(m.value()[0].members[1].header, undefined, 'the stored value carries none');
+  assert.deepStrictEqual(m.value()[0].members[1].header, { parts: ['name'], font: 1 }, 'the stored value keeps it (the phone leaves it out of the payload)');
   const d = m.openMember(0, 1);
   assert.ok(d.rowKeys().indexOf('header') === -1, 'no Header row on member 2 of a side by side group');
   d.done().click();

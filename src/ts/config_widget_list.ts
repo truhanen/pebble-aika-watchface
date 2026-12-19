@@ -1930,6 +1930,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     // an hstack's members 1.. draw no header: the stored one is set aside while the dialog is open and handed back on Done
     const stashedHeader: any = (!detailOpts.header && row.header) ? row.header : undefined;
     if (!plain || row.id === 0 || !detailOpts.header) { delete row.header; }   // (a placement the type cannot show stays as stored: a migrated "first" member may carry one)
+    // Drafts: what a switch of the reading / kind / source cannot keep stays here until Done (switching back restores it).
+    const origRow: any = copyRow(row);     // the widget as the dialog opened
+    let replaced = false;                  // another entry was picked in the picker over a widget that existed
+    const heldAlarms: any = {};            // alarm kind -> the alarm a switch to a reading of another kind set aside
+    let heldHeader: any = null;            // a header the new reading cannot show
     let alarmText = row.alarm ? String(row.alarm.value) : '';
     let query = '';
     let openDd = '';   // key of the open dropdown row ('' = none); at most one
@@ -2019,6 +2024,52 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         }
       }
       return vals;
+    }
+
+    // A switch of the reading / kind (structural keys): what the row lost goes into the drafts, what it can show again comes back.
+    function keepDrafts(prev: any): void {
+      if (prev.alarm && !row.alarm) { heldAlarms[alarmKind(prev)] = prev.alarm; }
+      if (!row.alarm) {
+        const k = alarmKind(row);
+        if (plain && k !== '' && heldAlarms[k]) {
+          row.alarm = JSON.parse(JSON.stringify(heldAlarms[k]));
+          delete heldAlarms[k];
+          if (row.alarm.sig2) { secondOpen = true; }
+        }
+      }
+      if (prev.header && !row.header) { heldHeader = prev.header; }
+      if (!row.header && heldHeader && detailOpts.header) {
+        carryHeader(row, { header: heldHeader }, cat);
+        if (row.header) { heldHeader = null; }
+      }
+    }
+    // The same widget and reading (a native id, or a plugin item's instance, reading and shape).
+    function sameReading(a: any, b: any): boolean {
+      if (a.id !== b.id) { return false; }
+      if (a.id !== 'p') { return true; }
+      return (a.sel.plugin || '') === (b.sel.plugin || '') && a.sel.category === b.sel.category && a.sel.item === b.sel.item &&
+        (a.sel.instanceId || '') === (b.sel.instanceId || '') && a.sel.property === b.sel.property && normShape(a.sel.shape) === normShape(b.sel.shape);
+    }
+    function applyKey(key: string, value: string): void {
+      const prev = row;
+      row = applyDetail(row, key, value, cat);
+      if (key === 'reading' || key === 'shape' || key === 'nreading') { keepDrafts(prev); }
+    }
+    // The footer note about what Done will drop ('' = nothing).
+    function lossNote(): string {
+      let a: boolean, h: boolean;
+      if (replaced) {
+        a = !!origRow.alarm;
+        h = !!origRow.header && !row.header;
+        if (!a && !h) { return ''; }
+        return 'Replacing the widget removes its ' + (a && h ? 'alarm and header' : (a ? 'alarm' : 'header'));
+      }
+      let any = false;
+      for (const k in heldAlarms) { if (Object.prototype.hasOwnProperty.call(heldAlarms, k)) { any = true; } }
+      a = any && !row.alarm;
+      h = !!heldHeader && !row.header;
+      if (!a && !h) { return ''; }
+      return (a && h ? 'Alarm and header' : (a ? 'Alarm' : 'Header')) + ' will be removed';
     }
 
     function close(): void {
@@ -2144,6 +2195,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
       const incomplete = alarmInvalid(row);
       if (incomplete !== '' && !over) { note = incomplete; }
+      if (note === '') { note = lossNote(); }
       noteEl.textContent = note;
       noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' || groupMsg !== '' ? ' wd-note-bad' : '');
       if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
@@ -2175,7 +2227,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     // The finished row for onDone: a hidden header (an hstack's member 1..) is handed back as it was.
     function result(): any {
       const r = copyRow(row);
-      if (stashedHeader) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
+      if (stashedHeader && !replaced) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
       return r;
     }
     // Group with… <type>: this widget becomes member 1 of a new group in its slot (the list builds it; it may refuse, with a note).
@@ -2207,7 +2259,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (t.classList.contains('wd-opt')) {
         const key = t.parentNode.parentNode.parentNode.getAttribute('data-row');
         openDd = '';
-        row = applyDetail(row, key, t.getAttribute('data-val'), cat);
+        applyKey(key, t.getAttribute('data-val'));
         renderDetail();
         return;
       }
@@ -2230,7 +2282,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         const key = t.getAttribute('data-key');
         for (let i = 0; i < entries.length; i++) {
           if (entries[i].key === key) {
-            if (!entryMatches(entries[i], row)) { row = rowForEntry(entries[i], row, cat); secondOpen = false; moreOpen = false; moreChecked = false; }
+            if (!entryMatches(entries[i], row)) {
+              const prevRow = copyRow(row);
+              if (replaced) { if (origRow.header) { prevRow.header = JSON.parse(JSON.stringify(origRow.header)); } else { delete prevRow.header; } }   // the header it had before any pick
+              row = rowForEntry(entries[i], prevRow, cat);
+              replaced = origRow.id !== 0;
+              if (replaced && sameReading(row, origRow)) {   // picked the widget it was: its alarm is not lost after all
+                if (origRow.alarm) { row.alarm = JSON.parse(JSON.stringify(origRow.alarm)); }
+                replaced = false;
+              }
+              for (const k in heldAlarms) { if (Object.prototype.hasOwnProperty.call(heldAlarms, k)) { delete heldAlarms[k]; } }
+              heldHeader = null;
+              secondOpen = !!(row.alarm && row.alarm.sig2); moreOpen = false; moreChecked = false;
+            }
             break;
           }
         }
@@ -2242,7 +2306,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         if (step !== 2) { return; }
         const drow = t.parentNode.parentNode;
         if (drow.getAttribute('data-row') === 'gwith') { groupWith(t.getAttribute('data-val')); return; }
-        row = applyDetail(row, drow.getAttribute('data-row'), t.getAttribute('data-val'), cat);
+        applyKey(drow.getAttribute('data-row'), t.getAttribute('data-val'));
         renderDetail();
       }
     });
@@ -3184,7 +3248,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // A group member as stored: a plain row, or a fused hstack ({ group: 'hstack', delim?, members }, the only nesting; one that cannot be
-  // fused is its first member). Alarm and header stay with the member; an hstack's members 1.. have no header (only member 0's is drawn).
+  // fused is its first member). Alarm and header stay with the member; an hstack's members 1.. draw no header (only member 0's is drawn) but keep a stored one for the way back to another type.
   function normMember(raw: any, type: string, mi: number): any {
     if (raw && typeof raw === 'object' && groupTypeOf(raw) !== '') {
       const inner: any[] = [];
@@ -3201,9 +3265,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     const e = normEntry(raw);
     if (e.id === 0 || e.id === ROTATING) { return null; }
-    const o = outEntry(e);
-    if (type === 'hstack' && mi > 0) { delete o.header; }
-    return o;
+    return outEntry(e);   // (an hstack's members 1.. keep a stored header, hidden: it is left out of the phone's payload, plugin_slots_alloc.ts)
   }
   // One stored slot object -> the slot (a plain row, or a group of at least 2 members), null when it holds nothing.
   function normSlot(raw: any): any {

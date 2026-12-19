@@ -115,7 +115,7 @@ test('seriesShapes: [stepSec, point count] of each series property, from the fir
     { instanceId: 'a', properties: { t: { numericValue: { value: 1 } } } },
     { instanceId: 'b', properties: { price: { series: { start: 0, stepSec: 900, numericValue: { values: [1, 2, 3], unit: 'c/kWh' } } } } },
   ] };
-  assert.deepStrictEqual(R.seriesShapes(env, ['t', 'price', 'gone']), { price: [900, 3] });
+  assert.deepStrictEqual(R.seriesShapes(env, ['t', 'price', 'gone'], 0), { price: [900, 3, 0] });
   assert.deepStrictEqual(R.seriesShapes({ instances: [{ properties: { p: { series: { stepSec: 0, numericValue: { values: [1] } } } } }] }, ['p']), {});
   assert.deepStrictEqual(R.seriesShapes(null, ['p']), {});
 });

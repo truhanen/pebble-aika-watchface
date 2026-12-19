@@ -55,3 +55,39 @@ test('windowMax: capped at 31 days / 744 h; sub-hour series count in their own s
   assert.strictEqual(dlg.windowMax(it, 'x'), 48);
   assert.strictEqual(dlg.windowMax(null, 'x'), 48);
 });
+
+test('recordSeriesMeta: the past points are the third element (only when above 0); a changed past is a write', () => {
+  const a = recordSeriesMeta(null, 'k', 3600, 48, 30);
+  assert.deepStrictEqual(JSON.parse(a), { k: [3600, 48, 30] });
+  assert.strictEqual(recordSeriesMeta(a, 'k', 3600, 48, 30), null);
+  assert.deepStrictEqual(JSON.parse(recordSeriesMeta(a, 'k', 3600, 48, 31)), { k: [3600, 48, 31] });
+  assert.deepStrictEqual(JSON.parse(recordSeriesMeta(a, 'k', 3600, 48, 0)), { k: [3600, 48] });
+  assert.strictEqual(recordSeriesMeta(JSON.stringify({ k: [3600, 48] }), 'k', 3600, 48), null, 'an old two-element record equals past 0');
+});
+
+test('seriesPastPoints: whole points before the current step, rounded down to whole hours, never the whole series', () => {
+  const { seriesPastPoints } = require('../src/pkjs/plugin_series_meta');
+  const mid = 1700000000 - (1700000000 % 86400);
+  assert.strictEqual(seriesPastPoints(mid, 3600, 48, mid + 30.5 * 3600), 30);
+  assert.strictEqual(seriesPastPoints(mid, 900, 192, mid + 30.5 * 3600 + 600), 120, 'quarter-hours: whole hours of them');
+  assert.strictEqual(seriesPastPoints(mid, 900, 192, mid + 30 * 3600 + 3000), 120);
+  assert.strictEqual(seriesPastPoints(mid + 3600, 3600, 10, mid), 0, 'starts in the future');
+  assert.strictEqual(seriesPastPoints(mid, 3600, 10, mid + 99 * 3600), 9, 'at most count - 1');
+  assert.strictEqual(seriesPastPoints(mid, 86400, 10, mid + 3 * 86400 + 5), 3);
+});
+
+test('bake + Window max: the Window counts the future points only (count - past); the past is kept in sm', () => {
+  const cat = buildCatalogue([{ uuid: 'u1', name: 'W', sources: [{ category: 'weather', items: ['location'],
+    properties: { hourly: ['series.numericValue'], daily: ['series.numericValue'] } }] }]);
+  let j = recordSeriesMeta(null, 'u1|weather|location|hourly', 3600, 48, 30);
+  j = recordSeriesMeta(j, 'u1|weather|location|daily', 86400, 10);
+  bakeSeriesMeta(cat, j);
+  const it = cat.c[0].p[0].i[0];
+  assert.deepStrictEqual(it.sm, { hourly: [3600, 48, 30], daily: [86400, 10] });
+  assert.strictEqual(dlg.windowSteps(it, 'hourly'), 18);
+  assert.strictEqual(dlg.windowMax(it, 'hourly'), 18);
+  assert.strictEqual(dlg.seriesPast(it, 'hourly'), 30);
+  assert.strictEqual(dlg.seriesPast(it, 'daily'), 0);
+  assert.strictEqual(dlg.windowMax(it, 'daily'), 10);
+  assert.strictEqual(dlg.windowMax({ sm: { x: [3600, 5, 9] } }, 'x'), 5, 'a past not below the count is ignored');
+});

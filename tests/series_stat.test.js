@@ -215,7 +215,9 @@ test('resultFor: an nth selection of a daily series formats the point', () => {
 test('seriesMetaOf: the key and shape of a series selection; others / empty series give null', () => {
   const sel = normalizeSelection({ plugin: 'u', category: 'w', item: 'i', property: 'p', shape: 's', stat: { fn: 'hi', hours: 12 } });
   const env = envOf(series(NOW, DAY, [1, 2, 3], 'C'), 'p');
-  assert.deepStrictEqual(seriesMetaOf(sel, env), { key: 'u|w|i|p', stepSec: DAY, count: 3 });
+  assert.deepStrictEqual(seriesMetaOf(sel, env, NOW), { key: 'u|w|i|p', stepSec: DAY, count: 3, past: 0 });
+  const past = seriesMetaOf(sel, envOf(series(NOW - 30 * H - 600, H, new Array(48).fill(1), 'C'), 'p'), NOW);
+  assert.strictEqual(past.past, 30, 'whole points before the current step: the series starts 30 h 10 min back');
   assert.strictEqual(seriesMetaOf(normalizeSelection({ category: 'w', item: 'i', property: 'p' }), env), null);
   assert.strictEqual(seriesMetaOf(sel, envOf(series(NOW, DAY, [], 'C'), 'p')), null);
   assert.strictEqual(seriesMetaOf(sel, envOf({ numericValue: { value: 1 } }, 'p')), null);

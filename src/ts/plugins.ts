@@ -106,7 +106,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], staleMs
           const m = seriesMetaOf(sels[slot] as PluginSelection, env);
           if (!m) { return; }
           try {
-            const next = recordSeriesMeta(window.localStorage.getItem(SERIES_META_KEY), m.key, m.stepSec, m.count);
+            const next = recordSeriesMeta(window.localStorage.getItem(SERIES_META_KEY), m.key, m.stepSec, m.count, m.past);
             if (next !== null) { window.localStorage.setItem(SERIES_META_KEY, next); }
           } catch (e) { /* storage full: the dialog falls back to defaults */ }
         });

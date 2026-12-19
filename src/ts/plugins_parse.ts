@@ -18,6 +18,7 @@ import { cleanRefresh } from './plugin_refresh';
 import { COUNT_PROPERTY, stackBase, cleanStack, STACK_LEN_MAX } from './config_widget_dialog';
 import { timestampText } from './plugin_readings';
 import { flDelimText } from './face_layout';
+import { seriesPastPoints } from './plugin_series_meta';
 
 export { COUNT_PROPERTY, stackBase };   // the reserved instance-count pseudo-property and the icon stack's '#stack:<property>' (config_widget_dialog.ts)
 
@@ -415,17 +416,18 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS:
   return { value: value, unit: statUnit(base, stat.fn, wtext) };
 }
 
-// The shape of the series a selection reads: { key, stepSec, count } or null (not a series
+// The shape of the series a selection reads: { key, stepSec, count, past } (past: plugin_series_meta.ts seriesPastPoints) or null (not a series
 // property). key = plugin uuid | category | item | property ('' plugin = the preset's any-plugin),
 // the key plugin_series_meta.ts records and bakes it under.
-export function seriesMetaOf(sel: PluginSelection, envelope: any): { key: string; stepSec: number; count: number } | null {
+export function seriesMetaOf(sel: PluginSelection, envelope: any, nowS?: number): { key: string; stepSec: number; count: number; past: number } | null {
   if (sel.shape !== 's') { return null; }
   const inst: any = pickInstance(envelope, sel.instanceId, sel.instanceIdx);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   const ser = prop ? prop.series : undefined;
   const nv = ser ? ser.numericValue : undefined;
   if (!ser || !nv || !Array.isArray(nv.values) || typeof ser.stepSec !== 'number' || !(ser.stepSec > 0) || nv.values.length === 0) { return null; }
-  return { key: (sel.plugin || '') + '|' + sel.category + '|' + sel.item + '|' + sel.property, stepSec: ser.stepSec, count: nv.values.length };
+  return { key: (sel.plugin || '') + '|' + sel.category + '|' + sel.item + '|' + sel.property, stepSec: ser.stepSec, count: nv.values.length,
+    past: seriesPastPoints(ser.start, ser.stepSec, nv.values.length, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) };
 }
 
 // The UTF-8 byte length of `s`.

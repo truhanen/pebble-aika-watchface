@@ -280,7 +280,7 @@ Pebble.addEventListener('configmessage', (e: any) => {
         Object.keys(reply.series).forEach((prop) => {
           try {
             const next = recordSeriesMeta(window.localStorage.getItem(SERIES_META_KEY),
-              e.data.plugin + '|' + e.data.category + '|' + e.data.item + '|' + prop, reply.series[prop][0], reply.series[prop][1]);
+              e.data.plugin + '|' + e.data.category + '|' + e.data.item + '|' + prop, reply.series[prop][0], reply.series[prop][1], reply.series[prop][2]);
             if (next !== null) { window.localStorage.setItem(SERIES_META_KEY, next); }
           } catch (err) { /* storage full: the page falls back to defaults */ }
         });

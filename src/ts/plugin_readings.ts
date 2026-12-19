@@ -10,6 +10,7 @@
    formatValue + unit, On / Off, the timestamp's day logic) but are plain strings, not PluginData records.
    Pure (the subscription and the timers are injected): tests/plugin_readings.test.js. */
 
+import { seriesPastPoints } from './plugin_series_meta';
 import { formatValue, truncateUtf8, pickInstance, ON_TEXT, OFF_TEXT, COUNT_PROPERTY } from './plugins_parse';
 
 export const READINGS_MESSAGE_TYPE = 'aikaReadings';
@@ -115,10 +116,10 @@ export function instanceReadingText(envelope: any, instanceId: string | undefine
   return readingText(props[property], !!ad && !!ad.boolean && ad.boolean.value === true, nowMs, shape);
 }
 
-// The shape of each series property of the envelope: { property: [stepSec, point count] } from the first instance that has
+// The shape of each series property of the envelope: { property: [stepSec, point count, past points] } from the first instance that has
 // it (the Window slider needs it before any widget reads the series; plugin_series_meta.ts records it too).
-export function seriesShapes(envelope: any, properties: string[]): Record<string, [number, number]> {
-  const out: Record<string, [number, number]> = {};
+export function seriesShapes(envelope: any, properties: string[], nowMs?: number): Record<string, [number, number, number]> {
+  const out: Record<string, [number, number, number]> = {};
   const list: any[] = (envelope && Array.isArray(envelope.instances)) ? envelope.instances : [];
   for (let k = 0; k < properties.length; k++) {
     for (let i = 0; i < list.length; i++) {
@@ -126,7 +127,7 @@ export function seriesShapes(envelope: any, properties: string[]): Record<string
       const ser = props[properties[k]] ? props[properties[k]].series : undefined;
       const nv = ser ? ser.numericValue : undefined;
       if (ser && nv && Array.isArray(nv.values) && nv.values.length > 0 && typeof ser.stepSec === 'number' && ser.stepSec > 0 && isFinite(ser.stepSec)) {
-        out[properties[k]] = [ser.stepSec, nv.values.length];
+        out[properties[k]] = [ser.stepSec, nv.values.length, seriesPastPoints(ser.start, ser.stepSec, nv.values.length, Math.floor((nowMs === undefined ? Date.now() : nowMs) / 1000))];
         break;
       }
     }
@@ -174,7 +175,7 @@ export function handleReadingsRequest(data: any, deps: ReadingsDeps, respond: (r
     sub = deps.subscribe({
       plugin: req.plugin, category: req.category, item: req.item, properties: req.properties,
       maxStalenessMs: 0,   // the dropdown shows live values, never the phone app's cached envelope
-      onData: (env: any) => { finish({ ok: true, readings: readingTexts(env, req.properties, deps.now()), count: instanceCount(env), series: seriesShapes(env, req.properties) }); },
+      onData: (env: any) => { finish({ ok: true, readings: readingTexts(env, req.properties, deps.now()), count: instanceCount(env), series: seriesShapes(env, req.properties, deps.now()) }); },
       onError: () => { finish({ ok: false, error: 'source error' }); },
     });
     if (finished && sub) { try { sub.unsubscribe(); } catch (e) { /* ignore */ } }   // onData ran synchronously

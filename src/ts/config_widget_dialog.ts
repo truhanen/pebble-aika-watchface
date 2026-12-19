@@ -664,7 +664,7 @@ export function findItem(cat: any, plugin: any, category: string, item: string):
   }
   return null;
 }
-// The recorded shape of a series property: [stepSec, point count] from the catalogue item's `sm`
+// The recorded shape of a series property: [stepSec, point count, past points?] from the catalogue item's `sm`
 // (the phone saw it once), or null.
 export function seriesMeta(it: any, property: string): any {
   const m = (it && it.sm && typeof it.sm === 'object') ? it.sm[property] : null;
@@ -684,12 +684,19 @@ export function windowStepHours(it: any, property: string): number {
   if (!m) { return windowUnit(it, property) === 'd' ? 24 : 1; }
   return m[0] >= 86400 ? Math.round(m[0] / 86400) * 24 : m[0] / 3600;
 }
-// The number of Window slider positions: one per point of the series, at most 31 days; no recording: 14 d / 48 h.
+// The points of a series that lay before the current step when it was recorded (m[2], 0 = none known).
+export function seriesPast(it: any, property: string): number {
+  const m = seriesMeta(it, property);
+  return (m && m[2] > 0 && m[2] < m[1]) ? Math.floor(m[2]) : 0;
+}
+// The number of Window slider positions: one per future point of the series (its current step on; the past points of a
+// series that starts back in time are not ahead), at most 31 days; no recording: 14 d / 48 h.
 export function windowSteps(it: any, property: string): number {
   const m = seriesMeta(it, property);
   if (!m) { return windowUnit(it, property) === 'd' ? 14 : 48; }
   const cap = Math.max(1, Math.floor(STAT_MAX_HOURS / windowStepHours(it, property) + 1e-9));
-  return m[1] < 1 ? 1 : (m[1] > cap ? cap : m[1]);
+  const n = m[1] - seriesPast(it, property);
+  return n < 1 ? 1 : (n > cap ? cap : n);
 }
 // The largest Window in the display unit (hours or days; may be a decimal): the series length, at most 31 days / 744 h.
 export function windowMax(it: any, property: string): number {

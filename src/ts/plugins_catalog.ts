@@ -29,7 +29,7 @@ export interface CatItem {
   s: [string, string][];
   n?: CatInstance[];
   r?: number;   // the source's suggestedRefreshIntervalSec when it is not the default 300 (the dialog's "Plugin's interval")
-  sm?: { [property: string]: [number, number] };   // series properties the phone has received: [stepSec, point count] (plugin_series_meta.ts)
+  sm?: { [property: string]: [number, number, number?] };   // series properties the phone has received: [stepSec, point count, past points?] (plugin_series_meta.ts)
 }
 export interface CatPlugin { u: string; n: string; i: CatItem[]; }
 export interface CatCategory { c: string; p: CatPlugin[]; }

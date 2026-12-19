@@ -19,7 +19,7 @@
 #define GL_VSTACK_GAP 0
 // Px between a value / unit and the delimiter beside it in an hstack (the delimiter glyph's own advance is the
 // rest; the space delimiter is all advance).
-#define GL_DELIM_PAD 0
+#define GL_DELIM_PAD 2
 
 // --- slot heights ---
 // The height every group type reserves, from the members' dims (each with its OWN header: head_h 0 = none, a

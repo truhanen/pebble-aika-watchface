@@ -391,7 +391,7 @@ export const FL_GROUP_VSTACK = 1;
 export const FL_GROUP_HSTACK = 2;
 export const FL_GROUP_FIRST = 3;
 export const FL_VSTACK_GAP = 0;      // GL_VSTACK_GAP: the members' extents carry the room around the ink
-export const FL_DELIM_PAD = 0;       // GL_DELIM_PAD
+export const FL_DELIM_PAD = 2;       // GL_DELIM_PAD
 export const FL_MAX_MEMBERS = 6;
 export const FL_DELIM_COUNT = 8;
 

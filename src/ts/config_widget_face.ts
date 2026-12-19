@@ -441,6 +441,115 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return out;
   }
+  // ---- widget groups: mirror of src/c/group_layout_calc.c (tests/face_layout_parity.test.js compares the two) ----
+  const FL_GROUP_ROTATE = 0;    // WL_GROUP_*
+  const FL_GROUP_VSTACK = 1;
+  const FL_GROUP_HSTACK = 2;
+  const FL_GROUP_FIRST = 3;
+  const FL_VSTACK_GAP = 0;      // GL_VSTACK_GAP: the members' extents carry the room around the ink
+  const FL_DELIM_PAD = 0;       // GL_DELIM_PAD
+  const FL_MAX_MEMBERS = 6;
+  const FL_DELIM_COUNT = 8;
+
+  // gl_group_height: the tallest member (rotate, hstack, first, unknown) or the sum plus the gaps (vstack). Each member's
+  // dims carry its OWN header (headH 0 = none: no header room).
+  function flGroupHeight(type: number, members: FlDims[]): number {
+    let h = 0;
+    const n = members.length > FL_MAX_MEMBERS ? FL_MAX_MEMBERS : members.length;
+    for (let i = 0; i < n; i++) {
+      const mh = flItemHeight(members[i]);
+      if (type === FL_GROUP_VSTACK) { h += mh + (i > 0 ? FL_VSTACK_GAP : 0); } else if (mh > h) { h = mh; }
+    }
+    return h;
+  }
+
+  // gl_vstack_layout: slot-relative top and height of each member's row.
+  function flVStackLayout(members: FlDims[]): { top: number[]; height: number[]; total: number } {
+    const top: number[] = [], height: number[] = [];
+    const n = members.length > FL_MAX_MEMBERS ? FL_MAX_MEMBERS : members.length;
+    let y = 0;
+    for (let i = 0; i < n; i++) {
+      const mh = flItemHeight(members[i]);
+      if (i > 0) { y += FL_VSTACK_GAP; }
+      top.push(y);
+      height.push(mh);
+      y += mh;
+    }
+    return { top: top, height: height, total: y };
+  }
+
+  // GlHMember: valueW, unitW (0 = no unit shown), unit text ('' = none), iconW (member 0 only).
+  interface FlHMember { valueW: number; unitW: number; unit: string; iconW: number; }
+  interface FlHStack { iconX: number; valueX: number[]; unitX: number[]; delimX: number[]; onceX: number; unitOnce: boolean; totalW: number; }
+
+  // gl_hstack_unit_once: every member has the same non-empty unit (at least two members).
+  function flHStackUnitOnce(members: FlHMember[]): boolean {
+    const n = members.length;
+    if (n < 2 || n > FL_MAX_MEMBERS) { return false; }
+    for (let i = 0; i < n; i++) {
+      if (!members[i].unit) { return false; }
+      if (i > 0 && members[i].unit !== members[0].unit) { return false; }
+    }
+    return true;
+  }
+
+  // gl_hstack_layout: [icon of member 0, gap] value0 [gap unit0] delim value1 [unit1] ... [gap shared unit]; x from the row's left.
+  function flHStackLayout(members0: FlHMember[], delimW: number): FlHStack {
+    const members = members0.length > FL_MAX_MEMBERS ? members0.slice(0, FL_MAX_MEMBERS) : members0;
+    const n = members.length;
+    const out: FlHStack = { iconX: 0, valueX: [], unitX: [], delimX: [], onceX: 0, unitOnce: flHStackUnitOnce(members), totalW: 0 };
+    let x = 0;
+    if (n > 0 && members[0].iconW > 0) { x = members[0].iconW + FL_ICON_GAP; }
+    for (let i = 0; i < n; i++) {
+      out.unitX.push(0);
+      out.delimX.push(0);
+      out.valueX.push(x);
+      x += members[i].valueW;
+      if (!out.unitOnce && members[i].unitW > 0) {
+        x += members[i].valueW > 0 ? FL_ICON_GAP : 0;
+        out.unitX[i] = x;
+        x += members[i].unitW;
+      }
+      if (i < n - 1) {
+        x += FL_DELIM_PAD;
+        out.delimX[i] = x;
+        x += delimW + FL_DELIM_PAD;
+      }
+    }
+    if (out.unitOnce && members[0].unitW > 0) {
+      x += members[n - 1].valueW > 0 ? FL_ICON_GAP : 0;
+      out.onceX = x;
+      x += members[0].unitW;
+    }
+    out.totalW = x;
+    return out;
+  }
+
+  // gl_first_pick: member 0 while no other member's alarm is active; else the active members (0 among them when active)
+  // rotate by `rotation` (the group's tick counter).
+  function flFirstPick(active: boolean[], rotation: number): number {
+    const n = active.length > FL_MAX_MEMBERS ? FL_MAX_MEMBERS : active.length;
+    let other = false, count = 0;
+    for (let i = 0; i < n; i++) {
+      if (active[i]) { count++; if (i > 0) { other = true; } }
+    }
+    if (!other) { return 0; }
+    let pick = (rotation < 0 ? 0 : rotation) % count;
+    for (let i = 0; i < n; i++) {
+      if (active[i] && pick-- === 0) { return i; }
+    }
+    return 0;
+  }
+
+  // gl_delim_text: the delimiter presets "/", " ", "–", "|", "·", ":", ",", "…". The three non-ASCII ones are drawn only when the
+  // font has the glyph; no measured glyph set (widget_font_metrics.h) has them, so they fall back to "-", "." and "...".
+  const FL_DELIM_UTF8 = ['/', ' ', '\u2013', '|', '\u00b7', ':', ',', '\u2026'];
+  const FL_DELIM_ASCII = ['/', ' ', '-', '|', '.', ':', ',', '...'];
+  function flDelimText(idx: number, font: number): string {
+    if (idx < 0 || idx >= FL_DELIM_COUNT) { idx = 0; }
+    if (FL_DELIM_UTF8[idx].charCodeAt(0) < 0x80) { return FL_DELIM_UTF8[idx]; }
+    return FL_DELIM_ASCII[idx];   // font: no measured font has the glyph (see above)
+  }
   // END face_layout
 
   // BEGIN face_values

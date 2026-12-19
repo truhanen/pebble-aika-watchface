@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Tuukka Ruhanen
 // C side of the C/TS layout parity test (tests/face_layout_parity.test.js): reads commands from stdin, runs the
 // real layout code and prints one JSON object per command, which the node test compares with src/ts/face_layout.ts.
-//   gcc -std=c11 -Wall -I src/c -o /tmp/p tests/parity_widget_layout.c src/c/widget_layout_calc.c src/c/alarm_place.c src/c/alarm_calc.c
+//   gcc -std=c11 -Wall -I src/c -o /tmp/p tests/parity_widget_layout.c src/c/widget_layout_calc.c src/c/alarm_place.c src/c/alarm_calc.c src/c/group_layout_calc.c
 // Commands (whitespace-separated tokens, one per line):
 //   col pos screenW screenH stripW n
 //     n lines: valueFont valueW inkH iconW iconH inline valueDesc unitDesc headFont headText headW slotExtra
@@ -12,10 +12,18 @@
 //   nicon digitH baseW   (the native icon height of a font, and a 23 px design dimension scaled to it)
 //   alarm n minute
 //     n lines: place active
+//   group type n
+//     n lines: valueFont valueW inkH iconW iconH inline valueDesc unitDesc headFont headText headW   (headText "-" = none)
+//   hstack n delimW
+//     n lines: valueW unitW unit iconW   (unit "-" = none)
+//   first n rotation
+//     n lines: active
+//   delim idx font
 #include <stdio.h>
 #include <string.h>
 #include "widget_layout_calc.h"
 #include "alarm_place.h"
+#include "group_layout_calc.h"
 
 #define MAXN 16
 
@@ -111,6 +119,69 @@ static void cmd_alarm(void) {
   printf("]}\n");
 }
 
+static void cmd_group(void) {
+  int type, n;
+  if (scanf("%d %d", &type, &n) != 2 || n > GL_MAX_MEMBERS) { return; }
+  WlItemDims d[GL_MAX_MEMBERS];
+  for (int i = 0; i < n; i++) {
+    int vf, vw, ih, iw, ich, inl, vd, ud, hf, hw;
+    char ht[64];
+    if (scanf("%d %d %d %d %d %d %d %d %d %63s %d", &vf, &vw, &ih, &iw, &ich, &inl, &vd, &ud, &hf, ht, &hw) != 11) { return; }
+    int hh = strcmp(ht, "-") ? wl_header_height(hf, ht) : 0;
+    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0 };
+    d[i] = x;
+  }
+  GlVStack v;
+  gl_vstack_layout(d, n, &v);
+  printf("{\"cmd\":\"group\",\"height\":%d,\"top\":[", gl_group_height(type, d, n));
+  for (int i = 0; i < n; i++) { printf("%s%d", i ? "," : "", v.top[i]); }
+  printf("],\"rows\":[");
+  for (int i = 0; i < n; i++) { printf("%s%d", i ? "," : "", v.height[i]); }
+  printf("],\"total\":%d}\n", v.total);
+}
+
+static void cmd_hstack(void) {
+  int n, delim_w;
+  if (scanf("%d %d", &n, &delim_w) != 2 || n > GL_MAX_MEMBERS) { return; }
+  GlHMember m[GL_MAX_MEMBERS];
+  char unit[GL_MAX_MEMBERS][16];
+  for (int i = 0; i < n; i++) {
+    if (scanf("%d %d %15s %d", &m[i].value_w, &m[i].unit_w, unit[i], &m[i].icon_w) != 4) { return; }
+    m[i].unit = strcmp(unit[i], "-") ? unit[i] : NULL;
+  }
+  GlHStack h;
+  gl_hstack_layout(m, n, delim_w, &h);
+  printf("{\"cmd\":\"hstack\",\"unitOnce\":%s,\"iconX\":%d,\"onceX\":%d,\"totalW\":%d,\"valueX\":[",
+         h.unit_once ? "true" : "false", h.icon_x, h.once_x, h.total_w);
+  for (int i = 0; i < n; i++) { printf("%s%d", i ? "," : "", h.value_x[i]); }
+  printf("],\"unitX\":[");
+  for (int i = 0; i < n; i++) { printf("%s%d", i ? "," : "", h.unit_x[i]); }
+  printf("],\"delimX\":[");
+  for (int i = 0; i < n; i++) { printf("%s%d", i ? "," : "", h.delim_x[i]); }
+  printf("]}\n");
+}
+
+static void cmd_first(void) {
+  int n, rot;
+  if (scanf("%d %d", &n, &rot) != 2 || n > GL_MAX_MEMBERS) { return; }
+  bool a[GL_MAX_MEMBERS];
+  for (int i = 0; i < n; i++) {
+    int x;
+    if (scanf("%d", &x) != 1) { return; }
+    a[i] = x != 0;
+  }
+  printf("{\"cmd\":\"first\",\"pick\":%d}\n", gl_first_pick(a, n, rot));
+}
+
+static void cmd_delim(void) {
+  int idx, font;
+  if (scanf("%d %d", &idx, &font) != 2) { return; }
+  const char *t = gl_delim_text(idx, font);
+  printf("{\"cmd\":\"delim\",\"text\":\"");
+  for (; *t; t++) { printf("\\u%04x", (unsigned char)*t); }   // bytes, so the test compares UTF-8 byte-wise
+  printf("\"}\n");
+}
+
 int main(void) {
   char cmd[16];
   while (scanf("%15s", cmd) == 1) {
@@ -120,6 +191,10 @@ int main(void) {
     else if (!strcmp(cmd, "hdr")) { cmd_hdr(); }
     else if (!strcmp(cmd, "nicon")) { cmd_nicon(); }
     else if (!strcmp(cmd, "alarm")) { cmd_alarm(); }
+    else if (!strcmp(cmd, "group")) { cmd_group(); }
+    else if (!strcmp(cmd, "hstack")) { cmd_hstack(); }
+    else if (!strcmp(cmd, "first")) { cmd_first(); }
+    else if (!strcmp(cmd, "delim")) { cmd_delim(); }
   }
   return 0;
 }

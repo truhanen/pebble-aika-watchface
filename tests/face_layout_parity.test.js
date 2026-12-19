@@ -20,7 +20,7 @@ function runC(input) {
   try {
     const exe = path.join(dir, 'parity');
     const b = spawnSync('gcc', ['-std=c11', '-Wall', '-I', 'src/c', '-o', exe, 'tests/parity_widget_layout.c',
-      'src/c/widget_layout_calc.c', 'src/c/alarm_place.c', 'src/c/alarm_calc.c'], { cwd: ROOT, encoding: 'utf8' });
+      'src/c/widget_layout_calc.c', 'src/c/alarm_place.c', 'src/c/alarm_calc.c', 'src/c/group_layout_calc.c'], { cwd: ROOT, encoding: 'utf8' });
     assert.strictEqual(b.status, 0, b.stderr);
     const r = spawnSync(exe, [], { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     assert.strictEqual(r.status, 0, r.stderr);
@@ -201,4 +201,69 @@ test('alarm placement matches AlarmPlace_resolve on random columns', { skip: !HA
   out.forEach((o, i) => {
     assert.deepStrictEqual(o.out, fl.flAlarmPlaceResolve(cases[i][0], cases[i][1]), JSON.stringify(cases[i]));
   });
+});
+
+// --- widget groups (src/c/group_layout_calc.c <-> the fl* group functions of face_layout.ts) ---
+// The C side prints the delimiter bytes as \u00XX escapes (JSON decodes them to one char per byte): rebuild the UTF-8 string.
+const utf8 = (bytewise) => Buffer.from(Array.from(bytewise, (c) => c.charCodeAt(0))).toString('utf8');
+
+test('group heights, vstack rows, hstack offsets, first pick and delimiters match the C code', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  let seed = 4242;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+  const heads = ['-', '-', 'Battery', 'Heart_rate', 'Temp', 'c/kWh', 'Wind'];
+  const units = ['-', 'km', 'km', 'm', 'c/kWh', 'KM', '%'];
+  let input = '';
+  const cases = [];
+  for (let k = 0; k < 300; k++) {
+    const n = 1 + rnd(6), type = rnd(5) === 4 ? 9 : rnd(4);
+    const items = [];
+    for (let i = 0; i < n; i++) {
+      const font = rnd(17), m = fl.flMetrics(font), hasIcon = rnd(2) === 0;
+      items.push(item({ valueFont: font, valueW: rnd(5) === 0 ? 0 : 10 + rnd(100), inkH: rnd(8) === 0 ? 0 : m.digitH,
+        iconW: hasIcon ? 8 + rnd(20) : 0, iconH: hasIcon ? [9, 14, 23, 28][rnd(4)] : 0, unitInline: rnd(3) === 0,
+        valueDesc: rnd(3) === 0, unitDesc: rnd(3) === 0, headFont: rnd(3), headText: heads[rnd(heads.length)], headW: 10 + rnd(120) }));
+    }
+    input += 'group ' + type + ' ' + n + '\n' + items.map((it) => [it.valueFont, it.valueW, it.inkH, it.iconW, it.iconH,
+      it.unitInline ? 1 : 0, it.valueDesc ? 1 : 0, it.unitDesc ? 1 : 0, it.headFont, it.headText, it.headW].join(' ') + '\n').join('');
+    cases.push({ k: 'group', type, items });
+    // an hstack of the same count; half the time every member shares one unit
+    const shared = units[1 + rnd(units.length - 1)], same = rnd(2) === 0, delimW = rnd(12);
+    const ms = [];
+    for (let i = 0; i < n; i++) {
+      const unit = same ? shared : units[rnd(units.length)];
+      ms.push({ valueW: rnd(6) === 0 ? 0 : 8 + rnd(60), unitW: unit === '-' ? 0 : 6 + rnd(14), unit: unit === '-' ? '' : unit, iconW: rnd(3) === 0 ? 8 + rnd(20) : 0 });
+    }
+    input += 'hstack ' + n + ' ' + delimW + '\n' + ms.map((x) => [x.valueW, x.unitW, x.unit || '-', x.iconW].join(' ') + '\n').join('');
+    cases.push({ k: 'hstack', ms, delimW });
+    const act = []; for (let i = 0; i < n; i++) { act.push(rnd(3) === 0); }
+    const rot = rnd(40) - 3;
+    input += 'first ' + n + ' ' + rot + '\n' + act.map((a) => (a ? 1 : 0) + '\n').join('');
+    cases.push({ k: 'first', act, rot });
+  }
+  for (let idx = -1; idx <= 8; idx++) { for (let f = 0; f < 17; f++) { input += 'delim ' + idx + ' ' + f + '\n'; cases.push({ k: 'delim', idx, f }); } }
+  const out = runC(input);
+  let o = 0;
+  for (const c of cases) {
+    const r = out[o++];
+    if (c.k === 'group') {
+      const d = c.items.map(dimsOf), v = fl.flVStackLayout(d);
+      assert.deepStrictEqual({ height: r.height, top: r.top, rows: r.rows, total: r.total },
+        { height: fl.flGroupHeight(c.type, d), top: v.top, rows: v.height, total: v.total }, JSON.stringify(c));
+    } else if (c.k === 'hstack') {
+      const h = fl.flHStackLayout(c.ms, c.delimW);
+      assert.deepStrictEqual({ unitOnce: r.unitOnce, iconX: r.iconX, onceX: r.onceX, totalW: r.totalW, valueX: r.valueX, unitX: r.unitX, delimX: r.delimX },
+        { unitOnce: h.unitOnce, iconX: h.iconX, onceX: h.onceX, totalW: h.totalW, valueX: h.valueX, unitX: h.unitX, delimX: h.delimX }, JSON.stringify(c));
+    } else if (c.k === 'first') {
+      assert.strictEqual(r.pick, fl.flFirstPick(c.act, c.rot), JSON.stringify(c));
+    } else {
+      assert.strictEqual(utf8(r.text), fl.flDelimText(c.idx, c.f), JSON.stringify(c));
+    }
+  }
+});
+
+test('group delimiters: the ASCII presets as they are, the three non-ASCII ones fall back to ASCII glyphs', () => {
+  assert.deepStrictEqual(fl.FL_DELIM_UTF8.length, fl.FL_DELIM_COUNT);
+  assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => fl.flDelimText(i, 5)), ['/', ' ', '-', '|', '.', ':', ',', '...']);
+  assert.strictEqual(fl.flDelimText(-3, 0), '/');
+  assert.strictEqual(fl.flDelimText(99, 0), '/');
 });

@@ -19,12 +19,14 @@ import { COUNT_PROPERTY, stackBase, cleanStack, STACK_LEN_MAX } from './config_w
 import { timestampText } from './plugin_readings';
 import { flDelimText } from './face_layout';
 import { seriesPastPoints } from './plugin_series_meta';
+import { GraphSpec, SeriesData, cleanGraph, seriesPoints } from './plugin_series_graph';
 
 export { COUNT_PROPERTY, stackBase };   // the reserved instance-count pseudo-property and the icon stack's '#stack:<property>' (config_widget_dialog.ts)
 
 export const MAX_PLUGINS = 32;       // matches PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 export const PLUGIN_WID_BASE = 144;  // matches WL_PLUGIN_WID_BASE in src/c/widget_list.h
 export const NO_DATA = '--';
+export const GRAPH_MARK = '~';       // PluginData value of a slot that shows a line graph (PLUGIN_GRAPH_MARK in src/c/plugin_slots.h); its points travel in PluginSeries
 export const ICON_MARK = '@';        // PluginData value of a slot that shows a bitmap
 export const TIME_MARK = 'T';        // PluginData value prefix of a timestamp slot: "T<week><far><date><minutes>" (timestampValue)
 // What a timestamp shows (the watch decides the tier at draw time: today is always H:MM, 1..6 local days ahead is "this
@@ -66,8 +68,9 @@ export interface PluginSelection {
   property: string;
   property2?: string;     // value selections (numeric, text, time, On/Off): a second value property of the same item, shown as "first/second" (e.g. Low/High)
   shape2?: 'n' | 't' | 'b' | 'x' | 'l';   // with property2: the value shape of the second part; absent = its first shape present (numeric when it has a number)
-  shape?: 'icon' | 'image' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 'image' = a full-colour picture, sent with its own palette (PluginIcon.colour); 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
+  shape?: 'icon' | 'image' | 't' | 's' | 'g' | 'b' | 'x' | 'l';   // 'g' = a line graph of a series (`graph`, the PluginSeries message); absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 'image' = a full-colour picture, sent with its own palette (PluginIcon.colour); 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
   stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number; back?: number };   // shape 's': a statistic over the next `hours` (1/60..744, fractional for a sub-hour series) of a series property, or (nth) the point `hours` ahead (seriesStat); `back` (hours, absent = 0) moves the window start that far into the past: [now - back, now - back + hours)
+  graph?: GraphSpec;      // shape 'g': the window (`hours` ahead from now - `back`, default 24 h) and the range of the line graph (plugin_series_graph.ts); min / max blank = Auto from the window
   week?: 'w' | 'dt' | 'd' | 'plus';   // timestamps: what a time 1..6 days ahead shows: 'w' (the weekday), 'dt' (date + time), 'd' (the date), 'plus' ("9:30+"); absent = weekday + time
   far?: 'dt' | 'd';       // timestamps: what a time 7 or more days ahead shows: 'dt' (date + time), 'd' (the date); absent = same as `week`
   dfmt?: number;          // timestamps: the date widget id (27..34, 45..53; absent = 26, d.m.) the date of an all-day event and of a tier that shows a date (week / far 'dt' / 'd') is shown in
@@ -92,7 +95,7 @@ export interface PluginIcon { width: number; height: number; palette: number[]; 
 // `icon` is the bitmap that accompanies the slot: the whole slot for an icon selection (value
 // ICON_MARK), or the extra icon of a value slot (the selection's iconProperty).
 // `raw` is the plain-decimal raw reading for the watch's alarms ('' / absent = none).
-export interface PluginResult { slot: number; value: string; unit: string; icon?: PluginIcon; raw?: string; }
+export interface PluginResult { slot: number; value: string; unit: string; icon?: PluginIcon; raw?: string; series?: SeriesData; }
 
 function str(v: any): string | undefined {
   return (typeof v === 'string' && v !== '') ? v : undefined;
@@ -145,6 +148,10 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     sel.stat = { fn: st.fn, hours: hours };
     const back = cleanStatBack(st.back);
     if (back > 0) { sel.stat.back = back; }
+  }
+  else if (rawShape === 'g') {
+    sel.shape = 'g';
+    sel.graph = cleanGraph(raw.graph);
   }
   const iconProp = isCount ? undefined : str(raw.iconProperty);
   if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && iconProp !== property) { sel.iconProperty = iconProp; }
@@ -453,7 +460,7 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number; back?: 
 // property). key = plugin uuid | category | item | property ('' plugin = the preset's any-plugin),
 // the key plugin_series_meta.ts records and bakes it under.
 export function seriesMetaOf(sel: PluginSelection, envelope: any, nowS?: number): { key: string; stepSec: number; count: number; past: number } | null {
-  if (sel.shape !== 's') { return null; }
+  if (sel.shape !== 's' && sel.shape !== 'g') { return null; }
   const inst: any = pickInstance(envelope, sel.instanceId, sel.instanceIdx);
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   const ser = prop ? prop.series : undefined;
@@ -1185,6 +1192,12 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
     const cicon = iconOf(inst, sel);
     if (cicon) { cres.icon = cicon; }
     return cres;
+  }
+  if (sel.shape === 'g') {   // a line graph: the value is the graph mark, the points travel in PluginSeries, the raw is the current point
+    const gp = seriesPoints(prop, sel.graph, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS);
+    if (!gp) { return noData(slot); }
+    return { slot: slot, value: GRAPH_MARK, unit: truncateUtf8(gp.unit, MAX_UNIT_BYTES), raw: gp.current === null ? '' : rawText(gp.current),
+      series: { pts: gp.pts, nowP: gp.nowP } };
   }
   if (sel.shape === 's') {
     const st = sel.stat ? seriesStat(prop, sel.stat, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) : null;

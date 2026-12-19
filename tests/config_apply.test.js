@@ -272,12 +272,17 @@ test('after a move between columns the alarm / header records carry the new list
 test('applyWidgetLists: a bar / graph row adds WidgetGfx; plugin rows keep it only on numeric readings; no gfx = no key (dict unchanged)', () => {
   const nums = { id: 'p', sel: { plugin: 'x', category: 'weather', item: 'location', property: 'temperature', shape: 'n' }, ident: 'unit', font: 31 };
   const text = { id: 'p', sel: { plugin: 'x', category: 'weather', item: 'location', property: 'name', shape: 'x' }, ident: 'unit', font: 31 };
+  const graph = { id: 'p', sel: { plugin: 'x', category: 'weather', item: 'location', property: 'temperature', shape: 'g', graph: { hours: 12 } }, ident: 'unit', font: 31 };
   const lists = (rows) => ({ WidgetListCenter: [], WidgetList: rows, WidgetListRight: [] });
   const base = applyWidgetLists(lists([old(2, 'icon'), old(10, 'icon'), { ...nums }]), memStore());
   assert.strictEqual(base.dict.WidgetGfx, undefined);
   const r = applyWidgetLists(lists([{ ...old(2, 'icon'), gfx: { kind: 'bar', battery: true } }, old(10, 'icon'),
-    { ...nums, gfx: { kind: 'graph', w: 60 } }, { ...text, gfx: { kind: 'bar' } }]), memStore());
-  assert.strictEqual(r.dict.WidgetGfx.length, 2 * 13, 'the battery bar and the plugin graph; the text reading has none');
+    { ...graph, gfx: { kind: 'graph', w: 60, horiz: true, min: 5 } }, { ...text, gfx: { kind: 'bar' } }, { ...nums, gfx: { kind: 'graph' } }]), memStore());
+  assert.strictEqual(r.dict.WidgetGfx.length, 2 * 13, 'the battery bar and the plugin graph; the text reading and a graph record on a number have none');
   assert.deepStrictEqual(r.dict.WidgetGfx.slice(0, 5), [1, 0, 1, 2, 0]);
   assert.deepStrictEqual(r.dict.WidgetGfx.slice(13, 18), [1, 2, 2, 0, 60]);
+  assert.deepStrictEqual(r.dict.WidgetGfx.slice(18, 26), [0, 0, 0, 0, 0, 0, 0, 0], 'a graph record carries no range or flags');
+  // a graph reading without a record (an older save, a hand-made row) gets the default one: the watch draws nothing without it
+  const bare = applyWidgetLists(lists([{ ...graph }]), memStore());
+  assert.deepStrictEqual(bare.dict.WidgetGfx.slice(0, 5), [1, 0, 2, 0, 0]);
 });

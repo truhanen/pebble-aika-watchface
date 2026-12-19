@@ -198,7 +198,7 @@ export function fontShort(f: number): string {
 
 // ---- plugin selections
 
-// 'n' numeric value (default), 'i' icon, 'm' image, 't' timestamp, 's' series statistic (sel.stat), 'b' boolean (On / Off),
+// 'n' numeric value (default), 'i' icon, 'm' image, 't' timestamp, 's' series statistic (sel.stat), 'g' line graph of a series (sel.graph), 'b' boolean (On / Off),
 // 'x' short text, 'l' long text (both shown as plain text, cut to the watch's value width).
 // Stored selections of the phone side (plugin_selections) say 'icon' for 'i', 'image' for 'm' and leave 'n' out.
 export function normShape(raw: any): string {
@@ -207,6 +207,7 @@ export function normShape(raw: any): string {
   if (raw === 't') { return 't'; }
   if (raw === 'b') { return 'b'; }
   if (raw === 's') { return 's'; }
+  if (raw === 'g') { return 'g'; }
   if (raw === 'x') { return 'x'; }
   if (raw === 'l') { return 'l'; }
   return 'n';
@@ -242,6 +243,21 @@ export function cleanStat(raw: any): any {
   if (raw.unit === 'd' && hours % 24 === 0) { out.unit = 'd'; }
   const back = parseNumber(raw.back);   // hours the window starts before now (absent = 0); KEEP IN SYNC with plugins_parse.ts cleanStatBack
   if (!isNaN(back) && back > 0) { out.back = Math.round(Math.min(back, STAT_MAX_HOURS) * 10000) / 10000; }
+  return out;
+}
+export const GRAPH_DEFAULT_HOURS = 24;
+// The window and the range of a line graph (shape 'g'): {hours (1/60..744, default 24), back? (> 0), min?, max? (any finite numbers in the
+// reading's unit; absent = Auto from the window)}. KEEP IN SYNC with plugin_series_graph.ts cleanGraph.
+export function cleanGraph(raw: any): any {
+  const r = (raw && typeof raw === 'object') ? raw : {};
+  let h = parseNumber(r.hours);
+  if (!(h >= 1 / 60 - 1e-9)) { h = GRAPH_DEFAULT_HOURS; }
+  const out: any = { hours: Math.round(Math.min(h, STAT_MAX_HOURS) * 10000) / 10000 };
+  const back = parseNumber(r.back);
+  if (back > 0) { out.back = Math.round(Math.min(back, STAT_MAX_HOURS) * 10000) / 10000; }
+  const mn = parseNumber(r.min), mx = parseNumber(r.max);
+  if (!isNaN(mn) && Math.abs(mn) <= 1e9) { out.min = mn; }
+  if (!isNaN(mx) && Math.abs(mx) <= 1e9) { out.max = mx; }
   return out;
 }
 // A plain decimal number (a number, or text of digits with a '.' or ',' point and an optional leading minus: the generic
@@ -309,6 +325,8 @@ export function cleanSel(raw: any): any {
     if (!stat) { return null; }
     sel.stat = stat;
   }
+  if (sel.shape === 'g' && stackBase(property) === '' && property !== COUNT_PROPERTY) { sel.graph = cleanGraph(raw.graph); }
+  else if (sel.shape === 'g') { sel.shape = 'n'; }
   const plugin = nonEmpty(raw.plugin);
   if (plugin !== '') { sel.plugin = plugin; }
   const isCount = property === COUNT_PROPERTY;
@@ -372,11 +390,16 @@ export function cleanSel(raw: any): any {
   if (label !== '') { sel.label = label; }
   return sel;
 }
+// The identity text of a graph's window and range: hours, back, min, max (plugin_series_graph.ts graphKey).
+export function graphKeyText(graph: any): string {
+  const g = cleanGraph(graph);
+  return g.hours + ':' + (g.back || 0) + ':' + (g.min === undefined ? '' : g.min) + ':' + (g.max === undefined ? '' : g.max);
+}
 // Identity of a selection (the label is not part of it).
 export function selKey(sel: any): string {
   return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
     normShape(sel.shape), sel.iconProperty || '',
-    sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : '',
+    sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (normShape(sel.shape) === 'g' ? 'g:' + graphKeyText(sel.graph) : ''),
     sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
     sel.px ? String(sel.px) : '',
     sel.dfmt ? 'd' + sel.dfmt : '',
@@ -1192,8 +1215,12 @@ function showAsRow(row: any, props: any[], barOk?: boolean): any {
 // number or statistic; not a fused two-reading row).
 export function gfxCapable(row: any): boolean {
   if (!row || row.id === 0 || row.id === ROTATING) { return false; }
-  if (row.id === 'p') { return !!row.sel && alarmKind(row) === 'n' && !row.sel.property2 && !row.sel.more; }
+  if (row.id === 'p') { return !!row.sel && alarmKind(row) === 'n' && !row.sel.property2 && !row.sel.more && normShape(row.sel.shape) !== 'g'; }
   return row.id !== 38 && ALARM_NATIVE_IDS.indexOf(row.id) !== -1;
+}
+// The row is a plugin series read as a line graph (sel.shape 'g'); its row `gfx` is {kind: 'graph', w?}.
+export function isGraphRow(row: any): boolean {
+  return !!row && row.id === 'p' && !!row.sel && normShape(row.sel.shape) === 'g';
 }
 // How the unit of a bar's range reads: the widget's displayed unit ('' for a plugin reading: its own unit).
 function gfxUnitText(row: any): string { return alarmUnit(row); }
@@ -1261,7 +1288,11 @@ export function gfxBarIdent(row: any): string {
   const m = resolveIdentOf(row, row.ident);
   return m === 'iconly' ? '' : (m === 'icon' ? 'icon' : 'none');
 }
-// How many bars a list of slots draws (a row with a bar, a bar in any member of a group but Side by side): the watch holds 16.
+// Does the row draw a bar or a line graph (the two share the watch's 16 records)?
+function gfxShown(row: any): boolean {
+  return gfxBarIdent(row) !== '' || (!!row && !!row.gfx && row.gfx.kind === 'graph' && isGraphRow(row));
+}
+// How many bars and graphs a list of slots draws (a row with one, one in any member of a group but Side by side): the watch holds 16.
 export function countBars(slots: any[]): number {
   let n = 0;
   for (let i = 0; i < slots.length; i++) {
@@ -1269,8 +1300,8 @@ export function countBars(slots: any[]): number {
     if (!sl) { continue; }
     if (Array.isArray(sl.members)) {
       if (sl.group === 'hstack') { continue; }
-      for (let m = 0; m < sl.members.length; m++) { if (gfxBarIdent(sl.members[m]) !== '') { n++; } }
-    } else if (gfxBarIdent(sl) !== '') { n++; }
+      for (let m = 0; m < sl.members.length; m++) { if (gfxShown(sl.members[m])) { n++; } }
+    } else if (gfxShown(sl)) { n++; }
   }
   return n;
 }
@@ -1516,12 +1547,12 @@ export function cleanGfx(raw: any, numeric: boolean, plugin: boolean): any {
   if (raw.kind === 'graph' && !plugin) { return null; }
   const bar = raw.kind === 'bar';
   const out: any = { kind: raw.kind };
-  if (raw.horiz === true) { out.horiz = true; }
+  if (bar && raw.horiz === true) { out.horiz = true; }   // a graph is neither horizontal nor battery style and has no range here: its window and range are sel.graph
   if (bar && raw.battery === true) { out.battery = true; }
   if (typeof raw.w === 'number' && isFinite(raw.w) && raw.w > 0) {
     out.w = Math.max(bar ? GFX_BAR_W_MIN : GFX_GRAPH_W_MIN, Math.min(bar ? GFX_BAR_W_MAX : GFX_GRAPH_W_MAX, Math.round(raw.w)));
   }
-  ['min', 'max'].forEach((k) => {
+  (bar ? ['min', 'max'] : []).forEach((k) => {
     const v = raw[k];
     if (typeof v === 'number' && isFinite(v) && Math.abs(v) <= GFX_MILLI_MAX) { out[k] = v; }
   });
@@ -1548,7 +1579,7 @@ export function alarmKind(e: any): string {
   if (!e) { return ''; }
   if (e.id === 'p') {
     const shape = e.sel ? normShape(e.sel.shape) : '';
-    return shape === 'b' ? 'b' : ((shape === 'n' || shape === 's') ? 'n' : '');
+    return shape === 'b' ? 'b' : ((shape === 'n' || shape === 's' || shape === 'g') ? 'n' : '');   // a graph's alarm reads the current point
   }
   if (e.id === 38) { return 'b'; }
   return ALARM_NATIVE_IDS.indexOf(e.id) !== -1 ? 'n' : '';
@@ -1819,7 +1850,7 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
 function retuneGfx(r: any): void {
   if (!r.gfx) { return; }
   delete r.gfx.min; delete r.gfx.max;
-  if (!gfxCapable(r)) { delete r.gfx; }
+  if (!(r.gfx.kind === 'graph' ? isGraphRow(r) : gfxCapable(r))) { delete r.gfx; }
 }
 // The bar settings after a change (min / max: blank = the unit default, not a number = unchanged; width: a number clamped to 4..144,
 // 'auto' or 0 = the default).
@@ -2235,8 +2266,8 @@ export function openWidgetDialog(doc: any, p: any): any {
   }
   function applyKey(key: string, value: string): void {
     const prev = row;
-    if (key === 'shape' && value === 'bar' && !row.gfx && gfxCapable(row) && typeof p.othersBars === 'number' && p.othersBars >= GFX_MAX_BARS) {
-      groupMsg = 'At most ' + GFX_MAX_BARS + ' bars fit; remove one first.';
+    if (key === 'shape' && (value === 'bar' || value === 'graph') && !row.gfx && (gfxCapable(row) || isGraphRow(row)) && typeof p.othersBars === 'number' && p.othersBars >= GFX_MAX_BARS) {
+      groupMsg = 'At most ' + GFX_MAX_BARS + ' bars and graphs fit; remove one first.';
       return;
     }
     row = applyDetail(row, key, value, cat);

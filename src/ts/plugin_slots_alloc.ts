@@ -16,6 +16,7 @@
 import { isGroupSlot, fuseHstackRow, cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, cleanGfx, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
+import { cleanGraph } from './plugin_series_graph';
 
 // A row selection -> the phone-side stored form (shape 'icon' / 't' / 'b' / 'x' / 'l' / 's' + stat / absent = numeric, no label).
 export function toStoredSelection(sel: any): PluginSelection {
@@ -35,6 +36,7 @@ export function toStoredSelection(sel: any): PluginSelection {
   else if (sel.shape === 'x') { out.shape = 'x'; }
   else if (sel.shape === 'l') { out.shape = 'l'; }
   else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; if (sel.stat.back > 0) { out.stat.back = sel.stat.back; } }
+  else if (sel.shape === 'g') { out.shape = 'g'; out.graph = cleanGraph(sel.graph); }
   if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
   if (stackBase(sel.property) !== '') { out.stack = cleanStack(sel.stack); }   // an icon stack: its options (by, max, dir, len)
   if (sel.px && sel.px !== ICON_PX_SMALL) { out.px = sel.px; }   // the bitmap's height in px (absent = 23)
@@ -71,8 +73,9 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   const out: any = { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };
   const alarm = sel ? cleanAlarm(e.alarm, alarmKind({ id: 'p', sel: sel })) : null;   // numeric, statistic or On / Off readings only
   if (alarm) { out.alarm = alarm; }
-  const gfx = sel ? cleanGfx(e.gfx, alarmKind({ id: 'p', sel: sel }) === 'n' && !sel.property2 && !sel.more, true) : null;   // a bar / graph: numeric or statistic readings only
-  if (gfx) { out.gfx = gfx; }
+  const isGraph = !!sel && sel.shape === 'g';   // a graph reading always carries its graph record (the watch draws nothing without it); a bar only on a number
+  const gfx = sel ? cleanGfx(e.gfx, alarmKind({ id: 'p', sel: sel }) === 'n' && !sel.property2 && !sel.more, true) : null;   // a bar / graph: numeric, statistic or graph readings only
+  if (gfx && (gfx.kind === 'graph') === isGraph) { out.gfx = gfx; } else if (isGraph) { out.gfx = { kind: 'graph' }; }
   // The header, composed here while the selection (and its label snapshot) is still known: {parts, font, text}.
   const header = cleanHeader(e.header, true);
   if (header && header.reading !== undefined) {   // a reading header follows the live value: its text is filled in by config_apply

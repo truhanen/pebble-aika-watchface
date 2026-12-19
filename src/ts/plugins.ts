@@ -23,11 +23,13 @@ import { instanceReadingText } from './plugin_readings';
 import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
   buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, groupRequestPx, inkKey, learnInk, INK_FRAC_KEY, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
+import { seriesMessages, pruneSeriesKeys } from './plugin_series_graph';
 import { LAST_ICONS_KEY, updateLastIcons } from './plugin_last_values';
 import { sourceIntervals, groupKey, watchPollMin, groupIntervalMin, stalenessFor, dueFlags, updatedCache, cachedResult, failureOutcome, CachedResult } from './plugin_refresh';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
+const SERIES_SENT_KEY = 'plugins_series_sent';  // JSON {slot: key} of the graph points the watch has (plugin_series_graph.ts seriesKey)
 const GROUP_FETCH_KEY = 'plugins_group_fetch';  // JSON {groupKey: unix-seconds of the group's last fetch attempt}
 const GROUP_FAILS_KEY = 'plugins_group_fails';  // JSON {groupKey: consecutive failed fetches}: up to 2 keep the last good values (failureOutcome)
 const POLL_SENT_KEY = 'plugins_poll_sent';      // the SettingPollIntervalMin the watch was last given
@@ -201,13 +203,18 @@ export function updatePlugins(forceUpdate?: boolean): void {
       sentIcons = pruneIconKeys(sentIcons, results);
       window.localStorage.setItem(ICONS_SENT_KEY, JSON.stringify(sentIcons));
       const icons = iconMessages(results, sentIcons, !!forceUpdate);
+      let sentSeries: Record<string, string> = {};
+      try { sentSeries = JSON.parse(window.localStorage.getItem(SERIES_SENT_KEY) || '{}') || {}; } catch (e) { sentSeries = {}; }
+      sentSeries = pruneSeriesKeys(sentSeries, results);
+      window.localStorage.setItem(SERIES_SENT_KEY, JSON.stringify(sentSeries));
+      const seriesMsgs = seriesMessages(results, sentSeries, !!forceUpdate);
       const dataChanged = !!forceUpdate || window.localStorage.getItem(LAST_SENT_KEY) !== packed;
       // Headers whose Which is an instance name: rebuilt with the live names, sent on their own when they changed.
       const headers = liveHeaderUpdate(window.localStorage, names, liveReadings);
       // The watch's poll interval follows the plugins' own intervals (a plugin update can change them): resent when it differs.
       const pollMin = watchPollMin(groups, sels, intervals);
       const pollChanged = window.localStorage.getItem(POLL_SENT_KEY) !== String(pollMin);
-      if (!dataChanged && icons.length === 0 && !headers && !pollChanged) {
+      if (!dataChanged && icons.length === 0 && seriesMsgs.length === 0 && !headers && !pollChanged) {
         console.log('plugins: nothing changed, not sending');
         return;
       }
@@ -225,6 +232,14 @@ export function updatePlugins(forceUpdate?: boolean): void {
           sentIcons[String(m.slot)] = m.key;
           window.localStorage.setItem(ICONS_SENT_KEY, JSON.stringify(sentIcons));
           console.log('plugins: sent icon for slot ' + m.slot);
+        } });
+      });
+      // the points of the graph slots, after PluginData (which makes the slots graphs) and the bitmaps
+      seriesMsgs.forEach((m) => {
+        queue.push({ msg: m.msg, ok: () => {
+          m.slots.forEach((sl) => { sentSeries[String(sl.slot)] = sl.key; });
+          window.localStorage.setItem(SERIES_SENT_KEY, JSON.stringify(sentSeries));
+          console.log('plugins: sent graph points for slots ' + m.slots.map((sl) => sl.slot).join(','));
         } });
       });
       if (pollChanged) {

@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
+
+// Line graph readings (shape 'g'): the window of a series scaled to 0..250 bytes (plugin_series_graph.ts seriesPoints, scale250),
+// resultFor's graph result, and the PluginSeries message (encode, dedup, forced resend).
+
+const test = require('node:test');
+const assert = require('node:assert');
+const G = require('../src/pkjs/plugin_series_graph');
+const { resultFor, normalizeSelection, packPluginData, groupSelections, seriesMetaOf, GRAPH_MARK } = require('../src/pkjs/plugins_parse');
+const { selSig } = require('../src/pkjs/plugin_refresh');
+
+const H = 3600;
+const NOW = 1000000;
+const series = (start, step, values, unit) => ({ series: { start, stepSec: step, numericValue: { values, unit } } });
+const envOf = (prop, name) => ({ instances: [{ instanceId: 'a', properties: { [name || 'x']: prop } }] });
+const pts = (prop, graph, now) => G.seriesPoints(prop, graph, now === undefined ? NOW : now);
+
+test('scale250: rounds to 0..250, clamps outside the range, a crossed or empty range is the floor', () => {
+  assert.strictEqual(G.scale250(0, 0, 100), 0);
+  assert.strictEqual(G.scale250(100, 0, 100), 250);
+  assert.strictEqual(G.scale250(50, 0, 100), 125);
+  assert.strictEqual(G.scale250(1, 0, 100), 3);                    // 2.5 rounds up
+  assert.strictEqual(G.scale250(-20, 0, 100), 0);
+  assert.strictEqual(G.scale250(500, 0, 100), 250);
+  assert.strictEqual(G.scale250(5, 10, 10), 0);
+  assert.strictEqual(G.scale250(5, 10, 0), 0);
+  assert.strictEqual(G.scale250(-5, -10, 10), 63);
+});
+
+test('cleanGraph: defaults 24 h, back only above 0, min / max only finite numbers; graphKey tells the settings apart', () => {
+  assert.deepStrictEqual(G.cleanGraph(undefined), { hours: 24 });
+  assert.deepStrictEqual(G.cleanGraph({ hours: '12', back: '6', min: '-5', max: 40 }), { hours: 12, back: 6, min: -5, max: 40 });
+  assert.deepStrictEqual(G.cleanGraph({ hours: 0, back: 0, min: 'x', max: null }), { hours: 24 });
+  assert.deepStrictEqual(G.cleanGraph({ hours: 9999 }), { hours: 744 });
+  assert.deepStrictEqual(G.cleanGraph({ hours: 0.25 }), { hours: 0.25 });
+  const keys = [undefined, { hours: 12 }, { hours: 24, back: 6 }, { hours: 24, min: 0 }, { hours: 24, max: 0 }, { hours: 24, min: 0, max: 10 }].map(G.graphKey);
+  assert.strictEqual(new Set(keys).size, keys.length);
+  assert.strictEqual(G.graphKey({ hours: 24 }), G.graphKey(undefined));
+});
+
+test('seriesPoints: an hourly window from now, auto range maps min..max to 0..250, current = the point that holds now', () => {
+  const p = series(NOW, H, [0, 10, 20, 30, 40], 'mm');
+  const r = pts(p, { hours: 5 });
+  assert.deepStrictEqual(r.pts, [0, 63, 125, 188, 250]);
+  assert.strictEqual(r.nowP, 0);
+  assert.strictEqual(r.current, 0);
+  assert.strictEqual(r.unit, 'mm');
+  assert.deepStrictEqual(pts(p, { hours: 3 }).pts, [0, 125, 250], 'only the window\'s own points set the range');
+});
+
+test('seriesPoints: the window edges as the statistic has them: a step overlapping an edge counts whole', () => {
+  const p = series(NOW - 90 * 60, H, [10, 20, 30, 40], 'u');       // steps start now-1.5h, -0.5h, +0.5h, +1.5h
+  const r = pts(p, { hours: 1 });
+  assert.strictEqual(r.pts.length, 2, 'the step holding now and the one starting inside the hour');
+  assert.strictEqual(r.nowP, 0);
+  assert.strictEqual(r.current, 20);
+  assert.strictEqual(pts(series(NOW - H, H, [7, 8, 9], 'u'), { hours: 1 }).pts.length, 1, 'now on a boundary: the earlier step has ended');
+  assert.strictEqual(pts(series(NOW, H, [1, 2, 3, 4, 5], 'u'), { hours: 3 }, NOW + 1).pts.length, 4, 'one second later it reaches into step 3');
+});
+
+test('seriesPoints: back moves the window into the past, nowP is where now falls, and outside the window it is 255', () => {
+  const p = series(NOW - 24 * H, H, Array.from({ length: 48 }, (_, i) => i), 'u');
+  const r = pts(p, { hours: 24, back: 12 });
+  assert.strictEqual(r.pts.length, 24);
+  assert.strictEqual(r.nowP, 12);
+  assert.strictEqual(r.current, 24);
+  const past = pts(p, { hours: 6, back: 12 });
+  assert.strictEqual(past.nowP, 255, 'the window ended 6 h ago');
+  assert.strictEqual(past.current, 24, 'the current value is still the point that holds now');
+  assert.strictEqual(pts(p, { hours: 24, back: 24 }).nowP, 255, 'a window that ends at now does not contain it');
+  assert.strictEqual(pts(p, { hours: 24, back: 23 }).nowP, 23);
+});
+
+test('seriesPoints: points before the data, after it and null values are gaps (255); a window with no value at all is null', () => {
+  const p = series(NOW, H, [5, null, 15, 25], 'u');
+  const r = pts(p, { hours: 8 });
+  assert.strictEqual(r.pts.length, 8);
+  assert.deepStrictEqual(r.pts.slice(0, 4), [0, 255, 125, 250]);
+  assert.deepStrictEqual(r.pts.slice(4), [255, 255, 255, 255]);
+  const before = pts(p, { hours: 4, back: 2 });
+  assert.deepStrictEqual(before.pts.slice(0, 2), [255, 255]);
+  assert.strictEqual(pts(series(NOW + 10 * H, H, [1, 2], 'u'), { hours: 4 }), null);
+  assert.strictEqual(pts(series(NOW, H, [null, null], 'u'), { hours: 2 }), null);
+  assert.strictEqual(pts({ numericValue: { value: 3 } }, { hours: 2 }), null);
+  assert.strictEqual(pts(undefined, { hours: 2 }), null);
+  assert.strictEqual(pts(series(NOW, H, [1, 2], 'u'), { hours: 2 }, NOW + 100 * H), null);
+});
+
+test('seriesPoints: a null at now gives no current value', () => {
+  const r = pts(series(NOW, H, [null, 4, 8], 'u'), { hours: 3 });
+  assert.strictEqual(r.current, null);
+  assert.deepStrictEqual(r.pts, [255, 0, 250]);
+});
+
+test('seriesPoints: a flat series sits in the middle (auto range), a single point too', () => {
+  assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3 }).pts, [125, 125, 125]);
+  assert.deepStrictEqual(pts(series(NOW, H, [7, null, 7], 'u'), { hours: 3 }).pts, [125, 255, 125]);
+  assert.deepStrictEqual(pts(series(NOW, H, [3], 'u'), { hours: 1 }).pts, [125]);
+});
+
+test('seriesPoints: a fixed range scales by it and clamps what lies outside; one fixed end keeps the other from the data', () => {
+  const p = series(NOW, H, [-10, 0, 25, 50, 90], 'u');
+  assert.deepStrictEqual(pts(p, { hours: 5, min: 0, max: 50 }).pts, [0, 0, 125, 250, 250]);
+  assert.deepStrictEqual(pts(p, { hours: 5, min: 0 }).pts, [0, 0, 69, 139, 250], 'max = the data\'s own 90');
+  const lowMax = pts(p, { hours: 5, max: 50 }).pts;   // min = the data's own -10
+  assert.strictEqual(lowMax[0], 0);
+  assert.strictEqual(lowMax[3], 250);
+  assert.strictEqual(lowMax[4], 250, 'above max clamps');
+  assert.strictEqual(lowMax[1], G.scale250(0, -10, 50));
+});
+
+test('seriesPoints: crossed or empty ranges draw a flat line on the floor (also when the free end falls on the wrong side)', () => {
+  const p = series(NOW, H, [1, 5, 9], 'u');
+  assert.deepStrictEqual(pts(p, { hours: 3, min: 10, max: 2 }).pts, [0, 0, 0]);
+  assert.deepStrictEqual(pts(p, { hours: 3, min: 5, max: 5 }).pts, [0, 0, 0]);
+  assert.deepStrictEqual(pts(p, { hours: 3, min: 20 }).pts, [0, 0, 0], 'max from the data (9) is below the fixed min');
+  assert.deepStrictEqual(pts(p, { hours: 3, max: -4 }).pts, [0, 0, 0], 'min from the data (1) is above the fixed max');
+  assert.deepStrictEqual(pts(series(NOW, H, [4, null, 4], 'u'), { hours: 3, min: 4 }).pts, [0, 255, 0], 'a constant series on a fixed min: also the floor');
+});
+
+test('seriesPoints: more than 96 points are averaged into 96 buckets; nowP is the bucket that holds now', () => {
+  const step = 900;                                                    // 15 min steps, a 48 h window = 192 points
+  const values = Array.from({ length: 200 }, (_, i) => i);
+  const p = series(NOW, step, values, 'u');
+  const r = pts(p, { hours: 48 });
+  assert.strictEqual(r.pts.length, 96);
+  assert.strictEqual(r.nowP, 0);
+  assert.strictEqual(r.pts[0], 0);
+  assert.strictEqual(r.pts[95], 250, 'monotone data: first bucket low, last high');
+  for (let i = 1; i < 96; i++) { assert.ok(r.pts[i] >= r.pts[i - 1]); }
+  const mid = pts(series(NOW - 24 * H, step, Array.from({ length: 300 }, (_, i) => i), 'u'), { hours: 48, back: 24 });
+  assert.strictEqual(mid.nowP, 48, 'now is the middle of the window: bucket 48 of 96');
+  // a bucket of only gaps stays a gap; one value among gaps keeps its place
+  const sparse = Array.from({ length: 192 }, (_, i) => (i === 100 ? 10 : (i === 3 ? 0 : null)));
+  const sp = pts(series(NOW, step, sparse, 'u'), { hours: 48 });
+  assert.strictEqual(sp.pts.filter((v) => v !== 255).length, 2);
+  assert.strictEqual(sp.pts[1], 0);
+  assert.strictEqual(sp.pts[50], 250);
+});
+
+test('seriesPoints: a daily series is whole days from the one that holds now; sub-hour steps count in steps', () => {
+  const D = 86400, day0 = Math.floor(NOW / D) * D;
+  const daily = series(day0 - 2 * D, D, [1, 2, 3, 4, 5, 6], 'mm');
+  const r = pts(daily, { hours: 72 }, day0 + 5 * H);
+  assert.strictEqual(r.pts.length, 3);
+  assert.strictEqual(r.nowP, 0);
+  assert.strictEqual(r.current, 3);
+  const back = pts(daily, { hours: 72, back: 24 }, day0 + 5 * H);
+  assert.strictEqual(back.pts.length, 3);
+  assert.strictEqual(back.nowP, 1);
+  assert.strictEqual(back.current, 3);
+  const q = series(NOW, 900, [1, 2, 3, 4, 5, 6, 7, 8], 'u');
+  assert.strictEqual(pts(q, { hours: 1 }).pts.length, 4);
+  assert.strictEqual(pts(q, { hours: 0.5 }).pts.length, 2);
+});
+
+test('normalizeSelection / groupSelections: shape g keeps a clean graph (hours always, back / min / max only when set); the selection signature follows it', () => {
+  const base = { plugin: 'p', category: 'weather', item: 'location', property: 'rain', shape: 'g' };
+  assert.deepStrictEqual(normalizeSelection(base).graph, { hours: 24 });
+  const s = normalizeSelection({ ...base, graph: { hours: '12', back: 3, min: 0, max: 'x' }, stat: { fn: 'hi', hours: 4 }, fmt: { dp: 1 }, iconProperty: 'icon', property2: 'q' });
+  assert.deepStrictEqual(s.graph, { hours: 12, back: 3, min: 0 });
+  assert.strictEqual(s.shape, 'g');
+  assert.strictEqual(s.stat, undefined);
+  assert.strictEqual(s.fmt, undefined);
+  assert.strictEqual(s.iconProperty, undefined);
+  assert.strictEqual(s.property2, undefined);
+  assert.notStrictEqual(selSig(s), selSig(normalizeSelection({ ...base, graph: { hours: 12, back: 4, min: 0 } })));
+  assert.deepStrictEqual(groupSelections([s])[0].properties, ['rain']);
+  const env = envOf(series(NOW, H, [1, 2, 3], 'u'), 'rain');
+  assert.deepStrictEqual(seriesMetaOf(s, env, NOW), { key: 'p|weather|location|rain', stepSec: H, count: 3, past: 0 });
+});
+
+test('resultFor: a graph slot is value "~" with the unit, the current point as raw and the points; no series = "--"', () => {
+  const sel = normalizeSelection({ plugin: 'p', category: 'weather', item: 'location', property: 'rain', shape: 'g', graph: { hours: 4 } });
+  const env = envOf(series(NOW, H, [2, 4, 6, 8], 'mm'), 'rain');
+  const r = resultFor(3, sel, env, NOW);
+  assert.strictEqual(r.value, GRAPH_MARK);
+  assert.strictEqual(r.value, '~');
+  assert.strictEqual(r.unit, 'mm');
+  assert.strictEqual(r.raw, '2');
+  assert.deepStrictEqual(r.series, { pts: [0, 83, 167, 250], nowP: 0 });
+  assert.strictEqual(r.icon, undefined);
+  const wire = packPluginData([r]).split('\x1f');
+  assert.deepStrictEqual(wire.slice(0, 5), ['0', '--', '', '0', '']);
+  assert.deepStrictEqual(wire.slice(15, 20), ['3', '~', 'mm', '0', '2'], 'icon flag 0: the points are not a bitmap');
+  const none = resultFor(3, sel, envOf({ numericValue: { value: 1 } }, 'rain'), NOW);
+  assert.strictEqual(none.value, '--');
+  assert.strictEqual(none.series, undefined);
+  assert.strictEqual(resultFor(3, sel, { instances: [] }, NOW).value, '');
+});
+
+test('seriesBytes / seriesMessages: records [slot][n][nowP][points]; unchanged ones are not resent, a forced update sends all', () => {
+  const a = { slot: 2, series: { pts: [0, 125, 250], nowP: 1 } };
+  const b = { slot: 7, series: { pts: [255, 10], nowP: 255 } };
+  assert.deepStrictEqual(G.seriesBytes([a, b]), [2, 3, 1, 0, 125, 250, 7, 2, 255, 255, 10]);
+  const num = { slot: 4 };
+  const first = G.seriesMessages([a, num, b], {}, false);
+  assert.strictEqual(first.length, 1);
+  assert.deepStrictEqual(first[0].msg, { PluginSeries: [2, 3, 1, 0, 125, 250, 7, 2, 255, 255, 10] });
+  assert.deepStrictEqual(first[0].slots.map((s) => s.slot), [2, 7]);
+  const sent = {};
+  first[0].slots.forEach((s) => { sent[String(s.slot)] = s.key; });
+  assert.deepStrictEqual(G.seriesMessages([a, num, b], sent, false), [], 'deduped');
+  assert.strictEqual(G.seriesMessages([a, b], sent, true)[0].slots.length, 2, 'forced: all again');
+  const moved = { slot: 2, series: { pts: [0, 125, 250], nowP: 2 } };
+  assert.deepStrictEqual(G.seriesMessages([moved, b], sent, false).map((m) => m.slots.map((s) => s.slot)), [[2]], 'a moved now is a change');
+  const changed = { slot: 7, series: { pts: [255, 11], nowP: 255 } };
+  assert.deepStrictEqual(G.seriesMessages([a, changed], sent, false)[0].slots.map((s) => s.slot), [7]);
+  assert.deepStrictEqual(Object.keys(G.pruneSeriesKeys(sent, [a, num])), ['2'], 'a slot that is no graph any more is forgotten');
+});
+
+test('seriesMessages: many slots are split so that no message outgrows 1200 bytes', () => {
+  const full = (slot) => ({ slot, series: { pts: Array.from({ length: 96 }, (_, i) => i), nowP: 5 } });
+  const results = Array.from({ length: 20 }, (_, i) => full(i));
+  const msgs = G.seriesMessages(results, {}, false);
+  assert.ok(msgs.length >= 2);
+  msgs.forEach((m) => { assert.ok(m.msg.PluginSeries.length <= 1200); });
+  assert.strictEqual(msgs.reduce((n, m) => n + m.slots.length, 0), 20);
+  assert.deepStrictEqual(msgs.reduce((acc, m) => acc.concat(m.slots.map((s) => s.slot)), []), results.map((r) => r.slot));
+});

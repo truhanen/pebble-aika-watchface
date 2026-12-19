@@ -21,6 +21,7 @@ import { isWatchPollRequest, isColdPollRequest } from './poll_request';
 import { restoreRetiredKeys, alarmColorDict } from './config_send_keys';
 import { buildConfigDict, flattenClayValues } from './config_dict';
 import { createLiveConfig } from './live_config';
+import { sendConfigDict } from './config_send';
 import { READINGS_MESSAGE_TYPE, handleReadingsRequest } from './plugin_readings';
 import { migrateAlarmSettings } from './alarm_migrate';
 import { defaultWidgetLists } from './plugin_defaults';
@@ -151,13 +152,18 @@ function migrateStoredConfig(): any {
 // Sends the three widget lists of `settings` (allocating the plugin slots, see config_apply.ts)
 // to the watch, then refreshes the plugin data for the new slots. The widget part of a config
 // save; also used for the automatic push after the migration at 'ready'.
+// Pebble.sendAppMessage as the (msg, ok, fail) function sendConfigDict takes.
+function sendAppMessage(msg: Record<string, any>, ok: () => void, fail: () => void) {
+  Pebble.sendAppMessage(msg, ok, fail);
+}
+
 function pushWidgetLists(settings: any) {
   const r = applyWidgetLists(settings, window.localStorage);
   if (r.dropped > 0) { console.log('plugins: ' + r.dropped + ' selections did not fit the 32 slots'); }
   // the alarm colours ride along (the watch holds the old warning colours' bytes until it is told)
   const dict: Record<string, any> = Object.assign({}, r.dict, alarmColorDict(settings));
   dict.SettingPollIntervalMin = plugins.pollIntervalMin();   // the placed plugin groups' shortest refresh
-  Pebble.sendAppMessage(dict, () => {
+  sendConfigDict(dict, sendAppMessage, () => {
     plugins.notePollIntervalSent(dict.SettingPollIntervalMin);
     plugins.updatePlugins(true);
   }, () => {
@@ -243,7 +249,7 @@ const live = createLiveConfig({
   selections: () => window.localStorage.getItem('plugin_selections'),
   send: (dict, ok, fail) => {
     console.log('Preparing live message: ' + JSON.stringify(dict));
-    Pebble.sendAppMessage(dict, ok, () => {
+    sendConfigDict(dict, sendAppMessage, ok, () => {
       window.localStorage.removeItem('header_last_sent');   // not delivered: let the next plugin poll resend the headers
       fail();
     });
@@ -285,7 +291,7 @@ Pebble.addEventListener('webviewclosed', (e) => {
   const dict = applyConfigResponse(e.response);
 
   console.log('Preparing message: ' + JSON.stringify(dict));
-  Pebble.sendAppMessage(dict, () => {
+  sendConfigDict(dict, sendAppMessage, () => {
     plugins.notePollIntervalSent(dict.SettingPollIntervalMin);
     live.noteSent(dict);
     plugins.updatePlugins(true);

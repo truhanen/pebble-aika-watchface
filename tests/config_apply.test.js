@@ -159,7 +159,11 @@ test('ready on a fresh install or an up-to-date config sends nothing', () => {
   assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 8, (2 << 5) | 8 | 0x14, 0, 0, 0, 0, 0, 0x10, 0,
     2, 1, 8, 0x10, 0x27, 0, 0, 0, 0, 0, 2, 2, 8, 0x20, 0x4E, 0, 0, 0, 0, 0]);   // + battery < 10, phone battery < 20
   // the default headers ride along: the calendar row (left list slot 7) 'Event', phone battery (right list slot 2) 'Phone'
-  const hb = fresh.sent[0].msg.WidgetHeaders;
+  assert.strictEqual(fresh.sent[0].msg.WidgetHeaders, undefined, 'message 1 carries no headers (the inbox)');
+  fresh.sent[0].ok();   // delivered: the headers follow in message 2
+  assert.strictEqual(fresh.sent.length, 2);
+  assert.deepStrictEqual(Object.keys(fresh.sent[1].msg), ['WidgetHeaders']);
+  const hb = fresh.sent[1].msg.WidgetHeaders;
   assert.deepStrictEqual(hb, [1, 7, 0, 5].concat(Array.from('Event', (c) => c.charCodeAt(0)), [2, 2, 0, 5], Array.from('Phone', (c) => c.charCodeAt(0))));
   assert.strictEqual(fresh.ls.alarms_migrated, '1');
   const freshAgain = loadIndex(fresh.ls);

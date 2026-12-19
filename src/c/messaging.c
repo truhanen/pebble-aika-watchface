@@ -234,13 +234,14 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   } else if (widgetList_tuple || rightWidgetList_tuple || centerWidgetList_tuple) {
     Alarms_set(NULL, 0);
   }
-  // The header records (WidgetHeaders) likewise: lists without the key mean no headers. A message with ONLY WidgetHeaders
-  // (the phone's live-instance-name update) replaces just the headers; the alarms and lists stay, and the redraw
-  // callback below re-sanitizes them against the current lists.
+  // The header records (WidgetHeaders) travel in their own message after the lists (the phone splits them so no
+  // message can outgrow the inbox): lists WITHOUT the key keep the headers (no blank frame in between; they are
+  // re-sanitized against the new lists by the redraw callback below), and the phone always follows with the key:
+  // the records, or a payload shorter than one record (a single 0 byte) = no headers. A message with ONLY
+  // WidgetHeaders (the live-instance-name update) replaces just the headers.
   if (headers_tuple != NULL && headers_tuple->type == TUPLE_BYTE_ARRAY) {
-    Headers_set(headers_tuple->value->data, headers_tuple->length);
-  } else if (widgetList_tuple || rightWidgetList_tuple || centerWidgetList_tuple) {
-    Headers_set(NULL, 0);
+    if (headers_tuple->length >= 4) { Headers_set(headers_tuple->value->data, headers_tuple->length); }
+    else { Headers_set(NULL, 0); }
   }
 
   if(altclockName_tuple != NULL) {

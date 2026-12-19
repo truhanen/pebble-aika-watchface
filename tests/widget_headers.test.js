@@ -272,13 +272,17 @@ function loadIndex(localStorageInit) {
   return { ls, handlers, sent };
 }
 
-test('the ready-time auto-push carries WidgetHeaders (and leaves the key out without headers)', () => {
+test('the ready-time auto-push carries WidgetHeaders (and the key is [0] = none, in a second message, without headers)', () => {
   const clay = { WidgetList: [w(10, { parts: ['name'], font: 0 })] };
   const p = loadIndex({ 'clay-settings': JSON.stringify(clay) });
   p.handlers.ready({ ready: true });
   assert.strictEqual(p.sent.length, 1);
-  assert.deepStrictEqual(p.sent[0].msg.WidgetHeaders, SLOT_HDR(1, 0, 0, 'Steps'));
+  assert.strictEqual(p.sent[0].msg.WidgetHeaders, undefined, 'headers go in their own message 2');
+  p.sent[0].ok();
+  assert.deepStrictEqual(p.sent[1].msg, { WidgetHeaders: SLOT_HDR(1, 0, 0, 'Steps') });
   const bare = loadIndex({ 'clay-settings': JSON.stringify({ WidgetList: [w(10)] }) });
   bare.handlers.ready({ ready: true });
   assert.strictEqual(bare.sent[0].msg.WidgetHeaders, undefined);
+  bare.sent[0].ok();   // no headers: message 2 says so explicitly (the watch keeps its headers when lists come without the key)
+  assert.deepStrictEqual(bare.sent[1].msg, { WidgetHeaders: [0] });
 });

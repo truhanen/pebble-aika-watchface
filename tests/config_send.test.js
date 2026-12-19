@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
+
+// config_send.ts: the config dict goes to the watch in messages that each fit its 1400-byte inbox
+// (src/c/messaging.c app_message_open): settings + lists + alarms first, WidgetHeaders after message 1 was delivered.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const { splitConfigDict, sendConfigDict, dictBytes, NO_HEADERS, WATCH_INBOX_BYTES } = require('../src/pkjs/config_send');
+const { STRAIGHT_THROUGH_KEYS, COLOR_KEYS } = require('../src/pkjs/config_send_keys');
+const { buildConfigDict } = require('../src/pkjs/config_dict');
+
+const bytes = (n) => Array.from({ length: n }, (_, i) => i & 0xff);
+
+test('split: headers leave message 1; lists without headers are followed by the explicit NO_HEADERS', () => {
+  const d = { SettingLanguageID: 1, SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] };
+  assert.deepStrictEqual(splitConfigDict(d), [{ SettingLanguageID: 1, SettingWidgetList: [1] }, { WidgetHeaders: [1, 0, 0, 1, 65] }]);
+  const n = splitConfigDict({ SettingWidgetList: [1], WidgetAlarms: [1] });
+  assert.deepStrictEqual(n, [{ SettingWidgetList: [1], WidgetAlarms: [1] }, { WidgetHeaders: NO_HEADERS }]);
+  assert.ok(NO_HEADERS.length < 4, 'shorter than one record: the watch reads it as none');
+});
+
+test('split: a settings-only change is one message with no headers; a lone WidgetHeaders stays alone', () => {
+  assert.deepStrictEqual(splitConfigDict({ SettingHourlyVibe: 1 }), [{ SettingHourlyVibe: 1 }]);
+  assert.deepStrictEqual(splitConfigDict({ WidgetHeaders: [1, 2, 3, 4, 5] }), [{ WidgetHeaders: [1, 2, 3, 4, 5] }]);
+});
+
+test('sendConfigDict: one at a time, message 2 only after message 1 was delivered; ok after the last; fail once and stop', () => {
+  const log = [];
+  const pend = [];
+  const send = (m, ok, fail) => { log.push(Object.keys(m)); pend.push({ ok, fail }); };
+  let oks = 0, fails = 0;
+  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; });
+  assert.strictEqual(log.length, 1);
+  assert.strictEqual(oks, 0);
+  pend[0].ok();
+  assert.strictEqual(log.length, 2);
+  assert.deepStrictEqual(log[1], ['WidgetHeaders']);
+  assert.strictEqual(oks, 0);
+  pend[1].ok();
+  assert.strictEqual(oks, 1);
+  // message 1 fails: no headers message, fail once
+  log.length = 0; pend.length = 0;
+  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; });
+  pend[0].fail();
+  assert.strictEqual(log.length, 1);
+  assert.deepStrictEqual([oks, fails], [1, 1]);
+  // message 2 fails: fail once
+  log.length = 0; pend.length = 0;
+  sendConfigDict({ SettingWidgetList: [1] }, send, () => { oks++; }, () => { fails++; });
+  pend[0].ok(); pend[1].fail();
+  assert.deepStrictEqual([oks, fails], [1, 2]);
+});
+
+test('worst case: every settings key + three 64-byte lists + 48 alarms (480 B) fits the 1400-byte inbox; headers (960 B) alone too', () => {
+  const dict = {};
+  COLOR_KEYS.forEach((k) => { dict[k] = 0xffffff; });
+  STRAIGHT_THROUGH_KEYS.forEach((k) => { dict[k] = 1; });
+  dict.SettingAltClockName = 'ABCD';
+  dict.SettingDecimalSep = ',';
+  dict.SettingPollIntervalMin = 240;
+  dict.SettingCenterWidgetList = bytes(64);
+  dict.SettingWidgetList = bytes(64);
+  dict.SettingRightWidgetList = bytes(64);
+  dict.WidgetAlarms = bytes(48 * 10);
+  dict.WidgetHeaders = bytes(48 * 20);
+  const [m1, m2] = splitConfigDict(dict);
+  const s1 = dictBytes(m1), s2 = dictBytes(m2);
+  console.log('worst case message 1: ' + s1 + ' bytes, message 2: ' + s2 + ' bytes (inbox ' + WATCH_INBOX_BYTES + ')');
+  assert.ok(s1 < WATCH_INBOX_BYTES, 'message 1 is ' + s1);
+  assert.ok(s2 < WATCH_INBOX_BYTES, 'message 2 is ' + s2);
+  assert.ok(dictBytes(dict) > WATCH_INBOX_BYTES, 'unsplit it would not fit (' + dictBytes(dict) + ')');
+});
+
+test('buildConfigDict + split: a built dict yields message 1 without headers', () => {
+  const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); } };
+  const s = { WidgetList: [{ id: 10, font: 31, ident: 'icon', header: { parts: ['name'], font: 0 } }], WidgetListCenter: [], WidgetListRight: [] };
+  const dict = buildConfigDict(s, store, () => 30, () => {});
+  const msgs = splitConfigDict(dict);
+  assert.strictEqual(msgs.length, 2);
+  assert.strictEqual(msgs[0].WidgetHeaders, undefined);
+  assert.ok(Array.isArray(msgs[1].WidgetHeaders));
+});

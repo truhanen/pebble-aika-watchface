@@ -156,21 +156,24 @@ const settingsOf = (vibe) => ({
 test('index: a live message goes through the Save apply: same watch dict, stored settings, respond ok', () => {
   const save = loadIndex({});
   save.handlers.webviewclosed({ response: encodeURIComponent(JSON.stringify(settingsOf(true))) });
-  const saveDict = save.sent[0].msg;
+  save.sent[0].ok();   // the headers follow in a second message (config_send.ts)
+  const saveDict = Object.assign({}, save.sent[0].msg, save.sent[1].msg);
 
   const p = loadIndex({});
   const replies = [];
   p.handlers.configmessage({ data: { type: LIVE_MESSAGE_TYPE, settings: settingsOf(true) }, respond: (r) => replies.push(r) });
   assert.deepStrictEqual(replies, [{ ok: true }]);
-  assert.deepStrictEqual(p.sent[0].msg, saveDict);
+  p.sent[0].ok();
+  assert.deepStrictEqual(Object.assign({}, p.sent[0].msg, p.sent[1].msg), saveDict);
+  assert.deepStrictEqual(Object.keys(p.sent[1].msg), ['WidgetHeaders']);
   assert.strictEqual(JSON.parse(p.ls['clay-settings']).SettingLanguageID, '2', 'stored where Clay stores it');
   assert.strictEqual(p.ls.disable_plugins, 'yes');
   assert.strictEqual(p.ls.plugin_selections, save.ls.plugin_selections);
   assert.strictEqual(saveDict.SettingColorBG, 0x112233);
   // delivered: the next change goes alone
-  p.sent[0].ok();
+  p.sent[1].ok();
   p.handlers.configmessage({ data: { type: LIVE_MESSAGE_TYPE, settings: settingsOf(false) }, respond: (r) => replies.push(r) });
-  assert.deepStrictEqual(Object.keys(p.sent[1].msg), ['SettingHourlyVibe']);
+  assert.deepStrictEqual(Object.keys(p.sent[2].msg), ['SettingHourlyVibe']);
   assert.deepStrictEqual(replies, [{ ok: true }, { ok: true }]);
 });
 

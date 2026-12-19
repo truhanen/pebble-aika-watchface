@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Tuukka Ruhanen
 
 // A line graph shows its unit: the dialog offers Beside value = Unit (and Nothing) for a graph, the unit (the series' own, or a custom
-// one) is drawn beside the graph top-aligned with its box in the preview, "only on shake" works for it, and a bar stays without one.
+// one) is drawn beside the graph on its baseline (the box bottom) in the preview, "only on shake" works for it, and a bar stays without one.
 // The watch side (WlItemDims.unit_top) is in tests/test_widget_layout_calc.c and the layout parity test.
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -63,7 +63,7 @@ const catFor = (row, unit) => {
   return cat;
 };
 
-test('preview: the graph keeps its unit, top-aligned with the graph box beside it; no unit without it; the room is part of the slot', () => {
+test('preview: the graph keeps its unit, its baseline on the graph box bottom beside it; no unit without it; the room is part of the slot', () => {
   const row = graphRow({ gfx: { kind: 'graph', w: 40 } });
   const c = ctx(catFor(row, '°C'));
   const m = fr.frMeasureRow(row, c, -1, true);
@@ -72,7 +72,7 @@ test('preview: the graph keeps its unit, top-aligned with the graph box beside i
   assert.deepStrictEqual([m.dims.valueW, m.dims.iconW, m.dims.unitTop], [40, 16, true]);
   const col = fr.frBuildColumn([row], fl.FL_LEFT, c, false, 0);
   const p = col.items[0].placed;
-  assert.strictEqual(p.iconY, p.valueY, 'top-aligned with the graph box');
+  assert.strictEqual(p.iconY, p.valueY + p.valueH - fl.FL_METRICS[0].digitH, 'the unit digit bottoms on the graph box bottom (a number baseline)');
   assert.strictEqual(p.iconX, p.valueX + p.valueW + fl.FL_ICON_GAP, 'left column: after the graph');
   const right = fr.frBuildColumn([row], fl.FL_RIGHT, c, false, 0).items[0].placed;
   assert.strictEqual(right.valueX, right.iconX + right.iconW + fl.FL_ICON_GAP, 'right column: the unit sits towards the centre, the graph at the edge');
@@ -82,7 +82,7 @@ test('preview: the graph keeps its unit, top-aligned with the graph box beside i
   // without Unit beside the value the graph is alone, and the unit's room is not reserved
   const none = fr.frMeasureRow(Object.assign({}, row, { ident: 'none' }), c, -1, true);
   assert.strictEqual(none.dims.iconW, 0);
-  // a series unit that is a fraction ("mm/h") is stacked, still top-aligned
+  // a series unit that is a fraction ("mm/h") is stacked, its bottom on the graph box bottom
   const frac = fr.frMeasureRow(row, ctx(catFor(row, 'mm/h')), -1, true);
   assert.ok(frac.dims.unitTop && !frac.dims.unitInline && frac.dims.iconH > 9);
   // the slot is as tall as the taller of graph and unit

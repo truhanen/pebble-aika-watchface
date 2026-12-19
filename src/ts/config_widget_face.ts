@@ -78,7 +78,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   interface FlDims {
     valueFont: number; valueW: number; inkH: number; iconW: number; iconH: number;
     unitInline: boolean; valueDesc: boolean; unitDesc: boolean; headH: number; headW: number;
-    unitTop?: boolean;   // the icon / unit box is top-aligned with the value's ink (a line graph's unit)
+    unitTop?: boolean;   // the icon / unit box is on the value box's bottom, its baseline the box's (a line graph's unit)
   }
   interface FlItemIn { dims: FlDims; slotH?: number; }
   interface FlPlacedItem {
@@ -171,7 +171,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   function iconTopOnInk(d: FlDims): number {
-    if (d.unitTop && d.valueW > 0) { return 0; }
+    if (d.unitTop && d.valueW > 0) {   // beside a line graph: the unit's baseline is the graph box's bottom
+      let gt = d.unitInline ? d.inkH - flMetrics(FL_UNIT_FONT).digitH : d.inkH - d.iconH;
+      if (d.headH > 0 && gt < 0) { gt = 0; }
+      return gt;
+    }
     let top = (d.unitInline && d.valueW > 0)
       ? flInlineUnitInkTop(d.valueFont, 0, FL_UNIT_FONT)
       : flCenterOffset(d.inkH, d.iconH);
@@ -1452,7 +1456,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       d.iconH = ud.h;
       d.unitInline = ud.inline;
       d.unitDesc = ud.desc;
-      if (fv.gauge && fv.gauge.graph) { d.unitTop = true; }   // beside a line graph the unit is top-aligned with its box
+      if (fv.gauge && fv.gauge.graph) { d.unitTop = true; }   // beside a line graph the unit's baseline is its box's bottom
     } else if (fv.icon) {
       if (fv.icon === 'plugin') {
         const px = fv.iconPx ? fv.iconPx : 23;
@@ -1489,7 +1493,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
   }
   // The value of a graph row: the graph box (the stored or the column's default width x the digits' ink height + the floor band) and its
-  // points in place of the number (widgets.c graph_size); the unit stays (top-aligned with the box).
+  // points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
   function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
     const o = frCopyFv(fv);
     const ink = FL_METRICS[frFontNo(font)].digitH;

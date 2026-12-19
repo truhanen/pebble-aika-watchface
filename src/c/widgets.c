@@ -712,7 +712,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
     graph_size(c, graph, &gw, &gh);
     out->value_w = (int16_t)gw;
     out->ink_h = (int16_t)gh;
-    if (ident_of(c) != WL_IDENT_UNIT) { return; }   // a graph has no icon: just its series unit (or a custom one), beside it, top-aligned with the box
+    if (ident_of(c) != WL_IDENT_UNIT) { return; }   // a graph has no icon: just its series unit (or a custom one), beside it, its baseline on the box's bottom
   } else if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
     int bw, bh;
     bar_size(c, bar, &bw, &bh);

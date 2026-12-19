@@ -169,7 +169,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     d.iconH = ud.h;
     d.unitInline = ud.inline;
     d.unitDesc = ud.desc;
-    if (fv.gauge && fv.gauge.graph) { d.unitTop = true; }   // beside a line graph the unit is top-aligned with its box
+    if (fv.gauge && fv.gauge.graph) { d.unitTop = true; }   // beside a line graph the unit's baseline is its box's bottom
   } else if (fv.icon) {
     if (fv.icon === 'plugin') {
       const px = fv.iconPx ? fv.iconPx : 23;
@@ -206,7 +206,7 @@ function frGraphOf(e: any, fv: FaceValue): boolean {
   return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
 }
 // The value of a graph row: the graph box (the stored or the column's default width x the digits' ink height + the floor band) and its
-// points in place of the number (widgets.c graph_size); the unit stays (top-aligned with the box).
+// points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
 function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
   const o = frCopyFv(fv);
   const ink = FL_METRICS[frFontNo(font)].digitH;

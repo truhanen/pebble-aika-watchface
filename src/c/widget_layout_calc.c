@@ -126,9 +126,13 @@ static int head_room(const WlItemDims *d) {
 
 // The icon / unit's top relative to the ink top (ink_h > 0): an inline unit on the value's baseline, anything
 // else centred on the ink. Under a header a box that would rise above the ink (a fraction unit, an icon taller
-// than the value) is top-aligned with the ink instead, so it never reaches into the header's room.
+// than the value) is top-aligned with the ink instead (a line graph's unit: see below), so it never reaches into the header's room.
 static int icon_top_on_ink(const WlItemDims *d) {
-  if (d->unit_top && d->value_w > 0) { return 0; }   // beside a line graph: the unit's top is the graph box's top
+  if (d->unit_top && d->value_w > 0) {   // beside a line graph: the unit sits like one beside a number, on the graph box's bottom (the baseline)
+    int top = d->unit_inline ? d->ink_h - wl_metrics(WL_UNIT_FONT)->digit_h : d->ink_h - d->icon_h;   // a stacked (fraction) unit: its bottom
+    if (d->head_h > 0 && top < 0) { top = 0; }
+    return top;
+  }
   int top = (d->unit_inline && d->value_w > 0)
               ? wl_inline_unit_ink_top(wl_metrics(d->value_font), 0, wl_metrics(WL_UNIT_FONT))
               : wl_center_offset(d->ink_h, d->icon_h);

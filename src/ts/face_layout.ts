@@ -64,7 +64,7 @@ export const FL_METRICS = [
 export interface FlDims {
   valueFont: number; valueW: number; inkH: number; iconW: number; iconH: number;
   unitInline: boolean; valueDesc: boolean; unitDesc: boolean; headH: number; headW: number;
-  unitTop?: boolean;   // the icon / unit box is top-aligned with the value's ink (a line graph's unit)
+  unitTop?: boolean;   // the icon / unit box is on the value box's bottom, its baseline the box's (a line graph's unit)
 }
 export interface FlItemIn { dims: FlDims; slotH?: number; }
 export interface FlPlacedItem {
@@ -157,7 +157,11 @@ function headRoom(d: FlDims): number {
 }
 
 function iconTopOnInk(d: FlDims): number {
-  if (d.unitTop && d.valueW > 0) { return 0; }
+  if (d.unitTop && d.valueW > 0) {   // beside a line graph: the unit's baseline is the graph box's bottom
+    let gt = d.unitInline ? d.inkH - flMetrics(FL_UNIT_FONT).digitH : d.inkH - d.iconH;
+    if (d.headH > 0 && gt < 0) { gt = 0; }
+    return gt;
+  }
   let top = (d.unitInline && d.valueW > 0)
     ? flInlineUnitInkTop(d.valueFont, 0, FL_UNIT_FONT)
     : flCenterOffset(d.inkH, d.iconH);

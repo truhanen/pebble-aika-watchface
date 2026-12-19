@@ -96,7 +96,7 @@ test('footer: the validation note and Done live in the footer, outside the scrol
 
 test('sections: What, Look, Header, Alarm in order; More last and collapsed; Refresh / Drop digits / Header shape live in it', () => {
   const { d } = open([plug(TEMP)]);
-  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'More ▸']);
+  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'More ▸']);
   assert.strictEqual(d.moreOpen(), false);
   assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'font', 'ident', 'icon', 'dp', 'header', 'aop']);
   d.toggleMore();
@@ -205,11 +205,11 @@ test('multi-select chips carry wd-multi (checkbox mark) and aria-checked; single
   });
 });
 
-test('the dialog title tells where the widget sits: "Center · 3", "Horizontal stack · member 2"', () => {
+test('the dialog title tells where the widget sits: "Center · 3", "Side by side · member 2"', () => {
   const m = mount([w(2), w(10), w(12), { group: 'hstack', delim: 0, members: [w(2), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
   assert.strictEqual(m.open(2).title(), 'Center · 3');
   m.open(2).cancel();
-  assert.strictEqual(m.openMember(3, 1).title(), 'Horizontal stack · member 2');
+  assert.strictEqual(m.openMember(3, 1).title(), 'Side by side · member 2');
 });
 
 test('numbers: the generic numeric parser takes a leading minus; a window is never negative', () => {

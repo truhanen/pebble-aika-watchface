@@ -660,14 +660,14 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
 
 // ----------------------------------------------------------------------- groups and dropdowns
 
-test('groups: headings only for the groups present, in the order What, Look, Header, Alarm, More (collapsed)', () => {
+test('groups: headings only for the groups present, in the order What, Look, Header, Alarm, Group, More (collapsed)', () => {
   const { d } = open([plug(TEMP)]);
-  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'More ▸']);
+  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'More ▸']);
   assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'font', 'ident', 'icon', 'dp', 'header', 'aop']);
   d.tap('reading', 'Hourly temperature: Series');
-  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'More ▸']);
+  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'More ▸']);
   d.tap('reading', 'Condition: Icon');
-  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'More ▸'], 'an icon reading: no alarm');
+  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Group', 'More ▸'], 'an icon reading: no alarm');
   d.pick('EMPTY');
   assert.deepStrictEqual(d.groups(), ['Look']);
   assert.deepStrictEqual(d.rowKeys(), ['font']);
@@ -679,7 +679,7 @@ test('groups: every row carries its group, and a heading precedes the first row 
     'look:font', 'look:ident', 'look:icon', 'look:dp', 'header:header', 'alarm:aop', 'more:refresh', 'more:trim']);
   const { d } = open([plug(TEMP)]);
   const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (/(^| )wd-grp( |$)/.test(e.className) ? '#' + e.textContent : e.getAttribute('data-row')));
-  assert.deepStrictEqual(kids, ['#What', 'which', 'reading', '#Look', 'font', 'ident', 'icon', 'dp', '#Header', 'header', '#Alarm', 'aop', '#More ▸']);
+  assert.deepStrictEqual(kids, ['#What', 'which', 'reading', '#Look', 'font', 'ident', 'icon', 'dp', '#Header', 'header', '#Alarm', 'aop', '#Group', 'gwith', '#More ▸']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {

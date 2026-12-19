@@ -973,11 +973,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   //   header (Header, its text and font), alarm (When, Alert, Clear after, Second alert, Placement; only an alarmable reading
   //   on a plain row), more (Refresh, Drop digits, Header shape: collapsed until opened or until one holds a non-default value).
 
-  const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'more'];
-  const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', more: 'More' };
+  const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'more'];
+  const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', more: 'More' };
   const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'fn', 'window', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
     'font', 'ident', 'icon', 'dp', 'header', 'htext', 'hfont', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
-    'refresh', 'trim', 'hshape'];
+    'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
   function sortByGroup(rows: any[]): any[] {
     const out: any[] = [];
@@ -1598,26 +1598,81 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (r.alarm) { r.alarm.value = parseAlarmValue(text); }
     return r;
   }
-  const GROUP_TYPE_LABEL: any = { rotate: 'Rotating', vstack: 'Vertical stack', hstack: 'Horizontal stack', first: 'Show first' };
+  // The group types as people read them (the stored values stay rotate / vstack / hstack / first) and a line saying what each does.
+  const GROUP_TYPE_LABEL: any = { rotate: 'Take turns', vstack: 'Stacked', hstack: 'Side by side', first: 'Swap on alarm' };
   const GROUP_TYPE_HINT: any = {
-    rotate: 'One member at a time, switching on the interval.',
-    vstack: 'The members on separate lines in one slot, each with its own header.',
-    hstack: 'The values side by side with a delimiter between them: the first member\'s icon and header, one shared unit when they all have the same.',
-    first: 'The first member; while another member\'s alarm is on, that member shows in its place.'
+    rotate: 'The members alternate, one at a time, every interval.',
+    vstack: 'The members on separate lines, each with its own header.',
+    hstack: 'The values in one line with a separator between them.',
+    first: 'The first member normally; another member while its alarm is on.'
   };
   // The Type row of the Group entry (no other detail rows: the members are edited from the list).
   function groupRows(row: any): any[] {
     const cur = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate';
     const chips: any[] = [];
-    for (let i = 0; i < GROUP_TYPES.length; i++) { chips.push(chip(GROUP_TYPES[i], GROUP_TYPES[i] === 'first' ? 'Show first, others on alarm' : GROUP_TYPE_LABEL[GROUP_TYPES[i]], cur === GROUP_TYPES[i])); }
+    for (let i = 0; i < GROUP_TYPES.length; i++) { chips.push(chip(GROUP_TYPES[i], GROUP_TYPE_LABEL[GROUP_TYPES[i]], cur === GROUP_TYPES[i])); }
     const r = chipRow('gtype', 'Type', 'what', chips);
     r.hint = GROUP_TYPE_HINT[cur];
     return [r];
   }
+  // "Group with…": the four types as chips; tapping one turns this widget into member 1 of a group of that type (Swap on alarm needs
+  // a widget that can carry an alarm: its second member is shown only by its own alarm, so the chip is left out for other widgets).
+  function groupWithRow(row: any): any {
+    const chips: any[] = [];
+    for (let i = 0; i < GROUP_TYPES.length; i++) {
+      if (GROUP_TYPES[i] === 'first' && alarmKind(row) === '') { continue; }   // hidden, not disabled
+      chips.push(chip(GROUP_TYPES[i], GROUP_TYPE_LABEL[GROUP_TYPES[i]], false));
+    }
+    const r = chipRow('gwith', 'Group with…', 'group', chips);
+    r.hint = 'Makes this widget the first member of a group and adds a second one: another reading, or a copy.';
+    return r;
+  }
+  // The distinct readings of one item a plugin row can show, as the Reading dropdown's values ("property|shape"), value shapes only.
+  function swapReadings(it: any): string[] {
+    const out: string[] = [];
+    const props = readingProps(it);
+    for (let i = 0; i < props.length; i++) {
+      if (props[i].stack || props[i].count || !isValueShape(props[i].shape)) { continue; }
+      out.push(props[i].property + '|' + props[i].shape);
+    }
+    return out;
+  }
+  // A plugin row showing the next reading of its item that none of `siblings` (the other members of its group) shows, going on from
+  // its own reading and wrapping round; the row itself (a copy) when every reading is taken or the item has only one.
+  function nextUnusedReading(row: any, siblings: any[], cat: any): any {
+    const r = copyRow(row);
+    if (r.id !== 'p' || !r.sel) { return r; }
+    const it = findItem(cat, r.sel.plugin, r.sel.category, r.sel.item);
+    if (!it) { return r; }
+    const all = swapReadings(it);
+    let at = -1;
+    for (let i = 0; i < all.length; i++) { if (all[i].substring(0, all[i].lastIndexOf('|')) === r.sel.property) { at = i; break; } }
+    if (at === -1) { return r; }
+    const taken: any = {};
+    taken[r.sel.property] = true;
+    for (let i = 0; i < siblings.length; i++) {
+      const o = siblings[i];
+      if (!o || o.id !== 'p' || !o.sel || o.sel.plugin !== r.sel.plugin || o.sel.category !== r.sel.category || o.sel.item !== r.sel.item) { continue; }
+      if (o.sel.instanceId && r.sel.instanceId && o.sel.instanceId !== r.sel.instanceId) { continue; }
+      taken[o.sel.property] = true;
+    }
+    for (let k = 1; k < all.length; k++) {
+      const cand = all[(at + k) % all.length];
+      if (!taken[cand.substring(0, cand.lastIndexOf('|'))]) { return applyDetail(r, 'reading', cand, cat); }
+    }
+    return r;
+  }
+  // A new member for a group of `type`, copied from `src` (the member before it): no alarm and no header of its own; for Side by side the
+  // next reading of a plugin source that the group does not show yet.
+  function memberCopy(src: any, type: string, siblings: any[], cat: any): any {
+    const c = copyRow(src);
+    delete c.alarm; delete c.header;
+    return (type === 'hstack' && c.id === 'p') ? nextUnusedReading(c, siblings, cat) : c;
+  }
   // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
   // placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
   // hstack's members 1.. : only member 0's header is drawn).
-  interface DetailOpts { placement: boolean; header: boolean; second?: boolean; }
+  interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; }
   function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
     if (row.id === ROTATING) { return groupRows(row); }
     let out = pluginDetailRows(row, cat, values);
@@ -1635,6 +1690,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (!opts || opts.header) { out = out.concat(headerRows(row, cat, values)); }
       out = out.concat(alarmRows(row, alarmText, !opts || opts.placement, !!(opts && opts.second)));
     }
+    if (opts && opts.groupWith) { out.push(groupWithRow(row)); }
     return sortByGroup(out);
   }
   // The row after tapping a chip of a detail row.
@@ -1863,12 +1919,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const gt: string = typeof p.groupType === 'string' ? p.groupType : '';   // the type of the group this row is a member of ('' = none)
     const mi: number = typeof p.memberIndex === 'number' ? p.memberIndex : -1;
     const plain = !!p.top || gt !== '';   // alarms and headers: plain rows and the members of a group
+    const canGroup = !!p.top && typeof p.onGroupWith === 'function';   // Group with…: a top-level widget only (not Empty, not a group)
     const detailOpts: DetailOpts = {
+      groupWith: false,
       placement: !!p.top || ((gt === 'vstack' || gt === 'hstack') && mi === 0),   // rotate / first members and an hstack's / vstack's members 1.. have none
       header: !!p.top || !(gt === 'hstack' && mi > 0)                              // only member 0's header is drawn in an hstack
     };
     if (!plain || alarmKind(row) === '') { delete row.alarm; }
     if (row.alarm && row.alarm.place && !hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { row.alarm.show = true; }   // a placement-only alarm = Signal 1 Show
+    // an hstack's members 1.. draw no header: the stored one is set aside while the dialog is open and handed back on Done
+    const stashedHeader: any = (!detailOpts.header && row.header) ? row.header : undefined;
     if (!plain || row.id === 0 || !detailOpts.header) { delete row.header; }   // (a placement the type cannot show stays as stored: a migrated "first" member may carry one)
     let alarmText = row.alarm ? String(row.alarm.value) : '';
     let query = '';
@@ -1877,6 +1937,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     let moreOpen = false;              // the MORE section: opened by its toggle, or at first sight of a non-default value in it
     let moreChecked = false;           // (re-armed by a pick)
     let secondOpen = !!(row.alarm && row.alarm.sig2);   // the Second alert row
+    let groupMsg = '';                 // why Group with… was refused ('' = nothing to say)
     const overlay = doc.createElement('div');
     overlay.className = 'wd-overlay';
     overlay.innerHTML =
@@ -1984,6 +2045,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
       ensureReadings();
       detailOpts.second = secondOpen;
+      detailOpts.groupWith = canGroup && row.id !== 0 && row.id !== ROTATING;
       const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues(), detailOpts);
       let html = '';
       let lastGroup = '';
@@ -2056,7 +2118,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
             '>' + esc(ch.label) + '</button>';
         }
-        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
         html += '</div></div>';
       }
       rowsEl.innerHTML = html;
@@ -2076,14 +2138,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         doneEl.setAttribute('disabled', 'disabled');
         return;
       }
-      let note = '';
+      let note = groupMsg;
       if (row.id === 'p' && !pluginAvailable(row.sel, cat)) { note = (row.sel.label || selLabel(row.sel, cat)) + ': plugin not available'; }
       const over = overLimit(row, others, p.defaultFont);
       if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
       const incomplete = alarmInvalid(row);
       if (incomplete !== '' && !over) { note = incomplete; }
       noteEl.textContent = note;
-      noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' ? ' wd-note-bad' : '');
+      noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' || groupMsg !== '' ? ' wd-note-bad' : '');
       if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
     }
     // The source line of step 2: the picker entry of the widget ("WEATHER Weather: Location"; a native category: its word).
@@ -2110,8 +2172,25 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const curEl = listEl.querySelector('.wd-cur');
     if (step === 1 && curEl && curEl.scrollIntoView) { curEl.scrollIntoView({ block: 'center' }); }
 
+    // The finished row for onDone: a hidden header (an hstack's member 1..) is handed back as it was.
+    function result(): any {
+      const r = copyRow(row);
+      if (stashedHeader) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
+      return r;
+    }
+    // Group with… <type>: this widget becomes member 1 of a new group in its slot (the list builds it; it may refuse, with a note).
+    function groupWith(type: string): void {
+      if (doneEl.hasAttribute('disabled')) { return; }   // an incomplete alarm / the plugin limit: the note says why
+      const msg = typeof p.canGroupWith === 'function' ? p.canGroupWith(result(), type) : '';
+      if (msg) { groupMsg = msg; updateStatus(); return; }
+      const r = result();
+      close();
+      p.onGroupWith(r, type);
+    }
+
     overlay.addEventListener('click', function(ev: any) {
       let t = ev.target;
+      groupMsg = '';
       if (t === overlay) { close(); return; }
       while (t && t !== overlay && !(t.classList && (t.classList.contains('wd-item') || t.classList.contains('wd-opt') || t.tagName === 'BUTTON'))) { t = t.parentNode; }
       // any tap other than on a dropdown field / option collapses an open dropdown
@@ -2141,9 +2220,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       }
       if (t.classList.contains('wd-done')) {
         if (t.hasAttribute('disabled')) { return; }
-        const result = copyRow(row);
+        const done = result();
         close();
-        if (p.onDone) { p.onDone(result); }
+        if (p.onDone) { p.onDone(done); }
         return;
       }
       if (t.classList.contains('wd-item')) {
@@ -2162,6 +2241,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (t.classList.contains('wd-chip') && !t.hasAttribute('disabled')) {
         if (step !== 2) { return; }
         const drow = t.parentNode.parentNode;
+        if (drow.getAttribute('data-row') === 'gwith') { groupWith(t.getAttribute('data-val')); return; }
         row = applyDetail(row, drow.getAttribute('data-row'), t.getAttribute('data-val'), cat);
         renderDetail();
       }
@@ -2975,13 +3055,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // The group types as the type <select> and the row summaries name them.
   const GROUP_LABELS: { [t: string]: string } = {
-    rotate: '🔁 Rotating', vstack: '☰ Vertical stack', hstack: '⇄ Horizontal stack', first: '⚠ Show first'
+    rotate: '🔁 Take turns', vstack: '☰ Stacked', hstack: '⇄ Side by side', first: '⚠ Swap on alarm'
   };
-  const GROUP_SELECT_LABELS: { [t: string]: string } = {
-    rotate: 'Rotating', vstack: 'Vertical stack', hstack: 'Horizontal stack', first: 'Show first, others on alarm'
-  };
+  const GROUP_SELECT_LABELS: { [t: string]: string } = GROUP_TYPE_LABEL;
   // The hstack delimiter presets (index = the payload's delimiter, widget_list_payload.ts DELIM_COUNT).
   const DELIM_OPTIONS: string[] = ['/  slash', '␣  space', '–  dash', '|  bar', '·  dot', ':  colon', ',  comma', '…  ellipsis'];
+  const DELIM_CHARS: string[] = ['/', ' ', '–', '|', '·', ':', ',', '…'];
+  // A sample of what the separator does to two values ("3/8").
+  function delimSample(d: number): string { return '3' + (DELIM_CHARS[d] !== undefined ? DELIM_CHARS[d] : '/') + '8'; }
 
   // The native widget options as the picker lists them. KEEP IN SYNC with buildOptions() in
   // src/ts/widget_options.ts (tests/widget_options_sync.test.js compares them). The plugin
@@ -3221,7 +3302,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // The tappable summary: label, compact font, identifier label. `e` null = a rotating
   // group header (nothing but the label).
-  function summaryHtml(label: string, e: any): string {
+  function summaryHtml(label: string, e: any, hideAlarm?: boolean): string {
     let fnt = '<span class="wl-fnt wl-ph"></span>';
     let idt = '<span class="wl-idt wl-ph"></span>';
     if (e && hasFontRow(e)) {
@@ -3235,7 +3316,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       idt = '<span class="wl-idt' + (m === 'none' ? ' wl-hidden' : '') + '" data-ident="' + m + '" title="' +
         IDENT_TITLE[m] + '">' + IDENT_GLYPH[m] + '</span>';
     }
-    const alm = e ? alarmSummary(e) : '';
+    const alm = (e && !hideAlarm) ? alarmSummary(e) : '';
     const hdr = e ? headerSummary(e) : '';
     fnt = '<span class="wl-hdr"' + (hdr !== '' ? ' title="Header">' + hdr : '>') + '</span>' + fnt;
     return '<div class="wl-sum" role="button" tabindex="0" title="Change widget"><span class="wl-lbl">' +
@@ -3250,29 +3331,43 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return GROUP_LABELS.hstack + ': ' + names.join(' / ');
   }
 
-  function memberHtml(e: any, opts: any, cat: any, mi: number, count: number): string {
+  // What a member of a Swap on alarm group does: member 1 is the normal one, the others show while their alarm is on (a warning when
+  // they have none: they would never show). {text, warn}; '' text = no role line.
+  function memberRole(e: any, type: string, mi: number): any {
+    if (type !== 'first' || groupTypeOf(e) !== '') { return { text: '', warn: false }; }
+    if (mi === 0) { return { text: 'Normally shown', warn: false }; }
+    const a = alarmSummary(e);
+    if (a === '') { return { text: '⚠ No alarm — never shown', warn: true }; }
+    return { text: 'On alarm ' + a, warn: false };
+  }
+
+  function memberHtml(e: any, opts: any, cat: any, mi: number, count: number, type: string): string {
     const nested = groupTypeOf(e) !== '';
+    const role = memberRole(e, type, mi);
     return '<div class="wl-mem">' +
+      (role.text !== '' ? '<div class="wl-mrole' + (role.warn ? ' wl-mwarn" role="button" tabindex="0" title="Set this member\'s alarm' : '') + '">' + esc(role.text) + '</div>' : '') +
       '<div class="wl-mmain">' + (nested ? '<div class="wl-nested" title="Two readings of one source in one member: remove it to change them">' +
-        '<span class="wl-lbl">' + esc(memberLabel(e, opts, cat)) + '</span></div>' : summaryHtml(entryLabel(e, opts, cat), e)) +
+        '<span class="wl-lbl">' + esc(memberLabel(e, opts, cat)) + '</span></div>' : summaryHtml(entryLabel(e, opts, cat), e, type === 'first' && mi > 0)) +
       '<button type="button" class="wl-mup" title="Move member up"' + (mi === 0 ? ' disabled' : '') + '>&#9650;</button>' +
       '<button type="button" class="wl-mdown" title="Move member down"' + (mi === count - 1 ? ' disabled' : '') + '>&#9660;</button>' +
       '<button type="button" class="wl-mdel" title="Remove member">&#10005;</button>' +
       '</div></div>';
   }
 
-  // The options of a group: its type, then what that type has (an interval for rotate / first, the delimiter for an hstack).
+  // The options of a group: its type (with what it does), then what that type has (an interval for take turns / swap on alarm, the
+  // separator for side by side), the members, "+ Add member (n/6)" and Ungroup.
   function groupHtml(slot: any, opts: any, cat: any): string {
     const type = groupTypeOf(slot);
     const members: any[] = Array.isArray(slot.members) ? slot.members : [];
     let mem = '';
-    for (let i = 0; i < members.length; i++) { mem += memberHtml(members[i], opts, cat, i, members.length); }
+    for (let i = 0; i < members.length; i++) { mem += memberHtml(members[i], opts, cat, i, members.length, type); }
     let typeOpts = '';
     for (let t = 0; t < GROUP_TYPES.length; t++) {
       typeOpts += '<option value="' + GROUP_TYPES[t] + '"' + (GROUP_TYPES[t] === type ? ' selected' : '') + '>' + GROUP_SELECT_LABELS[GROUP_TYPES[t]] + '</option>';
     }
     let html = '<div class="wl-group">' +
-      '<div class="wl-introw"><span class="wl-intlbl">Type</span><select class="wl-gtype">' + typeOpts + '</select></div>';
+      '<div class="wl-introw"><span class="wl-intlbl">Type</span><select class="wl-gtype">' + typeOpts + '</select></div>' +
+      '<div class="wl-gexpl">' + esc(GROUP_TYPE_HINT[type]) + '</div>';
     if (type === 'rotate' || type === 'first') {
       const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
       html += '<div class="wl-introw"><span class="wl-intlbl">' + (type === 'first' ? 'Rotate alarms every' : 'Every') + '</span>' +
@@ -3281,10 +3376,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const d = (typeof slot.delim === 'number') ? slot.delim : 0;
       let dopts = '';
       for (let i = 0; i < DELIM_OPTIONS.length; i++) { dopts += '<option value="' + i + '"' + (i === d ? ' selected' : '') + '>' + esc(DELIM_OPTIONS[i]) + '</option>'; }
-      html += '<div class="wl-introw"><span class="wl-intlbl">Delimiter</span><select class="wl-delim">' + dopts + '</select></div>';
+      html += '<div class="wl-introw"><span class="wl-intlbl">Separator</span><select class="wl-delim">' + dopts + '</select>' +
+        '<span class="wl-dsample" title="Sample">' + esc(delimSample(d)) + '</span></div>';
     }
     return html + '<div class="wl-mems">' + mem + '</div>' +
-      '<button type="button" class="wl-madd">+ add member</button>' +
+      '<div class="wl-gbtns"><button type="button" class="wl-madd"' + (members.length >= MAX_MEMBERS ? ' disabled' : '') + '>+ Add member (' + members.length + '/' + MAX_MEMBERS + ')</button>' +
+      '<button type="button" class="wl-ungroup" title="Keep the first member as a plain widget">Ungroup</button></div>' +
       '</div>';
   }
 
@@ -3341,9 +3438,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       // Member delete is never disabled: deleting the 2nd-to-last member collapses the
       // whole group to a plain widget (a rotating group with 1 member == a plain widget),
       // so a group in the DOM always has >= 2 members. See the wl-mdel handler.
-      const mdels = rows[i].querySelectorAll('.wl-mems .wl-mdel');
-      const madd = rows[i].querySelector('.wl-madd') as HTMLButtonElement;
-      if (madd) { madd.style.display = (mdels.length >= MAX_MEMBERS) ? 'none' : ''; }
     }
     const add = root.querySelector('.wl-add') as HTMLButtonElement;
     if (add) { add.style.display = (rows.length >= MAX) ? 'none' : ''; }
@@ -3371,6 +3465,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function otherSels(idx: number, mi: number): any[] {
     const own = JSON.parse(JSON.stringify(slots));
     if (mi >= 0) { own[idx].members[mi] = { id: 0 }; } else { own[idx] = { id: 0 }; }
+    return selsOf(own);
+  }
+  // The distinct plugin selections of this list (`own`, the slots to count) and the other lists of the page.
+  function selsOf(own: any[]): any[] {
     const lists: any[] = [own];
     const defs: number[] = [cfgDefFont];   // each list's default font: it fixes the icon size (selection identity)
     try {
@@ -3490,6 +3588,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       },
       fetchReadings: fetchReadings,
       onDone: function(r: any) { applyRow(idx, mi, r); },
+      onGroupWith: function(r: any, type: string) { groupWith(idx, r, type); },
+      canGroupWith: function(r: any, type: string) { return canGroupWith(idx, r, type); },
     });
   }
 
@@ -3499,13 +3599,46 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return m;
   }
 
+  // A group of `type` made of `cur` (a plain widget, or Empty: two default members) and a second member; a refusal message (string) when
+  // the list or the plugin slots have no room for it. Nothing changes.
+  function newGroupFrom(idx: number, cur: any, type: string): any {
+    const plain = !!cur && cur.id !== 0 && cur.id !== ROTATING && groupTypeOf(cur) === '';
+    const first = plain ? normEntry(cur) : newMember();
+    const second = plain ? memberCopy(first, type, [first], getCatalogue()) : newMember();
+    const slot: any = { group: type, interval: DEFAULT_INTERVAL, members: [first, normEntry(second)] };
+    const was = groupTypeOf(slots[idx]) !== '' ? 3 + 2 * slots[idx].members.length : 2;
+    const full = fullMessage(7 - was, 0);
+    if (full !== '') { return full; }
+    const own = JSON.parse(JSON.stringify(slots));
+    own[idx] = slot;
+    if (selsOf(own).length > MAX_PLUGIN_SELECTIONS) {
+      return 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.';
+    }
+    return slot;
+  }
+  // Group with…: why the widget (a copy of row `r` of slot idx) cannot become member 1 of a group of `type` ('' = it can).
+  function canGroupWith(idx: number, r: any, type: string): string {
+    if (!slots[idx] || groupTypeOf(slots[idx]) !== '' || GROUP_TYPES.indexOf(type) === -1) { return 'This widget cannot be grouped.'; }
+    const g = newGroupFrom(idx, r, type);
+    return typeof g === 'string' ? g : '';
+  }
+  // Group with…: slot idx becomes the group (the widget as member 1 with the dialog's settings, a second member after it); Swap on alarm
+  // goes on to member 2's dialog to set its alarm.
+  function groupWith(idx: number, r: any, type: string): void {
+    if (canGroupWith(idx, r, type) !== '') { return; }
+    const g = newGroupFrom(idx, r, type);
+    slots[idx] = g;
+    fullNote = '';
+    draw(); self.trigger('change');
+    if (type === 'first') { openAt(idx, 1); }
+  }
+
   function applyRow(idx: number, mi: number, r: any): void {
     if (!slots[idx]) { return; }
     const gt = groupTypeOf(slots[idx]);
     if (mi >= 0) {
       if (gt !== '' && slots[idx].members[mi]) {
         const m = normEntry(r);
-        if (gt === 'hstack' && mi > 0) { delete m.header; }
         slots[idx].members[mi] = m;
       }
     } else if (r.id === ROTATING) {
@@ -3516,11 +3649,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       } else {
         // a plain widget becomes the group's first member (with a copy beside it); an Empty slot starts with two default members
         const cur = slots[idx];
-        const first = (cur && cur.id !== 0 && cur.id !== ROTATING) ? normEntry(cur) : newMember();
-        const second = (cur && cur.id !== 0 && cur.id !== ROTATING) ? normEntry(JSON.parse(JSON.stringify(cur))) : newMember();
-        delete second.alarm; delete second.header;
-        if (fullMessage(5 - 2, 0) !== '' && listBytesOf(slots) + 3 + 4 - 2 > MAX_LIST_BYTES) { noteFull(fullMessage(5, 0)); return; }
-        slots[idx] = { group: type, interval: DEFAULT_INTERVAL, members: [first, second] };
+        const g = newGroupFrom(idx, cur, type);
+        if (typeof g === 'string') { noteFull(g); return; }
+        slots[idx] = g;
       }
     } else {
       slots[idx] = normEntry(r);
@@ -3563,13 +3694,18 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const msg = fullMessage(2, 0);
     if (msg !== '') { noteFull(msg); return; }
     fullNote = '';
-    s.members.push(newMember()); draw(); self.trigger('change');
+    const prev = s.members[s.members.length - 1];
+    const src = groupTypeOf(prev) !== '' ? prev.members[prev.members.length - 1] : prev;   // (a fused hstack: its last reading)
+    const m = memberCopy(normEntry(src), s.group, s.members, getCatalogue());
+    const own = JSON.parse(JSON.stringify(slots));
+    own[idx].members.push(m);
+    if (selsOf(own).length > MAX_PLUGIN_SELECTIONS) { noteFull('At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'); return; }
+    s.members.push(normEntry(m)); draw(); self.trigger('change');
   }
   function removeMemberAt(idx: number, mi: number): void {
     const s = slots[idx];
     if (s && groupTypeOf(s) !== '' && s.members.length >= 2 && mi >= 0 && mi < s.members.length) {
       s.members.splice(mi, 1);
-      if (s.group === 'hstack' && mi === 0 && s.members[0]) { delete s.members[0].header; }   // (member 0 keeps its own header)
       // A group with a single member is identical to a plain widget, so
       // collapse the row to a plain slot (mirrors slotsToValue / the C sanitizer)
       // rather than leaving a lone member with a disabled delete button.
@@ -3586,8 +3722,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const to = mi + delta;
     if (!s || groupTypeOf(s) === '' || mi < 0 || to < 0 || to >= s.members.length || (delta !== -1 && delta !== 1)) { return false; }
     const t = s.members[mi]; s.members[mi] = s.members[to]; s.members[to] = t;
-    // an hstack draws only member 0's header: the one that moves out of 0 loses it, the new member 0 keeps its own
-    if (s.group === 'hstack') { for (let k = 1; k < s.members.length; k++) { delete s.members[k].header; } }
     draw(); self.trigger('change');
     return true;
   }
@@ -3599,12 +3733,22 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     self.trigger('change');
   }
-  // Another type for the group at idx; its members stay (an hstack's members 1.. lose their header, the delimiter is only an hstack's).
+  // Another type for the group at idx; its members stay (a header an hstack does not draw is kept, hidden, for the way back; the
+  // separator is only an hstack's).
   function setGroupType(idx: number, type: any): void {
     const s = slots[idx];
     if (!s || groupTypeOf(s) === '' || GROUP_TYPES.indexOf(type) === -1) { return; }
     s.group = type;
-    if (type !== 'hstack') { delete s.delim; } else { for (let k = 1; k < s.members.length; k++) { delete s.members[k].header; } }
+    if (type !== 'hstack') { delete s.delim; }
+    draw(); self.trigger('change');
+  }
+  // Ungroup: member 1 stays in the slot as a plain widget, the other members go (R3 adds an undo).
+  function ungroup(idx: number): void {
+    const s = slots[idx];
+    if (!s || groupTypeOf(s) === '' || !s.members.length) { return; }
+    const first = s.members[0];
+    slots[idx] = groupTypeOf(first) !== '' ? normEntry(first.members[0]) : normEntry(first);
+    fullNote = '';
     draw(); self.trigger('change');
   }
   function setDelimOf(idx: number, value: any): void {
@@ -3618,7 +3762,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   root.addEventListener('click', function(ev: Event) {
     let target = ev.target as HTMLElement;
     if (!target) { return; }
-    const sum = target.closest ? (target.closest('.wl-sum') as HTMLElement) : null;
+    const sum = target.closest ? (target.closest('.wl-sum, .wl-mwarn') as HTMLElement) : null;
     if (sum) { openFor(sum); return; }
     if (target.tagName !== 'BUTTON') {
       target = target.closest ? (target.closest('button') as HTMLElement) : null as any;
@@ -3646,6 +3790,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       moveSlot(idx, 1);
     } else if (target.classList.contains('wl-madd')) {
       addMemberTo(idx);
+    } else if (target.classList.contains('wl-ungroup')) {
+      ungroup(idx);
     } else if (target.classList.contains('wl-mdel')) {
       removeMemberAt(idx, memberIndexOf(target));
     } else if (target.classList.contains('wl-mup')) {
@@ -3658,7 +3804,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   root.addEventListener('keydown', function(ev: Event) {
     const k = (ev as KeyboardEvent).key;
     const t = ev.target as HTMLElement;
-    if ((k === 'Enter' || k === ' ') && t && t.classList && t.classList.contains('wl-sum')) {
+    if ((k === 'Enter' || k === ' ') && t && t.classList && (t.classList.contains('wl-sum') || t.classList.contains('wl-mwarn'))) {
       ev.preventDefault();
       openFor(t);
     }
@@ -3711,16 +3857,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const t = fnts[i].getAttribute('title') || '';
       if (t.indexOf('Font: ') === 0) { fnts[i].textContent = t.substring(6); }   // as the Font selector writes it: "M Gothic"; a default font too
     }
-    const madd = el.querySelector('.wl-madd') as HTMLElement;
-    if (madd && slot.members && slot.members.length >= MAX_MEMBERS) { madd.style.display = 'none'; }
     el.onclick = function(ev: Event) {
       let target = ev.target as HTMLElement;
       if (!target || !target.closest) { return; }
-      const sum = target.closest('.wl-sum') as HTMLElement;
+      const sum = target.closest('.wl-sum, .wl-mwarn') as HTMLElement;
       if (sum) { openAt(idx, memberIndexOf(sum)); return; }
       target = target.closest('button') as HTMLElement;
       if (!target) { return; }
       if (target.classList.contains('wl-madd')) { addMemberTo(idx); }
+      else if (target.classList.contains('wl-ungroup')) { ungroup(idx); }
       else if (target.classList.contains('wl-mdel')) { removeMemberAt(idx, memberIndexOf(target)); }
       else if (target.classList.contains('wl-mup')) { moveMemberAt(idx, memberIndexOf(target), -1); }
       else if (target.classList.contains('wl-mdown')) { moveMemberAt(idx, memberIndexOf(target), 1); }
@@ -3728,7 +3873,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     el.onkeydown = function(ev: Event) {
       const k = (ev as KeyboardEvent).key;
       const t = ev.target as HTMLElement;
-      if ((k === 'Enter' || k === ' ') && t && t.classList && t.classList.contains('wl-sum')) {
+      if ((k === 'Enter' || k === ' ') && t && t.classList && (t.classList.contains('wl-sum') || t.classList.contains('wl-mwarn'))) {
         ev.preventDefault();
         openAt(idx, memberIndexOf(t));
       }
@@ -3832,7 +3977,13 @@ const widgetListComponent = {
     '.wl-mems{margin:0 0 0 -12px;padding:0 0 0 20px}' +
     '.wl-mem{margin:0 0 6px 0}' +
     '.wl-gtype,.wl-delim{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
-    '.wl-madd{min-width:0;margin:2px 0 4px 0}' +
+    '.wl-gexpl{margin:-2px 0 6px 8px;color:#c8c8c8;font-size:.72rem;line-height:1.25}' +
+    '.wl-dsample{flex:0 0 auto;margin-left:8px;min-width:2.6rem;text-align:center;padding:.2rem .4rem;background:#1f1f1f;color:#fff;border-radius:.3rem;font-size:.85rem}' +
+    '.wl-mrole{margin:0 0 2px 2px;font-size:.7rem;color:#c8c8c8}' +
+    '.wl-mwarn{color:#ffd24d;font-weight:bold;cursor:pointer}' +
+    '.wl-gbtns{display:flex;gap:6px;margin:2px 0 4px -12px;padding-left:20px;min-width:0}' +
+    '.wl-gbtns button{flex:1 1 0;min-width:0;width:auto;margin:0;padding:0 .4rem;font-size:.8rem}' +
+    '.wl-madd{min-width:0;margin:0}' +
     '.wl-add{margin:8px 0 10px 0}' +
     // the picker dialog (plain DOM overlay on document.body, outside Clay's component styles)
     '.wd-overlay{position:fixed;left:0;top:0;right:0;bottom:0;width:100%;max-width:100%;overflow:hidden;overscroll-behavior:contain;z-index:10000;background:rgba(0,0,0,.6);' +

@@ -185,7 +185,7 @@ test('up / down / remove reorder the model; first up and last down are disabled'
 
 test('rotating group: header summary, interval select, members open the dialog without Empty/Rotating', () => {
   const m = mount([{ group: 'rotate', interval: 4, members: [wid(9, 'icon'), wid(6, 'unit')] }]);
-  assert.strictEqual(m.label(0), '🔁 Rotating');
+  assert.strictEqual(m.label(0), '🔁 Take turns');
   assert.strictEqual(m.root.querySelector('.wl-int').value, '4');
   const mems = m.root.querySelectorAll('.wl-mem');
   assert.strictEqual(mems.length, 2);
@@ -239,7 +239,7 @@ test('add / delete members; deleting down to one collapses the group to a plain 
   const m = mount([{ group: 'rotate', interval: 3, members: [w(10), w(12)] }]);
   m.root.querySelector('.wl-madd').click();
   assert.strictEqual(m.value()[0].members.length, 3);
-  assert.strictEqual(m.value()[0].members[2].id, 35, 'the new member is the first native widget');
+  assert.strictEqual(m.value()[0].members[2].id, 12, 'the new member is a copy of the one before it');
   m.root.querySelectorAll('.wl-mdel')[2].click();
   m.root.querySelectorAll('.wl-mdel')[1].click();
   assert.deepStrictEqual(m.value(), [{ id: 10, ident: 'icon', font: 31 }]);

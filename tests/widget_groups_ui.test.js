@@ -59,7 +59,7 @@ test('a stored placement of a "first" member is not stripped silently', () => {
 
 test('each group row is labelled by its type; options per type: interval (rotate, first), delimiter (hstack), neither (vstack)', () => {
   const m = mount([grp('rotate', [w(2), w(10)]), grp('vstack', [w(2), w(10)]), grp('hstack', [w(2), w(10)], { delim: 5 }), grp('first', [w(2), w(10)])], { catalogue: SAMPLE_CATALOGUE });
-  assert.deepStrictEqual([0, 1, 2, 3].map((i) => m.label(i)), ['🔁 Rotating', '☰ Vertical stack', '⇄ Horizontal stack', '⚠ Show first']);
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => m.label(i)), ['🔁 Take turns', '☰ Stacked', '⇄ Side by side', '⚠ Swap on alarm']);
   const g = (i) => m.rows()[i].querySelector('.wl-group');
   assert.ok(g(0).querySelector('.wl-int') && !g(0).querySelector('.wl-delim'));
   assert.ok(!g(1).querySelector('.wl-int') && !g(1).querySelector('.wl-delim'));
@@ -73,14 +73,14 @@ test('the Group entry: the Type chips make a group of that type; an existing gro
   const m = mount([w(10)], { catalogue: SAMPLE_CATALOGUE });
   const d = m.open(0);
   d.pick('▦ Group');
-  assert.deepStrictEqual(d.chips('gtype'), ['Rotating', 'Vertical stack', 'Horizontal stack', 'Show first, others on alarm']);
-  d.tap('gtype', 'Horizontal stack');
+  assert.deepStrictEqual(d.chips('gtype'), ['Take turns', 'Stacked', 'Side by side', 'Swap on alarm']);
+  d.tap('gtype', 'Side by side');
   d.done().click();
   const v = m.value()[0];
   assert.strictEqual(v.group, 'hstack');
   assert.strictEqual(v.members.length, 2);
   assert.strictEqual(v.members[0].id, 10, 'the widget it was is the first member');
-  // another type through the row's select: members stay, the delimiter is dropped, the hstack's later headers too
+  // another type through the row's select: members stay, the delimiter is dropped, an hstack's later headers are kept hidden
   m.value()[0].members[1].header = { parts: ['cat'], font: 0 };
   fire(m, '.wl-gtype', 'vstack');
   assert.strictEqual(m.value()[0].group, 'vstack');
@@ -92,8 +92,8 @@ test('the Group entry: the Type chips make a group of that type; an existing gro
   assert.strictEqual(m.value()[0].delim, undefined);
   // reopening the group's dialog shows its type
   const d2 = m.open(0);
-  assert.deepStrictEqual(d2.on('gtype'), ['Rotating']);
-  d2.tap('gtype', 'Show first, others on alarm'); d2.done().click();
+  assert.deepStrictEqual(d2.on('gtype'), ['Take turns']);
+  d2.tap('gtype', 'Swap on alarm'); d2.done().click();
   assert.strictEqual(m.value()[0].group, 'first');
   assert.strictEqual(m.value()[0].rotating, undefined);
 });
@@ -104,16 +104,17 @@ test('members: reorder, remove (down to one = a plain widget), at most 6', () =>
   assert.deepStrictEqual(m.value()[0].members.map((e) => e.id), [10, 2, 12]);
   m.root.querySelectorAll('.wl-mem .wl-mup')[2].click();
   assert.deepStrictEqual(m.value()[0].members.map((e) => e.id), [10, 12, 2]);
-  for (let i = 0; i < 5; i++) { const b = m.root.querySelector('.wl-madd'); if (b && b.style.display !== 'none') { b.click(); } }
+  for (let i = 0; i < 5; i++) { const b = m.root.querySelector('.wl-madd'); if (b && !b.disabled) { b.click(); } }
   assert.strictEqual(m.value()[0].members.length, 6);
-  assert.strictEqual(m.root.querySelector('.wl-madd').style.display, 'none');
+  assert.ok(m.root.querySelector('.wl-madd').disabled);
+  assert.ok(/\(6\/6\)/.test(m.root.querySelector('.wl-madd').textContent));
   for (let i = 0; i < 5; i++) { m.root.querySelector('.wl-mdel').click(); }
   assert.strictEqual(m.value()[0].group, undefined);
 });
 
 test('a stored { rotating: true } group reads as rotate and is written with its type', () => {
   const m = mount([{ rotating: true, interval: 2, members: [w(2), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
-  assert.strictEqual(m.label(0), '🔁 Rotating');
+  assert.strictEqual(m.label(0), '🔁 Take turns');
   assert.strictEqual(m.value()[0].group, 'rotate');
   assert.strictEqual(m.value()[0].rotating, undefined);
 });

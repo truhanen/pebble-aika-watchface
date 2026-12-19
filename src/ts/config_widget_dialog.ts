@@ -951,11 +951,11 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 //   header (Header, its text and font), alarm (When, Alert, Clear after, Second alert, Placement; only an alarmable reading
 //   on a plain row), more (Refresh, Drop digits, Header shape: collapsed until opened or until one holds a non-default value).
 
-export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'more'];
-export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', more: 'More' };
+export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'more'];
+export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', more: 'More' };
 export const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'fn', 'window', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
   'font', 'ident', 'icon', 'dp', 'header', 'htext', 'hfont', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
-  'refresh', 'trim', 'hshape'];
+  'gwith', 'refresh', 'trim', 'hshape'];
 // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
 export function sortByGroup(rows: any[]): any[] {
   const out: any[] = [];
@@ -1576,26 +1576,81 @@ export function applyAlarmText(row: any, text: string): any {
   if (r.alarm) { r.alarm.value = parseAlarmValue(text); }
   return r;
 }
-export const GROUP_TYPE_LABEL: any = { rotate: 'Rotating', vstack: 'Vertical stack', hstack: 'Horizontal stack', first: 'Show first' };
-const GROUP_TYPE_HINT: any = {
-  rotate: 'One member at a time, switching on the interval.',
-  vstack: 'The members on separate lines in one slot, each with its own header.',
-  hstack: 'The values side by side with a delimiter between them: the first member\'s icon and header, one shared unit when they all have the same.',
-  first: 'The first member; while another member\'s alarm is on, that member shows in its place.'
+// The group types as people read them (the stored values stay rotate / vstack / hstack / first) and a line saying what each does.
+export const GROUP_TYPE_LABEL: any = { rotate: 'Take turns', vstack: 'Stacked', hstack: 'Side by side', first: 'Swap on alarm' };
+export const GROUP_TYPE_HINT: any = {
+  rotate: 'The members alternate, one at a time, every interval.',
+  vstack: 'The members on separate lines, each with its own header.',
+  hstack: 'The values in one line with a separator between them.',
+  first: 'The first member normally; another member while its alarm is on.'
 };
 // The Type row of the Group entry (no other detail rows: the members are edited from the list).
 export function groupRows(row: any): any[] {
   const cur = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate';
   const chips: any[] = [];
-  for (let i = 0; i < GROUP_TYPES.length; i++) { chips.push(chip(GROUP_TYPES[i], GROUP_TYPES[i] === 'first' ? 'Show first, others on alarm' : GROUP_TYPE_LABEL[GROUP_TYPES[i]], cur === GROUP_TYPES[i])); }
+  for (let i = 0; i < GROUP_TYPES.length; i++) { chips.push(chip(GROUP_TYPES[i], GROUP_TYPE_LABEL[GROUP_TYPES[i]], cur === GROUP_TYPES[i])); }
   const r = chipRow('gtype', 'Type', 'what', chips);
   r.hint = GROUP_TYPE_HINT[cur];
   return [r];
 }
+// "Group with…": the four types as chips; tapping one turns this widget into member 1 of a group of that type (Swap on alarm needs
+// a widget that can carry an alarm: its second member is shown only by its own alarm, so the chip is left out for other widgets).
+export function groupWithRow(row: any): any {
+  const chips: any[] = [];
+  for (let i = 0; i < GROUP_TYPES.length; i++) {
+    if (GROUP_TYPES[i] === 'first' && alarmKind(row) === '') { continue; }   // hidden, not disabled
+    chips.push(chip(GROUP_TYPES[i], GROUP_TYPE_LABEL[GROUP_TYPES[i]], false));
+  }
+  const r = chipRow('gwith', 'Group with…', 'group', chips);
+  r.hint = 'Makes this widget the first member of a group and adds a second one: another reading, or a copy.';
+  return r;
+}
+// The distinct readings of one item a plugin row can show, as the Reading dropdown's values ("property|shape"), value shapes only.
+function swapReadings(it: any): string[] {
+  const out: string[] = [];
+  const props = readingProps(it);
+  for (let i = 0; i < props.length; i++) {
+    if (props[i].stack || props[i].count || !isValueShape(props[i].shape)) { continue; }
+    out.push(props[i].property + '|' + props[i].shape);
+  }
+  return out;
+}
+// A plugin row showing the next reading of its item that none of `siblings` (the other members of its group) shows, going on from
+// its own reading and wrapping round; the row itself (a copy) when every reading is taken or the item has only one.
+export function nextUnusedReading(row: any, siblings: any[], cat: any): any {
+  const r = copyRow(row);
+  if (r.id !== 'p' || !r.sel) { return r; }
+  const it = findItem(cat, r.sel.plugin, r.sel.category, r.sel.item);
+  if (!it) { return r; }
+  const all = swapReadings(it);
+  let at = -1;
+  for (let i = 0; i < all.length; i++) { if (all[i].substring(0, all[i].lastIndexOf('|')) === r.sel.property) { at = i; break; } }
+  if (at === -1) { return r; }
+  const taken: any = {};
+  taken[r.sel.property] = true;
+  for (let i = 0; i < siblings.length; i++) {
+    const o = siblings[i];
+    if (!o || o.id !== 'p' || !o.sel || o.sel.plugin !== r.sel.plugin || o.sel.category !== r.sel.category || o.sel.item !== r.sel.item) { continue; }
+    if (o.sel.instanceId && r.sel.instanceId && o.sel.instanceId !== r.sel.instanceId) { continue; }
+    taken[o.sel.property] = true;
+  }
+  for (let k = 1; k < all.length; k++) {
+    const cand = all[(at + k) % all.length];
+    if (!taken[cand.substring(0, cand.lastIndexOf('|'))]) { return applyDetail(r, 'reading', cand, cat); }
+  }
+  return r;
+}
+// A new member for a group of `type`, copied from `src` (the member before it): no alarm and no header of its own; for Side by side the
+// next reading of a plugin source that the group does not show yet.
+export function memberCopy(src: any, type: string, siblings: any[], cat: any): any {
+  const c = copyRow(src);
+  delete c.alarm; delete c.header;
+  return (type === 'hstack' && c.id === 'p') ? nextUnusedReading(c, siblings, cat) : c;
+}
 // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
 // placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
 // hstack's members 1.. : only member 0's header is drawn).
-export interface DetailOpts { placement: boolean; header: boolean; second?: boolean; }
+export interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; }
 export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
   if (row.id === ROTATING) { return groupRows(row); }
   let out = pluginDetailRows(row, cat, values);
@@ -1613,6 +1668,7 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
     if (!opts || opts.header) { out = out.concat(headerRows(row, cat, values)); }
     out = out.concat(alarmRows(row, alarmText, !opts || opts.placement, !!(opts && opts.second)));
   }
+  if (opts && opts.groupWith) { out.push(groupWithRow(row)); }
   return sortByGroup(out);
 }
 // The row after tapping a chip of a detail row.
@@ -1841,12 +1897,16 @@ export function openWidgetDialog(doc: any, p: any): any {
   const gt: string = typeof p.groupType === 'string' ? p.groupType : '';   // the type of the group this row is a member of ('' = none)
   const mi: number = typeof p.memberIndex === 'number' ? p.memberIndex : -1;
   const plain = !!p.top || gt !== '';   // alarms and headers: plain rows and the members of a group
+  const canGroup = !!p.top && typeof p.onGroupWith === 'function';   // Group with…: a top-level widget only (not Empty, not a group)
   const detailOpts: DetailOpts = {
+    groupWith: false,
     placement: !!p.top || ((gt === 'vstack' || gt === 'hstack') && mi === 0),   // rotate / first members and an hstack's / vstack's members 1.. have none
     header: !!p.top || !(gt === 'hstack' && mi > 0)                              // only member 0's header is drawn in an hstack
   };
   if (!plain || alarmKind(row) === '') { delete row.alarm; }
   if (row.alarm && row.alarm.place && !hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { row.alarm.show = true; }   // a placement-only alarm = Signal 1 Show
+  // an hstack's members 1.. draw no header: the stored one is set aside while the dialog is open and handed back on Done
+  const stashedHeader: any = (!detailOpts.header && row.header) ? row.header : undefined;
   if (!plain || row.id === 0 || !detailOpts.header) { delete row.header; }   // (a placement the type cannot show stays as stored: a migrated "first" member may carry one)
   let alarmText = row.alarm ? String(row.alarm.value) : '';
   let query = '';
@@ -1855,6 +1915,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   let moreOpen = false;              // the MORE section: opened by its toggle, or at first sight of a non-default value in it
   let moreChecked = false;           // (re-armed by a pick)
   let secondOpen = !!(row.alarm && row.alarm.sig2);   // the Second alert row
+  let groupMsg = '';                 // why Group with… was refused ('' = nothing to say)
   const overlay = doc.createElement('div');
   overlay.className = 'wd-overlay';
   overlay.innerHTML =
@@ -1962,6 +2023,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
     ensureReadings();
     detailOpts.second = secondOpen;
+    detailOpts.groupWith = canGroup && row.id !== 0 && row.id !== ROTATING;
     const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues(), detailOpts);
     let html = '';
     let lastGroup = '';
@@ -2034,7 +2096,7 @@ export function openWidgetDialog(doc: any, p: any): any {
           (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
           '>' + esc(ch.label) + '</button>';
       }
-      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
       html += '</div></div>';
     }
     rowsEl.innerHTML = html;
@@ -2054,14 +2116,14 @@ export function openWidgetDialog(doc: any, p: any): any {
       doneEl.setAttribute('disabled', 'disabled');
       return;
     }
-    let note = '';
+    let note = groupMsg;
     if (row.id === 'p' && !pluginAvailable(row.sel, cat)) { note = (row.sel.label || selLabel(row.sel, cat)) + ': plugin not available'; }
     const over = overLimit(row, others, p.defaultFont);
     if (over) { note = 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.'; }
     const incomplete = alarmInvalid(row);
     if (incomplete !== '' && !over) { note = incomplete; }
     noteEl.textContent = note;
-    noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' ? ' wd-note-bad' : '');
+    noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' || groupMsg !== '' ? ' wd-note-bad' : '');
     if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
   }
   // The source line of step 2: the picker entry of the widget ("WEATHER Weather: Location"; a native category: its word).
@@ -2088,8 +2150,25 @@ export function openWidgetDialog(doc: any, p: any): any {
   const curEl = listEl.querySelector('.wd-cur');
   if (step === 1 && curEl && curEl.scrollIntoView) { curEl.scrollIntoView({ block: 'center' }); }
 
+  // The finished row for onDone: a hidden header (an hstack's member 1..) is handed back as it was.
+  function result(): any {
+    const r = copyRow(row);
+    if (stashedHeader) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
+    return r;
+  }
+  // Group with… <type>: this widget becomes member 1 of a new group in its slot (the list builds it; it may refuse, with a note).
+  function groupWith(type: string): void {
+    if (doneEl.hasAttribute('disabled')) { return; }   // an incomplete alarm / the plugin limit: the note says why
+    const msg = typeof p.canGroupWith === 'function' ? p.canGroupWith(result(), type) : '';
+    if (msg) { groupMsg = msg; updateStatus(); return; }
+    const r = result();
+    close();
+    p.onGroupWith(r, type);
+  }
+
   overlay.addEventListener('click', function(ev: any) {
     let t = ev.target;
+    groupMsg = '';
     if (t === overlay) { close(); return; }
     while (t && t !== overlay && !(t.classList && (t.classList.contains('wd-item') || t.classList.contains('wd-opt') || t.tagName === 'BUTTON'))) { t = t.parentNode; }
     // any tap other than on a dropdown field / option collapses an open dropdown
@@ -2119,9 +2198,9 @@ export function openWidgetDialog(doc: any, p: any): any {
     }
     if (t.classList.contains('wd-done')) {
       if (t.hasAttribute('disabled')) { return; }
-      const result = copyRow(row);
+      const done = result();
       close();
-      if (p.onDone) { p.onDone(result); }
+      if (p.onDone) { p.onDone(done); }
       return;
     }
     if (t.classList.contains('wd-item')) {
@@ -2140,6 +2219,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (t.classList.contains('wd-chip') && !t.hasAttribute('disabled')) {
       if (step !== 2) { return; }
       const drow = t.parentNode.parentNode;
+      if (drow.getAttribute('data-row') === 'gwith') { groupWith(t.getAttribute('data-val')); return; }
       row = applyDetail(row, drow.getAttribute('data-row'), t.getAttribute('data-val'), cat);
       renderDetail();
     }

@@ -87,7 +87,7 @@ test('face mode: rotating group ops (members, interval, collapse to a plain widg
   assert.strictEqual(m.value()[0].members.length, 2);
   api.removeMember(0, 0);
   assert.strictEqual(m.value()[0].rotating, undefined, 'one member left: a plain widget');
-  assert.strictEqual(m.value()[0].id, 35, 'the member added last (the first option, TIME digital) remains');
+  assert.strictEqual(m.value()[0].id, 10, 'the member added last (a copy of the one before) remains');
   assert.strictEqual(m.changes.n, 5);
 });
 
@@ -129,7 +129,7 @@ test('face mode: renderPanel draws the row markup and wires summary, interval, m
   m.doc.body.appendChild(host);
   api.renderPanel(0, host);
   assert.strictEqual(host.querySelectorAll('.wl-sum').length, 3, 'the group header and two members');
-  assert.strictEqual(host.querySelector('.wl-lbl').textContent, '🔁 Rotating');
+  assert.strictEqual(host.querySelector('.wl-lbl').textContent, '🔁 Take turns');
   assert.strictEqual(host.querySelectorAll('.wl-mem').length, 2);
   assert.strictEqual(host.querySelector('.wl-int').value, '3');
   assert.strictEqual(host.querySelectorAll('.wl-up, .wl-down, .wl-del').length, 0, 'the face has its own buttons');
@@ -144,7 +144,7 @@ test('face mode: renderPanel draws the row markup and wires summary, interval, m
   assert.strictEqual(m.value()[0].members.length, 3);
   api.renderPanel(0, host);
   host.querySelectorAll('.wl-mdel')[1].click();
-  assert.deepStrictEqual(m.value()[0].members.map((e) => e.id), [2, 35]);
+  assert.deepStrictEqual(m.value()[0].members.map((e) => e.id), [2, 10]);   // (the member added is a copy of the one before)
   // a member summary opens the member dialog; the group summary the group's
   api.renderPanel(0, host);
   host.querySelectorAll('.wl-mem .wl-sum')[1].click();
@@ -232,7 +232,7 @@ test('face: tapping a widget selects it; the panel shows its position, label and
   try {
     fire(m, m.hit('left', 7));
     assert.strictEqual(m.title(), 'LEFT · 8 / 8');   // (the last slot is the calendar / Bluetooth "first" group, shown as its first member)
-    assert.ok(/Show first/.test(m.sum()), m.sum());   // the calendar / Bluetooth row is a "first" group
+    assert.ok(/Swap on alarm/.test(m.sum()), m.sum());   // the calendar / Bluetooth row is a "first" group
     assert.ok(m.panel().querySelector('.wl-sum'), 'the list row markup');
     assert.ok(m.svg().querySelector('rect[stroke="#ff4700"]'), 'outline of the selection');
     assert.ok(m.btn('up') && m.btn('down') && m.btn('del'));
@@ -322,7 +322,7 @@ test('face: a rotating group shows its first member with a badge; the panel has 
   try {
     assert.ok(m.svg().innerHTML.indexOf('&#128257;') !== -1 || m.svg().innerHTML.indexOf('🔁') !== -1, 'badge');
     fire(m, m.hit('left', 0));
-    assert.ok(/LEFT · 1 \/ 1/.test(m.title()) && /🔁 Rotating/.test(m.sum()));
+    assert.ok(/LEFT · 1 \/ 1/.test(m.title()) && /🔁 Take turns/.test(m.sum()));
     const sel = m.panel().querySelector('.wl-int');
     assert.ok(sel);
     sel.value = '4';

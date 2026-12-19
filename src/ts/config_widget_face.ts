@@ -1884,7 +1884,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       let fullNotes = '';
       for (let q = 0; q < POSITIONS.length; q++) { const nt = m.cols[POSITIONS[q]].api.note(); if (nt !== '') { fullNotes += '<div class="wf-note">' + esc(nt) + '</div>'; } }
       panel.innerHTML = fullNotes + '<div class="wf-hint">Tap a widget on the face to change it, move it or remove it. ' +
-        'Dashed outlines are empty slots. A group (rotating, vertical stack, horizontal stack, show first) is added from a slot: pick Group in the list.</div>';
+        'Dashed outlines are empty slots. A group (take turns, stacked, side by side, swap on alarm) is made from a widget: open it and use Group with…</div>';
       return;
     }
     const c = m.cols[selPos];

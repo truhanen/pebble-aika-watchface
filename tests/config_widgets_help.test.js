@@ -51,3 +51,10 @@ test('Widgets help names the two-step dialog, its sections and the renamed rows 
   }
   assert.ok(!/Shown as|Signal [12]|Reading 1/.test(html));
 });
+
+test('Widgets help names the groups as people read them and explains Group with…', () => {
+  const sec = cfg.find((e) => e.type === 'section' && e.items.some((i) => i.id === 'widgets-help'));
+  const text = new JSDOM('<div>' + sec.items.find((i) => i.id === 'widgets-help').defaultValue + '</div>').window.document.body.textContent;
+  ['Group with…', 'Take turns', 'Stacked', 'Side by side', 'Swap on alarm', 'Separator', 'Ungroup', 'Add member'].forEach((w) => assert.ok(text.indexOf(w) !== -1, w));
+  ['Vertical stack', 'Horizontal stack', 'Show first', 'delimiter'].forEach((w) => assert.strictEqual(text.indexOf(w), -1, w + ' is gone'));
+});

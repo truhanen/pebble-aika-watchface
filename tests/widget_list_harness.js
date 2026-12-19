@@ -125,8 +125,9 @@ function dialogOf(doc) {
     },
     step,
     // the rows drawn now (a collapsed MORE section draws none); allRowKeys opens it first
-    rowKeys: () => q('.wd-drow').map((e) => e.getAttribute('data-row')),
-    allRowKeys: () => { const t = overlay.querySelector('.wd-more-toggle[aria-expanded="false"]'); if (t) { t.click(); } return q('.wd-drow').map((e) => e.getAttribute('data-row')); },
+    // (the Group with… row is left out: it is on every top-level widget; groupWithChips() has it)
+    rowKeys: () => q('.wd-drow').map((e) => e.getAttribute('data-row')).filter((k) => k !== 'gwith'),
+    allRowKeys: () => { const t = overlay.querySelector('.wd-more-toggle[aria-expanded="false"]'); if (t) { t.click(); } return q('.wd-drow').map((e) => e.getAttribute('data-row')).filter((k) => k !== 'gwith'); },
     moreOpen: () => { const t = overlay.querySelector('.wd-more-toggle'); return t ? t.getAttribute('aria-expanded') === 'true' : null; },
     toggleMore: () => overlay.querySelector('.wd-more-toggle').click(),
     change: () => overlay.querySelector('.wd-change').click(),

@@ -1335,12 +1335,13 @@ export function fontRow(row: any, defaultFont: number): any {
 export function identRow(row: any): any {
   const all = identModesOf(row);
   const bar = !!row.gfx && (gfxCapable(row) || isGraphRow(row));
+  const barOnly = !!row.gfx && row.gfx.kind !== 'graph' && gfxCapable(row);   // a bar has no unit, a line graph shows one
   const modes: string[] = [];
-  for (let i = 0; i < all.length; i++) { if (all[i] !== 'iconly' && !(bar && all[i] === 'unit')) { modes.push(all[i]); } }   // a bar has no unit
+  for (let i = 0; i < all.length; i++) { if (all[i] !== 'iconly' && !(barOnly && all[i] === 'unit')) { modes.push(all[i]); } }
   if (modes.length < 2) { return null; }
   let cur = resolveIdentOf(row, row.ident);
   if (cur === 'iconly' && !bar) { return null; }
-  if (bar && (cur === 'unit' || cur === 'iconly')) { cur = 'none'; }
+  if (bar && (cur === 'iconly' || (barOnly && cur === 'unit'))) { cur = 'none'; }
   const chips: any[] = [];
   for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur)); }
   return chipRow('ident', 'Beside value', 'look', chips);
@@ -1351,10 +1352,10 @@ export function gfxBarIdent(row: any): string {
   const m = resolveIdentOf(row, row.ident);
   return m === 'iconly' ? '' : (m === 'icon' ? 'icon' : 'none');
 }
-// The identifier a row shows beside its line graph: 'none' ('' = the row shows no graph).
+// The identifier a row shows beside its line graph: 'unit' or 'none' ('' = the row shows no graph). A graph has no icon property.
 export function gfxGraphIdent(row: any): string {
   if (!row || !row.gfx || row.gfx.kind !== 'graph' || !isGraphRow(row)) { return ''; }
-  return 'none';   // a graph has no icon property: the value alone
+  return resolveIdentOf(row, row.ident) === 'unit' ? 'unit' : 'none';
 }
 // Does the row draw a bar or a line graph (the two share the watch's 16 records)?
 function gfxShown(row: any): boolean {
@@ -1663,7 +1664,7 @@ function applyUnit(r: any, key: string, value: string): void {
 
 // Is a unit shown beside this row's value (identifier Unit; a bar has none, a line graph does)? Only then "Unit only on shake" means anything.
 export function revealUnitOffered(row: any): boolean {
-  return !!row && row.id !== 0 && row.id !== ROTATING && !row.gfx && row.ident === 'unit';
+  return !!row && row.id !== 0 && row.id !== ROTATING && (!row.gfx || row.gfx.kind === 'graph') && row.ident === 'unit';
 }
 // Has the row a header (a custom text that is still empty draws nothing)?
 export function revealHeaderOffered(row: any): boolean {

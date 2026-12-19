@@ -150,7 +150,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   let fv = faceValue(e, ctx.now, o, ctx.cat);
   const bar = bars !== false && frBarOf(e, fv);
   if (bar) { fv = frBarValue(e, fv, font); }
-  else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the bar replaces the number; a unit is not drawn for it
+  else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
     unitDesc: false, headH: 0, headW: 0 };
   if (!fv.iconOnly) {
@@ -169,6 +169,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     d.iconH = ud.h;
     d.unitInline = ud.inline;
     d.unitDesc = ud.desc;
+    if (fv.gauge && fv.gauge.graph) { d.unitTop = true; }   // beside a line graph the unit is top-aligned with its box
   } else if (fv.icon) {
     if (fv.icon === 'plugin') {
       const px = fv.iconPx ? fv.iconPx : 23;
@@ -205,7 +206,7 @@ function frGraphOf(e: any, fv: FaceValue): boolean {
   return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
 }
 // The value of a graph row: the graph box (the stored or the column's default width x the digits' ink height + the floor band) and its
-// points in place of the number (widgets.c graph_size); a unit identifier shows nothing.
+// points in place of the number (widgets.c graph_size); the unit stays (top-aligned with the box).
 function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
   const o = frCopyFv(fv);
   const ink = FL_METRICS[frFontNo(font)].digitH;
@@ -213,8 +214,7 @@ function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValu
   const s = fv.series as { pts: number[]; nowP: number };
   o.gauge = { w: w, h: flGfxGraphHeight(ink), horiz: true, battery: false, fillPx: 0, graph: { pts: s.pts, nowP: s.nowP } };
   o.value = '';
-  if (o.mode === 'unit') { o.unit = ''; o.fraction = undefined; o.tokens = undefined; o.mode = 'none'; }
-  return o;
+  return o;   // a line graph keeps its unit (the series' own, or a custom one), drawn beside it
 }
 // The range a bar of a row uses when it stores none (gfxDefaultRange in config_widget_dialog.ts), in the displayed unit.
 function frGfxDefaultRange(e: any): number[] {

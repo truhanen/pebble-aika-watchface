@@ -128,6 +128,7 @@ static int head_room(const WlItemDims *d) {
 // else centred on the ink. Under a header a box that would rise above the ink (a fraction unit, an icon taller
 // than the value) is top-aligned with the ink instead, so it never reaches into the header's room.
 static int icon_top_on_ink(const WlItemDims *d) {
+  if (d->unit_top && d->value_w > 0) { return 0; }   // beside a line graph: the unit's top is the graph box's top
   int top = (d->unit_inline && d->value_w > 0)
               ? wl_inline_unit_ink_top(wl_metrics(d->value_font), 0, wl_metrics(WL_UNIT_FONT))
               : wl_center_offset(d->ink_h, d->icon_h);

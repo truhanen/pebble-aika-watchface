@@ -409,6 +409,23 @@ static void test_header(void) {
   wl_place_v(&sh, wl_item_height(&sh), &vp);
   assert(vp.icon_top == vp.ink_top + 3);
 
+  // a line graph's unit (unit_top): top-aligned with the graph box, an inline one-line unit too, with or without a header
+  WlItemDims gu = { 5, 30, 23, 14, 9, true, false, false, 0, 0, true };
+  wl_place_v(&gu, wl_item_height(&gu), &vp);
+  assert(vp.icon_top == vp.ink_top);
+  gu.head_h = 9; gu.head_w = 24;
+  wl_place_v(&gu, wl_item_height(&gu), &vp);
+  assert(vp.icon_top == vp.ink_top && vp.ink_top == 11);
+  gu.unit_inline = false; gu.icon_h = 24;                                  // a fraction unit taller than the box: the same
+  wl_place_v(&gu, wl_item_height(&gu), &vp);
+  assert(vp.icon_top == vp.ink_top);
+  gu.unit_top = false; gu.icon_h = 9; gu.head_h = 0; gu.head_w = 0;       // without the flag a short unit is centred on the box
+  wl_place_v(&gu, wl_item_height(&gu), &vp);
+  assert(vp.icon_top == vp.ink_top + wl_center_offset(23, 9));
+  gu.unit_inline = true; gu.unit_top = true;
+  wl_item_extent(&gu, &t, &b);
+  assert(t == 0 && b >= 23);                                               // the unit's own descender room still counts
+
   // an icon-only item with a header: the icon sits head_h + gap below the header
   WlItemDims io = { 5, 0, 0, 23, 23, false, false, false, 9, 24 };
   wl_item_extent(&io, &t, &b);

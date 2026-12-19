@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
+
+// A line graph shows its unit: the dialog offers Beside value = Unit (and Nothing) for a graph, the unit (the series' own, or a custom
+// one) is drawn beside the graph top-aligned with its box in the preview, "only on shake" works for it, and a bar stays without one.
+// The watch side (WlItemDims.unit_top) is in tests/test_widget_layout_calc.c and the layout parity test.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const { mount, SAMPLE_CATALOGUE, WEATHER } = require('./widget_list_harness');
+const dlg = require('../src/pkjs/config_widget_dialog');
+const fr = require('../src/pkjs/face_render');
+const fl = require('../src/pkjs/face_layout');
+const fv = require('../src/pkjs/face_values');
+const { widgetRevealToPayload, widgetUnitsToPayload } = require('../src/pkjs/widget_list_payload');
+
+const RAIN = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'g', graph: { hours: 12 } };
+const graphRow = (extra) => Object.assign({ id: 'p', sel: RAIN, ident: 'unit', font: 31, gfx: { kind: 'graph' } }, extra || {});
+
+test('dialog: a graph offers Beside value Unit / Nothing (no Icon: a graph has no icon property); the Unit rows and "only on shake" follow', () => {
+  const m = mount([graphRow({ ident: 'none' })], { catalogue: SAMPLE_CATALOGUE });
+  const d = m.open(0);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.on('ident'), ['Nothing']);
+  assert.strictEqual(d.rowKeys().indexOf('unit'), -1);
+  d.tap('ident', 'Unit');
+  const keys = d.rowKeys();
+  assert.deepStrictEqual(keys.slice(keys.indexOf('ident'), keys.indexOf('ident') + 3), ['ident', 'unit', 'rvunit']);
+  d.tap('unit', 'Custom');
+  assert.ok(d.rowKeys().indexOf('utext') !== -1);
+  d.tap('rvunit', 'Only on shake');
+  d.done().click();
+  const v = m.value()[0];
+  assert.deepStrictEqual([v.ident, v.reveal], ['unit', { unit: true }]);
+});
+
+test('cleanReveal keeps the unit flag of a graph (a bar has none); the summary marks a graph with a unit as ∿U', () => {
+  assert.deepStrictEqual(dlg.cleanReveal({ unit: true }, graphRow()), { unit: true });
+  assert.strictEqual(dlg.cleanReveal({ unit: true }, graphRow({ ident: 'none' })), null);
+  assert.strictEqual(dlg.cleanReveal({ unit: true }, { id: 10, ident: 'unit', font: 31, gfx: { kind: 'bar' } }), null);
+  assert.strictEqual(dlg.gfxGraphIdent(graphRow()), 'unit');
+  assert.strictEqual(dlg.gfxGraphIdent(graphRow({ ident: 'none' })), 'none');
+  const m = mount([graphRow()], { catalogue: SAMPLE_CATALOGUE });
+  assert.strictEqual(m.root.querySelector('.wl-idt').textContent, '∿U');
+  const n = mount([graphRow({ ident: 'none' })], { catalogue: SAMPLE_CATALOGUE });
+  assert.strictEqual(n.root.querySelector('.wl-idt').textContent, '∿');
+});
+
+test('a bar still has no unit (the Unit chip, the Unit rows and the reveal flag stay away)', () => {
+  const bar = { id: 10, ident: 'unit', font: 31, gfx: { kind: 'bar' } };
+  assert.strictEqual(dlg.rowUnitText(Object.assign({ unitText: 'x' }, bar)), '');
+  assert.deepStrictEqual(dlg.unitRows(Object.assign({ unitText: 'x' }, bar)), []);
+  assert.deepStrictEqual(widgetUnitsToPayload([[Object.assign({ unitText: 'x' }, bar)], [], []]), []);
+  assert.deepStrictEqual(widgetRevealToPayload([[Object.assign({ reveal: { unit: true } }, bar)], [], []]), []);
+});
+
+const ctx = (cat) => ({ now: new Date(2026, 6, 4, 14, 5), opts: { hour12: false, lang: 0, decimalSeparator: '.', altTzOffset: 0, altName: 'ALT' },
+  cat, defaultFont: 5, measure: (t) => t.length * 8, headerText: () => '' });
+const catFor = (row, unit) => {
+  const key = fv.faceSelKey(row, { defaultFont: 5 });
+  const cat = { c: [], lv: {}, lg: {} };
+  cat.lv[key] = { value: '~', unit };
+  cat.lg[key] = { p: [10, 80, 200, 120, 60], n: 2 };
+  return cat;
+};
+
+test('preview: the graph keeps its unit, top-aligned with the graph box beside it; no unit without it; the room is part of the slot', () => {
+  const row = graphRow({ gfx: { kind: 'graph', w: 40 } });
+  const c = ctx(catFor(row, '°C'));
+  const m = fr.frMeasureRow(row, c, -1, true);
+  assert.strictEqual(m.fv.mode, 'unit');
+  assert.strictEqual(m.fv.unit, '°C');
+  assert.deepStrictEqual([m.dims.valueW, m.dims.iconW, m.dims.unitTop], [40, 16, true]);
+  const col = fr.frBuildColumn([row], fl.FL_LEFT, c, false, 0);
+  const p = col.items[0].placed;
+  assert.strictEqual(p.iconY, p.valueY, 'top-aligned with the graph box');
+  assert.strictEqual(p.iconX, p.valueX + p.valueW + fl.FL_ICON_GAP, 'left column: after the graph');
+  const right = fr.frBuildColumn([row], fl.FL_RIGHT, c, false, 0).items[0].placed;
+  assert.strictEqual(right.valueX, right.iconX + right.iconW + fl.FL_ICON_GAP, 'right column: the unit sits towards the centre, the graph at the edge');
+  // a custom unit replaces the series' own
+  const custom = fr.frMeasureRow(Object.assign({}, row, { unitText: 'deg' }), ctx(catFor(row, '°C')), -1, true);
+  assert.strictEqual(custom.fv.unit, 'deg');
+  // without Unit beside the value the graph is alone, and the unit's room is not reserved
+  const none = fr.frMeasureRow(Object.assign({}, row, { ident: 'none' }), c, -1, true);
+  assert.strictEqual(none.dims.iconW, 0);
+  // a series unit that is a fraction ("mm/h") is stacked, still top-aligned
+  const frac = fr.frMeasureRow(row, ctx(catFor(row, 'mm/h')), -1, true);
+  assert.ok(frac.dims.unitTop && !frac.dims.unitInline && frac.dims.iconH > 9);
+  // the slot is as tall as the taller of graph and unit
+  const tall = fr.frBuildColumn([row], fl.FL_CENTER, ctx(catFor(row, 'mm/h')), false, 0).items[0].placed;
+  assert.ok(tall.slotH >= fl.flGfxGraphHeight(fl.FL_METRICS[5].digitH));
+});

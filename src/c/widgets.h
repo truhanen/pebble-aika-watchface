@@ -82,6 +82,7 @@ typedef struct {
   bool unit_inline;   // the icon is a one-line unit: it shares the value's baseline instead
   bool value_desc;    // the value text has a glyph below the baseline (g p y ...)
   bool unit_desc;     // so has the inline unit text
+  bool unit_top;      // the unit is top-aligned with the value box (a line graph's unit)
 } WidgetSize;
 
 // A widget is drawn in two passes: draw_icon happens below the clock hands (above them

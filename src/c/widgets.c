@@ -707,12 +707,12 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
   }
   const GfxRec *bar = bar_of(c, d);
   const GfxRec *graph = graph_of(c, d);
-  if (graph) {   // the graph replaces the number in its own box; a unit is not drawn for it (the icon may stay)
+  if (graph) {   // the graph replaces the number in its own box; only a unit may stand beside it
     int gw, gh;
     graph_size(c, graph, &gw, &gh);
     out->value_w = (int16_t)gw;
     out->ink_h = (int16_t)gh;
-    if (ident_of(c) == WL_IDENT_UNIT) { return; }
+    if (ident_of(c) != WL_IDENT_UNIT) { return; }   // a graph has no icon: just its series unit (or a custom one), beside it, top-aligned with the box
   } else if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
     int bw, bh;
     bar_size(c, bar, &bw, &bh);
@@ -733,6 +733,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
       out->icon_h = (int16_t)h;
       out->unit_inline = WidgetUnit_isInline(buf);
       out->unit_desc = out->unit_inline && wl_text_has_descender(buf);
+      out->unit_top = graph != NULL;
     }
     return;
   }
@@ -939,7 +940,7 @@ const Widget *Widgets_get(uint8_t id) {
 bool Widgets_unitText(const WidgetCtx *c, char *buf, size_t n) {
   if (c->unit_group && c->unit_text) { snprintf(buf, n, "%s", c->unit_text); return buf[0] != '\0'; }   // a Side by side group's unit
   const WidgetDesc *d = desc_for(c->id);
-  if (!d || !d->unit || plugin_blank(c) || ident_of(c) != WL_IDENT_UNIT || bar_of(c, d) || graph_of(c, d)) { return false; }
+  if (!d || !d->unit || plugin_blank(c) || ident_of(c) != WL_IDENT_UNIT || bar_of(c, d)) { return false; }   // a bar has no unit; a line graph shows one
   buf[0] = '\0';
   return unit_label(c, d, buf, n) && buf[0] != '\0';
 }

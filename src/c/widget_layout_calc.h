@@ -77,6 +77,7 @@ typedef struct {
   bool value_desc;      // the value text has a descender
   bool unit_desc;       // the unit text has a descender
   int head_h, head_w;   // header line above the value (wl_header_height; 0 = none) and its advance width
+  bool unit_top;        // the icon / unit box is TOP-aligned with the value's ink (a line graph's unit), not centred or on a baseline
 } WlItemDims;
 
 // The header line (docs/widget_contract.md): small text in header font `font` above the value. Its box runs from the

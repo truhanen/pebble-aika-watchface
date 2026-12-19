@@ -4,6 +4,7 @@
 #pragma once
 #include <pebble.h>
 #include "widget_list.h"
+#include "gfx_list.h"
 
 /*
  * The different types of widgets:
@@ -66,6 +67,7 @@ typedef struct {
   uint8_t id;         // WidgetType, or a plugin wid
   uint8_t font;       // widget_fonts.h index of the value font
   uint8_t ident;      // WlIdent the user asked for (widget_list.h); the widget resolves it
+  const GfxRec *gfx;  // the row's graphics record (gfx.h), NULL = the plain number; only a BAR record changes a widget
 } WidgetCtx;
 
 // What a widget reports about itself. Everything is 0 for a widget that draws nothing.

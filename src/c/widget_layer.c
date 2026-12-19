@@ -125,10 +125,11 @@ static int font_for(int pos, uint8_t flags) {
 }
 
 // font_override >= 0 measures the member in that font (a replacer in the slot of the widget above).
-static void measure_member(int pos, const WidgetSlot *slot, int member, int font_override, WidgetCtx *ctx, WidgetSize *size) {
+static void measure_member(int pos, int idx, const WidgetSlot *slot, int member, int font_override, bool allow_gfx, WidgetCtx *ctx, WidgetSize *size) {
   ctx->id = slot->members[member];
   ctx->font = (uint8_t)(font_override >= 0 ? font_override : font_for(pos, slot->flags[member]));
   ctx->ident = (uint8_t)WidgetList_flagIdent(slot->flags[member]);
+  ctx->gfx = allow_gfx ? Gfx_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member) : NULL;
   Widgets_get(ctx->id)->measure(ctx, size);
 }
 
@@ -136,8 +137,9 @@ static const HeaderRec *head_of(int pos, int idx, int member) {
   return Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member);
 }
 
-static void make_member(int pos, const WidgetSlot *slot, int idx, int m, bool with_head, Member *out) {
-  measure_member(pos, slot, m, -1, &out->ctx, &out->size);
+// allow_gfx: false for a member of a Side by side row, which always shows its number.
+static void make_member(int pos, const WidgetSlot *slot, int idx, int m, bool with_head, bool allow_gfx, Member *out) {
+  measure_member(pos, idx, slot, m, -1, allow_gfx, &out->ctx, &out->size);
   out->head = with_head ? head_of(pos, idx, m) : NULL;
   out->dims = dims_of(&out->ctx, &out->size, out->head);
   out->highlight = false;
@@ -153,7 +155,7 @@ static void resolve_hstack(int pos, int idx, const WidgetSlot *slot, Active *a) 
   int n = slot->count;
   for (int m = 0; m < n; m++) {
     Member *mm = &a->list[m];
-    make_member(pos, slot, idx, m, m == 0, mm);
+    make_member(pos, slot, idx, m, m == 0, false, mm);
     bool is_unit = mm->size.icon_w > 0 && Widgets_unitText(&mm->ctx, unit[m], sizeof(unit[m]));
     gm[m].value_w = mm->size.value_w;
     gm[m].unit = is_unit ? unit[m] : NULL;
@@ -192,7 +194,7 @@ static void resolve_slot(int pos, int idx, const WidgetSlot *slot, int sod, Acti
     } else {
       WlItemDims dims[MAX_GROUP_MEMBERS];
       for (int m = 0; m < slot->count; m++) {
-        make_member(pos, slot, idx, m, true, &a->list[m]);
+        make_member(pos, slot, idx, m, true, true, &a->list[m]);
         dims[m] = a->list[m].dims;
       }
       a->slot_h = (int16_t)gl_group_height(WL_GROUP_VSTACK, dims, slot->count);
@@ -215,7 +217,7 @@ static void resolve_slot(int pos, int idx, const WidgetSlot *slot, int sod, Acti
   a->shown = (uint8_t)shown;
   for (int m = 0; m < slot->count; m++) {
     Member mm;
-    make_member(pos, slot, idx, m, true, &mm);
+    make_member(pos, slot, idx, m, true, true, &mm);
     if (m == shown) { a->m = mm; }
     int h = wl_item_height(&mm.dims);
     if (h > a->slot_h) { a->slot_h = (int16_t)h; }

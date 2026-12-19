@@ -653,6 +653,22 @@ static int plugin_icon_target(const WidgetCtx *c) {
   return Plugin_isIconWid(c->id) ? wl_plugin_icon_h(WidgetText_inkHeight(c->font)) : 0;
 }
 
+// The bar record of a widget that shows its reading as a bar instead of the number, else NULL: a bar record, on a
+// widget that has a numeric alarm reading (Bluetooth is a boolean: no bar) and a value to replace.
+static const GfxRec *bar_of(const WidgetCtx *c, const WidgetDesc *d) {
+  if (!c->gfx || c->gfx->kind != GFX_KIND_BAR || !d || !d->value || icon_only(c, d) || plugin_blank(c)) { return NULL; }
+  if (c->id == BLUETOOTH_ICON || !Widgets_isAlarmable(c->id)) { return NULL; }
+  return c->gfx;
+}
+
+// A bar's box: width = the stored / default width, the other side = the font's digit ink height.
+static void bar_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
+  int ink_h = WidgetText_inkHeight(c->font);
+  bool horiz = (r->flags & GFX_FLAG_HORIZONTAL) != 0;
+  *w = gfx_resolve_width(GFXC_BAR, r->width, horiz, ink_h, 0);
+  *h = ink_h;
+}
+
 static void measure(const WidgetCtx *c, WidgetSize *out) {
   memset(out, 0, sizeof(*out));
   const WidgetDesc *d = desc_for(c->id);
@@ -667,7 +683,14 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
   if (!only && (d->value || (d->icon == ICON_NONE && !d->unit))) {   // a value, or EMPTY: reserves the font's ink height
     out->ink_h = (int16_t)WidgetText_inkHeight(c->font);
   }
-  if (!only && d->value && d->value(c, buf, sizeof(buf))) {
+  const GfxRec *bar = bar_of(c, d);
+  if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
+    int bw, bh;
+    bar_size(c, bar, &bw, &bh);
+    out->value_w = (int16_t)bw;
+    out->ink_h = (int16_t)bh;
+    if (ident_of(c) == WL_IDENT_UNIT) { return; }
+  } else if (!only && d->value && d->value(c, buf, sizeof(buf))) {
     out->value_w = (int16_t)WidgetText_width(buf, c->font);
     out->value_desc = wl_text_has_descender(buf);
   }
@@ -784,9 +807,44 @@ static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
   }
 }
 
+// A bar's shape in one colour: the body (and nub) filled, the shadow of the bar.
+static void draw_bar_silhouette(GContext *g, GRect box, bool vertical, bool battery_style, GColor color) {
+  GaugeGeo b = gauge_geo(vertical ? box.size.h : box.size.w, vertical ? box.size.w : box.size.h, vertical, battery_style);
+  graphics_context_set_fill_color(g, color);
+  if (battery_style) {
+    graphics_fill_rect(g, GRect(box.origin.x + b.nub.x, box.origin.y + b.nub.y, b.nub.w, b.nub.h), 0, GCornerNone);
+    graphics_fill_rect(g, GRect(box.origin.x + b.body.x, box.origin.y + b.body.y, b.body.w, b.body.h), 2, GCornersAll);
+  } else {
+    graphics_fill_rect(g, box, 0, GCornerNone);
+  }
+}
+
+// The bar of a row: the gauge filled to the reading's place in the record's range (no reading = the empty outline);
+// the battery widget's bar shows the charging bolt (vertical, battery style). Shadowed like a value.
+static void draw_bar(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
+  bool vertical = !(r->flags & GFX_FLAG_HORIZONTAL), battery_style = (r->flags & GFX_FLAG_BATTERY) != 0;
+  GColor fg = text_fg(), bg = text_bg();
+  if (WidgetShadow_needed(box, CF_SHADOW_R, false)) {
+    for (int i = 0; i < CF_SHADOW_OFFSET_COUNT; i++) {
+      GRect b = box;
+      b.origin.x += CF_SHADOW_OFFSETS[i][0];
+      b.origin.y += CF_SHADOW_OFFSETS[i][1];
+      draw_bar_silhouette(g, b, vertical, battery_style, bg);
+    }
+  }
+  GaugeGeo geo = gauge_geo(vertical ? box.size.h : box.size.w, vertical ? box.size.w : box.size.h, vertical, battery_style);
+  int span = vertical ? geo.fill.h : geo.fill.w;
+  int32_t v;
+  int fill_px = Widgets_alarmValue(c->id, &v) ? gfx_scale_px(v, r->min_milli, r->max_milli, span) : 0;
+  bool charging = c->id == BATTERY_METER && vertical && battery_style && battery_state_service_peek().is_charging;
+  draw_gauge(g, box, vertical, battery_style, fill_px, charging, fg, bg, fg);
+}
+
 static void draw_value(GContext *g, const WidgetCtx *c, GRect box, GTextAlignment align) {
   const WidgetDesc *d = desc_for(c->id);
   char buf[24];
+  const GfxRec *bar = bar_of(c, d);
+  if (bar) { draw_bar(g, c, bar, box); return; }
   if (!d || !d->value || icon_only(c, d) || !d->value(c, buf, sizeof(buf))) { return; }
   WidgetText_drawValue(g, buf, c->font, box.origin.x, box.origin.y, text_fg(), text_bg());
 }
@@ -800,7 +858,7 @@ const Widget *Widgets_get(uint8_t id) {
 
 bool Widgets_unitText(const WidgetCtx *c, char *buf, size_t n) {
   const WidgetDesc *d = desc_for(c->id);
-  if (!d || !d->unit || plugin_blank(c) || ident_of(c) != WL_IDENT_UNIT) { return false; }
+  if (!d || !d->unit || plugin_blank(c) || ident_of(c) != WL_IDENT_UNIT || bar_of(c, d)) { return false; }
   buf[0] = '\0';
   return d->unit(c, buf, n) && buf[0] != '\0';
 }

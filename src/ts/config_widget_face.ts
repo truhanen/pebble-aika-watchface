@@ -563,7 +563,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const FL_GFX_GRAPH_TOP = 250;
   const FL_GFX_GRAPH_GAP = 255;
   const FL_GFX_GRAPH_FLOOR = 5;
-  const FL_GFX_GRAPH_TICK_H = 3;
+  const FL_GFX_GRAPH_TICK_H = 5;   // = GFX_GRAPH_FLOOR: the tick cuts the whole floor band
 
   // gfx_graph_level: the level (0..250) of column x of a graph w columns wide from its points (255 = a gap), -1 = an empty column.
   // Linear between neighbouring points (point 0 at column 0, the last at w - 1); beside a gap the nearer neighbour decides.
@@ -601,7 +601,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // gfx_graph_tick_rect: the now tick, 1 px wide, inside the floor band.
   function flGfxGraphTickRect(tickX: number, boxH: number): FlRect {
-    return { x: tickX, y: boxH - 1 - FL_GFX_GRAPH_TICK_H, w: 1, h: FL_GFX_GRAPH_TICK_H };
+    return { x: tickX, y: boxH - FL_GFX_GRAPH_TICK_H, w: 1, h: FL_GFX_GRAPH_TICK_H };
   }
 
   interface FlRect { x: number; y: number; w: number; h: number; }

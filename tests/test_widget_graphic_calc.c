@@ -134,7 +134,7 @@ int main(void) {
     int tx = gfx_graph_tick_x(12, 24, 72);
     assert(tx > 0 && tx < 71 && tx == (12 * 71 * 2 + 23) / 46);
     GfxRect t = gfx_graph_tick_rect(tx, 28);
-    assert(t.x == tx && t.w == 1 && t.h == GFX_GRAPH_TICK_H && t.y + t.h == 28 - 1 && t.y >= 28 - GFX_GRAPH_FLOOR);   // inside the floor band, above the bottom row
+    assert(t.x == tx && t.w == 1 && t.h == GFX_GRAPH_TICK_H && t.y + t.h == 28 && t.y == 28 - GFX_GRAPH_FLOOR);   // the whole floor band
   }
   printf("test_widget_graphic_calc: all passed\n");
   return 0;

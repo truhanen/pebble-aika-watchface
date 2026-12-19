@@ -266,6 +266,6 @@ test('face component: the graph is drawn as the watch does it (rows from the cur
   const h = fl.flGfxGraphHeight(fl.FL_METRICS ? fl.FL_METRICS[5].digitH : 18);
   assert.ok(/crispEdges/.test(svg));
   const t = fl.flGfxGraphTickRect(fl.flGfxGraphTickX(3, 7, 24), h);
-  assert.ok(svg.indexOf('width="1" height="3" fill="#ffffff"') !== -1 || svg.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') !== -1, 'the 1 x 3 notch');
+  assert.ok(svg.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') !== -1, 'the 1 x 5 notch');
   f.close();
 });

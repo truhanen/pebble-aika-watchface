@@ -109,4 +109,4 @@ int gfx_graph_tick_x(int now_p, int n, int w) {
   return (int)(((int64_t)now_p * (w - 1) * 2 + (n - 1)) / (2 * (n - 1)));
 }
 
-GfxRect gfx_graph_tick_rect(int tick_x, int box_h) { return rect(tick_x, box_h - 1 - GFX_GRAPH_TICK_H, 1, GFX_GRAPH_TICK_H); }
+GfxRect gfx_graph_tick_rect(int tick_x, int box_h) { return rect(tick_x, box_h - GFX_GRAPH_TICK_H, 1, GFX_GRAPH_TICK_H); }

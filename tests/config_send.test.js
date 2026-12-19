@@ -5,68 +5,68 @@
 // (src/c/messaging.c app_message_open): settings + lists + alarms first, WidgetHeaders after message 1 was delivered.
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { splitConfigDict, sendConfigDict, dictBytes, NO_HEADERS, NO_GFX, WATCH_INBOX_BYTES } = require('../src/pkjs/config_send');
+const { splitConfigDict, sendConfigDict, dictBytes, NO_HEADERS, NO_GFX, NO_REVEAL, WATCH_INBOX_BYTES, PACK_LIMIT } = require('../src/pkjs/config_send');
 const { STRAIGHT_THROUGH_KEYS, COLOR_KEYS } = require('../src/pkjs/config_send_keys');
 const { buildConfigDict } = require('../src/pkjs/config_dict');
 
 const bytes = (n) => Array.from({ length: n }, (_, i) => i & 0xff);
 
-test('split: headers leave message 1; lists without headers are followed by the explicit NO_HEADERS', () => {
+test('split: small tables ride in message 1; lists without a table get its explicit "none" payload', () => {
   const d = { SettingLanguageID: 1, SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] };
-  assert.deepStrictEqual(splitConfigDict(d), [{ SettingLanguageID: 1, SettingWidgetList: [1] }, { WidgetHeaders: [1, 0, 0, 1, 65] }, { WidgetGfx: NO_GFX }]);
+  assert.deepStrictEqual(splitConfigDict(d), [{ SettingLanguageID: 1, SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65], WidgetGfx: NO_GFX, WidgetReveal: NO_REVEAL }]);
   const n = splitConfigDict({ SettingWidgetList: [1], WidgetAlarms: [1] });
-  assert.deepStrictEqual(n, [{ SettingWidgetList: [1], WidgetAlarms: [1] }, { WidgetHeaders: NO_HEADERS }, { WidgetGfx: NO_GFX }]);
+  assert.deepStrictEqual(n, [{ SettingWidgetList: [1], WidgetAlarms: [1], WidgetHeaders: NO_HEADERS, WidgetGfx: NO_GFX, WidgetReveal: NO_REVEAL }]);
   assert.ok(NO_HEADERS.length < 4, 'shorter than one record: the watch reads it as none');
   assert.ok(NO_GFX.length < 13, 'shorter than one WidgetGfx record: the watch reads it as none');
+  assert.ok(NO_REVEAL.length < 3, 'shorter than one WidgetReveal record: the watch reads it as none');
 });
 
-test('split: a settings-only change is one message with no headers; a lone WidgetHeaders stays alone', () => {
+test('split: a settings-only change is one message with no tables; lone tables stay (packed together when they fit)', () => {
   assert.deepStrictEqual(splitConfigDict({ SettingHourlyVibe: 1 }), [{ SettingHourlyVibe: 1 }]);
   assert.deepStrictEqual(splitConfigDict({ WidgetHeaders: [1, 2, 3, 4, 5] }), [{ WidgetHeaders: [1, 2, 3, 4, 5] }]);
   assert.deepStrictEqual(splitConfigDict({ WidgetGfx: [1, 2, 3] }), [{ WidgetGfx: [1, 2, 3] }]);
+  assert.deepStrictEqual(splitConfigDict({ WidgetHeaders: [1, 2, 3, 4], WidgetReveal: [0, 0, 1] }), [{ WidgetHeaders: [1, 2, 3, 4], WidgetReveal: [0, 0, 1] }]);
 });
 
-test('split: WidgetGfx has its own message after the headers; lists with records but no headers still get NO_HEADERS first', () => {
-  const g = bytes(13);
-  assert.deepStrictEqual(splitConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65], WidgetGfx: g }),
-    [{ SettingWidgetList: [1] }, { WidgetHeaders: [1, 0, 0, 1, 65] }, { WidgetGfx: g }]);
-  assert.deepStrictEqual(splitConfigDict({ SettingWidgetList: [1], WidgetGfx: g }),
-    [{ SettingWidgetList: [1] }, { WidgetHeaders: NO_HEADERS }, { WidgetGfx: g }]);
+test('split: a table that does not fit starts the next message; a later small one goes into the first message with room (first fit)', () => {
+  const msgs = splitConfigDict({ SettingWidgetList: bytes(200), WidgetHeaders: bytes(1200), WidgetGfx: bytes(13), WidgetReveal: bytes(3) });
+  assert.strictEqual(msgs.length, 2);
+  assert.deepStrictEqual(Object.keys(msgs[0]), ['SettingWidgetList', 'WidgetGfx', 'WidgetReveal']);
+  assert.deepStrictEqual(Object.keys(msgs[1]), ['WidgetHeaders']);
+  msgs.forEach((m) => assert.ok(dictBytes(m) <= PACK_LIMIT));
 });
 
-test('sendConfigDict: one at a time, message 2 only after message 1 was delivered; ok after the last; fail once and stop', () => {
+test('sendConfigDict: one at a time, the next message only after the one before was delivered; ok after the last; fail once and stop', () => {
   const log = [];
   const pend = [];
   const now = (fn) => fn();   // the retry timer, synchronous
   const send = (m, ok, fail) => { log.push(Object.keys(m)); pend.push({ ok, fail }); };
   let oks = 0, fails = 0;
-  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; }, now);
+  const dict = { SettingWidgetList: bytes(64), WidgetHeaders: bytes(1330), WidgetGfx: bytes(13) };   // 2 messages: lists + gfx + none-reveal, then headers
+  sendConfigDict(dict, send, () => { oks++; }, () => { fails++; }, now);
   assert.strictEqual(log.length, 1);
+  assert.deepStrictEqual(log[0], ['SettingWidgetList', 'WidgetGfx', 'WidgetReveal']);
   assert.strictEqual(oks, 0);
   pend[0].ok();
   assert.strictEqual(log.length, 2);
   assert.deepStrictEqual(log[1], ['WidgetHeaders']);
   assert.strictEqual(oks, 0);
   pend[1].ok();
-  assert.strictEqual(log.length, 3);
-  assert.deepStrictEqual(log[2], ['WidgetGfx']);
-  assert.strictEqual(oks, 0);
-  pend[2].ok();
   assert.strictEqual(oks, 1);
-  // message 1 fails: no headers message, fail once
+  // message 1 fails (1 + 2 retries): the second is not sent, fail once
   log.length = 0; pend.length = 0;
-  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; }, now);
-  pend[0].fail(); pend[1].fail(); pend[2].fail();   // 1 + 2 retries
+  sendConfigDict(dict, send, () => { oks++; }, () => { fails++; }, now);
+  pend[0].fail(); pend[1].fail(); pend[2].fail();
   assert.strictEqual(log.length, 3);
   assert.deepStrictEqual([oks, fails], [1, 1]);
   // message 2 fails: fail once
   log.length = 0; pend.length = 0;
-  sendConfigDict({ SettingWidgetList: [1] }, send, () => { oks++; }, () => { fails++; }, now);
+  sendConfigDict(dict, send, () => { oks++; }, () => { fails++; }, now);
   pend[0].ok(); pend[1].fail(); pend[2].fail(); pend[3].fail();
   assert.deepStrictEqual([oks, fails], [1, 2]);
 });
 
-test('worst case: every settings key + three 64-byte lists + 48 alarms (480 B) fits the 1400-byte inbox; headers (960 B) alone too', () => {
+test('worst case: every settings key + three 64-byte lists + 48 alarms (480 B) + headers (960 B) + gfx (208 B) + reveal (192 B): each message under the inbox', () => {
   const dict = {};
   COLOR_KEYS.forEach((k) => { dict[k] = 0xffffff; });
   STRAIGHT_THROUGH_KEYS.forEach((k) => { dict[k] = 1; });
@@ -79,33 +79,34 @@ test('worst case: every settings key + three 64-byte lists + 48 alarms (480 B) f
   dict.WidgetAlarms = bytes(48 * 10);
   dict.WidgetHeaders = bytes(48 * 20);
   dict.WidgetGfx = bytes(16 * 13);
+  dict.WidgetReveal = bytes(64 * 3);
   const msgs = splitConfigDict(dict);
-  assert.strictEqual(msgs.length, 3);
-  const [m1, m2, m3] = msgs;
-  const s1 = dictBytes(m1), s2 = dictBytes(m2), s3 = dictBytes(m3);
-  assert.ok(s3 < WATCH_INBOX_BYTES, 'message 3 is ' + s3);
-  console.log('worst case message 1: ' + s1 + ' bytes, message 2: ' + s2 + ' bytes (inbox ' + WATCH_INBOX_BYTES + ')');
-  assert.ok(s1 < WATCH_INBOX_BYTES, 'message 1 is ' + s1);
-  assert.ok(s2 < WATCH_INBOX_BYTES, 'message 2 is ' + s2);
+  const sizes = msgs.map(dictBytes);
+  console.log('worst case: ' + msgs.length + ' messages of ' + sizes.join(', ') + ' bytes (inbox ' + WATCH_INBOX_BYTES + ')');
+  sizes.forEach((n) => assert.ok(n < WATCH_INBOX_BYTES, 'a message is ' + n));
+  assert.ok(msgs.length <= 3, 'packed into at most 3 messages (was 4 with a message per table), got ' + msgs.length);
   assert.ok(dictBytes(dict) > WATCH_INBOX_BYTES, 'unsplit it would not fit (' + dictBytes(dict) + ')');
+  // every key travels exactly once
+  const keys = [].concat(...msgs.map((m) => Object.keys(m)));
+  assert.deepStrictEqual(keys.slice().sort(), Object.keys(dict).sort());
 });
 
-test('buildConfigDict + split: a built dict yields message 1 without headers', () => {
+test('buildConfigDict + split: a built dict is one message carrying the headers and the explicit none payloads', () => {
   const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); } };
   const s = { WidgetList: [{ id: 10, font: 31, ident: 'icon', header: { parts: ['name'], font: 0 } }], WidgetListCenter: [], WidgetListRight: [] };
   const dict = buildConfigDict(s, store, () => 30, () => {});
   const msgs = splitConfigDict(dict);
-  assert.strictEqual(msgs.length, 3);
-  assert.strictEqual(msgs[0].WidgetHeaders, undefined);
-  assert.ok(Array.isArray(msgs[1].WidgetHeaders));
-  assert.deepStrictEqual(msgs[2], { WidgetGfx: NO_GFX });
+  assert.strictEqual(msgs.length, 1);
+  assert.ok(Array.isArray(msgs[0].WidgetHeaders));
+  assert.deepStrictEqual(msgs[0].WidgetGfx, NO_GFX);
+  assert.deepStrictEqual(msgs[0].WidgetReveal, NO_REVEAL);
 });
 
 test('sendConfigDict: a transient failure is retried after a delay and then goes on', () => {
   const log = [], pend = [], waits = [];
   const send = (m, ok, fail) => { log.push(Object.keys(m)); pend.push({ ok, fail }); };
   let oks = 0, fails = 0;
-  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; }, (fn, ms) => waits.push({ fn, ms }));
+  sendConfigDict({ SettingWidgetList: bytes(64), WidgetHeaders: bytes(1330) }, send, () => { oks++; }, () => { fails++; }, (fn, ms) => waits.push({ fn, ms }));
   pend[0].fail();
   assert.strictEqual(log.length, 1, 'not at once');
   assert.strictEqual(waits.length, 1);
@@ -116,8 +117,6 @@ test('sendConfigDict: a transient failure is retried after a delay and then goes
   pend[1].ok();
   assert.deepStrictEqual(log[2], ['WidgetHeaders']);
   pend[2].ok();
-  assert.deepStrictEqual(log[3], ['WidgetGfx']);
-  pend[3].ok();
   assert.deepStrictEqual([oks, fails], [1, 0]);
 });
 

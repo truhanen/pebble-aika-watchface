@@ -125,7 +125,8 @@ test('ready after a 1.x upgrade: the migrated lists are pushed to the watch at o
   assert.strictEqual(p.sent.length, 1, 'one AppMessage with the three lists');
   const msg = p.sent[0].msg;
   assert.deepStrictEqual(Object.keys(msg).sort(), ['SettingAlarmBgColor', 'SettingAlarmFgColor', 'SettingCenterWidgetList',
-    'SettingPollIntervalMin', 'SettingRightWidgetList', 'SettingWidgetList', 'WidgetAlarms']);
+    'SettingPollIntervalMin', 'SettingRightWidgetList', 'SettingWidgetList', 'WidgetAlarms', 'WidgetGfx', 'WidgetHeaders', 'WidgetReveal']);
+  assert.deepStrictEqual([msg.WidgetHeaders, msg.WidgetGfx, msg.WidgetReveal], [[0], [0], [0]], 'no table: its "none" payload rides in the same message');
   assert.strictEqual(msg.SettingPollIntervalMin, 5, 'the watch poll interval follows the placed plugin widgets (the default 300 s source = 5 min)');
   // weather temperature + condition icon (slot 0), an Empty slot (the electricity price), steps; then the migrated
   // battery (<= 10 %, Only on alarm) and Bluetooth (= Off, Only on alarm) rows of the old defaults (docs/widget_contract.md)
@@ -159,15 +160,12 @@ test('ready on a fresh install or an up-to-date config sends nothing', () => {
   assert.deepStrictEqual(fresh.sent[0].msg.WidgetAlarms, [1, 7 | (1 << 4), (2 << 5) | 8, 0, 0, 0, 0, 0, 0x10, 0,
     2, 1, 8, 0x10, 0x27, 0, 0, 0, 0, 0, 2, 2, 8, 0x20, 0x4E, 0, 0, 0, 0, 0]);   // + battery < 10, phone battery < 20
   // the default headers ride along: the calendar row (left list slot 7) 'Event', phone battery (right list slot 2) 'Phone'
-  assert.strictEqual(fresh.sent[0].msg.WidgetHeaders, undefined, 'message 1 carries no headers (the inbox)');
-  fresh.sent[0].ok();   // delivered: the headers follow in message 2
-  assert.strictEqual(fresh.sent.length, 2);
-  assert.deepStrictEqual(Object.keys(fresh.sent[1].msg), ['WidgetHeaders']);
-  const hb = fresh.sent[1].msg.WidgetHeaders;
+  // the tables are packed into message 1 while they fit (config_send.ts): the headers, and the "none" payload of the bars / graphs and of the reveal table
+  assert.strictEqual(fresh.sent.length, 1, 'one message carries everything');
+  const hb = fresh.sent[0].msg.WidgetHeaders;
   assert.deepStrictEqual(hb, [1, 7, 0, 5].concat(Array.from('Event', (c) => c.charCodeAt(0)), [2, 2, 0, 5], Array.from('Phone', (c) => c.charCodeAt(0))));
-  fresh.sent[1].ok();   // then WidgetGfx (no bars / graphs: the "none" payload), a message of its own
-  assert.strictEqual(fresh.sent.length, 3);
-  assert.deepStrictEqual(fresh.sent[2].msg, { WidgetGfx: [0] });
+  assert.deepStrictEqual(fresh.sent[0].msg.WidgetGfx, [0]);
+  assert.deepStrictEqual(fresh.sent[0].msg.WidgetReveal, [0]);
   assert.strictEqual(fresh.ls.alarms_migrated, '1');
   assert.strictEqual(fresh.ls.groups_migrated, '1');
   const freshAgain = loadIndex(fresh.ls);

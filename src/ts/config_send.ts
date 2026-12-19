@@ -2,34 +2,50 @@
 // Copyright (c) 2026 Tuukka Ruhanen
 
 /* Sending a config dict (config_dict.ts) to the watch in messages that each fit its 1400-byte inbox
-   (src/c/messaging.c). The settings, the three widget lists and WidgetAlarms (at most 480 bytes) go in
-   message 1; each per-row table after them (FOLLOW_UPS: WidgetHeaders, up to 960 bytes, then WidgetGfx, up to 208)
-   follows in a message of its own, in that order, each sent only after the one before was delivered. A further
+   (src/c/messaging.c). The settings, the three widget lists and WidgetAlarms (at most 480 bytes) are message 1; the
+   per-row tables after them (FOLLOW_UPS: WidgetHeaders, up to 960 bytes, WidgetGfx, up to 208, WidgetReveal, up to 192)
+   are PACKED into as few messages as fit: each table, in that order, goes into the first message that still fits under
+   PACK_LIMIT with it (message 1 included), else starts a new one, so a typical save is ONE message and the worst case
+   (every table full) is three. Each message is sent only after the one before was delivered. A further
    per-row table is one more FOLLOW_UPS entry (and its key in messaging.c).
 
    The watch keeps a table when lists arrive without its key (messaging.c), so there is no frame without it between
-   the messages; the phone ALWAYS follows lists with every table's message: the records, or the table's "none" payload
-   (one 0 byte, shorter than a record: NO_HEADERS, NO_GFX) when no row has one ("absent" in the dict).
+   the messages; the phone ALWAYS follows lists with every table: the records, or the table's "none" payload (one 0 byte,
+   shorter than a record: NO_HEADERS, NO_GFX, NO_REVEAL) when no row has one ("absent" in the dict). Each key present
+   replaces its table, in whichever message it travels.
    Tests: tests/config_send.test.js. */
 
 export const NO_HEADERS = [0];
 export const NO_GFX = [0];
-// The per-row tables sent after message 1, in send order: [dict key, its "none" payload].
-const FOLLOW_UPS: [string, number[]][] = [['WidgetHeaders', NO_HEADERS], ['WidgetGfx', NO_GFX]];
+export const NO_REVEAL = [0];
+// The per-row tables sent after the lists, in send order: [dict key, its "none" payload].
+const FOLLOW_UPS: [string, number[]][] = [['WidgetHeaders', NO_HEADERS], ['WidgetGfx', NO_GFX], ['WidgetReveal', NO_REVEAL]];
 export const WATCH_INBOX_BYTES = 1400;
+// What one packed message may total (dictBytes): the inbox minus a margin for the dictionary's own header.
+export const PACK_LIMIT = WATCH_INBOX_BYTES - 40;
 const LIST_KEYS = ['SettingCenterWidgetList', 'SettingWidgetList', 'SettingRightWidgetList', 'WidgetAlarms'];
 
-// The messages for `dict`, in send order. A dict without any list key (a settings-only live change) stays one
-// message; a lone table key (WidgetHeaders, WidgetGfx) stays as it is.
+// The messages for `dict`, in send order (packed as the header says). A dict without any list key (a settings-only live
+// change) sends only the tables it has; a lone table key (WidgetHeaders, ...) stays as it is.
+// The order of the messages is message 1, then the others in the order their first table came; the order of keys within a
+// message does not matter to the watch.
 export function splitConfigDict(dict: Record<string, any>): Record<string, any>[] {
   const first: Record<string, any> = {};
   Object.keys(dict).forEach((k) => { if (!FOLLOW_UPS.some((f) => f[0] === k)) { first[k] = dict[k]; } });
   const hasLists = LIST_KEYS.some((k) => dict[k] !== undefined);
-  const out: Record<string, any>[] = [];
-  if (Object.keys(first).length > 0) { out.push(first); }
+  const out: Record<string, any>[] = Object.keys(first).length > 0 ? [first] : [];
   FOLLOW_UPS.forEach((f) => {
     const v = dict[f[0]] !== undefined ? dict[f[0]] : (hasLists ? f[1] : undefined);
-    if (v !== undefined) { const m: Record<string, any> = {}; m[f[0]] = v; out.push(m); }
+    if (v === undefined) { return; }
+    for (let i = 0; i < out.length; i++) {   // first fit: the earliest message that still has room for it
+      const joined: Record<string, any> = {};
+      Object.keys(out[i]).forEach((k) => { joined[k] = out[i][k]; });
+      joined[f[0]] = v;
+      if (dictBytes(joined) <= PACK_LIMIT) { out[i] = joined; return; }
+    }
+    const m: Record<string, any> = {};
+    m[f[0]] = v;
+    out.push(m);
   });
   return out;
 }

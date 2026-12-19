@@ -423,12 +423,12 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
   d.tap('reading', 'Hourly temperature: Series');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'fn', 'window', 'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'fn', 'window', 'wspan', 'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   assert.deepStrictEqual(d.chips('fn'), ['Highest', 'Lowest', 'Average', 'Total', 'Value at']);
   assert.deepStrictEqual(d.on('fn'), ['Highest']);
   assert.deepStrictEqual(d.chips('window'), [], 'no chips: a number input');
   assert.strictEqual(d.numInput('window').value, '12');
-  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..48)', 'unknown length: 48 h');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h', 'unknown length: 48 h');
   d.tap('fn', 'Average');
   d.typeNum('window', '30');
   d.done().click();
@@ -450,7 +450,7 @@ function seriesCatalogue() {
 test('Window: any integer 1..series length in the series unit; typing clamps, bad text is ignored, Done stores hours', () => {
   const cat = seriesCatalogue();
   const { m, d } = open([plug(HOURLY)], { catalogue: cat });
-  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..36)', 'recorded: 36 points of 1 h');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h', 'recorded: 36 points of 1 h');
   d.typeNum('window', '99');
   d.commitNum('window');
   assert.strictEqual(d.numInput('window').value, '36', 'clamped to the series length');
@@ -470,7 +470,7 @@ test('Window of a daily series counts days (max = series length), stores hours w
   const { m, d } = open([plug(HOURLY)], { catalogue: cat });
   d.tap('reading', 'Daily high: Series');
   assert.strictEqual(d.numInput('window').value, '1', 'default window of a daily series: 1 d');
-  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'd (1..10)');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'd');
   d.typeNum('window', '3');
   d.typeNum('window', '30');
   d.commitNum('window');
@@ -487,10 +487,10 @@ test('Window unit without a recording: a property named "daily..." counts days (
   delete cat.c[0].p[0].i[0].sm;
   const { d } = open([plug(HOURLY)], { catalogue: cat });
   d.tap('reading', 'Daily rain: Series');
-  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'd (1..14)');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'd');
   d.tap('reading', 'Hourly temperature: Series');
   assert.strictEqual(d.numInput('window').value, '12', 'another unit restarts the window');
-  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..48)');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h');
 });
 
 test('Nth value: the Window row reads "Point" and the summary "nth Reading #N unit"', () => {
@@ -675,7 +675,7 @@ test('groups: headings only for the groups present, in the order What, Look, Hea
 
 test('groups: every row carries its group, and a heading precedes the first row of each group only', () => {
   const rows = dlg.detailRows(plug(Object.assign({}, TEMP, { shape: 's', property: 'hourly_temperature', stat: { fn: 'hi', hours: 12 } })), SAMPLE_CATALOGUE, 5, '');
-  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['what:which', 'what:reading', 'what:fn', 'what:window',
+  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['what:which', 'what:reading', 'what:fn', 'what:window', 'what:wspan',
     'look:font', 'look:ident', 'look:rvunit', 'look:icon', 'look:dp', 'header:header', 'alarm:aop', 'other:refresh', 'other:trim']);
   const { d } = open([plug(TEMP)]);
   const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (/(^| )wd-grp( |$)/.test(e.className) ? '#' + e.textContent : e.getAttribute('data-row')));
@@ -968,7 +968,7 @@ test('Window slider: one position per series step, the field follows it (hours w
   assert.strictEqual(sl.getAttribute('max'), '40');
   assert.strictEqual(sl.value, '40', 'the stored 12 h is clamped to the 10 h of the series: step 40');
   assert.strictEqual(d.numInput('window').value, '10');
-  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (0.25..10)');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h');
   d.slide('window', 9);
   assert.strictEqual(d.numInput('window').value, '2.25', 'the field follows the slider while dragging (no re-render)');
   d.slide('window', 1);
@@ -1204,14 +1204,20 @@ function pastCatalogue() {
 test('Window max counts the future points only; Start offers -past..0 and is hidden for a series without a past', () => {
   const { m, d } = open([plug(HOURLY)], { catalogue: pastCatalogue() });
   assert.strictEqual(d.slider('window').getAttribute('max'), '24');
-  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..24)');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h');
   const st = d.slider('start');
   assert.strictEqual(st.getAttribute('min'), '-30');
   assert.strictEqual(st.getAttribute('max'), '0');
   assert.strictEqual(st.value, '0');
   assert.strictEqual(d.numInput('start').value, '0');
-  assert.strictEqual(d.numInput('start').parentNode.querySelector('.wd-num-cap').textContent, 'now');
+  const cap = () => d.overlay.querySelector('.wd-span-cap').textContent;
+  assert.strictEqual(d.numInput('start').parentNode.querySelector('.wd-num-cap'), null, 'one caption for the time rows, none per slider');
+  assert.strictEqual(cap(), 'now \u2026 +12 h');
   d.slide('start', -6);
+  assert.strictEqual(cap(), '\u22126 h \u2026 +6 h', 'the caption follows the slider');
+  d.slide('window', 6);
+  assert.strictEqual(cap(), '\u22126 h \u2026 now');
+  d.slide('window', 12);
   assert.strictEqual(d.numInput('start').value, '-6', 'the field follows the slider');
   assert.strictEqual(d.slider('window').value, '12', 'the Window slider is its own row and keeps its position');
   d.done().click();
@@ -1254,4 +1260,13 @@ test('Value at: one signed Point slider (-past..future), a past point is back = 
   d.done().click();
   assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'nth', hours: 1, back: 2 });
   assert.strictEqual(m.label(0), 'WEATHER nth Hourly temperature −2 h · Jyväskylä');
+});
+
+test('spanCaption: the window the Time span and Starts rows give, hours or days', () => {
+  const it = { sm: { h: [3600, 60, 30], dly: [86400, 10] } };
+  assert.strictEqual(dlg.spanCaption(it, 'h', { hours: 24 }), 'now … +24 h');
+  assert.strictEqual(dlg.spanCaption(it, 'h', { hours: 24, back: 6 }), '−6 h … +18 h');
+  assert.strictEqual(dlg.spanCaption(it, 'h', { hours: 24, back: 24 }), '−24 h … now');
+  assert.strictEqual(dlg.spanCaption(it, 'h', { hours: 6, back: 24 }), '−24 h … −18 h');
+  assert.strictEqual(dlg.spanCaption(it, 'dly', { hours: 72 }), 'now … +3 d', 'a daily series counts days');
 });

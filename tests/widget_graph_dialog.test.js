@@ -50,7 +50,7 @@ test('Graph: Window, Start, Range, Width in that order; Function, Decimals, Drop
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'window', 'start', 'gprange', 'gpwidth', 'font', 'header', 'aop', 'refresh']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'font', 'header', 'aop', 'refresh']);
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);
   assert.strictEqual(d.allRowKeys().indexOf('fn'), -1);
   assert.deepStrictEqual(d.on('reading'), ['Hourly temperature: Series']);

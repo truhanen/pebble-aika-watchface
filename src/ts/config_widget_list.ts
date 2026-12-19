@@ -795,6 +795,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function offsetCaption(it: any, property: string, steps: number): string {
     return steps === 0 ? 'now' : offsetText(it, property, steps, true).replace('-', '\u2212') + (windowUnit(it, property) === 'd' ? ' d' : ' h');
   }
+  // The one caption under the time rows (Time span, Starts): the window they give, from now, e.g. "−6 h … +18 h", "now … +24 h",
+  // "−24 h … now" (days for a daily series). `win` is {hours, back?}; the shown values are the slider's own (whole series steps).
+  function spanCaption(it: any, property: string, win: any): string {
+    const days = windowUnit(it, property) === 'd';
+    const div = days ? 24 : 1;
+    const hours = windowHoursOf(it, property, windowPosition(it, property, win.hours));
+    const back = statBackSteps(it, property, win, true) * windowStepHours(it, property);
+    const at = function(h: number): string {
+      const v = Math.round(h / div * 10000) / 10000;
+      return v === 0 ? 'now' : (v < 0 ? '\u2212' : '+') + windowNumberText(Math.abs(v)) + (days ? ' d' : ' h');
+    };
+    return at(-back) + ' \u2026 ' + at(hours - back);
+  }
   // A statistic for a series property: the given function (default hi) over 12 h, or 1 d for a daily series.
   function defaultStat(it: any, property: string, fn?: string): any {
     const st: any = { fn: fn || 'hi', hours: 12 };
@@ -1039,7 +1052,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
   const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
-  const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+  const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
     'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
@@ -1108,7 +1121,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const v = (values && typeof values === 'object') ? clipReadingValue(values[p.property]) : '';
     return v === '' ? name : name + ': ' + v;
   }
-  // The Window (and, with recorded past points, Start) rows of a series window `win` ({hours, back?}: a statistic's or a graph's): a slider
+  // The Time span (and, with recorded past points, Starts) rows of a series window `win` ({hours, back?}: a statistic's or a graph's): a slider
   // (one position per series step) and a text field in the series' unit (days for a daily series, else hours, with decimals for a sub-hour
   // series); typing rounds to the closest step. Hours stay the stored form.
   function windowRows(it: any, property: string, win: any): any[] {
@@ -1116,16 +1129,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const unit = windowUnit(it, property);
     const steps = windowSteps(it, property);
     const past = seriesPast(it, property);
-    out.push({ key: 'window', label: 'Window', group: 'what', kind: 'chips', number: true,
+    out.push({ key: 'window', label: 'Time span', group: 'what', kind: 'chips', number: true, norange: true,
       unit: unit, min: windowHoursOf(it, property, 1) / (unit === 'd' ? 24 : 1), max: windowMax(it, property),
       text: windowFieldText(it, property, win.hours), chips: [],
       slider: { min: 1, max: steps, value: windowPosition(it, property, win.hours) } });
     if (past > 0) {   // Start: how far back the window begins (-past..0 steps; 0 = now); hidden without a recorded past
       const bs = statBackSteps(it, property, win, true);
-      out.push({ key: 'start', label: 'Start', group: 'what', kind: 'chips', number: true, unit: unit,
+      out.push({ key: 'start', label: 'Starts', group: 'what', kind: 'chips', number: true, norange: true, unit: unit,
         min: offsetText(it, property, -past), max: 'now', text: offsetText(it, property, -bs),
-        caption: offsetCaption(it, property, -bs), chips: [], slider: { min: -past, max: 0, value: -bs } });
+        chips: [], slider: { min: -past, max: 0, value: -bs } });
     }
+    out.push({ key: 'wspan', label: '', group: 'what', kind: 'caption', text: spanCaption(it, property, win), chips: [] });   // one caption: the resulting window
     return out;
   }
   function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boolean): any[] {
@@ -1264,12 +1278,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const sh = normShape(row.sel.shape);
     return (sh === 's' || sh === 'g') && !row.sel.property2 && !row.sel.more && stackBase(row.sel.property) === '';
   }
-  // The graph's own rows (Show as Graph) after Window and Start: Range (Min / Max, blank = Auto from the window) and Width (Auto = the
+  // The graph's own rows (Show as Graph) after Time span and Starts: Y-axis (Min / Max, blank = Auto from the window) and Width (Auto = the
   // column's default: 72 px in the centre column, 30 at the edges).
   function graphRows(row: any, centre: boolean): any[] {
     const sel = row.sel, g = (row.gfx && row.gfx.kind === 'graph') ? row.gfx : {}, gr = cleanGraph(sel.graph);
     const w = typeof g.w === 'number' ? g.w : 0;
-    const range: any = { key: 'gprange', label: 'Range', group: 'what', kind: 'chips', chips: [], unit: '',
+    const range: any = { key: 'gprange', label: 'Y-axis', group: 'what', kind: 'chips', chips: [], unit: '',
       fields: [
         { id: 'min', label: 'Min', text: gr.min !== undefined ? gfxNumText(gr.min) : '', placeholder: 'Auto' },
         { id: 'max', label: 'Max', text: gr.max !== undefined ? gfxNumText(gr.max) : '', placeholder: 'Auto' }] };
@@ -2501,6 +2515,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           lastGroup = rows[i].group;
           html += '<div class="wd-grp" data-group="' + lastGroup + '">' + esc(GROUP_LABEL[lastGroup] || lastGroup) + '</div>';
         }
+        if (rows[i].kind === 'caption') {   // a line of text under the rows above (the time span's resulting window)
+          html += '<div class="wd-drow wd-cap-row" data-row="' + rows[i].key + '"><div class="wd-hint wd-span-cap">' + esc(rows[i].text) + '</div></div>';
+          continue;
+        }
         if (rows[i].kind === 'link') {
           html += '<div class="wd-drow wd-link-row" data-row="' + rows[i].key + '"><button type="button" class="wd-link">' + esc(rows[i].text) + '</button></div>';
           continue;
@@ -2549,7 +2567,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           }
           html += '<input type="text" class="wd-num-val" inputmode="' + (rows[i].slider ? 'decimal' : 'numeric') + '" autocomplete="off" aria-label="' + esc(rows[i].label) +
             '" data-row="' + esc(rows[i].key) + '"' + (rows[i].placeholder !== undefined ? ' placeholder="' + esc(rows[i].placeholder) + '"' : '') + ' value="' + esc(rows[i].text) + '"><span class="wd-unit">' + esc(rows[i].unit) +
-            (rows[i].caption !== undefined ? '' : ' (' + (rows[i].min !== undefined ? rows[i].min : 1) + '..' + rows[i].max + ')') + '</span>';
+            (rows[i].caption !== undefined || rows[i].norange ? '' : ' (' + (rows[i].min !== undefined ? rows[i].min : 1) + '..' + rows[i].max + ')') + '</span>';
           // a signed row (Start / Point): the position in words ("now", "-2 h") with the range under the slider, not beside the field
           if (rows[i].caption !== undefined) {
             html += '<div class="wd-hint"><span class="wd-num-cap" data-row="' + esc(rows[i].key) + '">' + esc(rows[i].caption) + '</span> (' +
@@ -2719,6 +2737,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const numSync = function(skip: any) {
         const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, undefined, detailOpts);
         for (let i = 0; i < rr.length; i++) {
+          if (rr[i].kind === 'caption') {
+            const sc = rowsEl.querySelector('.wd-span-cap');
+            if (sc) { sc.textContent = rr[i].text; }
+            continue;
+          }
           if (!rr[i].number) { continue; }
           const k = esc(rr[i].key);
           const tf = rowsEl.querySelector('.wd-num-val[data-row="' + k + '"]');
@@ -4669,7 +4692,7 @@ const widgetListComponent = {
     '.wd-chips{display:flex;flex-wrap:wrap;flex:1 1 0;min-width:0;max-width:100%}' +
     '.wd-grp{margin:.55rem 0 .1rem;padding-top:.3rem;border-top:1px solid #5a5a5a;color:#999;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase}' +
     '.wd-rows > .wd-grp:first-child{margin-top:.1rem;padding-top:0;border-top:none}' +
-    '.wd-link-row{margin:.1rem 0 .1rem 5.6rem}' +
+    '.wd-link-row,.wd-cap-row{margin:.1rem 0 .1rem 5.6rem}' +
     '.wd-link{width:auto;min-width:0;height:1.9rem;margin:0;padding:0;background:none;border:none;color:#ff8f5e;font-size:.8rem;text-align:left;text-transform:none;line-height:1.9rem}' +
     '.wd-chip.wd-multi::before{content:"\\2610\\00a0";opacity:.85}' +
     '.wd-chip.wd-multi.wd-on::before{content:"\\2611\\00a0";opacity:1}' +

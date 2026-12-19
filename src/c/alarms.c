@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Tuukka Ruhanen
 #include "alarms.h"
 #include "alarm_clear.h"
+#include "alarm_carry.h"
 #include "widgets.h"
 #include "settings.h"
 #include "test_hooks.h"
@@ -22,8 +23,8 @@ static bool s_state_dirty;                     // s_cs changed: persist ALARM_ST
    entries {list, slot, check, flags, since u32 LE} (ALARM_STATE_BYTES each, at most 32 so the blob stays
    within a persist item; sets beyond that lose their state over a restart). flags: bit 0 cleared, bit 1 the
    entry is of Signal 2 (an entry of the earlier one-set build has bit 1 clear = Signal 1). Loaded at start,
-   matched against the first sanitize by list + slot + set + check (AlarmClear_check of op, threshold, that
-   set's clear time), then dropped from RAM. */
+   matched against the first sanitize by list + slot + member + set + check (AlarmClear_check of op, threshold, that
+   set's clear time), or, when the row moved, by a unique check (alarm_carry.h); then dropped from RAM. */
 #define ALARM_STATE_BYTES 8
 #define ALARM_STATE_MAX   32
 static uint8_t s_pers[ALARM_STATE_MAX * ALARM_STATE_BYTES];
@@ -153,38 +154,32 @@ void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int 
   bool active[ALARM_MAX_RECORDS], seeded[ALARM_MAX_RECORDS];
   uint8_t sig[ALARM_MAX_RECORDS];
   AlarmClearState cs[ALARM_MAX_RECORDS][2];
+  uint8_t fresh_id[ALARM_MAX_RECORDS];
+  int from[ALARM_MAX_RECORDS];
+  int pers_from[ALARM_MAX_RECORDS][2];
+  for (int i = 0; i < n; i++) { fresh_id[i] = lists[fresh[i].list][fresh[i].slot].members[fresh[i].member]; }
+  // carry the state of a record that is the same alarm as before (also when its row moved: alarm_carry.h)
+  AlarmCarry_map(s_rec, s_id, s_count, fresh, fresh_id, n, from);
+  // after a restart: the persisted clear state
+  AlarmCarry_persisted(s_pers, s_pers_n, ALARM_STATE_BYTES, fresh, n, pers_from);
   for (int i = 0; i < n; i++) {
     active[i] = false;
     seeded[i] = false;
     sig[i] = 0;
     memset(cs[i], 0, sizeof cs[i]);
-    bool carried = false;
-    // carry the state of a record that is the same alarm as before
-    for (int k = 0; k < s_count; k++) {
-      if (s_rec[k].list == fresh[i].list && s_rec[k].slot == fresh[i].slot && s_rec[k].member == fresh[i].member && s_rec[k].op == fresh[i].op
-          && s_rec[k].signals == fresh[i].signals && s_rec[k].threshold_milli == fresh[i].threshold_milli
-          && s_rec[k].clear_min == fresh[i].clear_min && s_rec[k].signals2 == fresh[i].signals2
-          && s_rec[k].clear2_min == fresh[i].clear2_min) {
-        active[i] = s_active[k];
-        sig[i] = s_sig[k];
-        seeded[i] = s_seeded[k];
-        memcpy(cs[i], s_cs[k], sizeof cs[i]);
-        carried = true;
-        break;
-      }
+    int k = from[i];
+    if (k >= 0) {
+      active[i] = s_active[k];
+      sig[i] = s_sig[k];
+      seeded[i] = s_seeded[k];
+      memcpy(cs[i], s_cs[k], sizeof cs[i]);
+      continue;
     }
-    for (int set = 0; !carried && set < 2; set++) {   // after a restart: the persisted clear state
-      uint8_t clr = set ? fresh[i].clear2_min : fresh[i].clear_min;
-      if (clr == 0) { continue; }
-      uint8_t chk = AlarmClear_check(fresh[i].op, fresh[i].threshold_milli, clr);
-      for (int k = 0; k < s_pers_n; k++) {
-        const uint8_t *e = s_pers + k * ALARM_STATE_BYTES;
-        if (e[0] == fresh[i].list && e[1] == (uint8_t)(fresh[i].slot | (fresh[i].member << 4)) && e[2] == chk && ((e[3] >> 1) & 1) == set) {
-          cs[i][set].cleared = (e[3] & 1) != 0;
-          cs[i][set].since = (uint32_t)e[4] | ((uint32_t)e[5] << 8) | ((uint32_t)e[6] << 16) | ((uint32_t)e[7] << 24);
-          break;
-        }
-      }
+    for (int set = 0; set < 2; set++) {
+      if (pers_from[i][set] < 0) { continue; }
+      const uint8_t *e = s_pers + pers_from[i][set] * ALARM_STATE_BYTES;
+      cs[i][set].cleared = (e[3] & 1) != 0;
+      cs[i][set].since = (uint32_t)e[4] | ((uint32_t)e[5] << 8) | ((uint32_t)e[6] << 16) | ((uint32_t)e[7] << 24);
     }
   }
   if (same && memcmp(fresh, s_rec, (size_t)n * sizeof(AlarmRec)) == 0) { return; }   // nothing moved

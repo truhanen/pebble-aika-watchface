@@ -4156,7 +4156,7 @@ const widgetListComponent = {
     '.wl-madd{min-width:0;margin:0}' +
     '.wl-add{margin:8px 0 10px 0}' +
     '.aika-snack{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:10001;display:flex;align-items:center;gap:.4rem;' +
-      'box-sizing:border-box;max-width:calc(100% - 24px);padding:.3rem .3rem .3rem .8rem;background:#111;color:#fff;border:1px solid #777;border-radius:.4rem;font-size:.82rem;line-height:1.2;box-shadow:0 2px 10px rgba(0,0,0,.6)}' +
+      'box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);padding:.3rem .3rem .3rem .8rem;background:#111;color:#fff;border:1px solid #777;border-radius:.4rem;font-size:.82rem;line-height:1.2;box-shadow:0 2px 10px rgba(0,0,0,.6)}' +
     '.aika-snack-msg{min-width:0;overflow-wrap:anywhere}' +
     '.aika-snack button{flex:0 0 auto;width:auto;min-width:0;height:2.2rem;margin:0;padding:0 .7rem;background:none;border:none;color:#ff8f5e;font-size:.82rem;font-weight:bold;text-transform:uppercase}' +
     // the picker dialog (plain DOM overlay on document.body, outside Clay's component styles)

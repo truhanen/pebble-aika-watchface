@@ -1163,6 +1163,21 @@ test('Window slider: the live readings answer brings the series step, so a 15 mi
   assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'hi', hours: 2.25 });
 });
 
+test('Start slider: with no recording it appears when the live readings answer reports past points, range -past..0, Window max from the future points', async () => {
+  const cat = seriesCatalogue();
+  delete cat.c[0].p[0].i[0].sm;
+  const m = mount([plug(Object.assign({}, HOURLY, { stat: { fn: 'hi', hours: 6 } }))], { catalogue: cat });
+  liveChannel(m, { ok: true, readings: READINGS, series: { hourly_temperature: [3600, 54, 30] } });
+  const d = m.open(0);
+  assert.strictEqual(d.rowKeys().indexOf('start'), -1, 'no recording, no live answer yet: no Start');
+  await tick();
+  assert.notStrictEqual(d.rowKeys().indexOf('start'), -1, 'Start appears when the answer lands');
+  assert.strictEqual(d.slider('start').getAttribute('min'), '-30');
+  assert.strictEqual(d.slider('start').getAttribute('max'), '0');
+  assert.strictEqual(d.slider('window').getAttribute('max'), '24');
+  assert.strictEqual(d.numInput('window').value, '6', 'the current value is kept');
+});
+
 test('cleanStat / selKey / statWindowText with a start in the past (back)', () => {
   assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: 12, back: 6 }), { fn: 'hi', hours: 12, back: 6 });
   assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: 12, back: 0 }), { fn: 'hi', hours: 12 }, 'absent = 0: no field');

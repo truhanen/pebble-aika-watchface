@@ -4035,7 +4035,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The current text of every reading of a plugin item, for the dialog's Reading dropdown: asked of the phone app over the live
   // channel (plugin_readings.ts answers { ok, readings: { instanceId: { property: text } }, count }), kept for the page session
   // (shared by the three lists). Without Pebble.sendMessage, or when the phone gives nothing, `done` is never called.
-  // The series' step and length from a readings answer into the catalogue item (`sm`), for the Window slider (until now known
+  // The series' step and length from a readings answer into the catalogue item (`sm`: step, length and the past points), for the Window and Start rows (until now known
   // only after a widget had read the series). Each list keeps its own parsed catalogue, so a cached answer applies it again.
   function applySeries(it: any, ser: any): void {
     if (!it || !ser || typeof ser !== 'object') { return; }
@@ -4043,7 +4043,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const m = ser[prop];
       if (Array.isArray(m) && typeof m[0] === 'number' && m[0] > 0 && typeof m[1] === 'number' && m[1] > 0) {
         if (!it.sm || typeof it.sm !== 'object') { it.sm = {}; }
-        it.sm[prop] = [m[0], m[1]];
+        // the third number: the points already past when the phone read it (the Start row's range)
+        it.sm[prop] = (typeof m[2] === 'number' && m[2] > 0) ? [m[0], m[1], Math.floor(m[2])] : [m[0], m[1]];
       }
     });
   }

@@ -30,7 +30,7 @@ extern PluginSlot Plugin_slots[PLUGIN_SLOT_COUNT];
 bool Plugin_isWid(uint8_t wid);
 
 void        Plugin_init();                    // load the persisted slots
-void        Plugin_parse(const char *data);   // apply a PluginData string + persist
+bool        Plugin_parse(const char *data);   // apply a PluginData string + persist the changed blobs; true iff any slot changed
 PluginSlot *Plugin_find(uint8_t wid);         // slot with data for a wid, or NULL
 
 // Icon slots (hasIcon: an icon-only slot, or a value slot whose item icon is shown beside the

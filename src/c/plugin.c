@@ -37,19 +37,27 @@ bool Plugin_isWid(uint8_t wid) {
   return wid >= PLUGIN_WID_BASE && wid < PLUGIN_WID_BASE + PLUGIN_SLOT_COUNT;
 }
 
-static void save(void) {
+// Persist only the blobs whose bytes differ from the RAM copy `old` (a flash write per blob costs more than a compare).
+static void save_changed(uint32_t mask) {
   for (int b = 0; b < PLUGIN_PERSIST_BLOBS; b++) {
-    persist_write_data(PLUGIN_PERSIST_KEY_BASE + b, &Plugin_slots[b * PLUGIN_SLOTS_PER_BLOB], BLOB_BYTES);
+    if (mask & (1u << b)) {
+      persist_write_data(PLUGIN_PERSIST_KEY_BASE + b, &Plugin_slots[b * PLUGIN_SLOTS_PER_BLOB], BLOB_BYTES);
+    }
   }
 }
 
-void Plugin_parse(const char *data) {
-  if (PluginSlots_parse(data, Plugin_slots) > 0) {
-    for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a slot that no longer has an icon drops its bitmap
-      if (!Plugin_slots[i].hasIcon) { free_icon(i); forget_stored(i); }
-    }
-    save();
+bool Plugin_parse(const char *data) {
+  static PluginSlot next[PLUGIN_SLOT_COUNT];   // static: 1 KB is too much for the app stack
+  memcpy(next, Plugin_slots, sizeof(next));
+  if (PluginSlots_parse(data, next) == 0) { return false; }
+  const uint32_t mask = PluginSlots_changedBlobs(Plugin_slots, next, PLUGIN_PERSIST_BLOBS, PLUGIN_SLOTS_PER_BLOB);
+  if (mask == 0) { return false; }
+  memcpy(Plugin_slots, next, sizeof(next));
+  for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a slot that no longer has an icon drops its bitmap
+    if (!Plugin_slots[i].hasIcon) { free_icon(i); forget_stored(i); }
   }
+  save_changed(mask);
+  return true;
 }
 
 bool Plugin_isIconWid(uint8_t wid) {

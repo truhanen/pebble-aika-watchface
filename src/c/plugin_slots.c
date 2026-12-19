@@ -410,3 +410,12 @@ bool PluginIcon_colourBgDecode(const uint8_t *rec, size_t len, uint8_t *w, uint8
                                uint8_t *paletteLen, uint8_t *pixels) {
   return colour_decode(rec, len, w, h, palette, paletteLen, pixels, PLUGIN_ICON_COLOUR_BG_MARK);
 }
+
+uint32_t PluginSlots_changedBlobs(const PluginSlot *oldSlots, const PluginSlot *newSlots, uint8_t blobs, uint8_t slotsPerBlob) {
+  uint32_t mask = 0;
+  for (uint8_t b = 0; b < blobs && b < 32; b++) {
+    size_t off = (size_t)b * slotsPerBlob;
+    if (memcmp(&oldSlots[off], &newSlots[off], sizeof(PluginSlot) * slotsPerBlob) != 0) { mask |= 1u << b; }
+  }
+  return mask;
+}

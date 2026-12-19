@@ -61,7 +61,12 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   // Plugin widgets: slot/value/unit records for ids 144..175; Plugin_parse persists.
   Tuple *plugin_tuple = dict_find(iterator, MESSAGE_KEY_PluginData);
   if (plugin_tuple != NULL && plugin_tuple->type == TUPLE_CSTRING) {
-    Plugin_parse(plugin_tuple->value->cstring);
+    const bool changed = Plugin_parse(plugin_tuple->value->cstring);
+    if (!changed) {   // nothing to redraw when this unchanged reading is the message's only key
+      int keys = 0;
+      for (Tuple *t = dict_read_first(iterator); t != NULL; t = dict_read_next(iterator)) { keys++; }
+      if (keys == 1) { return; }
+    }
   }
   // One plugin icon bitmap (its own message): slot, size, 3-byte palette, 4bpp pixels.
   Tuple *icon_slot_tuple = dict_find(iterator, MESSAGE_KEY_PluginIconSlot);

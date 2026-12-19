@@ -70,6 +70,10 @@ bool PluginRaw_parse(const char *s, int32_t *milli);
 // truncated trailing record is dropped). Returns the number of records applied.
 uint8_t PluginSlots_parse(const char *data, PluginSlot *slots);
 
+// Which of `blobs` equal-sized groups of `slotsPerBlob` slots differ between `oldSlots` and `newSlots` (byte compare): bit b of the
+// result is set when blob b differs. blobs <= 32.
+uint32_t PluginSlots_changedBlobs(const PluginSlot *oldSlots, const PluginSlot *newSlots, uint8_t blobs, uint8_t slotsPerBlob);
+
 // True iff `value` is a timestamp "T<week><later><date><6 base-36 digits>" (exactly 10 bytes, every field in range);
 // sets *epoch (seconds, UTC; minute precision) and *fmt when non-NULL.
 bool PluginTime_parse(const char *value, int64_t *epoch, PluginTimeFmt *fmt);

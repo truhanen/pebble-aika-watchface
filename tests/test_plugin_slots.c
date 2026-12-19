@@ -552,6 +552,21 @@ int main(void) {
     assert(!PluginIcon_colourBgDecode(enc, n, &w, &h, pal, &pl, dec));
   }
 
+  // which persist blobs differ (8 slots per blob, 4 blobs)
+  {
+    PluginSlot a[PLUGIN_SLOT_COUNT], b[PLUGIN_SLOT_COUNT];
+    memset(a, 0, sizeof(a));
+    memcpy(b, a, sizeof(a));
+    assert(PluginSlots_changedBlobs(a, b, 4, 8) == 0);
+    b[9].raw_milli = 5;                       // slot 9 is in blob 1
+    assert(PluginSlots_changedBlobs(a, b, 4, 8) == 2);
+    b[31].has = 1;                            // blob 3
+    b[0].kind = PLUGIN_KIND_TIME;             // blob 0
+    assert(PluginSlots_changedBlobs(a, b, 4, 8) == 0xB);
+    for (int i = 0; i < PLUGIN_SLOT_COUNT; i++) { b[i].has = 1; b[i].has_raw = 1; }
+    assert(PluginSlots_changedBlobs(a, b, 4, 8) == 0xF);
+  }
+
   printf("PASS\n");
   return 0;
 }

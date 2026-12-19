@@ -814,7 +814,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
-      sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
       + fvMoreKey(sel) + fvStackKey(sel, opts);

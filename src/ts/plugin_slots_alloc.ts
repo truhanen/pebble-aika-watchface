@@ -34,7 +34,7 @@ export function toStoredSelection(sel: any): PluginSelection {
   else if (sel.shape === 'b') { out.shape = 'b'; }
   else if (sel.shape === 'x') { out.shape = 'x'; }
   else if (sel.shape === 'l') { out.shape = 'l'; }
-  else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; }
+  else if (sel.shape === 's' && sel.stat) { out.shape = 's'; out.stat = { fn: sel.stat.fn, hours: sel.stat.hours }; if (sel.stat.back > 0) { out.stat.back = sel.stat.back; } }
   if (sel.iconProperty) { out.iconProperty = sel.iconProperty; }
   if (stackBase(sel.property) !== '') { out.stack = cleanStack(sel.stack); }   // an icon stack: its options (by, max, dir, len)
   if (sel.px && sel.px !== ICON_PX_SMALL) { out.px = sel.px; }   // the bitmap's height in px (absent = 23)

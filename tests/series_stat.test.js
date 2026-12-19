@@ -289,3 +289,65 @@ test('seriesStat: a sub-hour series takes fractional windows counted in steps; t
   assert.strictEqual(seriesStat(p, stat('nth', 3.25), NOW), null, 'no 13th step');
   assert.strictEqual(seriesStat(series(NOW, H, [1], 'u'), stat('hi', 2), NOW).unit, 'u' + U + 'hi/2h');
 });
+
+// ---- the window start in the past (stat.back) ----
+const DAYS = 86400;
+const hourly = () => series(NOW - 30 * H, H, Array.from({ length: 60 }, (_, i) => i), 'mm');   // point i = i; point 30 starts at NOW
+
+test('seriesStat back: the window is [now - back, now - back + hours); both edge steps count whole', () => {
+  const p = hourly();
+  assert.strictEqual(seriesStat(p, { fn: 'sum', hours: 3, back: 3 }, NOW).value, 27 + 28 + 29, 'past only: ends at now, point 30 starts there');
+  assert.strictEqual(seriesStat(p, { fn: 'hi', hours: 3, back: 3 }, NOW + 1).value, 30, 'a second later the window reaches into step 30');
+  assert.strictEqual(seriesStat(p, { fn: 'hi', hours: 3, back: 3 }, NOW - 1800).value, 29, 'now inside a step: the step holding now - back counts whole');
+  assert.strictEqual(seriesStat(p, { fn: 'lo', hours: 3, back: 3 }, NOW - 1800).value, 26);
+  assert.strictEqual(seriesStat(p, { fn: 'sum', hours: 12, back: 6 }, NOW).value, 24 + 25 + 26 + 27 + 28 + 29 + 30 + 31 + 32 + 33 + 34 + 35, 'centred');
+  assert.strictEqual(seriesStat(p, { fn: 'sum', hours: 1, back: 0 }, NOW).value, 30, 'back 0 = the old window');
+  assert.deepStrictEqual(seriesStat(p, { fn: 'hi', hours: 2 }, NOW), seriesStat(p, { fn: 'hi', hours: 2, back: 0 }, NOW), 'old form unchanged');
+});
+
+test('seriesStat back: points before the series start are missing (a shorter window); none left = null', () => {
+  const p = series(NOW - 2 * H, H, [1, 2, 3, 4], 'u');
+  assert.strictEqual(seriesStat(p, { fn: 'sum', hours: 10, back: 10 }, NOW).value, 1 + 2, 'only the points up to now - back + hours that exist');
+  assert.strictEqual(seriesStat(p, { fn: 'sum', hours: 2, back: 20 }, NOW), null);
+});
+
+test('seriesStat back: nth reads the point at now - back + (hours - 1 step); a past point is back = k steps, hours = 1 step', () => {
+  const p = hourly();
+  assert.strictEqual(seriesStat(p, { fn: 'nth', hours: 1, back: 2 }, NOW).value, 28);
+  assert.strictEqual(seriesStat(p, { fn: 'nth', hours: 1, back: 1 }, NOW).value, 29);
+  assert.strictEqual(seriesStat(p, { fn: 'nth', hours: 4 }, NOW).value, 33, 'future nth unchanged');
+  assert.strictEqual(seriesStat(p, { fn: 'nth', hours: 1, back: 40 }, NOW), null, 'before the series');
+});
+
+test('seriesStat back: a daily window is whole days from the day holding now - back', () => {
+  const p = series(NOW - 3 * DAYS, DAYS, [1, 2, 4, 8, 16, 32], 'C');   // days start at NOW-3d .. NOW+2d
+  assert.strictEqual(seriesStat(p, { fn: 'sum', hours: 24, back: 24 }, NOW + 100).value, 4, 'yesterday only');
+  assert.strictEqual(seriesStat(p, { fn: 'sum', hours: 48, back: 48 }, NOW + 100).value, 2 + 4, 'the two days before today');
+  assert.strictEqual(seriesStat(p, { fn: 'sum', hours: 72, back: 24 }, NOW + 100).value, 4 + 8 + 16, 'yesterday, today, tomorrow');
+  assert.strictEqual(seriesStat(p, { fn: 'nth', hours: 24, back: 48 }, NOW + 100).value, 2);
+});
+
+test('seriesStat back: unit labels (ASCII, 11 bytes): past only, centred, general, past nth; base unit dropped when it does not fit', () => {
+  const p = hourly();
+  const u = (st) => seriesStat(p, st, NOW).unit;
+  assert.strictEqual(u({ fn: 'hi', hours: 12 }), 'mm\x1ehi/12h', 'future only unchanged');
+  assert.strictEqual(u({ fn: 'hi', hours: 24, back: 24 }), 'mm\x1ehi/-24h');
+  assert.strictEqual(u({ fn: 'hi', hours: 12, back: 6 }), 'mm\x1ehi/+-6h');
+  assert.strictEqual(u({ fn: 'hi', hours: 24, back: 6 }), 'hi/-6+18h', 'mm + hi/-6+18h is 12 bytes: the base unit goes');
+  assert.strictEqual(u({ fn: 'sum', hours: 6, back: 24 }), 'sum/-24-18h');
+  assert.strictEqual(u({ fn: 'nth', hours: 1, back: 2 }), 'mm\x1e-2h');
+  assert.strictEqual(u({ fn: 'nth', hours: 4 }), 'mm\x1e4h', 'future nth unchanged');
+  assert.strictEqual(seriesStat(series(NOW - 3 * DAYS, DAYS, [1, 2, 3, 4, 5, 6], 'C'), { fn: 'avg', hours: 24, back: 24 }, NOW).unit, 'C\x1eavg/-1d');
+  assert.ok(Buffer.byteLength(u({ fn: 'avg', hours: 100, back: 100 })) <= 11, 'within the 11 byte unit label');
+
+});
+
+test('normalizeSelection: stat.back is kept when above 0 (clamped to 744), dropped when absent / 0 / bad', () => {
+  const mk = (st) => normalizeSelection({ category: 'w', item: 'i', property: 'p', shape: 's', stat: st });
+  assert.deepStrictEqual(mk({ fn: 'hi', hours: 12, back: 6 }).stat, { fn: 'hi', hours: 12, back: 6 });
+  assert.deepStrictEqual(mk({ fn: 'hi', hours: 12, back: 0 }).stat, { fn: 'hi', hours: 12 });
+  assert.deepStrictEqual(mk({ fn: 'hi', hours: 12, back: -3 }).stat, { fn: 'hi', hours: 12 });
+  assert.deepStrictEqual(mk({ fn: 'hi', hours: 12, back: 'x' }).stat, { fn: 'hi', hours: 12 });
+  assert.deepStrictEqual(mk({ fn: 'hi', hours: 12, back: 9999 }).stat, { fn: 'hi', hours: 12, back: 744 });
+  assert.deepStrictEqual(mk({ fn: 'hi', hours: 12 }).stat, { fn: 'hi', hours: 12 });
+});

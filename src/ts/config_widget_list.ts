@@ -262,6 +262,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const hours = Math.round(h * 10000) / 10000;
     const out: any = { fn: raw.fn, hours: hours };
     if (raw.unit === 'd' && hours % 24 === 0) { out.unit = 'd'; }
+    const back = parseNumber(raw.back);   // hours the window starts before now (absent = 0); KEEP IN SYNC with plugins_parse.ts cleanStatBack
+    if (!isNaN(back) && back > 0) { out.back = Math.round(Math.min(back, STAT_MAX_HOURS) * 10000) / 10000; }
     return out;
   }
   // A plain decimal number (a number, or text of digits with a '.' or ',' point and an optional leading minus: the generic
@@ -274,9 +276,18 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // A window number as text: at most 2 decimals, no trailing zeros ("12", "2.25", "0.33").
   function windowNumberText(n: number): string { return String(Math.round(n * 100) / 100); }
   // The window of a statistic as written in labels: "12 h", "2.25 h", "3 d"; nth: "#2 d" (the 2nd point).
+  // With a start in the past (`back`): "−6…+6 h" (from 6 h back to 6 h ahead), "−24 h…now" (a window ending now), nth "−2 h".
   function statWindowText(stat: any): string {
     const days = stat.unit === 'd' && stat.hours % 24 === 0;
     const n = days ? stat.hours / 24 : stat.hours;
+    if (stat.back > 0) {
+      const u = days ? ' d' : ' h';
+      const b = days ? stat.back / 24 : stat.back;
+      if (stat.fn === 'nth') { return '\u2212' + windowNumberText(b) + u; }
+      const e = Math.round((n - b) * 10000) / 10000;
+      if (e === 0) { return '\u2212' + windowNumberText(b) + u + '\u2026now'; }
+      return '\u2212' + windowNumberText(b) + '\u2026' + (e > 0 ? '+' : '\u2212') + windowNumberText(Math.abs(e)) + u;
+    }
     return (stat.fn === 'nth' ? '#' : '') + windowNumberText(n) + (days ? ' d' : ' h');
   }
   // A clean number format {dp?: 0..4, trim?: 1..3} (decimals; leading digits dropped), or null when
@@ -387,7 +398,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function selKey(sel: any): string {
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
       normShape(sel.shape), sel.iconProperty || '',
-      sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       sel.px ? String(sel.px) : '',
       sel.dfmt ? 'd' + sel.dfmt : '',
@@ -2686,7 +2697,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
-      sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
       + fvMoreKey(sel) + fvStackKey(sel, opts);

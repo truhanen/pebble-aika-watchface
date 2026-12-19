@@ -1163,3 +1163,18 @@ test('Window slider: the live readings answer brings the series step, so a 15 mi
   d.done().click();
   assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'hi', hours: 2.25 });
 });
+
+test('cleanStat / selKey / statWindowText with a start in the past (back)', () => {
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: 12, back: 6 }), { fn: 'hi', hours: 12, back: 6 });
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: 12, back: 0 }), { fn: 'hi', hours: 12 }, 'absent = 0: no field');
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: 12, back: 'x' }), { fn: 'hi', hours: 12 });
+  assert.deepStrictEqual(dlg.cleanStat({ fn: 'hi', hours: 12, back: 5000 }), { fn: 'hi', hours: 12, back: 744 });
+  const a = { category: 'c', item: 'i', property: 'p', shape: 's', stat: { fn: 'hi', hours: 12 } };
+  const b = { category: 'c', item: 'i', property: 'p', shape: 's', stat: { fn: 'hi', hours: 12, back: 6 } };
+  assert.notStrictEqual(dlg.selKey(a), dlg.selKey(b), 'back is part of the identity');
+  assert.strictEqual(dlg.selKey(a), dlg.selKey({ ...a, stat: { fn: 'hi', hours: 12, back: 0 } }));
+  assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 12, back: 6 }), '−6…+6 h');
+  assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 24, back: 24 }), '−24 h…now');
+  assert.strictEqual(dlg.statWindowText({ fn: 'nth', hours: 1, back: 2 }), '−2 h');
+  assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 72, back: 24, unit: 'd' }), '−1…+2 d');
+});

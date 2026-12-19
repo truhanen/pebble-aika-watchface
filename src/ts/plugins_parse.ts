@@ -67,7 +67,7 @@ export interface PluginSelection {
   property2?: string;     // value selections (numeric, text, time, On/Off): a second value property of the same item, shown as "first/second" (e.g. Low/High)
   shape2?: 'n' | 't' | 'b' | 'x' | 'l';   // with property2: the value shape of the second part; absent = its first shape present (numeric when it has a number)
   shape?: 'icon' | 'image' | 't' | 's' | 'b' | 'x' | 'l';   // absent = numericValue; 'b' = boolean (shown "On" / "Off", raw 1 / 0); 'icon' = the 3-colour bitmap shape; 'image' = a full-colour picture, sent with its own palette (PluginIcon.colour); 't' = timestamp (sent as "T<week><far><date><minutes>", the watch formats H:MM); 's' = series statistic (`stat`); 'x' = shortText, 'l' = longText (the text, textValue)
-  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number };   // shape 's': a statistic over the next `hours` (1/60..744, fractional for a sub-hour series) of a series property, or (nth) the point `hours` ahead (seriesStat)
+  stat?: { fn: 'hi' | 'lo' | 'avg' | 'sum' | 'nth'; hours: number; back?: number };   // shape 's': a statistic over the next `hours` (1/60..744, fractional for a sub-hour series) of a series property, or (nth) the point `hours` ahead (seriesStat); `back` (hours, absent = 0) moves the window start that far into the past: [now - back, now - back + hours)
   week?: 'w' | 'dt' | 'd' | 'plus';   // timestamps: what a time 1..6 days ahead shows: 'w' (the weekday), 'dt' (date + time), 'd' (the date), 'plus' ("9:30+"); absent = weekday + time
   far?: 'dt' | 'd';       // timestamps: what a time 7 or more days ahead shows: 'dt' (date + time), 'd' (the date); absent = same as `week`
   dfmt?: number;          // timestamps: the date widget id (27..34, 45..53; absent = 26, d.m.) the date of an all-day event and of a tier that shows a date (week / far 'dt' / 'd') is shown in
@@ -143,6 +143,8 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     if (!st || STAT_FNS.indexOf(st.fn) === -1 || hours === null) { return null; }
     sel.shape = 's';
     sel.stat = { fn: st.fn, hours: hours };
+    const back = cleanStatBack(st.back);
+    if (back > 0) { sel.stat.back = back; }
   }
   const iconProp = isCount ? undefined : str(raw.iconProperty);
   if (iconProp && (sel.shape === undefined || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && iconProp !== property) { sel.iconProperty = iconProp; }
@@ -347,6 +349,14 @@ export function cleanStatHours(raw: any): number | null {
   return Math.round(h * 10000) / 10000;
 }
 
+// How far back the statistic window starts (`stat.back`, hours): 0 when absent / not a number / negative; at most MAX_STAT_HOURS;
+// 4 decimals. KEEP IN SYNC with config_widget_dialog.ts cleanStat.
+export function cleanStatBack(raw: any): number {
+  const h = typeof raw === 'number' ? raw : (typeof raw === 'string' && /^\s*[0-9]*\.?[0-9]+\s*$/.test(raw) ? parseFloat(raw) : NaN);
+  if (!isFinite(h) || h <= 0) { return 0; }
+  return Math.round(Math.min(h, MAX_STAT_HOURS) * 10000) / 10000;
+}
+
 // A window as compact text: at most 2 decimals, no trailing zeros ("12", "2.25", "0.33").
 export function windowNumber(n: number): string { return String(Math.round(n * 100) / 100); }
 
@@ -364,6 +374,24 @@ export function statUnit(base: string, fn: string, window: string): string {
   return b === '' ? truncateUtf8(stat, MAX_UNIT_BYTES) : b + UNIT_SEP + stat;
 }
 
+// The window part of a statistic's unit label from the window `w`, the start offset `b` back from now and the step `stepU`
+// (all in the display unit `u`, 'h' or 'd'; ".25h" without the leading zero). No past (b = 0): "12h" (nth: the same).
+// A window with a past: "-b" then the end relative to now, signed: ending now "-24h", centred "+-6h" (the "±" is not in
+// every font), general "-6+18h" (from 6 h back to 18 h ahead), wholly past "-24-12h". nth with a past: the signed offset of
+// its point, "-2h", "+3h", "0h". KEEP IN SYNC with nothing: the phone alone builds labels (the dialog's summary is its own text).
+export function statWindowLabel(fn: string, w: number, b: number, stepU: number, u: string): string {
+  const t = (n: number) => windowNumber(n).replace(/^0\./, '.');
+  if (!(b > 0)) { return t(w) + u; }
+  if (fn === 'nth') {
+    const o = Math.round((w - stepU - b) * 10000) / 10000;
+    return (o > 0 ? '+' : o < 0 ? '-' : '') + t(Math.abs(o)) + u;
+  }
+  const e = Math.round((w - b) * 10000) / 10000;
+  if (e === 0) { return '-' + t(b) + u; }
+  if (e === b) { return '+-' + t(b) + u; }
+  return '-' + t(b) + (e > 0 ? '+' : '-') + t(Math.abs(e)) + u;
+}
+
 // The statistic of a series property over the next `hours` (`stat.hours`, 1/60..744: the window in hours, a 3-day window is
 // 72, fractional for a sub-hour series): `prop` = the envelope property
 // { series: { start, stepSec, numericValue: { values: (number|null)[], unit? } } } (Pebble plugin
@@ -376,7 +404,7 @@ export function statUnit(base: string, fn: string, window: string): string {
 // nowS + (W-1) steps (W = the window in steps, 1 = the current point; a step is a day for a daily series, the series' own step
 // for a sub-hour one, else an hour). Returns null when the property is no time series, or no point is left. The unit is
 // statUnit: "mm/h hi/12h", "mm sum/3d", nth "mm 2d".
-export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS: number): { value: number; unit: string } | null {
+export function seriesStat(prop: any, stat: { fn: string; hours: number; back?: number }, nowS: number): { value: number; unit: string } | null {
   const ser = prop ? prop.series : undefined;
   const nv = ser ? ser.numericValue : undefined;
   if (!ser || !nv || !Array.isArray(nv.values)) { return null; }
@@ -386,24 +414,29 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number }, nowS:
   const sub = step < 3600;                                           // sub-hour steps: windows count in steps, fractional hours
   const stepsW = Math.max(1, Math.round(stat.hours * 3600 / step));   // the window in series steps
   const days = Math.max(1, Math.round(stat.hours / 24)), hoursW = Math.max(1, Math.round(stat.hours));
-  const lead = daily ? (days - 1) * DAY_S : sub ? (stepsW - 1) * step : (hoursW - 1) * 3600;   // seconds from now to the nth point
-  const wtext = daily ? days + 'd' : sub ? windowNumber(stepsW * step / 3600).replace(/^0\./, '.') + 'h' : hoursW + 'h';
+  const lead = daily ? (days - 1) * DAY_S : sub ? (stepsW - 1) * step : (hoursW - 1) * 3600;   // seconds from the window start to the nth point
+  const back = cleanStatBack(stat.back);
+  const ws = nowS - Math.round(back * 3600);                          // the window start: now - back
+  // the window and the back offset in the series' display unit: days, quarter-hour multiples, whole hours
+  const wUnits = daily ? days : sub ? stepsW * step / 3600 : hoursW;
+  const bUnits = daily ? Math.round(back / 24) : sub ? Math.round(back * 3600 / step) * step / 3600 : Math.round(back);
+  const wtext = statWindowLabel(stat.fn, wUnits, bUnits, daily ? 1 : sub ? step / 3600 : 1, daily ? 'd' : 'h');
   const base = typeof nv.unit === 'string' ? nv.unit.replace(/[\x00-\x1f]/g, '') : '';
   let value: number;
   if (stat.fn === 'nth') {
-    const i = Math.floor((nowS + lead - start) / step);
+    const i = Math.floor((ws + lead - start) / step);
     const v = (i >= 0 && i < nv.values.length) ? nv.values[i] : undefined;
     if (typeof v !== 'number' || !isFinite(v)) { return null; }
     value = v;
   } else {
-    // a daily window is whole points from the current one; an hourly one is the seconds from now
-    const cur = Math.floor((nowS - start) / step);
-    const end = (daily && cur >= 0) ? start + (cur + stepsW) * step : nowS + stat.hours * 3600;
+    // a daily window is whole points from the one covering the window start; an hourly one is the seconds from there
+    const cur = Math.floor((ws - start) / step);
+    const end = (daily && cur >= 0) ? start + (cur + stepsW) * step : ws + stat.hours * 3600;
     let count = 0, sum = 0, hi = -Infinity, lo = Infinity;
     for (let i = 0; i < nv.values.length; i++) {
       const t0 = start + i * step;
       if (t0 >= end) { break; }
-      if (t0 + step <= nowS) { continue; }
+      if (t0 + step <= ws) { continue; }
       const v = nv.values[i];
       if (typeof v !== 'number' || !isFinite(v)) { continue; }
       count++; sum += v;

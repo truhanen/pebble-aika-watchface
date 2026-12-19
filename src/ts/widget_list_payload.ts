@@ -105,11 +105,11 @@ function entryFromObject(o: any): Entry | null {
   // plugin rows before the allocation); the watch's Widgets_isAlarmable agrees.
   const a = (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id)) ? cleanAlarm(o.alarm, id === 38 ? 'b' : 'n') : null;
   if (a) { e.alarm = a; }
-  // The header: {parts, font, text}; a plugin row's text was composed by the slot allocation (its selection is gone
+  // The header: {parts, font, text} (a custom text {text, font}: the text as typed); a plugin row's text was composed by the slot allocation (its selection is gone
   // by now), a native's from its label. No text = no header.
   const h = id === 0 ? null : cleanHeader(o.header, isPluginId(id));
   if (h) {
-    const text = isPluginId(id) ? (o.header && typeof o.header.text === 'string' ? composeHeader([o.header.text]) : '') : nativeHeaderText(id, h.parts);
+    const text = h.text !== undefined ? composeHeader([h.text]) : isPluginId(id) ? (o.header && typeof o.header.text === 'string' ? composeHeader([o.header.text]) : '') : nativeHeaderText(id, h.parts);
     // a reading header keeps its (maybe still empty) text: the phone fills it in from the first poll (header_live.ts)
     if (text !== '' || h.reading !== undefined) {
       h.text = text;

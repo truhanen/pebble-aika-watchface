@@ -72,6 +72,10 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
     out.header = header;
     return out;
   }
+  if (header && header.text !== undefined) {   // a custom text: as typed, never live
+    if (header.text !== '') { out.header = header; }
+    return out;
+  }
   const pieces = header ? pluginHeaderPieces(e.sel, header.parts) : null;
   const text = pieces ? composeHeader(pieces.pre.concat(pieces.which === null ? [] : [pieces.which], pieces.post)) : '';
   if (header && pieces && text !== '') {

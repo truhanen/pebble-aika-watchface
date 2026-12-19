@@ -1086,10 +1086,78 @@ export function identRow(row: any): any {
 // the instance ("Which") and the reading. Which and Reading exist for plugin rows only.
 export const HEADER_PARTS: string[] = ['cat', 'name', 'which', 'reading'];
 export const HEADER_LABEL: any = { cat: 'Category', name: 'Name', which: 'Instance', reading: 'Reading' };
-// A clean header, or null for none. Two forms: a single part {parts: [k], font: 0..16} (k = cat, name, which or reading; which /
+// ---- the custom header text (kind {text, font}): clean-up, byte count, glyph warning
+export const HEADER_TEXT_MAX_BYTES = 16;   // = HEADER_MAX_BYTES (header_text.ts): what the watch accepts
+function textCpBytes(cp: number): number { return cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4)); }
+// The code points of a string; a surrogate pair is one.
+function textCodePoints(s: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xD800 && c < 0xDC00 && i + 1 < s.length) {
+      const d = s.charCodeAt(i + 1);
+      if (d >= 0xDC00 && d < 0xE000) { out.push(0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00)); i++; continue; }
+    }
+    out.push(c);
+  }
+  return out;
+}
+// Not shown: control characters, invisible format marks (zero-width, bidi, variation selectors, BOM), lone surrogates and
+// anything beyond the BMP (emoji).
+function textDropped(cp: number): boolean {
+  return cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || cp >= 0x10000 || (cp >= 0xD800 && cp < 0xE000) || (cp >= 0x200B && cp <= 0x200F) ||
+    (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2060 && cp <= 0x206F) || (cp >= 0xFE00 && cp <= 0xFE0F) || cp === 0xFEFF || cp === 0xAD;
+}
+// The text of a custom header as it is shown: newlines / tabs are spaces, control characters and emoji (anything outside the
+// BMP) are dropped, NFC-normalised when the runtime can, trimmed (unless `keepEnds`, while typing) and cut at whole characters
+// to at most 16 UTF-8 bytes (a trailing space left by the cut goes too). Shown exactly as typed otherwise (no case change).
+export function cleanHeaderText(raw: any, keepEnds?: boolean): string {
+  let s = typeof raw === 'string' ? raw : (typeof raw === 'number' ? String(raw) : '');
+  s = s.replace(/[\r\n\t\v\f\u2028\u2029]+/g, ' ');
+  if (typeof (s as any).normalize === 'function') { try { s = (s as any).normalize('NFC'); } catch (e) { /* keep as is */ } }
+  const cps = textCodePoints(s);
+  let out = '', bytes = 0;
+  for (let i = 0; i < cps.length; i++) {
+    const cp = cps[i];
+    if (textDropped(cp)) { continue; }
+    if (!keepEnds && out === '' && cp === 0x20) { continue; }
+    if (bytes + textCpBytes(cp) > HEADER_TEXT_MAX_BYTES) { break; }
+    bytes += textCpBytes(cp);
+    out += String.fromCharCode(cp);
+  }
+  return keepEnds ? out : out.replace(/\s+$/, '');
+}
+// The UTF-8 byte count of a header text.
+export function headerTextBytes(s: string): number {
+  const cps = textCodePoints(String(s));
+  let n = 0;
+  for (let i = 0; i < cps.length; i++) { n += textCpBytes(cps[i]); }
+  return n;
+}
+// Printable ASCII the watch font does not have (the `chars` of WIDGET_FONT_METRICS in src/c/widget_font_metrics.h, of the
+// characters measured there: A-Za-z0-9 and ° % . , : - / + @ ( ) ' * # ! ? = & ; _ < >); tests/widget_headers.test.js compares
+// this table with the C header. The 4x / 5x Leco fonts are 60 px digit fonts without these.
+export const HEADER_FONT_MISSING: any = { 15: 'MWmw%@', 16: 'MWmw%@' };
+// The distinct characters of `text` the watch font number `font` may not draw (they would show as a gap or a fallback glyph): anything
+// outside printable ASCII, Latin-1 Supplement (U+00A0-00FF) and Latin Extended-A (U+0100-017F), and, per font, the ASCII
+// characters in HEADER_FONT_MISSING. A warning only, the text is kept.
+export function unsupportedGlyphs(text: string, font: number): string[] {
+  const out: string[] = [];
+  const miss: string = HEADER_FONT_MISSING[font] || '';
+  const cps = textCodePoints(String(text));
+  for (let i = 0; i < cps.length; i++) {
+    const cp = cps[i];
+    if (cp === 0x20 || cp === 0xA0) { continue; }
+    const ok = (cp > 0x20 && cp < 0x7F) || (cp >= 0xA1 && cp <= 0x17F);
+    const ch = cp < 0x10000 ? String.fromCharCode(cp) : String.fromCharCode(0xD800 + ((cp - 0x10000) >> 10), 0xDC00 + ((cp - 0x10000) & 0x3FF));
+    if ((!ok || (cp < 0x7F && miss.indexOf(ch) !== -1)) && out.indexOf(ch) === -1) { out.push(ch); }
+  }
+  return out;
+}
+// A clean header, or null for none. Three forms: a single part {parts: [k], font: 0..16} (k = cat, name, which or reading; which /
 // reading for plugin rows only) and, for plugin rows only, a reading {reading: '<property>', shape?, font} (the live short text
 // of that property of the widget's own instance, in the value shape `shape` (n, t, b, x, l) when given; '#count' = the instance
-// count). Earlier saved headers combined several parts: they load as ONE, the most specific present (reading > which > name > cat).
+// count). a custom text {text, font} (any row; '' = no header yet, a text being typed). Earlier saved headers combined several parts: they load as ONE, the most specific present (reading > which > name > cat).
 // The font defaults to 0 (3XS Gothic); 31 (position default) is not a header font.
 export function cleanHeader(raw: any, plugin: boolean): any {
   if (!raw || typeof raw !== 'object') { return null; }
@@ -1102,7 +1170,11 @@ export function cleanHeader(raw: any, plugin: boolean): any {
     out.font = font;
     return out;
   }
-  if (!Array.isArray(raw.parts)) { return null; }
+  if (!Array.isArray(raw.parts)) {
+    // {text, font}; (a header with parts that also carries its composed text, from the slot allocation, is a parts header)
+    if (typeof raw.text === 'string') { return { text: cleanHeaderText(raw.text), font: font }; }
+    return null;
+  }
   for (let i = HEADER_PARTS.length - 1; i >= 0; i--) {
     const k = HEADER_PARTS[i];
     if (raw.parts.indexOf(k) !== -1 && (plugin || (k !== 'which' && k !== 'reading'))) { return { parts: [k], font: font }; }
@@ -1125,7 +1197,8 @@ function carryHeader(r: any, prev: any, cat?: any): void {
 }
 // The compact marker of a row summary: "H" with a header, else ''.
 export function headerSummary(e: any): string {
-  return (e && e.id !== 0 && e.id !== ROTATING && cleanHeader(e.header, e.id === 'p')) ? 'H' : '';
+  const h = (e && e.id !== 0 && e.id !== ROTATING) ? cleanHeader(e.header, e.id === 'p') : null;
+  return (h && !(h.text !== undefined && h.text === '')) ? 'H' : '';
 }
 // The Header rows of the Style group: ONE dropdown (None, Category, Name, for a plugin row Which and Reading, then each text
 // reading of its item labelled like the Reading dropdown from `values` = {property: text}), a Header shape selector when the
@@ -1135,13 +1208,14 @@ export function headerRows(row: any, cat?: any, values?: any): any[] {
   if (!row || row.id === 0 || row.id === ROTATING) { return out; }
   const plugin = row.id === 'p';
   const h = cleanHeader(row.header, plugin);
-  const mode = !h ? 'none' : (h.reading !== undefined ? 'r:' + h.reading : 'part:' + h.parts[0]);
+  const mode = !h ? 'none' : (h.reading !== undefined ? 'r:' + h.reading : (h.text !== undefined ? 'text' : 'part:' + h.parts[0]));
   const opts: any[] = [chip('none', 'None', mode === 'none')];
   for (let i = 0; i < HEADER_PARTS.length; i++) {
     const k = HEADER_PARTS[i];
     if (!plugin && (k === 'which' || k === 'reading')) { continue; }
     opts.push(chip('part:' + k, HEADER_LABEL[k], mode === 'part:' + k));
   }
+  opts.push(chip('text', 'Custom text', mode === 'text'));
   let curProp: any = null;
   if (plugin) {
     const it = findItem(cat, row.sel.plugin, row.sel.category, row.sel.item);
@@ -1163,6 +1237,17 @@ export function headerRows(row: any, cat?: any, values?: any): any[] {
     }
     out.push(chipRow('hshape', 'Header shape', 'style', shc));
   }
+  if (h && h.text !== undefined) {
+    // the text field (typed text kept as typed, up to 16 bytes) with its byte counter and the glyph warning
+    const txt = row.header && typeof row.header.text === 'string' ? cleanHeaderText(row.header.text, true) : h.text;
+    const r = dropdownRow('htext', 'Header text', 'style', []);
+    r.kind = 'text';
+    r.text = txt;
+    r.max = HEADER_TEXT_MAX_BYTES;
+    r.count = headerTextBytes(txt) + '/' + HEADER_TEXT_MAX_BYTES;
+    r.warn = headerTextWarning(txt, h.font);
+    out.push(r);
+  }
   if (h) {
     const fopts: any[] = [];
     for (let k = 0; k < FONT_PICKER_ORDER.length; k++) {
@@ -1173,7 +1258,12 @@ export function headerRows(row: any, cat?: any, values?: any): any[] {
   }
   return out;
 }
-// The row after a choice in the Header dropdown ('none' / 'part:<k>' / 'r:<property>'), the Header shape chips or the Header
+// The warning line under the custom text field: the characters the header font may not draw ('' = none).
+export function headerTextWarning(text: string, font: number): string {
+  const g = unsupportedGlyphs(text, font);
+  return g.length === 0 ? '' : 'The watch font may not draw: ' + g.join(' ');
+}
+// The row after a choice in the Header dropdown ('none' / 'part:<k>' / 'text' / 'r:<property>'), the custom text, the Header shape chips or the Header
 // font dropdown.
 function applyHeader(r: any, key: string, value: string, cat?: any): void {
   const plugin = r.id === 'p';
@@ -1182,12 +1272,17 @@ function applyHeader(r: any, key: string, value: string, cat?: any): void {
     if (cur) { cur.font = cleanHeader({ parts: ['name'], font: value }, plugin).font; r.header = cur; }
     return;
   }
+  if (key === 'htext') {
+    if (cur && cur.text !== undefined) { r.header = { text: cleanHeaderText(value, true), font: cur.font }; }   // untrimmed while typing; a clean-up later trims
+    return;
+  }
   if (key === 'hshape') {
     if (cur && cur.reading !== undefined && isValueShape(value)) { cur.shape = value; r.header = cleanHeader(cur, plugin); }
     return;
   }
   const font = cur ? cur.font : 0;
   if (value === 'none') { delete r.header; }
+  else if (value === 'text') { r.header = { text: cur && cur.text !== undefined ? cur.text : '', font: font }; }
   else if (value.indexOf('part:') === 0) {
     const h = cleanHeader({ parts: [value.substring(5)], font: font }, plugin);
     if (h) { r.header = h; } else { delete r.header; }
@@ -1411,7 +1506,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (r.alarm && (alarmKind(r) === '' || alarmKind(r) !== alarmKind(row))) { delete r.alarm; }   // not alarmable any more / another kind
     return r;
   }
-  if (key === 'header' || key === 'hshape' || key === 'hfont') { applyHeader(r, key, value, cat); return r; }
+  if (key === 'header' || key === 'hshape' || key === 'hfont' || key === 'htext') { applyHeader(r, key, value, cat); return r; }
   if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep' || key === 'aclear' || key === 'asig2' || key === 'aclear2') { applyAlarm(r, key, value); return r; }
   const sel = r.sel;
   if (!sel) { return r; }
@@ -1766,6 +1861,11 @@ export function openWidgetDialog(doc: any, p: any): any {
           html += '</div>';
         }
       }
+      if (rows[i].kind === 'text') {
+        html += '<input type="text" class="wd-htext-val" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="' + esc(rows[i].label) +
+          '" data-row="' + esc(rows[i].key) + '" value="' + esc(rows[i].text) + '"><span class="wd-unit wd-htext-count">' + esc(rows[i].count) + '</span>' +
+          '<div class="wd-hint wd-htext-warn"' + (rows[i].warn === '' ? ' hidden' : '') + '>' + esc(rows[i].warn) + '</div>';
+      }
       if (rows[i].input) {
         html += '<input type="text" class="wd-alarm-val" inputmode="decimal" autocomplete="off" aria-label="Alarm value" value="' +
           esc(rows[i].text) + '">' + (rows[i].unit !== '' ? '<span class="wd-unit">' + esc(rows[i].unit) + '</span>' : '');
@@ -1894,6 +1994,19 @@ export function openWidgetDialog(doc: any, p: any): any {
       updateStatus();
       return;
     }
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) {
+      row = applyDetail(row, 'htext', ev.target.value, cat);   // cut to 16 bytes; not rebuilt while typing: the counter and the warning follow
+      const hr = headerRows(row, cat);
+      for (let i = 0; i < hr.length; i++) {
+        if (hr[i].key !== 'htext') { continue; }
+        const cn = rowsEl.querySelector('.wd-htext-count');
+        const wn = rowsEl.querySelector('.wd-htext-warn');
+        if (cn) { cn.textContent = hr[i].count; }
+        if (wn) { wn.textContent = hr[i].warn; wn.hidden = hr[i].warn === ''; }
+      }
+      updateStatus();
+      return;
+    }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-alarm-val')) {
       alarmText = ev.target.value;
       row = applyAlarmText(row, alarmText);
@@ -1907,6 +2020,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   });
   overlay.addEventListener('change', function(ev: any) {
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) { renderDetail(); }   // shows the clamped number
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) { renderDetail(); }   // shows the cleaned, cut text
   });
   return { close: close, overlay: overlay };
 }

@@ -118,7 +118,7 @@ test('composition: cut to 16 UTF-8 bytes without splitting a character; no trail
 
 test('dialog: ONE Header dropdown (None, Category, Name for a native); the font dropdown stays unless None', () => {
   const { m, d } = open([w(2)]);
-  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name']);
+  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Custom text']);
   assert.deepStrictEqual(d.on('header'), ['None']);
   assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop'], 'no font while None');
   d.tap('header', 'Name');
@@ -149,7 +149,7 @@ test('dialog: a saved multi-part header loads as one part (the most specific)', 
 
 test('dialog: a plugin row offers Category / Name / Instance / Reading and every text reading; the header survives a reading change and drops with a native', () => {
   const { m, d } = open([plug(TEMP)]);
-  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Instance', 'Reading', 'Temperature', 'High', 'Low', 'UV index', 'Instance count'],
+  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Instance', 'Reading', 'Custom text', 'Temperature', 'High', 'Low', 'UV index', 'Instance count'],
     'no icon / image / series readings; Instance count of a multi-instance item');
   d.tap('header', 'Instance');
   d.tap('reading', 'Low');
@@ -210,7 +210,7 @@ test('dialog: header readings carry the live values of the row\'s instance (and 
     readings: { 'u-hki': { temperature: '21.3 °C', high: '25 °C' }, 'u-jkl': { temperature: '18 °C' } } }) };
   const d = m.open(0);
   await new Promise((r) => setTimeout(r, 5));
-  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Instance', 'Reading', 'Temperature: 21.3 °C', 'High: 25 °C', 'Low', 'UV index', 'Instance count: 2']);
+  assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Instance', 'Reading', 'Custom text', 'Temperature: 21.3 °C', 'High: 25 °C', 'Low', 'UV index', 'Instance count: 2']);
 });
 
 test('dialog: a rotating member has no Header rows; the group stores none', () => {
@@ -285,4 +285,141 @@ test('the ready-time auto-push carries WidgetHeaders (and the key is [0] = none,
   assert.strictEqual(bare.sent[0].msg.WidgetHeaders, undefined);
   bare.sent[0].ok();   // no headers: message 2 says so explicitly (the watch keeps its headers when lists come without the key)
   assert.deepStrictEqual(bare.sent[1].msg, { WidgetHeaders: [0] });
+});
+
+/***** custom text headers *****/
+
+const typeText = (m, text) => {
+  const el = m.doc.querySelector('.wd-htext-val');
+  el.value = text;
+  el.dispatchEvent(new m.dom.window.Event('input', { bubbles: true }));
+  return el;
+};
+
+test('cleanHeaderText: newlines / tabs are spaces, control and format characters and emoji go, NFC, trimmed, cut at characters to 16 bytes', () => {
+  assert.strictEqual(dlg.cleanHeaderText('  Hello\nthere\tyou  '), 'Hello there you'.substring(0, 15).replace(/\s+$/, ''));
+  assert.strictEqual(dlg.cleanHeaderText('a\u0000b\u0007c\u200bd\ufe0fe'), 'abcde');
+  assert.strictEqual(dlg.cleanHeaderText('Sun \u{1F600}\u{2600}\u{1F468}\u200d\u{1F469}'), 'Sun \u2600'.replace(/\s+$/, ''), 'astral characters stripped, BMP symbols kept');
+  assert.strictEqual(dlg.cleanHeaderText('Sun \u{1F600}'), 'Sun');
+  assert.strictEqual(dlg.cleanHeaderText('Cafe\u0301'), 'Caf\u00e9', 'NFC: e + combining acute is one 2-byte character');
+  assert.strictEqual(dlg.cleanHeaderText('abcdefghijklmnop'), 'abcdefghijklmnop');
+  assert.strictEqual(dlg.cleanHeaderText('abcdefghijklmnopq'), 'abcdefghijklmnop', '16 bytes');
+  assert.strictEqual(dlg.cleanHeaderText('abcdefghijklmn\u00e4\u00e4'), 'abcdefghijklmn\u00e4', '14 + 2 + 2 = 18: the second 2-byte character is cut whole');
+  assert.strictEqual(dlg.cleanHeaderText('abcdefghijklm\u20ac\u20ac'), 'abcdefghijklm\u20ac', 'a 3-byte character does not fit the last 2 bytes');
+  assert.strictEqual(dlg.cleanHeaderText('abcdefg hijklmnop'), 'abcdefg hijklmno'.replace(/\s+$/, ''));
+  assert.strictEqual(dlg.cleanHeaderText('abcdefghijklmno qrs'), 'abcdefghijklmno', 'a space left by the cut goes');
+  assert.strictEqual(dlg.cleanHeaderText('Hi '), 'Hi');
+  assert.strictEqual(dlg.cleanHeaderText('Hi ', true), 'Hi ', 'while typing the ends stay');
+  assert.strictEqual(dlg.cleanHeaderText(' a', true), ' a');
+  assert.strictEqual(dlg.cleanHeaderText('Hello', false), 'Hello', 'case untouched');
+  assert.strictEqual(dlg.cleanHeaderText(null), '');
+  assert.strictEqual(dlg.headerTextBytes('Jyv\u00e4'), 5);
+  assert.strictEqual(dlg.headerTextBytes(''), 0);
+});
+
+test('unsupportedGlyphs: outside ASCII / Latin-1 / Latin Extended-A, and per font the ASCII the font lacks', () => {
+  assert.deepStrictEqual(dlg.unsupportedGlyphs('Hello, World 9!', 0), []);
+  assert.deepStrictEqual(dlg.unsupportedGlyphs('J\u00e4rvi \u00d6\u00e5 \u0142\u0151 \u00b0C', 5), [], 'Latin-1 and Latin Extended-A are fine');
+  assert.deepStrictEqual(dlg.unsupportedGlyphs('\u0416\u0416 \u20ac \u2600 \u0416', 0), ['\u0416', '\u20ac', '\u2600'], 'each once, in order');
+  assert.deepStrictEqual(dlg.unsupportedGlyphs('\u0180', 0), ['\u0180'], 'U+0180 is past Latin Extended-A');
+  assert.deepStrictEqual(dlg.unsupportedGlyphs('Mm 50% @ W', 15), ['M', 'm', '%', '@', 'W']);
+  assert.deepStrictEqual(dlg.unsupportedGlyphs('Mm 50% @ W', 14), []);
+  assert.deepStrictEqual(dlg.unsupportedGlyphs('wm', 16), ['w', 'm']);
+  assert.deepStrictEqual(dlg.unsupportedGlyphs('', 3), []);
+});
+
+test('HEADER_FONT_MISSING equals the ASCII the C font table lacks (of the measured characters)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src/c/widget_font_metrics.h'), 'utf8');
+  const MEASURED = Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789%.,:-/+@()'*#!?=&;_<>");
+  const re = /\/\* *(\d+) [^*]*\*\/ *\{[^"]*"((?:[^"\\]|\\.)*)"/g;
+  let mm, n = 0;
+  while ((mm = re.exec(src))) {
+    const have = mm[2].replace(/\\(\d{3})/g, '');   // octal escapes (the degree sign) are non-ASCII
+    const missing = MEASURED.filter((c) => have.indexOf(c) === -1).join('');
+    assert.strictEqual((dlg.HEADER_FONT_MISSING[mm[1]] || '').split('').sort().join(''), missing.split('').sort().join(''), 'font ' + mm[1]);
+    n++;
+  }
+  assert.strictEqual(n, 17);
+});
+
+test('cleanHeader: the text form {text, font} for native and plugin rows; empty text is kept (typing), a parts header with its composed text is not a text header', () => {
+  assert.deepStrictEqual(dlg.cleanHeader({ text: ' Hi\nyou ', font: 3 }, false), { text: 'Hi you', font: 3 });
+  assert.deepStrictEqual(dlg.cleanHeader({ text: 'Hi', font: 99 }, true), { text: 'Hi', font: 0 });
+  assert.deepStrictEqual(dlg.cleanHeader({ text: '', font: 1 }, true), { text: '', font: 1 });
+  assert.deepStrictEqual(dlg.cleanHeader({ parts: ['name'], text: 'Name', font: 2 }, true), { parts: ['name'], font: 2 });
+  assert.deepStrictEqual(dlg.cleanHeader({ text: 5, font: 1 }, true), null);
+  assert.strictEqual(dlg.headerSummary({ id: 2, header: { text: '', font: 0 } }), '');
+  assert.strictEqual(dlg.headerSummary({ id: 2, header: { text: 'x', font: 0 } }), 'H');
+});
+
+test('dialog: Custom text shows a text row with a live byte counter and a glyph warning; stored as {text, font}', () => {
+  const { m, d } = open([w(2)]);
+  d.tap('header', 'Custom text');
+  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'htext', 'hfont', 'aop']);
+  assert.deepStrictEqual(d.on('header'), ['Custom text']);
+  assert.strictEqual(m.doc.querySelector('.wd-htext-count').textContent, '0/16');
+  typeText(m, 'J\u00e4rvi');
+  assert.strictEqual(m.doc.querySelector('.wd-htext-count').textContent, '6/16', 'bytes, not characters');
+  assert.ok(m.doc.querySelector('.wd-htext-warn').hidden);
+  typeText(m, 'Hi \u0416 \u{1F600}');
+  assert.strictEqual(m.doc.querySelector('.wd-htext-count').textContent, '6/16');   // emoji stripped: 'Hi ' + 2-byte + a space
+  assert.match(m.doc.querySelector('.wd-htext-warn').textContent, /\u0416/);
+  assert.ok(!m.doc.querySelector('.wd-htext-warn').hidden);
+  typeText(m, 'abcdefghijklmnopqrstuvw');
+  assert.strictEqual(m.doc.querySelector('.wd-htext-count').textContent, '16/16');
+  typeText(m, 'Hi ');
+  d.tap('hfont', 'M Leco');
+  assert.strictEqual(m.doc.querySelector('.wd-htext-val').value, 'Hi', 'a re-render shows the trimmed text');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].header, { text: 'Hi', font: 6 });
+  assert.strictEqual(m.root.querySelector('.wl-hdr').textContent, 'H');
+});
+
+test('dialog: the font changes the warning (Leco 4x lacks M W m w % @); the custom text survives a widget change, also into a plugin row', () => {
+  const { m, d } = open([w(2, { text: 'Mom 50%', font: 0 })]);
+  assert.deepStrictEqual(d.on('header'), ['Custom text']);
+  assert.ok(m.doc.querySelector('.wd-htext-warn').hidden);
+  d.tap('hfont', '5XL Leco');
+  assert.ok(!m.doc.querySelector('.wd-htext-warn').hidden);
+  d.pick('EMPTY');
+  assert.strictEqual(d.rowKeys().indexOf('header'), -1);
+});
+
+test('dialog: a custom text is kept when the widget is changed (native to native, native to plugin)', () => {
+  const { m, d } = open([w(2, { text: 'My text', font: 1 })]);
+  d.pick('MISC bluetooth');
+  assert.deepStrictEqual(d.on('header'), ['Custom text']);
+  assert.strictEqual(m.doc.querySelector('.wd-htext-val').value, 'My text');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].header, { text: 'My text', font: 1 });
+  const p = mount([plug(TEMP, { text: 'Out', font: 2 })], { catalogue: SAMPLE_CATALOGUE });
+  const pd = p.open(0);
+  assert.deepStrictEqual(pd.on('header'), ['Custom text']);
+  pd.pick('MISC bluetooth');
+  assert.deepStrictEqual(pd.on('header'), ['Custom text']);
+});
+
+test('payload: custom text bytes (UTF-8, multibyte, cut at 16), native and plugin; empty text sends nothing; never live', () => {
+  const lists = [[], [w(2, { text: 'J\u00e4rvi', font: 1 }), plug(TEMP, { text: 'Kes\u00e4 \u20ac', font: 2 }), w(10, { text: '', font: 0 }),
+    w(21, { text: 'abcdefghijklmn\u00e4\u00e4', font: 3 })], []];
+  const alloc = allocatePluginSlots(lists, []);
+  assert.deepStrictEqual(alloc.lists[1][1].header, { text: 'Kes\u00e4 \u20ac', font: 2 }, 'no dyn: not live');
+  assert.deepStrictEqual(widgetHeadersToPayload(alloc.lists), [].concat(SLOT_HDR(1, 0, 1, 'J\u00e4rvi'), SLOT_HDR(1, 1, 2, 'Kes\u00e4 \u20ac'), SLOT_HDR(1, 3, 3, 'abcdefghijklmn\u00e4')));
+  const recs = require('../src/pkjs/widget_list_payload').widgetHeaderRecords(alloc.lists);
+  const specs = require('../src/pkjs/header_live').specsFromRecords(recs, alloc.selections);
+  assert.strictEqual(specs.length, 3);
+  assert.ok(specs.every((sp) => sp.d === undefined && sp.r === undefined));
+});
+
+test('applyWidgetLists: a custom text reaches WidgetHeaders as UTF-8', () => {
+  const r = applyWidgetLists({ WidgetList: [w(10, { text: ' Askeleet \u00e4 ', font: 2 })] }, memStore());
+  assert.deepStrictEqual(r.dict.WidgetHeaders, SLOT_HDR(1, 0, 2, 'Askeleet \u00e4'));
+});
+
+test('face_layout: a custom header with accented / fallback-font characters sizes like the watch (only g j p q y , ; ( ) descend, as wl_text_has_descender)', () => {
+  const fl = require('../src/pkjs/face_layout');
+  const m = fl.flMetrics(0);
+  assert.strictEqual(fl.flHeaderHeight(0, 'Järvi Öå €'), m.base - m.capTop, 'no descender: to the baseline');
+  assert.strictEqual(fl.flHeaderHeight(0, 'Järvi pää'), m.descBottom - m.capTop, 'a latin p descends');
+  assert.strictEqual(fl.flHeaderHeight(0, ''), 0);
 });

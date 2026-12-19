@@ -19,11 +19,15 @@
 //   first n rotation
 //     n lines: active
 //   delim idx font
+//   gscale value min max span
+//   gwidth kind horizontal inkH column stored   (default and resolved width, bar height, graph height)
+//   gauge len thick vertical battery fillPx
 #include <stdio.h>
 #include <string.h>
 #include "widget_layout_calc.h"
 #include "alarm_place.h"
 #include "group_layout_calc.h"
+#include "widget_graphic_calc.h"
 
 #define MAXN 16
 
@@ -182,6 +186,33 @@ static void cmd_delim(void) {
   printf("\"}\n");
 }
 
+static void cmd_gscale(void) {
+  int v, mn, mx, span;
+  if (scanf("%d %d %d %d", &v, &mn, &mx, &span) != 4) { return; }
+  printf("{\"cmd\":\"gscale\",\"px\":%d}\n", gfx_scale_px(v, mn, mx, span));
+}
+
+static void cmd_gwidth(void) {
+  int kind, horiz, ink, col, stored;
+  if (scanf("%d %d %d %d %d", &kind, &horiz, &ink, &col, &stored) != 5) { return; }
+  printf("{\"cmd\":\"gwidth\",\"def\":%d,\"res\":%d,\"barH\":%d,\"graphH\":%d}\n", gfx_default_width(kind, horiz != 0, ink, col),
+         gfx_resolve_width(kind, stored, horiz != 0, ink, col), gfx_bar_height(ink), gfx_graph_height(ink));
+}
+
+static void print_rect(const char *name, GfxRect r) {
+  printf("\"%s\":{\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", name, r.x, r.y, r.w, r.h);
+}
+
+static void cmd_gauge(void) {
+  int len, thick, vert, batt, fill;
+  if (scanf("%d %d %d %d %d", &len, &thick, &vert, &batt, &fill) != 5) { return; }
+  GaugeGeo g = gauge_geo(len, thick, vert != 0, batt != 0);
+  printf("{\"cmd\":\"gauge\",\"w\":%d,\"h\":%d,\"border\":%d,\"inset\":%d,", g.w, g.h, g.border, g.inset);
+  print_rect("body", g.body); printf(","); print_rect("nub", g.nub); printf(","); print_rect("fill", g.fill); printf(",");
+  print_rect("fillRect", gauge_fill_rect(&g, fill));
+  printf("}\n");
+}
+
 int main(void) {
   char cmd[16];
   while (scanf("%15s", cmd) == 1) {
@@ -195,6 +226,9 @@ int main(void) {
     else if (!strcmp(cmd, "hstack")) { cmd_hstack(); }
     else if (!strcmp(cmd, "first")) { cmd_first(); }
     else if (!strcmp(cmd, "delim")) { cmd_delim(); }
+    else if (!strcmp(cmd, "gscale")) { cmd_gscale(); }
+    else if (!strcmp(cmd, "gwidth")) { cmd_gwidth(); }
+    else if (!strcmp(cmd, "gauge")) { cmd_gauge(); }
   }
   return 0;
 }

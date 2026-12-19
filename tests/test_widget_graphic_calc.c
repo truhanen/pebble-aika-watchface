@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
+// gcc -std=c11 -Wall -I src/c -o /tmp/t tests/test_widget_graphic_calc.c src/c/widget_graphic_calc.c src/c/widget_layout_calc.c
+#include <assert.h>
+#include <stdio.h>
+#include "widget_graphic_calc.h"
+#include "widget_layout_calc.h"
+
+// The battery geometry as widgets.c battery_geo() computed it before the gauge refactor (the reference).
+typedef struct { int w, h, nub_w, nub_h, body_h, border, gap; } BatteryGeo;
+static BatteryGeo battery_geo(int h) {
+  BatteryGeo b;
+  b.h = h;
+  b.w = wl_native_icon_w(14, h);
+  b.nub_w = wl_native_icon_w(6, h);
+  if ((b.w - b.nub_w) & 1) { b.nub_w++; }
+  b.nub_h = wl_native_icon_w(3, h) < 2 ? 2 : wl_native_icon_w(3, h);
+  b.body_h = h - b.nub_h;
+  b.border = (h + 6) / 12;
+  b.gap = b.border;
+  return b;
+}
+
+int main(void) {
+  // scale: ends, middle, rounding, clamping
+  assert(gfx_scale_px(0, 0, 100000, 20) == 0);
+  assert(gfx_scale_px(100000, 0, 100000, 20) == 20);
+  assert(gfx_scale_px(50000, 0, 100000, 20) == 10);
+  assert(gfx_scale_px(24000, 0, 100000, 20) == 5);      // 4.8 -> 5
+  assert(gfx_scale_px(22000, 0, 100000, 20) == 4);      // 4.4 -> 4
+  assert(gfx_scale_px(-5000, 0, 100000, 20) == 0);
+  assert(gfx_scale_px(250000, 0, 100000, 20) == 20);
+  assert(gfx_scale_px(110000, 40000, 180000, 30) == 15);   // heart rate 110 on 40..180
+  // reversed: min is the empty end
+  assert(gfx_scale_px(100000, 100000, 0, 20) == 0);
+  assert(gfx_scale_px(0, 100000, 0, 20) == 20);
+  assert(gfx_scale_px(75000, 100000, 0, 20) == 5);
+  assert(gfx_scale_px(150000, 100000, 0, 20) == 0 && gfx_scale_px(-1, 100000, 0, 20) == 20);
+  // min == max, no span
+  assert(gfx_scale_px(5, 7, 7, 20) == 0 && gfx_scale_px(7, 7, 7, 20) == 0);
+  assert(gfx_scale_px(50, 0, 100, 0) == 0 && gfx_scale_px(50, 0, 100, -3) == 0);
+  // int64: the full int32 range does not overflow
+  assert(gfx_scale_px(0, INT32_MIN, INT32_MAX, 100) == 50);
+  assert(gfx_scale_px(INT32_MAX, INT32_MIN, INT32_MAX, 144) == 144);
+  assert(gfx_scale_px(INT32_MIN, INT32_MAX, INT32_MIN, 144) == 144 && gfx_scale_px(INT32_MAX, INT32_MAX, INT32_MIN, 144) == 0);
+  assert(gfx_scale_px(INT32_MIN, INT32_MIN, INT32_MAX, 144) == 0);
+  // negative ranges
+  assert(gfx_scale_px(-10000, -20000, 0, 10) == 5);
+
+  // widths
+  assert(gfx_default_width(GFXC_BAR, false, 23, 1) == 14);                  // the battery icon's width
+  assert(gfx_default_width(GFXC_BAR, true, 23, 1) == 69);                   // 3 x ink height
+  assert(gfx_default_width(GFXC_BAR, true, 60, 0) == 144);                  // clamped
+  assert(gfx_default_width(GFXC_BAR, true, 1, 0) == 4);
+  assert(gfx_default_width(GFXC_GRAPH, false, 23, 0) == 72);
+  assert(gfx_default_width(GFXC_GRAPH, true, 23, 1) == 48 && gfx_default_width(GFXC_GRAPH, false, 23, 2) == 48);
+  assert(gfx_default_width(0, false, 23, 0) == 0 && gfx_default_width(3, false, 23, 0) == 0);
+  assert(gfx_resolve_width(GFXC_BAR, 0, false, 23, 1) == 14);
+  assert(gfx_resolve_width(GFXC_BAR, 1, false, 23, 1) == 4 && gfx_resolve_width(GFXC_BAR, 255, false, 23, 1) == 144);
+  assert(gfx_resolve_width(GFXC_GRAPH, 5, false, 23, 1) == 16 && gfx_resolve_width(GFXC_GRAPH, 200, false, 23, 1) == 120);
+  assert(gfx_resolve_width(GFXC_GRAPH, 60, false, 23, 1) == 60 && gfx_resolve_width(GFXC_GRAPH, -1, false, 23, 0) == 72);
+  assert(gfx_resolve_width(0, 60, false, 23, 0) == 0);
+  assert(gfx_bar_height(23) == 23 && gfx_bar_height(5) == 12 && gfx_bar_height(80) == 46);
+  assert(gfx_graph_height(23) == 28 && gfx_graph_height(0) == 5);
+
+  // the vertical battery-style gauge IS the battery icon at every native height
+  for (int h = WL_NATIVE_ICON_MIN_H; h <= WL_NATIVE_ICON_MAX_H; h++) {
+    BatteryGeo b = battery_geo(h);
+    GaugeGeo g = gauge_geo(h, b.w, true, true);
+    assert(g.w == b.w && g.h == h);
+    assert(g.nub.x == (b.w - b.nub_w) / 2 && g.nub.y == 0 && g.nub.w == b.nub_w && g.nub.h == b.nub_h);
+    assert(g.body.x == 0 && g.body.y == b.nub_h && g.body.w == b.w && g.body.h == b.body_h);
+    assert(g.border == b.border && g.inset == b.border + b.gap);
+    assert(g.fill.x == b.border + b.gap && g.fill.y == b.nub_h + b.border + b.gap);
+    assert(g.fill.w == b.w - 2 * (b.border + b.gap) && g.fill.h == b.body_h - 2 * (b.border + b.gap));
+  }
+  // the plain gauge is the sleep bar: 1 px outline, fill inset 1, growing up from the bottom
+  for (int h = 12; h <= 46; h++) {
+    int w = wl_native_icon_w(12, h);
+    GaugeGeo g = gauge_geo(h, w, true, false);
+    assert(g.nub.w == 0 && g.nub.h == 0 && g.body.w == w && g.body.h == h && g.border == 1);
+    for (int fill = 0; fill <= h - 2; fill += 3) {
+      GfxRect r = gauge_fill_rect(&g, fill);
+      assert(r.x == 1 && r.w == w - 2 && r.h == fill && r.y == h - 1 - fill);
+    }
+    GfxRect over = gauge_fill_rect(&g, 999);
+    assert(over.h == h - 2 && over.y == 1);
+  }
+  // horizontal: the nub at the right end, the fill grows right from the left
+  {
+    GaugeGeo g = gauge_geo(69, 23, false, true);
+    assert(g.w == 69 && g.h == 23);
+    assert(g.nub.x + g.nub.w == 69 && g.nub.w > 0 && g.nub.y >= 0 && g.nub.y + g.nub.h <= 23);
+    assert(g.body.x == 0 && g.body.w == 69 - g.nub.w && g.body.h == 23);
+    GfxRect r = gauge_fill_rect(&g, 10);
+    assert(r.x == g.fill.x && r.y == g.fill.y && r.w == 10 && r.h == g.fill.h);
+    GaugeGeo p = gauge_geo(69, 14, false, false);
+    assert(p.body.w == 69 && p.fill.x == 1 && p.fill.w == 67 && p.fill.h == 12);
+    GfxRect pr = gauge_fill_rect(&p, 30);
+    assert(pr.x == 1 && pr.w == 30 && pr.y == 1 && pr.h == 12);
+  }
+  // degenerate boxes never go negative
+  {
+    GaugeGeo g = gauge_geo(3, 3, true, true);
+    assert(g.fill.w >= 0 && g.fill.h >= 0);
+    GaugeGeo p = gauge_geo(1, 1, true, false);
+    assert(p.fill.w == 0 && p.fill.h == 0 && gauge_fill_rect(&p, 5).h == 0);
+  }
+  printf("test_widget_graphic_calc: all passed\n");
+  return 0;
+}

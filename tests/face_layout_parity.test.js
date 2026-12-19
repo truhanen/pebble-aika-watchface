@@ -20,7 +20,7 @@ function runC(input) {
   try {
     const exe = path.join(dir, 'parity');
     const b = spawnSync('gcc', ['-std=c11', '-Wall', '-I', 'src/c', '-o', exe, 'tests/parity_widget_layout.c',
-      'src/c/widget_layout_calc.c', 'src/c/alarm_place.c', 'src/c/alarm_calc.c', 'src/c/group_layout_calc.c'], { cwd: ROOT, encoding: 'utf8' });
+      'src/c/widget_layout_calc.c', 'src/c/alarm_place.c', 'src/c/alarm_calc.c', 'src/c/group_layout_calc.c', 'src/c/widget_graphic_calc.c'], { cwd: ROOT, encoding: 'utf8' });
     assert.strictEqual(b.status, 0, b.stderr);
     const r = spawnSync(exe, [], { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     assert.strictEqual(r.status, 0, r.stderr);
@@ -266,4 +266,35 @@ test('group delimiters: the ASCII presets as they are, the three non-ASCII ones 
   assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => fl.flDelimText(i, 5)), ['/', ' ', '-', '|', '.', ':', ',', '...']);
   assert.strictEqual(fl.flDelimText(-3, 0), '/');
   assert.strictEqual(fl.flDelimText(99, 0), '/');
+});
+
+test('bar / graph scale, default widths and gauge geometry match the C code', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  const rect = (r) => ({ x: r.x, y: r.y, w: r.w, h: r.h });
+  // scale: hand-picked + seeded random int32 milli values (reversed and equal ranges included)
+  const I32 = 2147483647;
+  const vals = [0, 1, -1, 50000, 100000, -100000, I32, -I32 - 1, 24000, 22000, 99999];
+  const scales = [];
+  for (const v of vals) { for (const mn of [0, 40000, 100000, -20000, -I32 - 1, 7]) { for (const mx of [100000, 180000, 0, -20000, I32, 7]) { for (const sp of [0, 1, 14, 20, 144]) { scales.push([v, mn, mx, sp]); } } } }
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+  for (let i = 0; i < 400; i++) { scales.push([(rnd() * 2 - I32) | 0, (rnd() * 2 - I32) | 0, (rnd() * 2 - I32) | 0, rnd() % 150]); }
+  const widths = [];
+  for (const kind of [0, 1, 2, 3]) { for (const hz of [0, 1]) { for (const ink of [0, 5, 12, 23, 34, 46, 80]) { for (const col of [0, 1, 2]) { for (const st of [-1, 0, 1, 3, 40, 200]) { widths.push([kind, hz, ink, col, st]); } } } } }
+  const gauges = [];
+  for (const len of [3, 12, 23, 30, 46, 69, 144]) { for (const th of [1, 3, 8, 14, 23, 28, 60]) { for (const v of [0, 1]) { for (const b of [0, 1]) { for (const f of [0, 5, 500]) { gauges.push([len, th, v, b, f]); } } } } }
+  for (let h = 12; h <= 46; h++) { gauges.push([h, fl.flNativeIconW(14, h), 1, 1, h]); gauges.push([h, fl.flNativeIconW(12, h), 1, 0, h]); }
+  const input = scales.map((c) => 'gscale ' + c.join(' ') + '\n').join('') + widths.map((c) => 'gwidth ' + c.join(' ') + '\n').join('')
+    + gauges.map((c) => 'gauge ' + c.join(' ') + '\n').join('');
+  const out = runC(input);
+  assert.strictEqual(out.length, scales.length + widths.length + gauges.length);
+  scales.forEach((c, i) => { assert.deepStrictEqual(out[i], { cmd: 'gscale', px: fl.flGfxScalePx(c[0], c[1], c[2], c[3]) }, c.join(' ')); });
+  widths.forEach((c, i) => {
+    assert.deepStrictEqual(out[scales.length + i], { cmd: 'gwidth', def: fl.flGfxDefaultWidth(c[0], !!c[1], c[2], c[3]),
+      res: fl.flGfxResolveWidth(c[0], c[4], !!c[1], c[2], c[3]), barH: fl.flGfxBarHeight(c[2]), graphH: fl.flGfxGraphHeight(c[2]) }, c.join(' '));
+  });
+  gauges.forEach((c, i) => {
+    const g = fl.flGaugeGeo(c[0], c[1], !!c[2], !!c[3]);
+    assert.deepStrictEqual(out[scales.length + widths.length + i], { cmd: 'gauge', w: g.w, h: g.h, border: g.border, inset: g.inset,
+      body: rect(g.body), nub: rect(g.nub), fill: rect(g.fill), fillRect: rect(fl.flGaugeFillRect(g, c[4])) }, c.join(' '));
+  });
 });

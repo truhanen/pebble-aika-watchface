@@ -508,6 +508,99 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (FL_DELIM_UTF8[idx].charCodeAt(0) < 0x80) { return FL_DELIM_UTF8[idx]; }
     return FL_DELIM_ASCII[idx];   // font: no measured font has the glyph (see above)
   }
+  // ---- bars and line graphs (src/c/widget_graphic_calc.c)
+
+  const FL_GFX_BAR_W_MIN = 4;
+  const FL_GFX_BAR_W_MAX = 144;
+  const FL_GFX_GRAPH_W_MIN = 16;
+  const FL_GFX_GRAPH_W_MAX = 120;
+  const FL_GFX_GRAPH_W_EDGE = 48;
+  const FL_GFX_GRAPH_W_CENTRE = 72;
+  const FL_GFX_GRAPH_EXTRA_H = 5;
+  const FL_GFX_BAR_LENGTH_FACTOR = 3;
+  const FL_GFX_BAR = 1;
+  const FL_GFX_GRAPH = 2;
+
+  function flClamp(v: number, lo: number, hi: number): number {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  // gfx_scale_px: the filled pixels of a bar span px long (milli-units; reversed range = the same fraction; min == max = 0).
+  function flGfxScalePx(value: number, min: number, max: number, span: number): number {
+    if (span <= 0 || min === max) { return 0; }
+    let num = value - min;
+    let den = max - min;
+    if (den < 0) { num = -num; den = -den; }
+    if (num <= 0) { return 0; }
+    if (num >= den) { return span; }
+    return Math.floor((num * span + Math.floor(den / 2)) / den);
+  }
+
+  function flGfxBarHeight(inkH: number): number {
+    return flNativeIconH(inkH);
+  }
+
+  // gfx_default_width: column 0 = centre, 1 / 2 = left / right edge.
+  function flGfxDefaultWidth(kind: number, horizontal: boolean, inkH: number, column: number): number {
+    if (kind === FL_GFX_BAR) {
+      const w = horizontal ? FL_GFX_BAR_LENGTH_FACTOR * inkH : flNativeIconW(14, flNativeIconH(inkH));
+      return flClamp(w, FL_GFX_BAR_W_MIN, FL_GFX_BAR_W_MAX);
+    }
+    if (kind === FL_GFX_GRAPH) { return column === 0 ? FL_GFX_GRAPH_W_CENTRE : FL_GFX_GRAPH_W_EDGE; }
+    return 0;
+  }
+
+  function flGfxResolveWidth(kind: number, stored: number, horizontal: boolean, inkH: number, column: number): number {
+    if (kind !== FL_GFX_BAR && kind !== FL_GFX_GRAPH) { return 0; }
+    if (stored <= 0) { return flGfxDefaultWidth(kind, horizontal, inkH, column); }
+    return kind === FL_GFX_BAR ? flClamp(stored, FL_GFX_BAR_W_MIN, FL_GFX_BAR_W_MAX) : flClamp(stored, FL_GFX_GRAPH_W_MIN, FL_GFX_GRAPH_W_MAX);
+  }
+
+  function flGfxGraphHeight(digitH: number): number {
+    return (digitH < 0 ? 0 : digitH) + FL_GFX_GRAPH_EXTRA_H;
+  }
+
+  interface FlRect { x: number; y: number; w: number; h: number; }
+  interface FlGaugeGeo { w: number; h: number; body: FlRect; nub: FlRect; border: number; inset: number; fill: FlRect; vertical: boolean; }
+
+  // gauge_geo: a bar (battery style = nub + rounded body + gap, plain = 1 px outline) of len px along the fill axis and thick across.
+  function flGaugeGeo(len: number, thick: number, vertical: boolean, batteryStyle: boolean): FlGaugeGeo {
+    const w = vertical ? thick : len;
+    const h = vertical ? len : thick;
+    let nub: FlRect = { x: 0, y: 0, w: 0, h: 0 };
+    let body: FlRect = { x: 0, y: 0, w: w, h: h };
+    let border = 1;
+    let inset = 1;
+    if (batteryStyle) {
+      const ref = vertical ? len : flDiv(thick * FL_ICON_H + 7, 14);
+      let nubCross = flNativeIconW(6, ref);
+      let nubLen = flNativeIconW(3, ref) < 2 ? 2 : flNativeIconW(3, ref);
+      if ((thick - nubCross) & 1) { nubCross++; }
+      if (nubCross > thick) { nubCross = thick; }
+      if (nubLen > flDiv(len, 2)) { nubLen = flDiv(len, 2); }
+      border = flDiv(ref + 6, 12);
+      if (border < 1) { border = 1; }
+      inset = 2 * border;
+      if (vertical) {
+        nub = { x: flDiv(thick - nubCross, 2), y: 0, w: nubCross, h: nubLen };
+        body = { x: 0, y: nubLen, w: thick, h: len - nubLen };
+      } else {
+        nub = { x: len - nubLen, y: flDiv(thick - nubCross, 2), w: nubLen, h: nubCross };
+        body = { x: 0, y: 0, w: len - nubLen, h: thick };
+      }
+    }
+    const iw = body.w - 2 * inset, ih = body.h - 2 * inset;
+    return { w: w, h: h, body: body, nub: nub, border: border, inset: inset, vertical: vertical,
+      fill: { x: body.x + inset, y: body.y + inset, w: iw < 0 ? 0 : iw, h: ih < 0 ? 0 : ih } };
+  }
+
+  function flGaugeFillRect(g: FlGaugeGeo, fillPx: number): FlRect {
+    const f = g.fill;
+    const span = g.vertical ? f.h : f.w;
+    const px = flClamp(fillPx, 0, span);
+    return g.vertical ? { x: f.x, y: f.y + f.h - px, w: f.w, h: px } : { x: f.x, y: f.y, w: px, h: f.h };
+  }
+
   // END face_layout
 
   // BEGIN face_values

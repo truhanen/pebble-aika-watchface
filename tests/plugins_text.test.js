@@ -191,7 +191,7 @@ test('dialog (DOM): the Shape chips switch a property between numeric and text; 
   const d = m.open(0);
   d.pick('WEATHER W: loc');
   assert.deepStrictEqual(d.on('reading'), ['Temp']);
-  assert.deepStrictEqual(d.chips('shape'), ['Numeric', 'Short text', 'Long text']);
+  assert.deepStrictEqual(d.chips('shape'), ['Numeric', 'Short text', 'Long text', 'Bar']);
   assert.deepStrictEqual(d.on('shape'), ['Numeric']);
   d.tap('shape', 'Long text');
   assert.deepStrictEqual(d.on('shape'), ['Long text']);

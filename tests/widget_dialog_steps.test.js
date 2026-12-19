@@ -98,7 +98,7 @@ test('sections: What, Look, Header, Alarm in order; More last and collapsed; Ref
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'More ▸']);
   assert.strictEqual(d.moreOpen(), false);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'font', 'ident', 'icon', 'dp', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'font', 'ident', 'icon', 'dp', 'header', 'aop']);
   d.toggleMore();
   assert.strictEqual(d.moreOpen(), true);
   assert.deepStrictEqual(d.groups().slice(-1), ['More ▾']);
@@ -133,17 +133,17 @@ test('rows that do not apply are hidden, not disabled: no Show as / Beside value
   assert.strictEqual(e.d.overlay.querySelectorAll('.wd-detail .wd-chip[disabled]').length, 0);
 });
 
-test('Show as: a native with an icon offers Value / Icon only; Icon only hides Beside value; Value restores it', () => {
+test('Show as: a native with an icon offers Number / Icon only / Bar; Icon only hides Beside value; Number restores it', () => {
   const { m, d } = open([w(10)]);
-  assert.deepStrictEqual(d.chips('shape'), ['Value', 'Icon only']);
-  assert.deepStrictEqual(d.on('shape'), ['Value']);
+  assert.deepStrictEqual(d.chips('shape'), ['Number', 'Icon only', 'Bar']);
+  assert.deepStrictEqual(d.on('shape'), ['Number']);
   d.tap('shape', 'Icon only');
   assert.deepStrictEqual(d.on('shape'), ['Icon only']);
   assert.strictEqual(d.rowKeys().indexOf('ident'), -1);
   d.done().click();
   assert.strictEqual(m.value()[0].ident, 'iconly');
   const d2 = m.open(0);
-  d2.tap('shape', 'Value');
+  d2.tap('shape', 'Number');
   assert.deepStrictEqual(d2.on('ident'), ['Icon']);
   d2.done().click();
   assert.strictEqual(m.value()[0].ident, 'icon');
@@ -154,7 +154,7 @@ test('Show as: the value forms of a property (Numeric / Short text / ...) replac
   cat.c[0].p[0].i[0].s.push(['note', 'nxt']);
   const { m, d } = open([plug(Object.assign({}, TEMP, { property: 'note' }))], { catalogue: cat });
   assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="shape"] .wd-dlbl').textContent, 'Show as');
-  assert.deepStrictEqual(d.chips('shape'), ['Numeric', 'Short text', 'Time']);
+  assert.deepStrictEqual(d.chips('shape'), ['Numeric', 'Short text', 'Time', 'Bar']);
   d.tap('shape', 'Short text');
   d.done().click();
   assert.strictEqual(m.value()[0].sel.shape, 'x');

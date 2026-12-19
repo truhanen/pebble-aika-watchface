@@ -944,6 +944,7 @@ function copyRow(row: any): any {
   if (row.id === 'p') { out.sel = JSON.parse(JSON.stringify(row.sel)); }
   if (row.alarm) { out.alarm = JSON.parse(JSON.stringify(row.alarm)); }
   if (row.header) { out.header = JSON.parse(JSON.stringify(row.header)); }
+  if (row.gfx) { out.gfx = JSON.parse(JSON.stringify(row.gfx)); }
   if (row.id === ROTATING) { out.group = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate'; }   // the Group entry: the type to make
   return out;
 }
@@ -991,7 +992,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 
 export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'more'];
 export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', more: 'More' };
-export const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'fn', 'window', 'start', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+export const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
   'font', 'ident', 'icon', 'dp', 'header', 'htext', 'hfont', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
   'gwith', 'refresh', 'trim', 'hshape'];
 // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
@@ -1019,8 +1020,9 @@ function chip(value: string, label: string, on: boolean, off?: boolean): any {
   return { value: value, label: label, on: on, off: !!off };
 }
 // Decimals / Drop digits chips of a numeric or series reading (the per-widget number format).
-function fmtRows(sel: any): any[] {
+function fmtRows(sel: any, bar?: boolean): any[] {
   const out: any[] = [];
+  if (bar) { return out; }   // a bar shows no digits
   const shape = normShape(sel.shape);
   if ((shape !== 'n' && shape !== 's') || sel.property === COUNT_PROPERTY) { return out; }
   const f = sel.fmt || {};
@@ -1061,12 +1063,12 @@ export function readingLabel(p: any, values: any): string {
   const v = (values && typeof values === 'object') ? clipReadingValue(values[p.property]) : '';
   return v === '' ? name : name + ': ' + v;
 }
-export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
+export function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boolean): any[] {
   const out: any[] = [];
   if (!row || row.id !== 'p') { return out; }
   const sel = row.sel;
   if (sel.shape === 's' && !sel.plugin) {   // the preset: the refresh and the number format
-    return [refreshRow(sel, findItem(cat, '', sel.category, sel.item))].concat(fmtRows(sel));
+    return [refreshRow(sel, findItem(cat, '', sel.category, sel.item))].concat(fmtRows(sel, !!row.gfx));
   }
   const it = findItem(cat, sel.plugin, sel.category, sel.item);
   if (!it) { return out; }
@@ -1099,7 +1101,7 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
     out.push(chipRow('stackdir', 'Direction', 'what', [chip('r', 'Row', st.dir !== 'c'), chip('c', 'Column', st.dir === 'c')]));
   }
   // Show as: the value forms the chosen property offers (2 or more) and, where the widget has an icon, Icon only
-  const sa = showAsRow(row, props);
+  const sa = showAsRow(row, props, barOk);
   if (sa) { out.push(sa); }
   if (normShape(sel.shape) === 't') {
     const wopts: any[] = [], fopts: any[] = [];
@@ -1153,7 +1155,7 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
     out.push(chipRow('icon', 'Icon', 'look', ic));
   }
   out.push(refreshRow(sel, it));
-  return out.concat(fmtRows(sel));
+  return out.concat(fmtRows(sel, !!row.gfx));
 }
 // Is "Icon only" one of the row's forms (an icon beside the value exists and the modes keep the icon alone)?
 function iconOnlyOffered(row: any): boolean {
@@ -1162,25 +1164,56 @@ function iconOnlyOffered(row: any): boolean {
 // The Show as row (key 'shape'): the value forms of the reading (numeric / short text / long text / On-Off / time; a property with
 // one form shows no choice) and, when the widget has an icon, "Icon only" (a native: Value / Icon only). Hidden when it offers
 // only one chip. Choosing a form keeps the stored sel.shape; Icon only is the ident mode 'iconly'.
-function showAsRow(row: any, props: any[]): any {
+function showAsRow(row: any, props: any[], barOk?: boolean): any {
   const sel = row.sel;
   const io = iconOnlyOffered(row);
-  const iconlyOn = io && resolveIdentOf(row, row.ident) === 'iconly';
+  const bo = !!barOk && gfxCapable(row);   // Bar is offered (a numeric reading outside a Side by side group)
+  const bar = bo && !!row.gfx;
+  const iconlyOn = io && !bar && resolveIdentOf(row, row.ident) === 'iconly';
   const cur = row.id === 'p' ? normShape(sel.shape) : '';
   const chips: any[] = [];
   if (row.id === 'p' && isValueShape(cur)) {
     for (let i = 0; i < props.length; i++) {
       if (props[i].property !== sel.property || !props[i].shapes || props[i].shapes.length < 2) { continue; }
       for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
-        if (props[i].shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { chips.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k] && !iconlyOn)); }
+        if (props[i].shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { chips.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k] && !iconlyOn && !bar)); }
       }
     }
   }
-  if (io) {
-    if (chips.length === 0) { chips.push(chip('v', 'Value', !iconlyOn)); }
-    chips.push(chip('iconly', IDENT_WORD.iconly, iconlyOn));
+  if (io || bo) {
+    if (chips.length === 0) { chips.push(chip('v', bo ? 'Number' : 'Value', !iconlyOn && !bar)); }
+    if (io) { chips.push(chip('iconly', IDENT_WORD.iconly, iconlyOn)); }
+    if (bo) { chips.push(chip('bar', 'Bar', bar)); }
   }
   return chips.length >= 2 ? chipRow('shape', 'Show as', 'what', chips) : null;
+}
+// ---- the bar's own rows (Show as Bar): Range, Orientation, Style, Width
+// The row's reading can be drawn as a bar: an alarmable numeric reading (a native with an alarm value but Bluetooth, a plugin
+// number or statistic; not a fused two-reading row).
+export function gfxCapable(row: any): boolean {
+  if (!row || row.id === 0 || row.id === ROTATING) { return false; }
+  if (row.id === 'p') { return !!row.sel && alarmKind(row) === 'n' && !row.sel.property2 && !row.sel.more; }
+  return row.id !== 38 && ALARM_NATIVE_IDS.indexOf(row.id) !== -1;
+}
+// How the unit of a bar's range reads: the widget's displayed unit ('' for a plugin reading: its own unit).
+function gfxUnitText(row: any): string { return alarmUnit(row); }
+function gfxNumText(v: number): string { return String(Math.round(v * 1000) / 1000); }
+export function gfxRows(row: any): any[] {
+  const g = row && row.gfx;
+  if (!g || g.kind !== 'bar') { return []; }
+  const def = gfxDefaultRange(row.id === 'p' ? 'p' : row.id);
+  const w = typeof g.w === 'number' ? g.w : 0;
+  const range: any = { key: 'grange', label: 'Range', group: 'what', kind: 'chips', chips: [], unit: gfxUnitText(row),
+    fields: [
+      { id: 'min', label: 'Min', text: g.min !== undefined ? gfxNumText(g.min) : '', placeholder: gfxNumText(def[0]) + ' (default)' },
+      { id: 'max', label: 'Max', text: g.max !== undefined ? gfxNumText(g.max) : '', placeholder: gfxNumText(def[1]) + ' (default)' }] };
+  range.nondefault = g.min !== undefined || g.max !== undefined;
+  const width: any = chipRow('gwidth', 'Width', 'what', [chip('auto', 'Auto', w === 0)]);
+  width.number = true; width.unit = 'px'; width.min = GFX_BAR_W_MIN; width.max = GFX_BAR_W_MAX; width.text = w ? String(w) : '';
+  return [range,
+    chipRow('gorient', 'Orientation', 'what', [chip('v', 'Vertical', !g.horiz), chip('h', 'Horizontal', !!g.horiz)]),
+    chipRow('gstyle', 'Style', 'what', [chip('plain', 'Plain', !g.battery), chip('battery', 'Battery', !!g.battery)]),
+    width];
 }
 // The Reading dropdown of a native row whose id belongs to a group entry: one option per member.
 export function nativeReadingRow(row: any, entries: any): any {
@@ -1211,14 +1244,35 @@ export function fontRow(row: any, defaultFont: number): any {
 // only is a choice of the Show as row and hides this one). Hidden when there is just one choice.
 export function identRow(row: any): any {
   const all = identModesOf(row);
+  const bar = !!row.gfx && gfxCapable(row);
   const modes: string[] = [];
-  for (let i = 0; i < all.length; i++) { if (all[i] !== 'iconly') { modes.push(all[i]); } }
+  for (let i = 0; i < all.length; i++) { if (all[i] !== 'iconly' && !(bar && all[i] === 'unit')) { modes.push(all[i]); } }   // a bar has no unit
   if (modes.length < 2) { return null; }
-  const cur = resolveIdentOf(row, row.ident);
-  if (cur === 'iconly') { return null; }
+  let cur = resolveIdentOf(row, row.ident);
+  if (cur === 'iconly' && !bar) { return null; }
+  if (bar && (cur === 'unit' || cur === 'iconly')) { cur = 'none'; }
   const chips: any[] = [];
   for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur)); }
   return chipRow('ident', 'Beside value', 'look', chips);
+}
+// The identifier a row shows beside its bar: 'icon' / 'none' ('' = the row shows no bar). Unit and Icon only fall back to nothing.
+export function gfxBarIdent(row: any): string {
+  if (!row || !row.gfx || row.gfx.kind !== 'bar' || !gfxCapable(row)) { return ''; }
+  const m = resolveIdentOf(row, row.ident);
+  return m === 'iconly' ? '' : (m === 'icon' ? 'icon' : 'none');
+}
+// How many bars a list of slots draws (a row with a bar, a bar in any member of a group but Side by side): the watch holds 16.
+export function countBars(slots: any[]): number {
+  let n = 0;
+  for (let i = 0; i < slots.length; i++) {
+    const sl = slots[i];
+    if (!sl) { continue; }
+    if (Array.isArray(sl.members)) {
+      if (sl.group === 'hstack') { continue; }
+      for (let m = 0; m < sl.members.length; m++) { if (gfxBarIdent(sl.members[m]) !== '') { n++; } }
+    } else if (gfxBarIdent(sl) !== '') { n++; }
+  }
+  return n;
 }
 // ---- headers (one optional line of text above a plain row's value; sent as WidgetHeaders, widget_list_payload.ts)
 
@@ -1442,6 +1496,7 @@ function applyHeader(r: any, key: string, value: string, cat?: any): void {
 
 // ---- bars and line graphs (per row, `gfx`; sent as WidgetGfx, widget_list_payload.ts; src/c/gfx_list.c)
 
+export const GFX_MAX_BARS = 16;   // the watch's table (src/c/gfx_list.h GFX_MAX_RECORDS)
 export const GFX_BAR_W_MIN = 4, GFX_BAR_W_MAX = 144, GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120;   // px (src/c/widget_graphic_calc.c)
 const GFX_MILLI_MAX = 2147483.647;   // int32 milli-units
 // The bar's range when the row stores none, in the widget's displayed unit (as the alarm thresholds): battery % 0..100,
@@ -1737,16 +1792,18 @@ export function memberCopy(src: any, type: string, siblings: any[], cat: any): a
 // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
 // placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
 // hstack's members 1.. : only member 0's header is drawn).
-export interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; }
+export interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; bar?: boolean; }
 export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
   if (row.id === ROTATING) { return groupRows(row); }
-  let out = pluginDetailRows(row, cat, values);
+  const barOk = !!(opts && opts.bar);   // Bar is offered: a plain row or a member of any group but Side by side
+  let out = pluginDetailRows(row, cat, values, barOk);
   const nr = nativeReadingRow(row, entries);
   if (nr) { out.push(nr); }
   if (row.id !== 'p') {   // a native widget with an icon: Value / Icon only
-    const sa = showAsRow(row, []);
+    const sa = showAsRow(row, [], barOk);
     if (sa) { out.push(sa); }
   }
+  if (barOk && gfxCapable(row)) { out = out.concat(gfxRows(row)); }
   const id = identRow(row);
   if (id) { out.push(id); }
   const f = fontRow(row, defaultFont);
@@ -1758,12 +1815,44 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
   if (opts && opts.groupWith) { out.push(groupWithRow(row)); }
   return sortByGroup(out);
 }
+// Another reading: its range is in another unit (back to the default), and it may not be drawable as a bar at all.
+function retuneGfx(r: any): void {
+  if (!r.gfx) { return; }
+  delete r.gfx.min; delete r.gfx.max;
+  if (!gfxCapable(r)) { delete r.gfx; }
+}
+// The bar settings after a change (min / max: blank = the unit default, not a number = unchanged; width: a number clamped to 4..144,
+// 'auto' or 0 = the default).
+function applyGfx(r: any, key: string, value: string): void {
+  const g = r.gfx;
+  if (!g || g.kind !== 'bar') { return; }
+  if (key === 'gorient') { if (value === 'h') { g.horiz = true; } else { delete g.horiz; } }
+  else if (key === 'gstyle') { if (value === 'battery') { g.battery = true; } else { delete g.battery; } }
+  else if (key === 'gwidth') {
+    const n = value === 'auto' ? 0 : parseNumber(value);
+    if (!isNaN(n)) { if (n >= 1) { g.w = Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.round(n))); } else { delete g.w; } }
+  } else {
+    const f = key === 'gmin' ? 'min' : 'max';
+    if (String(value).replace(/^\s+|\s+$/g, '') === '') { delete g[f]; }
+    else { const n = parseAlarmValue(value); if (n !== null) { g[f] = n; } }
+  }
+}
 // The row after tapping a chip of a detail row.
 export function applyDetail(row: any, key: string, value: string, cat: any): any {
   const r = copyRow(row);
   if (key === 'font') { r.font = normFont(value); return r; }
   if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
   if (key === 'ident') { r.ident = value; return r; }
+  if (key === 'shape' && value === 'bar') {   // Show as Bar: the reading becomes a bar (the icon, if any, stays beside it)
+    if (gfxCapable(r)) {
+      if (!r.gfx) { r.gfx = { kind: 'bar' }; }
+      const id = resolveIdentOf(r, r.ident);
+      if (id === 'iconly' || id === 'unit') { r.ident = id === 'unit' ? 'none' : identModesOf(r)[0]; }
+    }
+    return r;
+  }
+  if (key === 'shape') { delete r.gfx; }   // any other form: back to a number (or the icon alone)
+  if (key === 'gmin' || key === 'gmax' || key === 'gorient' || key === 'gstyle' || key === 'gwidth') { applyGfx(r, key, value); return r; }
   if (key === 'shape' && (value === 'iconly' || value === 'v')) {   // Show as: Icon only / back to the value
     if (value === 'iconly') { if (iconOnlyOffered(r)) { r.ident = 'iconly'; } }
     else if (resolveIdentOf(r, r.ident) === 'iconly') { r.ident = identModesOf(r)[0]; }
@@ -1774,6 +1863,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (r.id === 'p' || isNaN(id)) { return r; }
     r.id = id;
     r.ident = resolveIdentOf(r, r.ident);
+    retuneGfx(r);
     if (r.alarm && (alarmKind(r) === '' || alarmKind(r) !== alarmKind(row))) { delete r.alarm; }   // not alarmable any more / another kind
     return r;
   }
@@ -1822,6 +1912,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
       if (cit && cit.m && cit.n && cit.n.length) { sel.instanceId = cit.n[0].i; sel.instanceIdx = 0; }
     }
     r.ident = resolveIdentOf(r, r.ident);
+    retuneGfx(r);
     if (r.alarm && alarmKind(r) !== alarmKind(row)) { delete r.alarm; }   // a number and an On/Off reading do not share a threshold
   } else if (key === 'dfmt') {
     const id = parseInt(value, 10);
@@ -2013,7 +2104,8 @@ export function openWidgetDialog(doc: any, p: any): any {
   const detailOpts: DetailOpts = {
     groupWith: false,
     placement: !!p.top || ((gt === 'vstack' || gt === 'hstack') && mi === 0),   // rotate / first members and an hstack's / vstack's members 1.. have none
-    header: !!p.top || !(gt === 'hstack' && mi > 0)                              // only member 0's header is drawn in an hstack
+    header: !!p.top || !(gt === 'hstack' && mi > 0),                             // only member 0's header is drawn in an hstack
+    bar: gt !== 'hstack'                                                         // a Side by side member always shows its number
   };
   if (!plain || alarmKind(row) === '') { delete row.alarm; }
   if (row.alarm && row.alarm.place && !hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { row.alarm.show = true; }   // a placement-only alarm = Signal 1 Show
@@ -2025,6 +2117,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   let replaced = false;                  // another entry was picked in the picker over a widget that existed
   const heldAlarms: any = {};            // alarm kind -> the alarm a switch to a reading of another kind set aside
   let heldHeader: any = null;            // a header the new reading cannot show
+  let heldGfx: any = null;               // the bar settings of a row switched back to a number (or to a reading with no bar): Bar restores them
   let alarmText = row.alarm ? String(row.alarm.value) : '';
   let query = '';
   let openDd = '';   // key of the open dropdown row ('' = none); at most one
@@ -2142,7 +2235,14 @@ export function openWidgetDialog(doc: any, p: any): any {
   }
   function applyKey(key: string, value: string): void {
     const prev = row;
+    if (key === 'shape' && value === 'bar' && !row.gfx && gfxCapable(row) && typeof p.othersBars === 'number' && p.othersBars >= GFX_MAX_BARS) {
+      groupMsg = 'At most ' + GFX_MAX_BARS + ' bars fit; remove one first.';
+      return;
+    }
     row = applyDetail(row, key, value, cat);
+    if (prev.gfx && !row.gfx) { heldGfx = prev.gfx; }
+    if (key === 'reading' || key === 'nreading') { if (heldGfx) { delete heldGfx.min; delete heldGfx.max; } }
+    if (key === 'shape' && value === 'bar' && row.gfx && heldGfx && !prev.gfx) { row.gfx = heldGfx; heldGfx = null; }
     if (key === 'reading' || key === 'shape' || key === 'nreading') { keepDrafts(prev); }
   }
   // The footer note about what Done will drop ('' = nothing).
@@ -2243,6 +2343,14 @@ export function openWidgetDialog(doc: any, p: any): any {
       if (rows[i].input) {
         html += '<input type="text" class="wd-alarm-val" inputmode="decimal" autocomplete="off" aria-label="Alarm value" value="' +
           esc(rows[i].text) + '">' + (rows[i].unit !== '' ? '<span class="wd-unit">' + esc(rows[i].unit) + '</span>' : '');
+      }
+      if (rows[i].fields) {   // Range: Min and Max fields on one line, the unit after them
+        for (let f = 0; f < rows[i].fields.length; f++) {
+          const fd = rows[i].fields[f];
+          html += '<span class="wd-unit">' + esc(fd.label) + '</span><input type="text" class="wd-gfx-val" inputmode="decimal" autocomplete="off" aria-label="' +
+            esc(fd.label) + '" data-row="' + esc(rows[i].key) + '" data-field="' + esc(fd.id) + '" placeholder="' + esc(fd.placeholder) + '" value="' + esc(fd.text) + '">';
+        }
+        if (rows[i].unit !== '') { html += '<span class="wd-unit">' + esc(rows[i].unit) + '</span>'; }
       }
       if (rows[i].number) {
         if (rows[i].slider) {
@@ -2387,7 +2495,7 @@ export function openWidgetDialog(doc: any, p: any): any {
               replaced = false;
             }
             for (const k in heldAlarms) { if (Object.prototype.hasOwnProperty.call(heldAlarms, k)) { delete heldAlarms[k]; } }
-            heldHeader = null;
+            heldHeader = null; heldGfx = null;
             secondOpen = !!(row.alarm && row.alarm.sig2); moreOpen = false; moreChecked = false;
           }
           break;
@@ -2444,6 +2552,11 @@ export function openWidgetDialog(doc: any, p: any): any {
       updateStatus();
       return;
     }
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) {
+      row = applyDetail(row, ev.target.getAttribute('data-field') === 'min' ? 'gmin' : 'gmax', ev.target.value, cat);   // blank = the default; not rebuilt while typing
+      updateStatus();
+      return;
+    }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) {
       row = applyDetail(row, 'htext', ev.target.value, cat);   // cut to 16 bytes; not rebuilt while typing: the counter and the warning follow
       const hr = headerRows(row, cat);
@@ -2470,6 +2583,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   });
   overlay.addEventListener('change', function(ev: any) {
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) { renderDetail(); }   // shows the clamped number
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) { renderDetail(); }   // shows the number as stored
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) { renderDetail(); }   // shows the cleaned, cut text
   });
   return { close: close, overlay: overlay };

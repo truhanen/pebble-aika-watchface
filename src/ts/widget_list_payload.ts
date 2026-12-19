@@ -345,7 +345,7 @@ export function widgetGfxRecords(lists: any[]): GfxRecord[] {
      const nm = (slot.group && slot.members.length >= 2) ? slot.members.length : 1;
      for (let mi = 0; mi < nm; mi++) {
       const m = slot.members[mi];
-      const g = m.gfx;
+      const g = (slot.group && nm >= 2 && slot.type === 2) ? null : m.gfx;   // a Side by side member always shows its number
       if (!g || out.length >= GFX_MAX_RECORDS) { continue; }
       const bar = g.kind === 'bar';
       const def = gfxDefaultRange(isPluginId(m.id) ? 'p' : m.id);

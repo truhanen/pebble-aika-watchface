@@ -18,7 +18,8 @@ import { FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLA
   FL_GROUP_VSTACK, FL_GROUP_HSTACK,
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
   flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
-  flTextHasDescender, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flDelimText } from './face_layout';
+  flTextHasDescender, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flDelimText,
+  FL_GFX_BAR, flGfxResolveWidth, flGfxScalePx, flGaugeGeo } from './face_layout';
 import { FaceValue, FaceUnitToken, faceValue } from './face_values';
 
 // BEGIN face_render
@@ -123,20 +124,24 @@ export function frUnitExtent(toks: FaceUnitToken[], ctx: { measure: (text: strin
 
 // One plain row measured as widgets.c measure() + dims_of() do. fontOverride >= 0 measures it in that font (a
 // replacer in the slot of the widget above); withHeader false = no header (members of a rotating group).
-export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean):
+export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean, bars?: boolean):
     { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number } {
   if (e && Array.isArray(e.members)) { e = (ctx.fuse ? ctx.fuse(e) : null) || (e.members.length ? e.members[0] : null); }   // a fused hstack as a member: one plugin row
   const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx);
   const o: any = {};
   for (const k in ctx.opts) { if (Object.prototype.hasOwnProperty.call(ctx.opts, k)) { o[k] = ctx.opts[k]; } }
   o.defaultFont = ctx.defaultFont;
-  const fv = faceValue(e, ctx.now, o, ctx.cat);
+  let fv = faceValue(e, ctx.now, o, ctx.cat);
+  const bar = bars !== false && frBarOf(e, fv);
+  if (bar) { fv = frBarValue(e, fv, font); }   // the bar replaces the number; a unit is not drawn for it
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
     unitDesc: false, headH: 0, headW: 0 };
   if (!fv.iconOnly) {
-    if (fv.value !== '' || fv.empty || fv.blank) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+    if (fv.value !== '' || fv.empty || fv.blank || fv.gauge) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
     if (fv.blank) { d.valueW = ctx.measure('--', font); }   // a plugin with nothing: the extent of "--", nothing drawn
-    if (fv.value !== '') {
+    if (fv.gauge) {
+      d.valueW = fv.gauge.w;   // widgets.c bar_size: the width, the digits' ink height
+    } else if (fv.value !== '') {
       d.valueW = ctx.measure(fv.value, font);
       d.valueDesc = flTextHasDescender(fv.value);
     }
@@ -174,6 +179,38 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     d.headW = d.headH > 0 ? ctx.measure(headText, headFont) : 0;
   }
   return { dims: d, fv: fv, font: font, headText: d.headH > 0 ? headText : '', headFont: headFont };
+}
+
+// The range a bar of a row uses when it stores none (gfxDefaultRange in config_widget_dialog.ts), in the displayed unit.
+function frGfxDefaultRange(e: any): number[] {
+  const id = e && e.id;
+  if (id === 10) { return [0, 10000]; }
+  if (id === 12) { return [40, 180]; }
+  if (id === 9 || id === 20 || id === 24 || id === 25) { return [0, 8]; }
+  if (id === 21) { return [0, 10]; }
+  return [0, 100];
+}
+// Does the row show a bar: it stores one and its reading is numeric (not an icon alone, not blank or empty).
+function frBarOf(e: any, fv: FaceValue): boolean {
+  return !!(e && e.gfx && e.gfx.kind === 'bar' && fv.numeric && !fv.iconOnly && !fv.blank && !fv.empty);
+}
+// The value of a bar row: the gauge (the box and the fill of the sample reading, scale + geometry as widgets.c draw_bar) in place
+// of the number; a unit identifier shows nothing.
+function frBarValue(e: any, fv: FaceValue, font: number): FaceValue {
+  const o = frCopyFv(fv);
+  const g = e.gfx;
+  const horiz = g.horiz === true, battery = g.battery === true;
+  const ink = FL_METRICS[frFontNo(font)].digitH;
+  const w = flGfxResolveWidth(FL_GFX_BAR, typeof g.w === 'number' ? g.w : 0, horiz, ink, 0);
+  const geo = flGaugeGeo(horiz ? w : ink, horiz ? ink : w, !horiz, battery);
+  const def = frGfxDefaultRange(e);
+  const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];
+  const span = horiz ? geo.fill.w : geo.fill.h;
+  const fillPx = typeof fv.reading === 'number' ? flGfxScalePx(Math.round(fv.reading * 1000), Math.round(mn * 1000), Math.round(mx * 1000), span) : 0;
+  o.gauge = { w: w, h: ink, horiz: horiz, battery: battery, fillPx: fillPx };
+  o.value = '';
+  if (o.mode === 'unit') { o.unit = ''; o.fraction = undefined; o.tokens = undefined; o.mode = 'none'; }
+  return o;
 }
 
 function frPlaceOf(e: any): number {
@@ -264,7 +301,7 @@ function frResolveHStack(s: any, mem: any[], ctx: FrCtx): FrHStackB {
   const rs: any[] = [];
   const gm: FlHMember[] = [];
   for (let k = 0; k < mem.length; k++) {
-    const r = frMeasureRow(mem[k], ctx, -1, k === 0);
+    const r = frMeasureRow(mem[k], ctx, -1, k === 0, false);   // a Side by side member always shows its number
     const d = r.dims;
     const label = d.iconW > 0 ? frUnitLabel(r.fv) : '';
     const isUnit = label !== '';
@@ -443,7 +480,7 @@ export function frHighlightBox(it: FrItem): FrBox | null {
   if (!it.highlight || it.empty || it.hidden || it.fv.blank) { return null; }
   const p = it.placed;
   let x = 0, y = 0, w = 0, h = 0;
-  if (it.fv.value !== '' && p.valueW > 0) { x = p.valueX; y = p.valueY; w = p.valueW; h = p.valueH; }
+  if ((it.fv.value !== '' || it.fv.gauge) && p.valueW > 0) { x = p.valueX; y = p.valueY; w = p.valueW; h = p.valueH; }
   else if (p.iconW > 0) { x = p.iconX; y = p.iconY; w = p.iconW; h = p.iconH; }
   else { return null; }
   let x0 = x - FR_HL_PAD, y0 = y - FR_HL_PAD, x1 = x + w + FR_HL_PAD, y1 = y + h + FR_HL_PAD;

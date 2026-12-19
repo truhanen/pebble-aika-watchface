@@ -28,6 +28,7 @@
 // BEGIN face_values
 export interface FaceFraction { num: string; den: string; }
 export interface FaceUnitToken { top: string; bot: string; frac: boolean; }
+export interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; }
 export interface FaceValue {
   value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
   unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
@@ -40,6 +41,9 @@ export interface FaceValue {
   iconPx?: number;             // plugin icon: 23 or 46 beside a value; the font-fitted height (23..46) of an icon / image reading
   bmp?: { w: number; h: number; d: string; p?: string; a?: number; b?: number };   // plugin icon: the stored last bitmap (cat.li), when there is one
   bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
+  numeric?: boolean;           // a numeric reading (a bar can show it): a native with an alarm value but Bluetooth, a plugin number / statistic
+  reading?: number;            // its value in the widget's displayed unit (a sample for the native ones), absent = no value yet
+  gauge?: FaceGauge;           // set by face_render.ts when the row shows a bar instead of the number
   blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
   empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
 }
@@ -425,6 +429,11 @@ function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     out = { value: '', unit: '', icon: 'plugin', sample: false, iconOnly: true, mode: 'icon' };
   } else {
     out = fvBuild(value, unit, hasIcon ? 'plugin' : null, true, ident, false);
+    if ((sel.shape === undefined || sel.shape === 'n' || sel.shape === 's') && !sel.property2 && !sel.more) {   // a number or statistic: a bar can show it
+      out.numeric = true;
+      const num = parseFloat(String(value).replace(',', '.'));
+      if (value !== '--' && isFinite(num)) { out.reading = num; }
+    }
   }
   if (out.icon === 'plugin') {
     out.iconPx = px;
@@ -607,6 +616,13 @@ export function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     default: return empty;
   }
   const out = fvBuild(value, unit, iconKey, hasUnit, ident, sample);
+  if (id === 2) { out.reading = FV_SAMPLE_BATTERY; }
+  else if (id === 10) { out.reading = FV_SAMPLE_STEPS; }
+  else if (id === 21) { out.reading = FV_SAMPLE_DISTANCE_TENTHS / 10; }
+  else if (id === 12) { out.reading = FV_SAMPLE_HEART; }
+  else if (id === 9 || id === 24 || id === 25) { out.reading = FV_SAMPLE_SLEEP_S / 3600; }
+  else if (id === 20) { out.reading = FV_SAMPLE_DEEP_S / 3600; }
+  if (out.reading !== undefined) { out.numeric = true; }
   if (bar !== undefined && out.icon === 'sleep_bar') { out.bar = bar; }
   return out;
 }

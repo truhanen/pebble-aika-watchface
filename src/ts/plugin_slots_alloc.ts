@@ -71,7 +71,7 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   const out: any = { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };
   const alarm = sel ? cleanAlarm(e.alarm, alarmKind({ id: 'p', sel: sel })) : null;   // numeric, statistic or On / Off readings only
   if (alarm) { out.alarm = alarm; }
-  const gfx = sel ? cleanGfx(e.gfx, alarmKind({ id: 'p', sel: sel }) === 'n', true) : null;   // a bar / graph: numeric or statistic readings only
+  const gfx = sel ? cleanGfx(e.gfx, alarmKind({ id: 'p', sel: sel }) === 'n' && !sel.property2 && !sel.more, true) : null;   // a bar / graph: numeric or statistic readings only
   if (gfx) { out.gfx = gfx; }
   // The header, composed here while the selection (and its label snapshot) is still known: {parts, font, text}.
   const header = cleanHeader(e.header, true);

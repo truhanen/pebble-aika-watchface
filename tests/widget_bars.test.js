@@ -263,3 +263,31 @@ test('face component: a bar row draws the gauge shapes in the svg (no number tex
   assert.ok(/>80</.test(num.svg().innerHTML));
   bar.close(); num.close();
 });
+
+test('a font change on a bar row (every font, native, plugin and group member) keeps the bar through the dialog and the WidgetGfx payload', () => {
+  const { applyWidgetLists } = require('../src/pkjs/config_apply');
+  const { WEATHER } = require('./widget_list_harness');
+  const st = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null }, setItem(k, v) { this.m[k] = String(v); } };
+  const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' };
+  const rows = [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10, { ident: 'icon', gfx: { kind: 'bar', horiz: true } }),
+    plug(sel, { ident: 'unit', gfx: { kind: 'bar', battery: true } })];
+  const names = ['3XS Gothic', 'M Gothic', 'M Leco', 'XL Bitham', '2XL Leco 36', '5XL Leco', '5XL Leco bold', 'default'];
+  rows.forEach((row) => {
+    names.forEach((name) => {
+      const m = mount([row], { catalogue: SAMPLE_CATALOGUE });
+      const d = m.open(0);
+      d.tap('font', name);
+      assert.deepStrictEqual(d.on('shape'), ['Bar'], name);
+      d.done().click();
+      const v = m.value()[0];
+      assert.strictEqual(v.gfx.kind, 'bar', name);
+      const a = applyWidgetLists({ WidgetList: [v], WidgetListCenter: [], WidgetListRight: [] }, st);
+      assert.ok(a.dict.WidgetGfx && a.dict.WidgetGfx.length === 13 && a.dict.WidgetGfx[2] === 1, 'the bar record is sent, ' + name);
+    });
+  });
+  const g = mount([{ group: 'vstack', members: [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
+  const gd = g.openMember(0, 0);
+  gd.tap('font', 'XL Bitham');
+  gd.done().click();
+  assert.deepStrictEqual(g.value()[0].members[0].gfx, { kind: 'bar' });
+});

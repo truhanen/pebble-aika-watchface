@@ -12,6 +12,7 @@
 #include "theme.h"
 #include "alarms.h"
 #include "headers.h"
+#include "gfx.h"
 #include "test_hooks.h"
 
 // windows and layers
@@ -401,6 +402,7 @@ static void init() {
   Settings_init();
   Alarms_init();   // the persisted alarm records; seeded silently at the first draw
   Headers_init();  // the persisted widget header records
+  Gfx_init();      // the persisted bar / graph records
 
   // Resolve the palette so the very first paint (before redrawScreen ever runs) is
   // already correct.

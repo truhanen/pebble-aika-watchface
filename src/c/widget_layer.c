@@ -14,6 +14,7 @@
 #include "alarm_calc.h"
 #include "alarm_place.h"
 #include "headers.h"
+#include "gfx.h"
 #include "theme.h"
 #include "group_layout_calc.h"
 
@@ -99,6 +100,7 @@ void WidgetLayer_reload(void) {
   }
   Alarms_sanitize(lists, counts);
   Headers_sanitize(lists, counts);   // same list numbering
+  Gfx_sanitize(lists, counts);
 }
 
 // head = the widget's header (NULL = none): its height and width in its own font go into the dims.

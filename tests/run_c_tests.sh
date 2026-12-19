@@ -42,6 +42,7 @@ run_one t_alarm_list         tests/test_alarm_list.c         src/c/alarm_list.c 
 run_one t_alarm_clear        tests/test_alarm_clear.c        src/c/alarm_clear.c
 run_one t_alarm_carry        tests/test_alarm_carry.c        src/c/alarm_carry.c src/c/alarm_clear.c
 run_one t_header_list        tests/test_header_list.c        src/c/header_list.c src/c/widget_list.c
+run_one t_gfx_list            tests/test_gfx_list.c           src/c/gfx_list.c src/c/widget_list.c
 run_one t_text_case          tests/test_text_case.c          src/c/text_case.c
 
 echo "--- all host C tests passed ---"

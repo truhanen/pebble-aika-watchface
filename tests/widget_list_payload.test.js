@@ -6,7 +6,7 @@
 // | hide (bit 5).
 const test = require('node:test');
 const assert = require('node:assert');
-const { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeadersToPayload } = require('../src/pkjs/widget_list_payload');
+const { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeadersToPayload, widgetGfxToPayload } = require('../src/pkjs/widget_list_payload');
 
 const w = (id, hide, font) => ({ id: id, hide: !!hide, font: font === undefined ? 31 : font });
 const rot = (interval, members) => ({ rotating: true, interval: interval, members: members });
@@ -381,4 +381,49 @@ test('a fused hstack row (one plugin slot) is a plain slot in the payload, not a
   assert.strictEqual(fused[0].group, undefined);
   assert.strictEqual(fused[0].ident, 'icon');   // not every member in unit mode: no units in the text
   assert.strictEqual(fused[0].sel.units, undefined);
+});
+
+// --- WidgetGfx: the bar / graph per row (docs/widget_contract.md; src/c/gfx_list.c) ---
+const le32 = (v) => { const u = v >>> 0; return [u & 255, (u >>> 8) & 255, (u >>> 16) & 255, (u >>> 24) & 255]; };
+const rec = (list, sm, kind, flags, wd, mn, mx) => [list, sm, kind, flags, wd].concat(le32(mn), le32(mx));
+
+test('gfx records: 13 bytes, byte 1 = slot | member << 4, min / max in milli-units (LE), the widget default range when none is stored', () => {
+  const g = grp('vstack', 3, 0, [w(10), w(2), w(12)]);
+  g.members[1].gfx = { kind: 'bar', battery: true, w: 20 };
+  g.members[2].gfx = { kind: 'bar', horiz: true, min: -1.5, max: 200.25 };
+  const lists = [[], [{ ...w(10), gfx: { kind: 'bar' } }, g], []];
+  assert.deepStrictEqual(widgetGfxToPayload(lists), [].concat(
+    rec(1, 0, 1, 0, 0, 0, 10000000),
+    rec(1, 1 | (1 << 4), 1, 2, 20, 0, 100000),
+    rec(1, 1 | (2 << 4), 1, 1, 0, -1500, 200250)));
+});
+
+test('gfx: default ranges by widget (battery 0-100, HR 40-180, sleep 0-8 h, distance 0-10, plugin 0-100)', () => {
+  const rng = (id) => widgetGfxToPayload([[{ ...w(id), gfx: { kind: 'bar' } }], [], []]).slice(5);
+  assert.deepStrictEqual(rng(2), le32(0).concat(le32(100000)));
+  assert.deepStrictEqual(rng(12), le32(40000).concat(le32(180000)));
+  assert.deepStrictEqual(rng(9), le32(0).concat(le32(8000)));
+  assert.deepStrictEqual(rng(21), le32(0).concat(le32(10000)));
+  assert.deepStrictEqual(rng(144), le32(0).concat(le32(100000)));
+});
+
+test('gfx: a graph is for plugin rows only (kind 2, range 0 / 0 unless stored); width is clamped (bar 4..144, graph 16..120)', () => {
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 500 } }], [], []]), rec(0, 0, 2, 0, 120, 0, 0));
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 3 } }], [], []]), rec(0, 0, 2, 0, 16, 0, 0));
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'graph' } }], [], []]), [], 'a native row has no series');
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'bar', w: 1 } }], [], []]).slice(4, 5), [4]);
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'bar', w: 999 } }], [], []]).slice(4, 5), [144]);
+});
+
+test('gfx: not on Bluetooth / Empty / date rows, junk is dropped, at most 16 records, and no gfx = no bytes (stored rows unchanged)', () => {
+  const g = { kind: 'bar' };
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(38), gfx: g }, { ...w(0), gfx: g }, { ...w(45), gfx: g }, { ...w(2), gfx: { kind: 'pie' } }, { ...w(2), gfx: 5 }], [], []]), []);
+  assert.deepStrictEqual(widgetGfxToPayload([[w(2), w(10)], [], []]), []);
+  assert.deepStrictEqual(widgetGfxToPayload([]), []);
+  const many = []; for (let i = 0; i < 15; i++) { many.push({ ...w(2), gfx: g }); }
+  assert.strictEqual(widgetGfxToPayload([many, many, many]).length, 16 * 13);
+  // the list payload, alarms and headers do not change when a row carries a gfx
+  const plain = [w(2), w(10)];
+  assert.deepStrictEqual(widgetListToPayload([{ ...w(2), gfx: g }, w(10)]), widgetListToPayload(plain));
+  assert.deepStrictEqual(widgetAlarmsToPayload([[{ ...w(2), gfx: g }], [], []]), []);
 });

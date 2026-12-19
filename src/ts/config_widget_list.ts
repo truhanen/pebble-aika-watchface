@@ -1462,6 +1462,39 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
   }
 
+  // ---- bars and line graphs (per row, `gfx`; sent as WidgetGfx, widget_list_payload.ts; src/c/gfx_list.c)
+
+  const GFX_BAR_W_MIN = 4, GFX_BAR_W_MAX = 144, GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120;   // px (src/c/widget_graphic_calc.c)
+  const GFX_MILLI_MAX = 2147483.647;   // int32 milli-units
+  // The bar's range when the row stores none, in the widget's displayed unit (as the alarm thresholds): battery % 0..100,
+  // steps 0..10000, heart rate 40..180 bpm, sleep 0..8 h, distance 0..10 (km or mi as shown), any plugin 0..100.
+  function gfxDefaultRange(id: any): [number, number] {
+    if (id === 10) { return [0, 10000]; }
+    if (id === 12) { return [40, 180]; }
+    if (id === 9 || id === 20 || id === 24 || id === 25) { return [0, 8]; }
+    if (id === 21) { return [0, 10]; }
+    return [0, 100];
+  }
+  // The stored `gfx` of a row, cleaned: {kind: 'bar' | 'graph', horiz?: true, battery?: true (bar only), w?: px (a bar 4..144,
+  // a graph 16..120; absent = the default), min?, max?: numbers in the widget's displayed unit}, or null. `numeric` = the
+  // row is an alarmable numeric reading (not Bluetooth, not a boolean); a graph is for plugin rows only.
+  function cleanGfx(raw: any, numeric: boolean, plugin: boolean): any {
+    if (!numeric || !raw || typeof raw !== 'object' || (raw.kind !== 'bar' && raw.kind !== 'graph')) { return null; }
+    if (raw.kind === 'graph' && !plugin) { return null; }
+    const bar = raw.kind === 'bar';
+    const out: any = { kind: raw.kind };
+    if (raw.horiz === true) { out.horiz = true; }
+    if (bar && raw.battery === true) { out.battery = true; }
+    if (typeof raw.w === 'number' && isFinite(raw.w) && raw.w > 0) {
+      out.w = Math.max(bar ? GFX_BAR_W_MIN : GFX_GRAPH_W_MIN, Math.min(bar ? GFX_BAR_W_MAX : GFX_GRAPH_W_MAX, Math.round(raw.w)));
+    }
+    ['min', 'max'].forEach((k) => {
+      const v = raw[k];
+      if (typeof v === 'number' && isFinite(v) && Math.abs(v) <= GFX_MILLI_MAX) { out[k] = v; }
+    });
+    return out;
+  }
+
   // ---- alarms (one per plain row, on an alarmable reading; sent as WidgetAlarms, widget_list_payload.ts)
 
   // Native widgets with an alarm. KEEP IN SYNC with Widgets_isAlarmable / Widgets_alarmValue in src/c/widgets.c.

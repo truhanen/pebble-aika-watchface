@@ -5,7 +5,7 @@
 // (src/c/messaging.c app_message_open): settings + lists + alarms first, WidgetHeaders after message 1 was delivered.
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { splitConfigDict, sendConfigDict, dictBytes, NO_HEADERS, WATCH_INBOX_BYTES } = require('../src/pkjs/config_send');
+const { splitConfigDict, sendConfigDict, dictBytes, NO_HEADERS, NO_GFX, WATCH_INBOX_BYTES } = require('../src/pkjs/config_send');
 const { STRAIGHT_THROUGH_KEYS, COLOR_KEYS } = require('../src/pkjs/config_send_keys');
 const { buildConfigDict } = require('../src/pkjs/config_dict');
 
@@ -13,15 +13,25 @@ const bytes = (n) => Array.from({ length: n }, (_, i) => i & 0xff);
 
 test('split: headers leave message 1; lists without headers are followed by the explicit NO_HEADERS', () => {
   const d = { SettingLanguageID: 1, SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] };
-  assert.deepStrictEqual(splitConfigDict(d), [{ SettingLanguageID: 1, SettingWidgetList: [1] }, { WidgetHeaders: [1, 0, 0, 1, 65] }]);
+  assert.deepStrictEqual(splitConfigDict(d), [{ SettingLanguageID: 1, SettingWidgetList: [1] }, { WidgetHeaders: [1, 0, 0, 1, 65] }, { WidgetGfx: NO_GFX }]);
   const n = splitConfigDict({ SettingWidgetList: [1], WidgetAlarms: [1] });
-  assert.deepStrictEqual(n, [{ SettingWidgetList: [1], WidgetAlarms: [1] }, { WidgetHeaders: NO_HEADERS }]);
+  assert.deepStrictEqual(n, [{ SettingWidgetList: [1], WidgetAlarms: [1] }, { WidgetHeaders: NO_HEADERS }, { WidgetGfx: NO_GFX }]);
   assert.ok(NO_HEADERS.length < 4, 'shorter than one record: the watch reads it as none');
+  assert.ok(NO_GFX.length < 13, 'shorter than one WidgetGfx record: the watch reads it as none');
 });
 
 test('split: a settings-only change is one message with no headers; a lone WidgetHeaders stays alone', () => {
   assert.deepStrictEqual(splitConfigDict({ SettingHourlyVibe: 1 }), [{ SettingHourlyVibe: 1 }]);
   assert.deepStrictEqual(splitConfigDict({ WidgetHeaders: [1, 2, 3, 4, 5] }), [{ WidgetHeaders: [1, 2, 3, 4, 5] }]);
+  assert.deepStrictEqual(splitConfigDict({ WidgetGfx: [1, 2, 3] }), [{ WidgetGfx: [1, 2, 3] }]);
+});
+
+test('split: WidgetGfx has its own message after the headers; lists with records but no headers still get NO_HEADERS first', () => {
+  const g = bytes(13);
+  assert.deepStrictEqual(splitConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65], WidgetGfx: g }),
+    [{ SettingWidgetList: [1] }, { WidgetHeaders: [1, 0, 0, 1, 65] }, { WidgetGfx: g }]);
+  assert.deepStrictEqual(splitConfigDict({ SettingWidgetList: [1], WidgetGfx: g }),
+    [{ SettingWidgetList: [1] }, { WidgetHeaders: NO_HEADERS }, { WidgetGfx: g }]);
 });
 
 test('sendConfigDict: one at a time, message 2 only after message 1 was delivered; ok after the last; fail once and stop', () => {
@@ -38,6 +48,10 @@ test('sendConfigDict: one at a time, message 2 only after message 1 was delivere
   assert.deepStrictEqual(log[1], ['WidgetHeaders']);
   assert.strictEqual(oks, 0);
   pend[1].ok();
+  assert.strictEqual(log.length, 3);
+  assert.deepStrictEqual(log[2], ['WidgetGfx']);
+  assert.strictEqual(oks, 0);
+  pend[2].ok();
   assert.strictEqual(oks, 1);
   // message 1 fails: no headers message, fail once
   log.length = 0; pend.length = 0;
@@ -64,8 +78,12 @@ test('worst case: every settings key + three 64-byte lists + 48 alarms (480 B) f
   dict.SettingRightWidgetList = bytes(64);
   dict.WidgetAlarms = bytes(48 * 10);
   dict.WidgetHeaders = bytes(48 * 20);
-  const [m1, m2] = splitConfigDict(dict);
-  const s1 = dictBytes(m1), s2 = dictBytes(m2);
+  dict.WidgetGfx = bytes(16 * 13);
+  const msgs = splitConfigDict(dict);
+  assert.strictEqual(msgs.length, 3);
+  const [m1, m2, m3] = msgs;
+  const s1 = dictBytes(m1), s2 = dictBytes(m2), s3 = dictBytes(m3);
+  assert.ok(s3 < WATCH_INBOX_BYTES, 'message 3 is ' + s3);
   console.log('worst case message 1: ' + s1 + ' bytes, message 2: ' + s2 + ' bytes (inbox ' + WATCH_INBOX_BYTES + ')');
   assert.ok(s1 < WATCH_INBOX_BYTES, 'message 1 is ' + s1);
   assert.ok(s2 < WATCH_INBOX_BYTES, 'message 2 is ' + s2);
@@ -77,9 +95,10 @@ test('buildConfigDict + split: a built dict yields message 1 without headers', (
   const s = { WidgetList: [{ id: 10, font: 31, ident: 'icon', header: { parts: ['name'], font: 0 } }], WidgetListCenter: [], WidgetListRight: [] };
   const dict = buildConfigDict(s, store, () => 30, () => {});
   const msgs = splitConfigDict(dict);
-  assert.strictEqual(msgs.length, 2);
+  assert.strictEqual(msgs.length, 3);
   assert.strictEqual(msgs[0].WidgetHeaders, undefined);
   assert.ok(Array.isArray(msgs[1].WidgetHeaders));
+  assert.deepStrictEqual(msgs[2], { WidgetGfx: NO_GFX });
 });
 
 test('sendConfigDict: a transient failure is retried after a delay and then goes on', () => {
@@ -97,6 +116,8 @@ test('sendConfigDict: a transient failure is retried after a delay and then goes
   pend[1].ok();
   assert.deepStrictEqual(log[2], ['WidgetHeaders']);
   pend[2].ok();
+  assert.deepStrictEqual(log[3], ['WidgetGfx']);
+  pend[3].ok();
   assert.deepStrictEqual([oks, fails], [1, 0]);
 });
 

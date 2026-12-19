@@ -110,3 +110,23 @@ test('group types and delimiter presets: TS mirrors widget_list.h', () => {
   assert.strictEqual(num('WL_GH_DELIM_SHIFT'), 5);
   assert.strictEqual(num('WL_GH_INTERVAL_MASK'), 7);
 });
+
+// WidgetGfx (docs/widget_contract.md, "Graphics"): the TS payload mirrors src/c/gfx_list.h, the persist key is the
+// documented free one and used once, and the message key exists.
+test('WidgetGfx: record size, limits and persist key agree across gfx_list.h, widget_list_payload.ts, package.json and the contract', () => {
+  const h = read('src/c/gfx_list.h');
+  const num = (name) => { const m = h.match(new RegExp('#define ' + name + '\\s+(\\d+)')); assert.ok(m, name); return Number(m[1]); };
+  const { GFX_MAX_RECORDS, gfxRecordsToPayload } = require('../src/pkjs/widget_list_payload');
+  assert.strictEqual(num('GFX_MAX_RECORDS'), GFX_MAX_RECORDS);
+  assert.strictEqual(num('GFX_RECORD_BYTES'), gfxRecordsToPayload([{ list: 0, slot: 0, kind: 1, flags: 0, w: 0, min: 0, max: 1 }]).length);
+  assert.strictEqual(num('GFX_KIND_BAR'), 1);
+  assert.strictEqual(num('GFX_KIND_GRAPH'), 2);
+  assert.ok(num('GFX_MAX_RECORDS') * num('GFX_RECORD_BYTES') <= 256, 'one persist value');
+  const key = Number(read('src/c/gfx.h').match(/#define GFX_PERSIST_KEY\s+(\d+)/)[1]);
+  assert.ok(new RegExp('persist key \\*\\*' + key + '\\*\\*').test(read('docs/widget_contract.md')), 'the contract names the key');
+  // no other module claims the key
+  const used = ['alarms', 'headers', 'plugin', 'settings'].map((n) => read('src/c/' + n + '.h')).join('\n');
+  assert.ok(!new RegExp('\\b' + key + '\\b').test(used.replace(/\/\/.*$/gm, '')), 'key ' + key + ' is free');
+  const pkg = JSON.parse(read('package.json'));
+  assert.ok(pkg.pebble.messageKeys.indexOf('WidgetGfx') !== -1);
+});

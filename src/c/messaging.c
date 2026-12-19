@@ -10,6 +10,7 @@
 #include "test_hooks.h"
 #include "alarms.h"
 #include "headers.h"
+#include "gfx.h"
 
 void (*message_processed_callback)(void);
 
@@ -118,6 +119,7 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
 
   Tuple *alarms_tuple = dict_find(iterator, MESSAGE_KEY_WidgetAlarms);
   Tuple *headers_tuple = dict_find(iterator, MESSAGE_KEY_WidgetHeaders);
+  Tuple *gfx_tuple = dict_find(iterator, MESSAGE_KEY_WidgetGfx);
 
   if(timeColor_tuple != NULL) {
     settings.timeColor = GColorFromHEX(timeColor_tuple->value->int32);
@@ -247,6 +249,13 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   if (headers_tuple != NULL && headers_tuple->type == TUPLE_BYTE_ARRAY) {
     if (headers_tuple->length >= 4) { Headers_set(headers_tuple->value->data, headers_tuple->length); }
     else { Headers_set(NULL, 0); }
+  }
+  // The graphics records (WidgetGfx, the bar / graph per row) travel in a message of their own after the headers, the
+  // same way: lists without the key keep them, the phone always follows the lists with it (the records, or a payload
+  // shorter than one record, a single 0 byte = none).
+  if (gfx_tuple != NULL && gfx_tuple->type == TUPLE_BYTE_ARRAY) {
+    if (gfx_tuple->length >= GFX_RECORD_BYTES) { Gfx_set(gfx_tuple->value->data, gfx_tuple->length); }
+    else { Gfx_set(NULL, 0); }
   }
 
   if(altclockName_tuple != NULL) {

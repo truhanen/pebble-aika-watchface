@@ -10,7 +10,7 @@
 import { allocatePluginSlots } from './plugin_slots_alloc';
 import { migrateLegacyList } from './config_widget_dialog';
 import { parseSelections, serializeSelections, anyPluginWidget } from './plugins_parse';
-import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeaderRecords, headerRecordsToPayload } from './widget_list_payload';
+import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeaderRecords, headerRecordsToPayload, widgetGfxToPayload } from './widget_list_payload';
 import { specsFromRecords, storeHeaders, fillReadingHeaders } from './header_live';
 
 export interface KeyValueStore {
@@ -19,7 +19,7 @@ export interface KeyValueStore {
 }
 
 export interface WidgetListsResult {
-  dict: Record<string, number[]>;   // SettingCenterWidgetList / SettingWidgetList / SettingRightWidgetList, WidgetAlarms when any row has an alarm and WidgetHeaders when any has a header
+  dict: Record<string, number[]>;   // SettingCenterWidgetList / SettingWidgetList / SettingRightWidgetList, WidgetAlarms when any row has an alarm and WidgetHeaders when any has a header, WidgetGfx when any has a bar / graph
   dropped: number;                  // distinct selections that did not fit the 32 plugin slots
 }
 
@@ -58,5 +58,8 @@ export function applyWidgetLists(settings: any, store: KeyValueStore): WidgetLis
   // The specs (header_live.ts) let a plugin poll rebuild the headers with the live instance names; header_last_sent is
   // what the watch is being sent now.
   storeHeaders(store, specsFromRecords(headerRecs, alloc.selections), headers);
+  // The bars / graphs (WidgetGfx): no key = none.
+  const gfx = widgetGfxToPayload(alloc.lists);
+  if (gfx.length > 0) { dict.WidgetGfx = gfx; }
   return { dict: dict, dropped: alloc.dropped };
 }

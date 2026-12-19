@@ -13,7 +13,7 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { isGroupSlot, fuseHstackRow, cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
+import { isGroupSlot, fuseHstackRow, cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, cleanGfx, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 
@@ -71,6 +71,8 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   const out: any = { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };
   const alarm = sel ? cleanAlarm(e.alarm, alarmKind({ id: 'p', sel: sel })) : null;   // numeric, statistic or On / Off readings only
   if (alarm) { out.alarm = alarm; }
+  const gfx = sel ? cleanGfx(e.gfx, alarmKind({ id: 'p', sel: sel }) === 'n', true) : null;   // a bar / graph: numeric or statistic readings only
+  if (gfx) { out.gfx = gfx; }
   // The header, composed here while the selection (and its label snapshot) is still known: {parts, font, text}.
   const header = cleanHeader(e.header, true);
   if (header && header.reading !== undefined) {   // a reading header follows the live value: its text is filled in by config_apply

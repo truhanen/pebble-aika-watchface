@@ -165,6 +165,9 @@ test('ready on a fresh install or an up-to-date config sends nothing', () => {
   assert.deepStrictEqual(Object.keys(fresh.sent[1].msg), ['WidgetHeaders']);
   const hb = fresh.sent[1].msg.WidgetHeaders;
   assert.deepStrictEqual(hb, [1, 7, 0, 5].concat(Array.from('Event', (c) => c.charCodeAt(0)), [2, 2, 0, 5], Array.from('Phone', (c) => c.charCodeAt(0))));
+  fresh.sent[1].ok();   // then WidgetGfx (no bars / graphs: the "none" payload), a message of its own
+  assert.strictEqual(fresh.sent.length, 3);
+  assert.deepStrictEqual(fresh.sent[2].msg, { WidgetGfx: [0] });
   assert.strictEqual(fresh.ls.alarms_migrated, '1');
   assert.strictEqual(fresh.ls.groups_migrated, '1');
   const freshAgain = loadIndex(fresh.ls);
@@ -264,4 +267,17 @@ test('after a move between columns the alarm / header records carry the new list
     const hdr = (dict) => { const out = []; for (let i = 0; i < dict.WidgetHeaders.length; ) { const len = dict.WidgetHeaders[i + 3]; out.push([dict.WidgetHeaders[i], dict.WidgetHeaders[i + 1] & 15]); i += 4 + len; } return out; };
     assert.deepStrictEqual(hdr(r.dict), [[0, 0], [0, 1], [1, 0], [1, 1]]);
   } finally { m.close(); }
+});
+
+test('applyWidgetLists: a bar / graph row adds WidgetGfx; plugin rows keep it only on numeric readings; no gfx = no key (dict unchanged)', () => {
+  const nums = { id: 'p', sel: { plugin: 'x', category: 'weather', item: 'location', property: 'temperature', shape: 'n' }, ident: 'unit', font: 31 };
+  const text = { id: 'p', sel: { plugin: 'x', category: 'weather', item: 'location', property: 'name', shape: 'x' }, ident: 'unit', font: 31 };
+  const lists = (rows) => ({ WidgetListCenter: [], WidgetList: rows, WidgetListRight: [] });
+  const base = applyWidgetLists(lists([old(2, 'icon'), old(10, 'icon'), { ...nums }]), memStore());
+  assert.strictEqual(base.dict.WidgetGfx, undefined);
+  const r = applyWidgetLists(lists([{ ...old(2, 'icon'), gfx: { kind: 'bar', battery: true } }, old(10, 'icon'),
+    { ...nums, gfx: { kind: 'graph', w: 60 } }, { ...text, gfx: { kind: 'bar' } }]), memStore());
+  assert.strictEqual(r.dict.WidgetGfx.length, 2 * 13, 'the battery bar and the plugin graph; the text reading has none');
+  assert.deepStrictEqual(r.dict.WidgetGfx.slice(0, 5), [1, 0, 1, 2, 0]);
+  assert.deepStrictEqual(r.dict.WidgetGfx.slice(13, 18), [1, 2, 2, 0, 60]);
 });

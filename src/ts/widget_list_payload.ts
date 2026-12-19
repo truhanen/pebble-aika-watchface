@@ -26,7 +26,7 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
-import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader } from './config_widget_dialog';
+import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, gfxDefaultRange } from './config_widget_dialog';
 import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
@@ -58,7 +58,7 @@ const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; }
+interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; }
 export const GROUP_TYPES = ['rotate', 'vstack', 'hstack', 'first'];
 export const DELIM_COUNT = 8;       // delimiter presets "/", " ", "–", "|", "·", ":", ",", "…" (src/c/widget_list.h)
 interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; }
@@ -120,6 +120,9 @@ function entryFromObject(o: any): Entry | null {
   // plugin rows before the allocation); the watch's Widgets_isAlarmable agrees.
   const a = (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id)) ? cleanAlarm(o.alarm, id === 38 ? 'b' : 'n') : null;
   if (a) { e.alarm = a; }
+  // The bar / graph (config_widget_dialog.ts cleanGfx): numeric alarmable natives and plugin slots (config_apply kind-checked the plugin rows)
+  const g = (id !== 38 && (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id))) ? cleanGfx(o.gfx, true, isPluginId(id)) : null;
+  if (g) { e.gfx = g; }
   // The header: {parts, font, text} (a custom text {text, font}: the text as typed); a plugin row's text was composed by the slot allocation (its selection is gone
   // by now), a native's from its label. No text = no header.
   const h = id === 0 ? null : cleanHeader(o.header, isPluginId(id));
@@ -325,6 +328,57 @@ export function headerRecordsToPayload(recs: { list: number; slot: number; membe
 
 export function widgetHeadersToPayload(lists: any[]): number[] {
   return headerRecordsToPayload(widgetHeaderRecords(lists));
+}
+
+// The WidgetGfx bytes (docs/widget_contract.md; src/c/gfx_list.c): 13 bytes per row with a bar or a line graph, at most 16: list,
+// slot | member << 4 (as the alarms), kind (1 bar, 2 graph), flags (1 horizontal, 2 battery style), width px (0 = default),
+// int32 min and max in milli-units (LE). A bar without a stored min / max gets the widget's default range (gfxDefaultRange);
+// a graph sends the stored ones or 0 / 0 (its points are scaled on the phone). `lists` as widgetAlarmsToPayload.
+export interface GfxRecord { list: number; slot: number; member?: number; kind: number; flags: number; w: number; min: number; max: number; }
+export const GFX_MAX_RECORDS = 16;
+export function widgetGfxRecords(lists: any[]): GfxRecord[] {
+  const out: GfxRecord[] = [];
+  for (let l = 0; l < 3 && l < lists.length; l++) {
+    const slots = packedSlots(lists[l]);
+    for (let s = 0; s < slots.length && s < MAX_SLOT_INDEX + 1; s++) {
+     const slot = slots[s];
+     const nm = (slot.group && slot.members.length >= 2) ? slot.members.length : 1;
+     for (let mi = 0; mi < nm; mi++) {
+      const m = slot.members[mi];
+      const g = m.gfx;
+      if (!g || out.length >= GFX_MAX_RECORDS) { continue; }
+      const bar = g.kind === 'bar';
+      const def = gfxDefaultRange(isPluginId(m.id) ? 'p' : m.id);
+      const r: GfxRecord = { list: l, slot: s, kind: bar ? 1 : 2, flags: (g.horiz ? 1 : 0) | (g.battery ? 2 : 0), w: g.w || 0,
+        min: g.min !== undefined ? g.min : (bar ? def[0] : 0), max: g.max !== undefined ? g.max : (bar ? def[1] : 0) };
+      if (mi > 0) { r.member = mi; }
+      out.push(r);
+     }
+    }
+  }
+  return out;
+}
+
+function milliOf(v: number): number {
+  const m = Math.round(v * 1000);
+  return m > 2147483647 ? 2147483647 : (m < -2147483648 ? -2147483648 : m);
+}
+
+export function gfxRecordsToPayload(recs: GfxRecord[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < recs.length && i < GFX_MAX_RECORDS; i++) {
+    const r = recs[i];
+    out.push(r.list, (r.slot & 15) | ((r.member || 0) << 4), r.kind, r.flags, r.w);
+    [r.min, r.max].forEach((v) => {
+      const u = milliOf(v) >>> 0;
+      out.push(u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF);
+    });
+  }
+  return out;
+}
+
+export function widgetGfxToPayload(lists: any[]): number[] {
+  return gfxRecordsToPayload(widgetGfxRecords(lists));
 }
 
 // Plain widget ids (flags stripped, group markers removed) of a list, for the

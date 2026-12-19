@@ -63,6 +63,15 @@ bool gl_hstack_unit_once(const GlHMember *members, int n);
 // Place the row with wl_place_h(pos, ..., total_w, 0, ...) and add its value_x as the origin.
 void gl_hstack_layout(const GlHMember *members, int n, int delim_w, GlHStack *out);
 
+// One text baseline for the row (a Side by side of different fonts, or with member 0's icon in front): the bottoms of
+// all values' digit ink on one line, which the units (inline, on their value's baseline), the delimiters and member 0's
+// front icon follow. The slot is the tallest member (gl_group_height); the baseline is the one the tallest member
+// takes on its own (wl_place_v), moved only as far as every member's extent (header room, icon, descenders) still
+// fits in the slot. ink_top[i] = slot-relative top of member i's digit ink, replacing wl_place_v's ink_top (an icon /
+// unit / header moves by the same amount: ink_top[i] - wl_place_v(members[i]).ink_top). A member without value ink
+// (ink_h 0) keeps wl_place_v's place. *baseline (may be NULL) = the common row: ink_top[i] + ink_h of the members.
+void gl_hstack_ink_tops(const WlItemDims *members, int n, int slot_h, int16_t *ink_top, int16_t *baseline);
+
 // --- first ---
 // The member a "first" group shows. active[i] = member i's alarm is active now. While no member other than 0 is
 // active: member 0 (whether or not its own alarm is). Otherwise the active members (0 among them when its alarm is

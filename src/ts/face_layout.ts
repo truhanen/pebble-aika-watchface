@@ -422,6 +422,28 @@ export function flVStackLayout(members: FlDims[]): { top: number[]; height: numb
   return { top: top, height: height, total: y };
 }
 
+// gl_hstack_ink_tops: one baseline for the row's values (the bottoms of the digit ink on one line); slotH = the tallest member.
+// inkTop[i] = slot-relative top of member i's digit ink; the icon / unit / header of the member move with it.
+export function flHStackInkTops(members: FlDims[], slotH: number): { inkTop: number[]; base: number } {
+  const n = members.length > FL_MAX_MEMBERS ? FL_MAX_MEMBERS : members.length;
+  let pref = 0, tallest = -1, tallH = -1, lo = 0, hi = slotH;
+  for (let i = 0; i < n; i++) {
+    if (members[i].inkH <= 0) { continue; }
+    const e = flItemExtent(members[i]);
+    const above = members[i].inkH - e.top, below = e.bottom - members[i].inkH;
+    if (above > lo) { lo = above; }
+    if (slotH - below < hi) { hi = slotH - below; }
+    if (e.bottom - e.top > tallH) { tallH = e.bottom - e.top; tallest = i; }
+  }
+  if (tallest >= 0) {
+    pref = flPlaceV(members[tallest], slotH).inkTop + members[tallest].inkH;
+    if (lo <= hi) { if (pref < lo) { pref = lo; } if (pref > hi) { pref = hi; } }
+  }
+  const inkTop: number[] = [];
+  for (let i = 0; i < n; i++) { inkTop.push(members[i].inkH > 0 ? pref - members[i].inkH : flPlaceV(members[i], slotH).inkTop); }
+  return { inkTop: inkTop, base: pref };
+}
+
 // GlHMember: valueW, unitW (0 = no unit shown), unit text ('' = none), iconW (member 0 only).
 export interface FlHMember { valueW: number; unitW: number; unit: string; iconW: number; }
 export interface FlHStack { iconX: number; valueX: number[]; unitX: number[]; delimX: number[]; onceX: number; unitOnce: boolean; totalW: number; }

@@ -436,6 +436,28 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { top: top, height: height, total: y };
   }
 
+  // gl_hstack_ink_tops: one baseline for the row's values (the bottoms of the digit ink on one line); slotH = the tallest member.
+  // inkTop[i] = slot-relative top of member i's digit ink; the icon / unit / header of the member move with it.
+  function flHStackInkTops(members: FlDims[], slotH: number): { inkTop: number[]; base: number } {
+    const n = members.length > FL_MAX_MEMBERS ? FL_MAX_MEMBERS : members.length;
+    let pref = 0, tallest = -1, tallH = -1, lo = 0, hi = slotH;
+    for (let i = 0; i < n; i++) {
+      if (members[i].inkH <= 0) { continue; }
+      const e = flItemExtent(members[i]);
+      const above = members[i].inkH - e.top, below = e.bottom - members[i].inkH;
+      if (above > lo) { lo = above; }
+      if (slotH - below < hi) { hi = slotH - below; }
+      if (e.bottom - e.top > tallH) { tallH = e.bottom - e.top; tallest = i; }
+    }
+    if (tallest >= 0) {
+      pref = flPlaceV(members[tallest], slotH).inkTop + members[tallest].inkH;
+      if (lo <= hi) { if (pref < lo) { pref = lo; } if (pref > hi) { pref = hi; } }
+    }
+    const inkTop: number[] = [];
+    for (let i = 0; i < n; i++) { inkTop.push(members[i].inkH > 0 ? pref - members[i].inkH : flPlaceV(members[i], slotH).inkTop); }
+    return { inkTop: inkTop, base: pref };
+  }
+
   // GlHMember: valueW, unitW (0 = no unit shown), unit text ('' = none), iconW (member 0 only).
   interface FlHMember { valueW: number; unitW: number; unit: string; iconW: number; }
   interface FlHStack { iconX: number; valueX: number[]; unitX: number[]; delimX: number[]; onceX: number; unitOnce: boolean; totalW: number; }
@@ -1698,9 +1720,15 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         const x0 = flPlaceH(pos, FL_SCREEN_W, FL_STRIP_W, hl.totalW, 0).valueX;
         const hp = flPlaceH(pos, FL_SCREEN_W, FL_STRIP_W, hl.totalW, 0);
         const f0 = hb.rs[0].font;
+        const bl = flHStackInkTops(hb.dims, p.slotH);   // every value on one baseline
+        const delimH = FL_METRICS[frFontNo(f0)].digitH;
+        const vpOf = function(m: number): { inkTop: number; iconTop: number; headTop: number } {
+          const v = flPlaceV(hb.rs[m].dims, p.slotH), sh = bl.inkTop[m] - v.inkTop;
+          return { inkTop: v.inkTop + sh, iconTop: v.iconTop + sh, headTop: v.headTop + sh };
+        };
         for (let m = 0; m < hb.rs.length; m++) {
           const r = hb.rs[m];
-          const vp = flPlaceV(r.dims, p.slotH);
+          const vp = vpOf(m);
           const hlOn = simulate && frAlarmHl(b.mem[m]);
           const pl = frNoBox();
           pl.slotTop = p.slotTop; pl.slotH = p.slotH;
@@ -1722,13 +1750,13 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
           if (m < hb.rs.length - 1 && hb.delimW > 0) {   // the delimiter after it, on the same baseline
             const dp = frNoBox();
             dp.slotTop = p.slotTop; dp.slotH = p.slotH;
-            dp.valueX = x0 + hl.delimX[m]; dp.valueY = p.slotTop + vp.inkTop; dp.valueW = hb.delimW; dp.valueH = r.dims.inkH;
+            dp.valueX = x0 + hl.delimX[m]; dp.valueY = p.slotTop + bl.base - delimH; dp.valueW = hb.delimW; dp.valueH = delimH;
             piece(frPlainFv(hb.delim), f0, dp, false, '', 0);
           }
         }
         if (hl.unitOnce && hb.rs[0].dims.iconW > 0) {   // the shared unit, drawn by member 0
           const r0 = hb.rs[0];
-          const vp = flPlaceV(r0.dims, p.slotH);
+          const vp = vpOf(0);
           const ic = frNoBox();
           ic.slotTop = p.slotTop; ic.slotH = p.slotH;
           ic.iconX = x0 + hl.onceX; ic.iconY = p.slotTop + vp.iconTop; ic.iconW = r0.dims.iconW; ic.iconH = r0.dims.iconH;

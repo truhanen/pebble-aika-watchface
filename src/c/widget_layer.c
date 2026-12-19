@@ -346,10 +346,19 @@ static void place_hstack(const Active *a, int pos, int screen_w, int slot_top, i
   WlHPlace hp;
   wl_place_h((WlPosition)pos, screen_w, CF_STRIP_W, hl->total_w, 0, &hp);
   int x0 = hp.value_x;
+  WlItemDims dims[MAX_GROUP_MEMBERS];
+  int16_t ink[MAX_GROUP_MEMBERS], base;
+  for (int i = 0; i < a->n; i++) { dims[i] = a->list[i].dims; }
+  gl_hstack_ink_tops(dims, a->n, slot_h, ink, &base);   // every value on one baseline
+  int delim_h = wl_metrics(a->list[0].ctx.font)->digit_h;
   for (int i = 0; i < a->n; i++) {
     const Member *mem = &a->list[i];
     WlVPlace vp;
     wl_place_v(&mem->dims, slot_h, &vp);
+    int shift = ink[i] - vp.ink_top;   // the member's icon / unit / header move with its value
+    vp.ink_top = (int16_t)(vp.ink_top + shift);
+    vp.icon_top = (int16_t)(vp.icon_top + shift);
+    vp.head_top = (int16_t)(vp.head_top + shift);
     Placed p;
     memset(&p, 0, sizeof(p));
     p.ctx = mem->ctx;
@@ -379,7 +388,7 @@ static void place_hstack(const Active *a, int pos, int screen_w, int slot_top, i
       d.hidden = a->hidden;
       d.has_value = a->delim_w > 0;
       d.delim = a->delim;
-      d.value_box = GRect(x0 + hl->delim_x[i], slot_top + vp.ink_top, a->delim_w, mem->size.ink_h);
+      d.value_box = GRect(x0 + hl->delim_x[i], slot_top + base - delim_h, a->delim_w, delim_h);
       push(&d, slot_top, slot_h);
     }
   }
@@ -387,6 +396,8 @@ static void place_hstack(const Active *a, int pos, int screen_w, int slot_top, i
     const Member *mem = &a->list[0];
     WlVPlace vp;
     wl_place_v(&mem->dims, slot_h, &vp);
+    int shift = ink[0] - vp.ink_top;
+    vp.icon_top = (int16_t)(vp.icon_top + shift);
     Placed u;
     memset(&u, 0, sizeof(u));
     u.ctx = mem->ctx;

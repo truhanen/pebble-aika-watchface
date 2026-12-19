@@ -70,6 +70,32 @@ void gl_hstack_layout(const GlHMember *members, int n, int delim_w, GlHStack *ou
   out->total_w = (int16_t)x;
 }
 
+void gl_hstack_ink_tops(const WlItemDims *members, int n, int slot_h, int16_t *ink_top, int16_t *baseline) {
+  if (n > GL_MAX_MEMBERS) { n = GL_MAX_MEMBERS; }
+  int pref = 0, tallest = -1, tall_h = -1, lo = 0, hi = slot_h;
+  for (int i = 0; i < n; i++) {
+    if (members[i].ink_h <= 0) { continue; }
+    int t, b;
+    wl_item_extent(&members[i], &t, &b);
+    int above = members[i].ink_h - t, below = b - members[i].ink_h;
+    if (above > lo) { lo = above; }
+    if (slot_h - below < hi) { hi = slot_h - below; }
+    if (b - t > tall_h) { tall_h = b - t; tallest = i; }
+  }
+  if (tallest >= 0) {
+    WlVPlace vp;
+    wl_place_v(&members[tallest], slot_h, &vp);
+    pref = vp.ink_top + members[tallest].ink_h;
+    if (lo <= hi) { if (pref < lo) { pref = lo; } if (pref > hi) { pref = hi; } }
+  }
+  for (int i = 0; i < n; i++) {
+    WlVPlace vp;
+    wl_place_v(&members[i], slot_h, &vp);
+    ink_top[i] = members[i].ink_h > 0 ? (int16_t)(pref - members[i].ink_h) : vp.ink_top;
+  }
+  if (baseline) { *baseline = (int16_t)pref; }
+}
+
 int gl_first_pick(const bool *active, int n, int rotation) {
   if (n > GL_MAX_MEMBERS) { n = GL_MAX_MEMBERS; }
   bool other = false;

@@ -249,6 +249,8 @@ test('group heights, vstack rows, hstack offsets, first pick and delimiters matc
       const d = c.items.map(dimsOf), v = fl.flVStackLayout(d);
       assert.deepStrictEqual({ height: r.height, top: r.top, rows: r.rows, total: r.total },
         { height: fl.flGroupHeight(c.type, d), top: v.top, rows: v.height, total: v.total }, JSON.stringify(c));
+      const bl = fl.flHStackInkTops(d, fl.flGroupHeight(fl.FL_GROUP_HSTACK, d));
+      assert.deepStrictEqual({ base: r.base, inkTops: r.inkTops }, { base: bl.base, inkTops: bl.inkTop }, 'baseline ' + JSON.stringify(c));
     } else if (c.k === 'hstack') {
       const h = fl.flHStackLayout(c.ms, c.delimW);
       assert.deepStrictEqual({ unitOnce: r.unitOnce, iconX: r.iconX, onceX: r.onceX, totalW: r.totalW, valueX: r.valueX, unitX: r.unitX, delimX: r.delimX },

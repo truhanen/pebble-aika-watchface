@@ -85,6 +85,54 @@ int main(void) {
     GlHMember mixed[2] = { { 20, 12, "km", 0 }, { 24, 12, "KM", 0 } };         // case matters
     assert(!gl_hstack_unit_once(mixed, 2));
   }
+  // --- hstack: one baseline for values of different fonts, member 0's front icon and units ---
+  {
+    WlItemDims a = dims(0, 18), b = dims(0, 18);   // Gothic medium next to a small font
+    b.value_font = 2; b.ink_h = wl_metrics(2)->digit_h;
+    WlItemDims m[2] = { a, b };
+    int slot = gl_group_height(WL_GROUP_HSTACK, m, 2);
+    int16_t ink[2], base;
+    gl_hstack_ink_tops(m, 2, slot, ink, &base);
+    assert(ink[0] + m[0].ink_h == base && ink[1] + m[1].ink_h == base);      // the digit bottoms share one line
+    assert(ink[1] > ink[0]);                                                  // the smaller font sits lower
+    // the same fonts: nothing moves (the single-value placement)
+    WlItemDims same[2] = { a, a };
+    gl_hstack_ink_tops(same, 2, wl_item_height(&a), ink, &base);
+    WlVPlace vp;
+    wl_place_v(&a, wl_item_height(&a), &vp);
+    assert(ink[0] == vp.ink_top && ink[1] == vp.ink_top);
+    // member 0 with a tall icon in front, the other without: still one baseline, every extent inside the slot
+    WlItemDims ic[2] = { a, b };
+    ic[0].icon_w = 20; ic[0].icon_h = 30;
+    slot = gl_group_height(WL_GROUP_HSTACK, ic, 2);
+    gl_hstack_ink_tops(ic, 2, slot, ink, &base);
+    assert(ink[0] + ic[0].ink_h == ink[1] + ic[1].ink_h);
+    for (int i = 0; i < 2; i++) {
+      int t, bt;
+      wl_item_extent(&ic[i], &t, &bt);
+      assert(ink[i] + t >= 0 && ink[i] + bt <= slot);
+    }
+    // a header on every member (member 0's room) and an inline unit with a descender
+    WlItemDims hd[2] = { dims(9, 18), dims(9, wl_metrics(2)->digit_h) };
+    hd[1].value_font = 2;
+    hd[0].icon_w = 14; hd[0].icon_h = 9; hd[0].unit_inline = true; hd[0].unit_desc = true;
+    slot = gl_group_height(WL_GROUP_HSTACK, hd, 2);
+    gl_hstack_ink_tops(hd, 2, slot, ink, &base);
+    assert(ink[0] + hd[0].ink_h == ink[1] + hd[1].ink_h);
+    for (int i = 0; i < 2; i++) {
+      int t, bt;
+      wl_item_extent(&hd[i], &t, &bt);
+      assert(ink[i] + t >= 0 && ink[i] + bt <= slot);
+    }
+    // a member without value ink keeps the single placement; no members is fine
+    WlItemDims blank = dims(0, 0);
+    blank.value_w = 0; blank.icon_w = 10; blank.icon_h = 10;
+    WlItemDims mb[2] = { blank, a };
+    gl_hstack_ink_tops(mb, 2, wl_item_height(&a), ink, &base);
+    wl_place_v(&blank, wl_item_height(&a), &vp);
+    assert(ink[0] == vp.ink_top);
+    gl_hstack_ink_tops(mb, 0, 10, ink, &base);
+  }
   // --- first: member 0 until another member's alarm is active; then the active members rotate ---
   {
     bool none[3] = { false, false, false };

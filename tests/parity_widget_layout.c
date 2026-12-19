@@ -141,7 +141,11 @@ static void cmd_group(void) {
   for (int i = 0; i < n; i++) { printf("%s%d", i ? "," : "", v.top[i]); }
   printf("],\"rows\":[");
   for (int i = 0; i < n; i++) { printf("%s%d", i ? "," : "", v.height[i]); }
-  printf("],\"total\":%d}\n", v.total);
+  int16_t ink[GL_MAX_MEMBERS], base;
+  gl_hstack_ink_tops(d, n, gl_group_height(WL_GROUP_HSTACK, d, n), ink, &base);
+  printf("],\"total\":%d,\"base\":%d,\"inkTops\":[", v.total, base);
+  for (int i = 0; i < n; i++) { printf("%s%d", i ? "," : "", ink[i]); }
+  printf("]}\n");
 }
 
 static void cmd_hstack(void) {

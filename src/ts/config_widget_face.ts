@@ -411,7 +411,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const FL_GROUP_HSTACK = 2;
   const FL_GROUP_FIRST = 3;
   const FL_VSTACK_GAP = 0;      // GL_VSTACK_GAP: the members' extents carry the room around the ink
-  const FL_DELIM_PAD = 2;       // GL_DELIM_PAD
+  const FL_DELIM_PAD = 0;       // GL_DELIM_PAD
   const FL_MAX_MEMBERS = 6;
   const FL_DELIM_COUNT = 8;
 

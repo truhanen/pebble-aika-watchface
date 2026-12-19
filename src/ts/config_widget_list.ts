@@ -3411,6 +3411,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   function draw(): void {
+    dropStaleSnack();
     if (faceMode) { notifyFace(); return; }
     const list = root.querySelector('.wl-list') as HTMLElement;
     const opts = currentOptions();
@@ -3664,6 +3665,64 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   let fullNote = '';
   function noteFull(msg: string): void { fullNote = msg; notifyFace(); }
 
+  // ---- the undo snackbar: one for the page (window.__aikaSnack), shared by the three lists and the face. An action that removes
+  //      or moves rows snapshots the affected lists first and shows "message · Undo" for a few seconds; Undo hands the
+  //      snapshots back through setSlots. A new action replaces it, and so does any other edit of an affected list (a stale undo would
+  //      overwrite it).
+  const SNACK_MS = 6000;
+  const listKey = faceMode ? facePos : 'list' + String(Math.random());
+  function snackWin(): any { return root.ownerDocument.defaultView; }
+  function hideSnack(): void {
+    const w = snackWin();
+    const st = w ? w.__aikaSnack : null;
+    if (!st) { return; }
+    w.__aikaSnack = null;
+    if (st.timer) { w.clearTimeout(st.timer); }
+    if (st.el && st.el.parentNode) { st.el.parentNode.removeChild(st.el); }
+  }
+  // `poss` = the face positions the action changed (null / absent = this list only); `restore` puts everything back.
+  function showSnack(msg: string, restore: () => void, poss?: string[] | null): void {
+    const w = snackWin();
+    if (!w) { return; }
+    hideSnack();
+    const after: any = {};
+    if (poss && faceMode) {
+      for (let i = 0; i < poss.length; i++) {
+        const api = w.__aikaWl ? w.__aikaWl[poss[i]] : null;
+        if (api) { after[poss[i]] = JSON.stringify(api.slots()); }
+      }
+    } else { after[listKey] = JSON.stringify(slots); }
+    const el = root.ownerDocument.createElement('div');
+    el.className = 'aika-snack';
+    el.setAttribute('role', 'status');
+    el.innerHTML = '<span class="aika-snack-msg">' + esc(msg) + '</span><button type="button" class="aika-snack-undo">Undo</button>';
+    (el.querySelector('.aika-snack-undo') as HTMLElement).addEventListener('click', function() {
+      hideSnack();
+      restore();
+    });
+    root.ownerDocument.body.appendChild(el);
+    w.__aikaSnack = { el: el, after: after, timer: w.setTimeout(hideSnack, SNACK_MS) };
+  }
+  // draw() calls this: the snackbar goes when this list no longer is as the action left it.
+  function dropStaleSnack(): void {
+    const w = snackWin();
+    const st = w ? w.__aikaSnack : null;
+    if (st && st.after[listKey] !== undefined && st.after[listKey] !== JSON.stringify(slots)) { hideSnack(); }
+  }
+  // Run `act` on this list and offer to undo it.
+  function withUndo(msg: string, act: () => void): void {
+    const before = JSON.parse(JSON.stringify(slots));
+    act();
+    if (JSON.stringify(before) === JSON.stringify(slots)) { return; }
+    showSnack(msg, function() { setSlots(before); }, faceMode ? [facePos] : null);
+  }
+  // Replace the rows (an undo): one change for the list.
+  function setSlots(arr: any[]): void {
+    slots = JSON.parse(JSON.stringify(Array.isArray(arr) ? arr : [])).slice(0, MAX);
+    fullNote = '';
+    draw(); self.trigger('change');
+  }
+
   // ---- list operations (the row buttons and the face registry both end here; each one redraws and
   //      triggers the Clay change exactly once)
 
@@ -3705,16 +3764,20 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function removeMemberAt(idx: number, mi: number): void {
     const s = slots[idx];
     if (s && groupTypeOf(s) !== '' && s.members.length >= 2 && mi >= 0 && mi < s.members.length) {
-      s.members.splice(mi, 1);
-      // A group with a single member is identical to a plain widget, so
-      // collapse the row to a plain slot (mirrors slotsToValue / the C sanitizer)
-      // rather than leaving a lone member with a disabled delete button.
-      if (s.members.length === 1) {
-        slots[idx] = groupTypeOf(s.members[0]) !== '' ? s.members[0].members[0] : normEntry(s.members[0]);
-      }
-      fullNote = '';
-      draw(); self.trigger('change');
+      withUndo(s.members.length === 2 ? 'Member removed · the group is a plain widget again' : 'Member removed', function() { removeMemberNow(idx, mi); });
     }
+  }
+  function removeMemberNow(idx: number, mi: number): void {
+    const s = slots[idx];
+    s.members.splice(mi, 1);
+    // A group with a single member is identical to a plain widget, so
+    // collapse the row to a plain slot (mirrors slotsToValue / the C sanitizer)
+    // rather than leaving a lone member with a disabled delete button.
+    if (s.members.length === 1) {
+      slots[idx] = groupTypeOf(s.members[0]) !== '' ? s.members[0].members[0] : normEntry(s.members[0]);
+    }
+    fullNote = '';
+    draw(); self.trigger('change');
   }
   // Move member mi of group idx by delta (-1 / +1); returns whether it moved.
   function moveMemberAt(idx: number, mi: number, delta: number): boolean {
@@ -3742,14 +3805,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (type !== 'hstack') { delete s.delim; }
     draw(); self.trigger('change');
   }
-  // Ungroup: member 1 stays in the slot as a plain widget, the other members go (R3 adds an undo).
+  // Ungroup: member 1 stays in the slot as a plain widget, the other members go (with an undo).
   function ungroup(idx: number): void {
     const s = slots[idx];
     if (!s || groupTypeOf(s) === '' || !s.members.length) { return; }
-    const first = s.members[0];
-    slots[idx] = groupTypeOf(first) !== '' ? normEntry(first.members[0]) : normEntry(first);
-    fullNote = '';
-    draw(); self.trigger('change');
+    withUndo('Ungrouped · member 1 stays', function() {
+      const first = s.members[0];
+      slots[idx] = groupTypeOf(first) !== '' ? normEntry(first.members[0]) : normEntry(first);
+      fullNote = '';
+      draw(); self.trigger('change');
+    });
   }
   function setDelimOf(idx: number, value: any): void {
     const s = slots[idx];
@@ -3783,7 +3848,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (idx === -1) { return; }
 
     if (target.classList.contains('wl-del')) {
-      removeSlot(idx);
+      withUndo('Widget removed', function() { removeSlot(idx); });
     } else if (target.classList.contains('wl-up') && idx > 0) {
       moveSlot(idx, -1);
     } else if (target.classList.contains('wl-down') && idx < slots.length - 1) {
@@ -3903,6 +3968,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     edit: function(idx: number, mi?: number): void { openAt(idx, mi === undefined ? -1 : mi); },
     move: function(idx: number, delta: number): number { return moveSlot(idx, delta); },
     remove: removeSlot,
+    setSlots: setSlots,
+    snack: showSnack,
     add: addSlot,
     addMember: addMemberTo,
     removeMember: removeMemberAt,
@@ -3985,6 +4052,10 @@ const widgetListComponent = {
     '.wl-gbtns button{flex:1 1 0;min-width:0;width:auto;margin:0;padding:0 .4rem;font-size:.8rem}' +
     '.wl-madd{min-width:0;margin:0}' +
     '.wl-add{margin:8px 0 10px 0}' +
+    '.aika-snack{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:10001;display:flex;align-items:center;gap:.4rem;' +
+      'box-sizing:border-box;max-width:calc(100% - 24px);padding:.3rem .3rem .3rem .8rem;background:#111;color:#fff;border:1px solid #777;border-radius:.4rem;font-size:.82rem;line-height:1.2;box-shadow:0 2px 10px rgba(0,0,0,.6)}' +
+    '.aika-snack-msg{min-width:0;overflow-wrap:anywhere}' +
+    '.aika-snack button{flex:0 0 auto;width:auto;min-width:0;height:2.2rem;margin:0;padding:0 .7rem;background:none;border:none;color:#ff8f5e;font-size:.82rem;font-weight:bold;text-transform:uppercase}' +
     // the picker dialog (plain DOM overlay on document.body, outside Clay's component styles)
     '.wd-overlay{position:fixed;left:0;top:0;right:0;bottom:0;width:100%;max-width:100%;overflow:hidden;overscroll-behavior:contain;z-index:10000;background:rgba(0,0,0,.6);' +
       'display:flex;flex-direction:column;justify-content:flex-end}' +

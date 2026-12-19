@@ -1919,6 +1919,17 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     render();
   }
 
+  // Offer an undo for what `poss` (the positions) held before: setSlots on each, then the selection as it was.
+  function offerUndo(msg: string, before: any, poss: string[], sel0: string, idx0: number): void {
+    const api = registry(poss[0]);
+    if (!api) { return; }
+    api.snack(msg, function() {
+      for (let i = 0; i < poss.length; i++) { const a = registry(poss[i]); if (a) { a.setSlots(before[poss[i]]); } }
+      selPos = sel0; selIdx = idx0;
+      render();
+    }, poss);
+  }
+
   function act(name: string): void {
     const api = registry(selPos);
     if (!api || selIdx < 0) { return; }
@@ -1926,10 +1937,14 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (name === 'up' || name === 'down') { selIdx = api.move(selIdx, name === 'up' ? -1 : 1); render(); }
     else if (name === 'del') {
       const gone = selIdx;
+      const pos0 = selPos;
+      const before: any = {};
+      before[pos0] = api.slots();
       selIdx = frAfterRemove(n - 1, gone);   // set first: the redraw the removal triggers must find a valid selection
       if (selIdx < 0) { selPos = ''; }
       api.remove(gone);
       render();
+      offerUndo('Widget removed', before, [pos0], pos0, gone);
     }
   }
 

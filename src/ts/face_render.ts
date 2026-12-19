@@ -41,6 +41,7 @@ export interface FrItem {
   part: boolean;        // one drawn piece of a vstack / hstack slot: no tap area of its own (the slot's frame item has it)
   hitOnly: boolean;     // the frame of a vstack / hstack slot: it draws nothing itself (its parts do), it is the tap area and the group badge
   empty: boolean;       // draws nothing: an outline only
+  warn?: boolean;       // a Swap on alarm (first) group with a member 2+ that has no alarm: it is never shown (the preview marks the slot)
   fv: FaceValue;
   font: number;         // the value font (31 resolved)
   headText: string;
@@ -330,7 +331,9 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
       }
       const shown = type === 'first' ? flFirstPick(act, 0) : 0;
       lead = s.members[shown];
-      bs.push({ type: type, r: rs[shown] });
+      let warn = false;
+      if (type === 'first') { for (let m = 1; m < s.members.length; m++) { if (!s.members[m].alarm) { warn = true; } } }
+      bs.push({ type: type, r: rs[shown], warn: warn });
       col.push({ dims: rs[shown].dims, slotH: flSlotHeight(dims) });
     } else if (type === 'vstack') {
       const rs: any[] = [], dims: FlDims[] = [];
@@ -361,7 +364,7 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
     if (b.type === '' || b.type === 'rotate' || b.type === 'first') {
       const r = b.r;
       const empty = !!r.fv.empty;
-      items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight, group: b.type, part: false, hitOnly: false, empty: empty,
+      items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight, group: b.type, part: false, hitOnly: false, empty: empty, warn: !!b.warn,
         fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont, placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
       continue;
     }

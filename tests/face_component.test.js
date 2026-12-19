@@ -586,3 +586,14 @@ test('face: a move can be undone: both lists and the selection come back, one ch
     assert.strictEqual(m.title(), 'LEFT · 3 / 3');
   } finally { m.close(); }
 });
+
+test('face: a Swap on alarm group with a member 2+ that has no alarm gets a ⚠ cue; with alarms (or another type) it does not', () => {
+  const AL = { op: 'le', value: 10, show: true };
+  const first = (members) => ({ group: 'first', interval: 3, members });
+  const cues = (lists) => { const m = fh.mount({ lists }); try { return m.svg().querySelectorAll('.wf-warn').length; } finally { m.close(); } };
+  assert.strictEqual(cues({ left: [first([nat(2), nat(10)])], center: [], right: [] }), 1, 'member 2 has no alarm');
+  assert.strictEqual(cues({ left: [first([nat(2), nat(10, 'icon', { alarm: AL })])], center: [], right: [] }), 0);
+  assert.strictEqual(cues({ left: [first([nat(2), nat(10, 'icon', { alarm: AL }), nat(12)])], center: [], right: [] }), 1, 'any member 2+');
+  assert.strictEqual(cues({ left: [{ group: 'rotate', interval: 3, members: [nat(2), nat(10)] }], center: [], right: [] }), 0);
+  assert.strictEqual(cues({ left: [first([nat(2, 'icon', { alarm: AL }), nat(10, 'icon', { alarm: AL })])], center: [first([nat(2), nat(10)])], right: [] }), 1);
+});

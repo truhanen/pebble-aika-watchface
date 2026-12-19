@@ -1117,6 +1117,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     part: boolean;        // one drawn piece of a vstack / hstack slot: no tap area of its own (the slot's frame item has it)
     hitOnly: boolean;     // the frame of a vstack / hstack slot: it draws nothing itself (its parts do), it is the tap area and the group badge
     empty: boolean;       // draws nothing: an outline only
+    warn?: boolean;       // a Swap on alarm (first) group with a member 2+ that has no alarm: it is never shown (the preview marks the slot)
     fv: FaceValue;
     font: number;         // the value font (31 resolved)
     headText: string;
@@ -1406,7 +1407,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         }
         const shown = type === 'first' ? flFirstPick(act, 0) : 0;
         lead = s.members[shown];
-        bs.push({ type: type, r: rs[shown] });
+        let warn = false;
+        if (type === 'first') { for (let m = 1; m < s.members.length; m++) { if (!s.members[m].alarm) { warn = true; } } }
+        bs.push({ type: type, r: rs[shown], warn: warn });
         col.push({ dims: rs[shown].dims, slotH: flSlotHeight(dims) });
       } else if (type === 'vstack') {
         const rs: any[] = [], dims: FlDims[] = [];
@@ -1437,7 +1440,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       if (b.type === '' || b.type === 'rotate' || b.type === 'first') {
         const r = b.r;
         const empty = !!r.fv.empty;
-        items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight, group: b.type, part: false, hitOnly: false, empty: empty,
+        items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight, group: b.type, part: false, hitOnly: false, empty: empty, warn: !!b.warn,
           fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont, placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
         continue;
       }
@@ -1782,7 +1785,13 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function groupBadge(it: any): string {
     if (!it.group || it.part) { return ''; }
     const glyph = it.group === 'rotate' ? '&#128257;' : (it.group === 'vstack' ? '&#9776;' : (it.group === 'hstack' ? '&#8644;' : '&#9888;'));
-    return '<text x="' + (it.box.x + it.box.w + 1) + '" y="' + (it.box.y + 8) + '" font-size="8">' + glyph + '</text>';
+    let cue = '';
+    if (it.warn) {   // a member without an alarm is never shown (the list says "No alarm — never shown"): a small amber warning triangle under the badge
+      const cx = it.box.x + it.box.w + 5, cy = it.box.y + 11;
+      cue = '<path class="wf-warn" d="M' + (cx - 4) + ' ' + (cy + 8) + ' L' + cx + ' ' + cy + ' L' + (cx + 4) + ' ' + (cy + 8) + ' Z" fill="#ffb300" stroke="#222" stroke-width=".6" stroke-linejoin="round"/>' +
+        '<rect x="' + (cx - .5) + '" y="' + (cy + 3) + '" width="1" height="2.6" fill="#222"/><rect x="' + (cx - .5) + '" y="' + (cy + 6.2) + '" width="1" height="1" fill="#222"/>';
+    }
+    return '<text x="' + (it.box.x + it.box.w + 1) + '" y="' + (it.box.y + 8) + '" font-size="8">' + glyph + '</text>' + cue;
   }
 
   // The tap area of an item: its box, grown to the smallest comfortable size around its centre.

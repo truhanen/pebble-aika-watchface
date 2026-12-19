@@ -165,7 +165,7 @@ test('index: a live message goes through the Save apply: same watch dict, stored
   assert.deepStrictEqual(replies, [{ ok: true }]);
   assert.strictEqual(p.sent.length, 1);
   assert.deepStrictEqual(p.sent[0].msg, saveDict);
-  assert.deepStrictEqual([saveDict.WidgetHeaders, saveDict.WidgetGfx, saveDict.WidgetReveal], [[0], [0], [0]]);
+  assert.deepStrictEqual([saveDict.WidgetHeaders, saveDict.WidgetGfx, saveDict.WidgetReveal, saveDict.WidgetUnits], [[0], [0], [0], [0]]);
   assert.strictEqual(JSON.parse(p.ls['clay-settings']).SettingLanguageID, '2', 'stored where Clay stores it');
   assert.strictEqual(p.ls.disable_plugins, 'yes');
   assert.strictEqual(p.ls.plugin_selections, save.ls.plugin_selections);

@@ -13,7 +13,7 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { isGroupSlot, fuseHstackRow, cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, cleanGfx, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
+import { isGroupSlot, fuseHstackRow, cleanSel, placedSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, cleanGfx, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 import { cleanGraph } from './plugin_series_graph';
@@ -27,6 +27,7 @@ export function toStoredSelection(sel: any): PluginSelection {
     if (sel.delim) { out.delim = sel.delim; }
     if (sel.units) { out.units = true; }
   }
+  if (sel.unitText) { out.unitText = sel.unitText; }
   if (sel.plugin) { out.plugin = sel.plugin; }
   if (sel.instanceId) { out.instanceId = sel.instanceId; if (typeof sel.instanceIdx === 'number') { out.instanceIdx = sel.instanceIdx; } }
   if (sel.shape === 'i') { out.shape = 'icon'; }
@@ -61,13 +62,7 @@ export const LIST_DEFAULT_FONTS = [7, 5, 5];
 
 function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any {
   if (!e || typeof e !== 'object' || e.id !== 'p') { return e; }
-  const sel = cleanSel(e.sel);
-  if (sel) {
-    delete sel.px;
-    const px = selPxFor(sel, normFont(e.font), def);
-    if (px !== ICON_PX_SMALL) { sel.px = px; }
-    placeStack(sel, def);
-  }
+  const sel = placedSel(e, def);   // the selection as placed (icon size, stack length, the row's custom unit text)
   const slot = sel ? slotOf[selKey(sel)] : undefined;
   if (slot === undefined) { return { id: 0, ident: 'icon', font: e.font }; }
   const out: any = { id: PLUGIN_BASE + slot, ident: e.ident, font: e.font };

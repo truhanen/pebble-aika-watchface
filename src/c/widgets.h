@@ -69,6 +69,8 @@ typedef struct {
   uint8_t ident;      // WlIdent the user asked for (widget_list.h); the widget resolves it
   const GfxRec *gfx;  // the row's graphics record (gfx.h), NULL = the plain number; only a BAR record or a GRAPH record changes a widget
   uint8_t column;     // the column the widget is in: 0 centre, 1 left, 2 right (the default width of a graph depends on it)
+  const char *unit_text;   // a custom unit text (units.h) shown instead of the widget's own unit, NULL = its own; with unit_group: the unit of a Side by side group
+  bool unit_group;    // unit_text is a Side by side group's unit: the context draws just that text as the unit, whatever the widget is
 } WidgetCtx;
 
 // What a widget reports about itself. Everything is 0 for a widget that draws nothing.

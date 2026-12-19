@@ -408,6 +408,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (px !== undefined) { sel.px = px; }   // the bitmap's height in px; absent = 23
     const refresh = cleanRefreshMin(raw.refresh);
     if (refresh !== undefined) { sel.refresh = refresh; }   // absent = the plugin's own interval
+    const ut = cleanUnitText(raw.unitText);
+    if (ut !== '' && !isBitmapShape(sel.shape)) { sel.unitText = ut; }   // a custom unit: the phone writes it into the slot's PluginData (placedSel merges a row's)
     const label = nonEmpty(raw.label);
     if (label !== '') { sel.label = label; }
     return sel;
@@ -428,7 +430,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       (normShape(sel.shape) === 't' && sel.week) ? 'w' + sel.week : '',
       (normShape(sel.shape) === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
       + (sel.more && sel.more.length ? '|m' + (sel.delim || 0) + (sel.units ? 'u' : '') + sel.more.map((m: any) => ':' + m.property + ':' + m.shape + ':' + (m.fmt ? (m.fmt.dp === undefined ? '' : m.fmt.dp) + ',' + (m.fmt.trim || '') : '')).join('') : '')
-      + (stackBase(sel.property) !== '' ? '|k' + stackKeyText(sel.stack) : '');
+      + (stackBase(sel.property) !== '' ? '|k' + stackKeyText(sel.stack) : '')
+      + (sel.unitText ? '|u' + sel.unitText : '');
   }
   // The selection of a plugin row as placed: cleaned, with the bitmap size (px, when not 23) its font gives
   // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
@@ -440,6 +443,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const px = selPxFor(s, normFont(e.font), def);
     if (px !== ICON_PX_SMALL) { s.px = px; }
     placeStack(s, def);
+    const ut = rowUnitText(e);   // a custom unit is part of the slot's identity: the slot's PluginData carries it
+    if (ut !== '' && !isBitmapShape(s.shape)) { s.unitText = ut; } else { delete s.unitText; }
     return s;
   }
   // The distinct plugin selections placed in the given lists (rows and rotating members),
@@ -496,6 +501,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (i > 0 && r.alarm) { return null; }
       sels.push(c);
     }
+    // The unit text of the fused row: the group's own, else the one text every member shows (each its own custom text, all equal: the
+    // unit-once rule); members that differ (or only some with a text) cannot be fused: the watch lays them out.
+    const gut = groupUnitText(slot);
+    let fut = gut;
+    if (gut === '') {
+      const t0 = rowUnitText(rows[0]);
+      for (let i = 1; i < rows.length; i++) { if (rowUnitText(rows[i]) !== t0) { return null; } }
+      fut = t0;
+    }
     const sel: any = sels[0];
     sel.more = [];
     let refresh: number | undefined;
@@ -508,6 +522,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (d >= 1 && d <= 7) { sel.delim = d; }
     if (rows.every((r: any) => r.ident === 'unit')) { sel.units = true; }
     const out: any = { id: 'p', sel: sel, ident: rows[0].ident, font: rows[0].font };
+    if (fut !== '') { out.ident = 'unit'; out.unitText = fut; }   // the one unit at the end
     if (rows[0].alarm) { out.alarm = rows[0].alarm; }
     if (rows[0].header) { out.header = rows[0].header; }
     if (rows[0].reveal) { out.reveal = rows[0].reveal; }   // the unit / header of member 0 (cleaned against the fused row later)
@@ -1005,6 +1020,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (row.header) { out.header = JSON.parse(JSON.stringify(row.header)); }
     if (row.gfx) { out.gfx = JSON.parse(JSON.stringify(row.gfx)); }
     if (row.reveal) { out.reveal = JSON.parse(JSON.stringify(row.reveal)); }
+    if (typeof row.unitText === 'string') { out.unitText = row.unitText; }
     if (row.id === ROTATING) { out.group = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate'; }   // the Group entry: the type to make
     return out;
   }
@@ -1053,7 +1069,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
   const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
   const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
-    'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+    'font', 'ident', 'unit', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
   function sortByGroup(rows: any[]): any[] {
@@ -1410,7 +1426,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The text of a custom header as it is shown: newlines / tabs are spaces, control characters and emoji (anything outside the
   // BMP) are dropped, NFC-normalised when the runtime can, trimmed (unless `keepEnds`, while typing) and cut at whole characters
   // to at most 16 UTF-8 bytes (a trailing space left by the cut goes too). Shown exactly as typed otherwise (no case change).
-  function cleanHeaderText(raw: any, keepEnds?: boolean): string {
+  function cleanHeaderText(raw: any, keepEnds?: boolean): string { return cleanLabelText(raw, keepEnds, HEADER_TEXT_MAX_BYTES); }
+  // The same clean-up for a text of at most `max` UTF-8 bytes (a custom header: 16; a custom unit: 11).
+  function cleanLabelText(raw: any, keepEnds: boolean | undefined, max: number): string {
     let s = typeof raw === 'string' ? raw : (typeof raw === 'number' ? String(raw) : '');
     s = s.replace(/[\r\n\t\v\f\u2028\u2029]+/g, ' ');
     if (typeof (s as any).normalize === 'function') { try { s = (s as any).normalize('NFC'); } catch (e) { /* keep as is */ } }
@@ -1420,11 +1438,32 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const cp = cps[i];
       if (textDropped(cp)) { continue; }
       if (!keepEnds && out === '' && cp === 0x20) { continue; }
-      if (bytes + textCpBytes(cp) > HEADER_TEXT_MAX_BYTES) { break; }
+      if (bytes + textCpBytes(cp) > max) { break; }
       bytes += textCpBytes(cp);
       out += String.fromCharCode(cp);
     }
     return keepEnds ? out : out.replace(/\s+$/, '');
+  }
+  // ---- the custom unit text (a unit shown beside the value instead of the widget's own; a Side by side group's one unit at the end)
+  const UNIT_TEXT_MAX_BYTES = 11;   // = UNIT_MAX_TEXT (src/c/unit_list.h) = MAX_UNIT_BYTES (plugins_parse.ts)
+  // The text of a custom unit as it is shown: cleaned like a custom header text (newlines / tabs are spaces, control and invisible characters
+  // and emoji dropped, NFC, trimmed unless `keepEnds`), cut at whole characters to 11 UTF-8 bytes. '' = none.
+  function cleanUnitText(raw: any, keepEnds?: boolean): string { return cleanLabelText(raw, keepEnds, UNIT_TEXT_MAX_BYTES); }
+  // The custom unit of a row ('' = the widget's own): its `unitText`, only while a unit is shown beside the value (Beside value = Unit; a
+  // bar has none, a line graph shows it) and the row is a real widget. A plugin row's text is merged into its selection by placedSel
+  // (the phone writes it into the PluginData unit), a native row's travels in WidgetUnits.
+  function rowUnitText(e: any): string {
+    if (!e || typeof e !== 'object' || e.id === 0 || e.id === ROTATING || typeof e.unitText !== 'string') { return ''; }
+    if (groupTypeOf(e) !== '') { return ''; }
+    if (e.gfx && e.gfx.kind === 'bar') { return ''; }
+    const fused = e.id === 'p' && e.sel && Array.isArray(e.sel.more) && e.sel.more.length > 0;   // a fused Side by side: its unit is the group's
+    if (!fused && resolveIdentOf(e, e.ident) !== 'unit') { return ''; }
+    return cleanUnitText(e.unitText);
+  }
+  // A Side by side group's own unit ('' = none: each member shows its own, one shared unit when all are equal).
+  function groupUnitText(slot: any): string {
+    if (!slot || typeof slot !== 'object' || slot.group !== 'hstack' || typeof slot.unitText !== 'string') { return ''; }
+    return cleanUnitText(slot.unitText);
   }
   // The UTF-8 byte count of a header text.
   function headerTextBytes(s: string): number {
@@ -1600,9 +1639,51 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
   }
 
+  // ---- the custom unit (per row, `unitText`; a native row's travels in WidgetUnits, a plugin row's is written into its PluginData unit)
+
+  // Does the row show a unit beside its value that the user may replace (Beside value = Unit, not a bar; a line graph does show one)?
+  function unitOffered(row: any): boolean {
+    if (!row || typeof row !== 'object' || row.id === 0 || row.id === ROTATING || groupTypeOf(row) !== '') { return false; }
+    if (row.gfx && row.gfx.kind === 'bar' && gfxCapable(row)) { return false; }
+    return identModesOf(row).indexOf('unit') !== -1 && resolveIdentOf(row, row.ident) === 'unit';
+  }
+  // The warning line under the custom unit field: the characters the unit font (3XS Gothic) may not draw ('' = none).
+  function unitTextWarning(text: string): string {
+    const g = unsupportedGlyphs(text, 0);
+    return g.length === 0 ? '' : 'The watch font may not draw: ' + g.join(' ');
+  }
+  // The Unit rows of LOOK, under Beside value = Unit: Auto (the widget's own unit) / Custom, and the text field of Custom (the text as
+  // typed, up to 11 bytes, with a byte counter and the glyph warning). Empty when no unit is shown.
+  function unitRows(row: any): any[] {
+    if (!unitOffered(row)) { return []; }
+    const custom = typeof row.unitText === 'string';
+    const r = chipRow('unit', 'Unit', 'look', [chip('auto', 'Auto', !custom), chip('custom', 'Custom', custom)]);
+    r.hint = custom ? '' : 'The widget\'s own unit.';
+    const out: any[] = [r];
+    if (custom) {
+      const txt = cleanUnitText(row.unitText, true);
+      const t = dropdownRow('utext', 'Unit text', 'look', []);
+      t.kind = 'text';
+      t.text = txt;
+      t.max = UNIT_TEXT_MAX_BYTES;
+      t.count = headerTextBytes(txt) + '/' + UNIT_TEXT_MAX_BYTES;
+      t.warn = unitTextWarning(txt);
+      out.push(t);
+    }
+    return out;
+  }
+  // The row after a choice of the Unit chips ('auto' / 'custom') or typing in the unit field.
+  function applyUnit(r: any, key: string, value: string): void {
+    if (key === 'unit') {
+      if (value === 'custom') { r.unitText = typeof r.unitText === 'string' ? r.unitText : ''; } else { delete r.unitText; }
+    } else if (typeof r.unitText === 'string') {
+      r.unitText = cleanUnitText(value, true);   // untrimmed while typing; the finished row is trimmed (dialog result)
+    }
+  }
+
   // ---- units and headers that show only on a shake (per row, `reveal`; sent as WidgetReveal, widget_list_payload.ts; src/c/reveal.c)
 
-  // Is a unit shown beside this row's value (identifier Unit; a bar or a line graph has none)? Only then "Unit only on shake" means anything.
+  // Is a unit shown beside this row's value (identifier Unit; a bar has none, a line graph does)? Only then "Unit only on shake" means anything.
   function revealUnitOffered(row: any): boolean {
     return !!row && row.id !== 0 && row.id !== ROTATING && !row.gfx && row.ident === 'unit';
   }
@@ -1953,6 +2034,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     else if (barOk && isGraphRow(row)) { out = out.concat(graphRows(row, !!(opts && opts.centre))); }
     const id = identRow(row);
     if (id) { out.push(id); }
+    out = out.concat(unitRows(row));
     const rvOn = !!(opts && opts.reveal);
     if (typeof alarmText === 'string') {   // plain rows and group members (the units of the others are not offered either)
       const ru = revealRow(row, 'unit', rvOn);
@@ -1999,6 +2081,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (key === 'font') { r.font = normFont(value); return r; }
     if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
     if (key === 'ident') { r.ident = value; return r; }
+    if (key === 'unit' || key === 'utext') { applyUnit(r, key, value); return r; }
     if (key === 'shape' && value === 'graph') {   // Show as Graph: the series reading becomes a line graph (the icon, if any, stays beside it)
       if (graphCapable(r)) {
         r.sel.shape = 'g';
@@ -2007,7 +2090,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         delete r.sel.iconProperty;   // a graph has no icon property (cleanSel)
         r.gfx = { kind: 'graph' };
         const gid = resolveIdentOf(r, r.ident);
-        if (gid === 'iconly' || gid === 'unit') { r.ident = (gid === 'iconly' && identModesOf(r).indexOf('icon') !== -1) ? 'icon' : 'none'; }
+        if (gid === 'iconly' || gid === 'unit') { r.ident = (gid === 'iconly' && identModesOf(r).indexOf('icon') !== -1) ? 'icon' : 'none'; }   // a new graph starts without a unit (Beside value = Unit shows it)
       }
       return r;
     }
@@ -2580,7 +2663,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
             '>' + esc(ch.label) + '</button>';
         }
-        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead' || rows[i].key === 'unit') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
         html += '</div></div>';
       }
       rowsEl.innerHTML = html;
@@ -2641,6 +2724,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (stashedHeader && !replaced) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
       const rv = cleanReveal(r.reveal, r);   // only what still exists (a unit shown, a header set)
       if (rv) { r.reveal = rv; } else { delete r.reveal; }
+      if (typeof r.unitText === 'string') { const ut = cleanUnitText(r.unitText); if (ut !== '') { r.unitText = ut; } else { delete r.unitText; } }   // a custom unit left empty is Auto
       return r;
     }
     // Group with… <type>: this widget becomes member 1 of a new group in its slot (the list builds it; it may refuse, with a note).
@@ -2772,12 +2856,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         return;
       }
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) {
-        row = applyDetail(row, 'htext', ev.target.value, cat);   // cut to 16 bytes; not rebuilt while typing: the counter and the warning follow
-        const hr = headerRows(row, cat);
+        const tk = ev.target.getAttribute('data-row');   // 'htext' (header text, 16 bytes) or 'utext' (unit text, 11 bytes)
+        row = applyDetail(row, tk, ev.target.value, cat);   // cut to its limit; not rebuilt while typing: the counter and the warning follow
+        const hr = tk === 'utext' ? unitRows(row) : headerRows(row, cat);
         for (let i = 0; i < hr.length; i++) {
-          if (hr[i].key !== 'htext') { continue; }
-          const cn = rowsEl.querySelector('.wd-htext-count');
-          const wn = rowsEl.querySelector('.wd-htext-warn');
+          if (hr[i].key !== tk) { continue; }
+          const cn = ev.target.parentNode.querySelector('.wd-htext-count');
+          const wn = ev.target.parentNode.querySelector('.wd-htext-warn');
           if (cn) { cn.textContent = hr[i].count; }
           if (wn) { wn.textContent = hr[i].warn; wn.hidden = hr[i].warn === ''; }
         }
@@ -3191,14 +3276,28 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return { pts: sample, nowP: 12, sample: true };
   }
 
+  // The custom unit text of a row ('' = the widget's own): its `unitText` while Beside value is Unit and the row shows no bar
+  // (config_widget_dialog.ts rowUnitText, whose rows are already cleaned by the list).
+  function fvCustomUnit(row: any): string {
+    if (!row || typeof row.unitText !== 'string' || row.unitText === '') { return ''; }
+    if (row.ident !== 'unit' || (row.gfx && row.gfx.kind === 'bar')) { return ''; }
+    return row.unitText;
+  }
+  // A Side by side group's unit text as the unit drawn at the end (the unit of a value-less row): fraction / tokens / plain text.
+  function faceUnitValue(text: string): FaceValue { return fvBuild('', text, null, true, 'unit', false); }
+
   function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     const sel = row.sel;
     const ident = row.ident || 'icon';
     if (!sel || typeof sel !== 'object') { return fvBuild('--', '', null, true, ident, false); }
     const hasIcon = fvSelHasIcon(sel);
     const px = fvPluginPx(row, opts);
-    const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts);
-    const rec = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv[key] : undefined;
+    const cu = fvCustomUnit(row);
+    const tail = cu !== '' ? '|u' + cu : '';   // the slot of a row with a custom unit ends in it (config_widget_dialog.ts selKey)
+    const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts) + tail;
+    const key0 = (tail !== '' && key.length >= tail.length && key.substring(key.length - tail.length) === tail) ? key.substring(0, key.length - tail.length) : key;
+    const lv = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv : undefined;
+    const rec = lv ? (lv[key] !== undefined ? lv[key] : lv[key0]) : undefined;   // not sent yet: the reading without the unit
     const iconSlot = fvBitmapShape(sel);
     let value = '--', unit = '';
     if (rec && typeof rec.value === 'string' && rec.value === '') {
@@ -3217,7 +3316,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         if (value === '1' || value === 'true') { value = 'On'; } else if (value === '0' || value === 'false') { value = 'Off'; }
       }
     }
-    if (value === '--') { unit = ''; }
+    if (value === '--') { unit = ''; } else if (cu !== '' && !(rec && typeof rec.value === 'string' && rec.value === '')) { unit = cu; }
     let out: FaceValue;
     if (iconSlot) {      // an icon reading: the bitmap alone, nothing to switch (the watch's ICON slot)
       out = { value: '', unit: '', icon: 'plugin', sample: false, iconOnly: true, mode: 'icon' };
@@ -3229,10 +3328,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         if (value !== '--' && isFinite(num)) { out.reading = num; }
       }
     }
-    if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, key); }
+    if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, (cat && cat.lg && cat.lg[key] !== undefined) ? key : key0); }
     if (out.icon === 'plugin') {
       out.iconPx = px;
-      const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
+      const bm = (cat && cat.li && typeof cat.li === 'object') ? (cat.li[key] !== undefined ? cat.li[key] : cat.li[key0]) : undefined;
       if (bm && fvIconPixels(bm) !== null) { out.bmp = typeof bm.p === 'string' ? (bm.b === 1 ? { w: bm.w, h: bm.h, d: bm.d, p: bm.p, b: 1 } : { w: bm.w, h: bm.h, d: bm.d, p: bm.p }) : ((bm.a === 1 || bm.a === 2) ? { w: bm.w, h: bm.h, d: bm.d, a: bm.a } : { w: bm.w, h: bm.h, d: bm.d }); }
     }
     return out;
@@ -3410,7 +3509,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       case 38: value = 'On'; sample = true; break;
       default: return empty;
     }
-    const out = fvBuild(value, unit, iconKey, hasUnit, ident, sample);
+    const cu = fvCustomUnit(row);
+    const out = fvBuild(value, cu !== '' ? cu : unit, iconKey, hasUnit, ident, sample);
     if (id === 2) { out.reading = FV_SAMPLE_BATTERY; }
     else if (id === 10) { out.reading = FV_SAMPLE_STEPS; }
     else if (id === 21) { out.reading = FV_SAMPLE_DISTANCE_TENTHS / 10; }
@@ -3676,6 +3776,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (h) { e.header = h; }
       const rv = cleanReveal(raw.reveal, e);   // "only on shake": the unit shown / the header set
       if (rv) { e.reveal = rv; }
+      const ut = cleanUnitText(raw.unitText);   // a custom unit (kept while Beside value is not Unit: it comes back with it; the payload ignores it then)
+      if (ut !== '' && groupTypeOf(raw) === '') { e.unitText = ut; }
     }
     return e;
   }
@@ -3733,6 +3835,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (inner.length === 0) { return null; }
       const g: any = { group: 'hstack', members: inner };
       if (raw.delim) { g.delim = raw.delim; }
+      const gun = cleanUnitText(raw.unitText);
+      if (gun !== '') { g.unitText = gun; }
       if (inner.length === 1 || !fuseHstackRow(g)) { return normMember(inner[0], type, mi); }
       return g;
     }
@@ -3758,6 +3862,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const g: any = { group: type, interval: (iv >= 0 && iv <= 5) ? iv : DEFAULT_INTERVAL, members: mems };
       const d = parseInt(raw.delim, 10);
       if (type === 'hstack' && d >= 1 && d <= 7) { g.delim = d; }
+      const gun = type === 'hstack' ? cleanUnitText(raw.unitText) : '';   // the group's own unit
+      if (gun !== '') { g.unitText = gun; }
       return g;
     }
     return mems.length === 1 ? mems[0] : null;
@@ -3790,7 +3896,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             if (x && typeof x === 'object' && (x.id === 1 || x.id === 4)) { continue; }
             keep.push(x);
           }
-          const g = normSlot({ group: groupTypeOf(el), interval: el.interval, delim: el.delim, members: keep });
+          const g = normSlot({ group: groupTypeOf(el), interval: el.interval, delim: el.delim, unitText: el.unitText, members: keep });
           if (g !== null) { result.push(g); }
         } else {
           const e = normEntry(el);
@@ -3918,8 +4024,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const d = (typeof slot.delim === 'number') ? slot.delim : 0;
       let dopts = '';
       for (let i = 0; i < DELIM_OPTIONS.length; i++) { dopts += '<option value="' + i + '"' + (i === d ? ' selected' : '') + '>' + esc(DELIM_OPTIONS[i]) + '</option>'; }
+      const gut = typeof slot.unitText === 'string' ? cleanUnitText(slot.unitText) : '';
+      const unitBytes = headerTextBytes(gut), unitWarn = unitTextWarning(gut);
       html += '<div class="wl-introw"><span class="wl-intlbl">Separator</span><select class="wl-delim">' + dopts + '</select>' +
-        '<span class="wl-dsample" title="Sample">' + esc(delimSample(d)) + '</span></div>';
+        '<span class="wl-dsample" title="Sample">' + esc(delimSample(d)) + '</span></div>' +
+        '<div class="wl-introw"><span class="wl-intlbl">Unit</span><input type="text" class="wl-gunit" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" ' +
+        'aria-label="Unit of the group" placeholder="Each value\'s own" value="' + esc(typeof slot.unitText === 'string' ? slot.unitText : '') + '">' +
+        '<span class="wl-dsample" title="Bytes of 11">' + unitBytes + '/' + UNIT_TEXT_MAX_BYTES + '</span></div>' +
+        (unitWarn !== '' ? '<div class="wl-gexpl wl-gwarn">' + esc(unitWarn) + '</div>' : '');
     }
     return html + '<div class="wl-mems">' + mem + '</div>' +
       '<div class="wl-gbtns"><button type="button" class="wl-madd"' + (members.length >= MAX_MEMBERS ? ' disabled' : '') + '>+ Add member (' + members.length + '/' + MAX_MEMBERS + ')</button>' +
@@ -4206,7 +4318,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const type = (GROUP_TYPES.indexOf(r.group) !== -1) ? r.group : 'rotate';
       if (gt !== '') {
         slots[idx].group = type;
-        if (type !== 'hstack') { delete slots[idx].delim; }
+        if (type !== 'hstack') { delete slots[idx].delim; delete slots[idx].unitText; }
       } else {
         // a plain widget becomes the group's first member (with a copy beside it); an Empty slot starts with two default members
         const cur = slots[idx];
@@ -4400,7 +4512,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const s = slots[idx];
     if (!s || groupTypeOf(s) === '' || GROUP_TYPES.indexOf(type) === -1) { return; }
     s.group = type;
-    if (type !== 'hstack') { delete s.delim; }
+    if (type !== 'hstack') { delete s.delim; delete s.unitText; }
     draw(); self.trigger('change');
   }
   // Ungroup: member 1 stays in the slot as a plain widget, the other members go (with an undo).
@@ -4419,6 +4531,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!s || groupTypeOf(s) !== 'hstack') { return; }
     const d = parseInt(value, 10);
     if (d >= 1 && d <= 7) { s.delim = d; } else { delete s.delim; }
+    draw(); self.trigger('change');
+  }
+  // The group's own unit (Side by side): cleaned like a custom unit; blank = none (each member's own, one shared when all are equal).
+  function setGroupUnitOf(idx: number, value: any): void {
+    const s = slots[idx];
+    if (!s || groupTypeOf(s) !== 'hstack') { return; }
+    const t = cleanUnitText(value);
+    if (t !== '') { s.unitText = t; } else { delete s.unitText; }
     draw(); self.trigger('change');
   }
 
@@ -4475,6 +4595,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   root.addEventListener('change', function(ev: Event) {
     const t = ev.target as HTMLSelectElement;
+    if (t && t.tagName === 'INPUT' && t.classList.contains('wl-gunit')) {
+      const grow = topRowOf(t);
+      const gidx = grow ? rowIndexOf(grow) : -1;
+      if (gidx !== -1) { setGroupUnitOf(gidx, t.value); }
+      return;
+    }
     if (!t || t.tagName !== 'SELECT') { return; }
     const row = topRowOf(t);
     const idx = row ? rowIndexOf(row) : -1;
@@ -4543,6 +4669,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     };
     el.onchange = function(ev: Event) {
       const t = ev.target as HTMLSelectElement;
+      if (t && t.tagName === 'INPUT' && t.classList.contains('wl-gunit')) { setGroupUnitOf(idx, t.value); return; }
       if (!t || t.tagName !== 'SELECT') { return; }
       if (t.classList.contains('wl-int')) { setIntervalOf(idx, t.value); }
       else if (t.classList.contains('wl-gtype')) { setGroupType(idx, t.value); }
@@ -4644,7 +4771,7 @@ const widgetListComponent = {
       'border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-mems{margin:0 0 0 -12px;padding:0 0 0 20px}' +
     '.wl-mem{margin:0 0 6px 0}' +
-    '.wl-gtype,.wl-delim{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
+    '.wl-gtype,.wl-delim,.wl-gunit{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-gexpl{margin:-2px 0 6px 8px;color:#c8c8c8;font-size:.72rem;line-height:1.25}' +
     '.wl-dsample{flex:0 0 auto;margin-left:8px;min-width:2.6rem;text-align:center;padding:.2rem .4rem;background:#1f1f1f;color:#fff;border-radius:.3rem;font-size:.85rem}' +
     '.wl-mrole{margin:0 0 2px 2px;font-size:.7rem;color:#c8c8c8}' +

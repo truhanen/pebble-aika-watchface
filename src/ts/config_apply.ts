@@ -10,7 +10,7 @@
 import { allocatePluginSlots } from './plugin_slots_alloc';
 import { migrateLegacyList } from './config_widget_dialog';
 import { parseSelections, serializeSelections, anyPluginWidget } from './plugins_parse';
-import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeaderRecords, headerRecordsToPayload, widgetGfxToPayload, widgetRevealToPayload } from './widget_list_payload';
+import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeaderRecords, headerRecordsToPayload, widgetGfxToPayload, widgetRevealToPayload, widgetUnitsToPayload } from './widget_list_payload';
 import { specsFromRecords, storeHeaders, fillReadingHeaders } from './header_live';
 
 export interface KeyValueStore {
@@ -64,5 +64,8 @@ export function applyWidgetLists(settings: any, store: KeyValueStore): WidgetLis
   // The units / headers that show only on a shake (WidgetReveal): no key = none.
   const reveal = widgetRevealToPayload(alloc.lists);
   if (reveal.length > 0) { dict.WidgetReveal = reveal; }
+  // The custom unit texts of native widgets and Side by side groups (WidgetUnits): no key = none.
+  const units = widgetUnitsToPayload(alloc.lists);
+  if (units.length > 0) { dict.WidgetUnits = units; }
   return { dict: dict, dropped: alloc.dropped };
 }

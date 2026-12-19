@@ -88,7 +88,7 @@ test('the Clay page has the toggle (off) and the duration (3 / 4 / 6 s, default 
 test('dialog: "Show unit - Only on shake" under Beside value for a unit, "Show header" under the header; each toggles and survives Done', () => {
   const { m, d } = open([plug(TEMP, { header: hdr })]);
   const keys = d.rowKeys();
-  assert.strictEqual(keys[keys.indexOf('ident') + 1], 'rvunit');
+  assert.strictEqual(keys[keys.indexOf('ident') + 2], 'rvunit');
   assert.strictEqual(keys[keys.indexOf('hfont') + 1], 'rvhead');
   assert.deepStrictEqual(d.chips('rvunit'), ['Only on shake']);
   assert.deepStrictEqual(d.on('rvunit'), []);

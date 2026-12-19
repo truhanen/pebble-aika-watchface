@@ -244,10 +244,10 @@ const config = [
         'Shorter = more up-to-date but more battery / Bluetooth use; data is sent to the watch only when it changed.<br><br>' +
         '<b>Beside value</b> picks what is shown with the value: its <b>Icon</b> (battery, steps, heart rate, …), its <b>Unit</b> ' +
         '(%, °C, h, bpm, a coin code, …) or <b>Nothing</b> (shorter, so more fits along ' +
-        'the edge). <b>Show as</b> picks the form of the reading: for a plugin value Numeric, Short text, Long text, On/Off or Time where it offers several, and, for a widget with an icon, ' +
+        'the edge). With the unit chosen, <b>Unit</b> picks <b>Auto</b> (the widget\'s own) or <b>Custom</b>: a text of up to 11 bytes shown instead (a line under the field names any character the watch font may not draw). <b>Show as</b> picks the form of the reading: for a plugin value Numeric, Short text, Long text, On/Off or Time where it offers several, and, for a widget with an icon, ' +
         '<b>Icon only</b> (Number / Icon only). A numeric reading (battery, steps, distance, heart rate, sleep, a plugin number or statistic) can also be shown as a <b>Bar</b> ' +
         'in place of the number: <b>Range</b> (Min / Max, blank = the default; Min above Max fills from the top / right, Min = Max stays empty), <b>Orientation</b>, <b>Style</b> (Plain or Battery) and <b>Width</b>. ' +
-        'A bar has no unit (the icon may stay beside it), the battery bar shows the charging bolt, up to 16 bars and graphs fit, and a Side by side member always shows its number. ' +
+        'A bar has no unit (the icon may stay beside it), a graph can show its unit (the series\' own, or a custom one) top-aligned with the graph, the battery bar shows the charging bolt, up to 16 bars and graphs fit, and a Side by side member always shows its number. ' +
         'A plugin <b>series</b> (an hourly or daily forecast) can be a <b>Statistic</b> (Highest, Lowest, Average, Total or Value at) or a line <b>Graph</b>: its <b>Time span</b> is how long a stretch it covers, <b>Starts</b> ' +
         'how far back it begins (with recorded past points; one line under them shows the resulting window, such as −6 h … +18 h), <b>Y-axis</b> the Min / Max of the scale (blank = Auto, from the window) and <b>Width</b> its length (Auto = 72 px in the centre column, 30 at the edges); ' +
         'a small notch in the floor marks now. Each row shows it in short at its end: ' +
@@ -279,7 +279,7 @@ const config = [
         'becomes the first member of a group of the type you choose and a second member is added at once (a copy; for <b>Side by side</b> the next reading of the ' +
         'same source). You can also pick <b>▦ Group</b> in the widget list, or change the <b>Type</b> of a group row later (its members stay). ' +
         'The types: <b>Take turns</b> (the members alternate, one at a time, on the interval), <b>Stacked</b> (the members on separate lines, each with its own header), ' +
-        '<b>Side by side</b> (the values in one line with a <b>Separator</b> you choose: <b>/</b>, space, <b>–</b>, <b>|</b>, <b>·</b>, <b>:</b>, <b>,</b> or <b>…</b>, a sample such as 3/8 beside it; the first member\'s icon and header; one shared unit when they all have the same) ' +
+        '<b>Side by side</b> (the values in one line with a <b>Separator</b> you choose: <b>/</b>, space, <b>–</b>, <b>|</b>, <b>·</b>, <b>:</b>, <b>,</b> or <b>…</b>, a sample such as 3/8 beside it; the first member\'s icon and header; one shared unit when they all have the same, or the group\'s own <b>Unit</b> text once at the end in place of theirs: <b>14/6 °C</b>) ' +
         'and <b>Swap on alarm</b> (the first member normally; while another member\'s alarm is on, that member shows in its place: each of those members needs an alarm, and one without shows a warning because it would never be shown). ' +
         'A group takes up to 6 members (<b>+ Add member</b> copies the one before it), which you also move up / down and remove; <b>Ungroup</b> keeps the first member as a plain widget and drops the others. ' +
         'A list holds 64 bytes (a widget takes 2, a group 3 + 2 for each member). A Side by side group wider than its column gets a warning under the face.<br><br>' +

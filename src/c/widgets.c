@@ -121,6 +121,7 @@ static const WidgetDesc *desc_for(uint8_t id);
 // What stands beside the widget's value right now: the requested identifier mode, or
 // the fallback when the widget has not got it (widget_list.h).
 static WlIdent ident_of(const WidgetCtx *c) {
+  if (c->unit_group && c->unit_text) { return WL_IDENT_UNIT; }
   const WidgetDesc *d = desc_for(c->id);
   if (d && d->icon == ICON_PLUGIN && !d->value) { return WL_IDENT_ICON; }   // icon-only slot: nothing to switch
   return d ? WidgetList_resolveIdent((WlIdent)c->ident, d->icon != ICON_NONE, d->unit != NULL)
@@ -684,6 +685,12 @@ static void graph_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
   *h = gfx_graph_height(ink_h);
 }
 
+// The unit text beside the value: the custom one (WidgetUnits, Beside value = Unit) instead of the widget's own.
+static bool unit_label(const WidgetCtx *c, const WidgetDesc *d, char *buf, size_t n) {
+  if (c->unit_text && c->unit_text[0]) { snprintf(buf, n, "%s", c->unit_text); return true; }
+  return d && d->unit && d->unit(c, buf, n);
+}
+
 static void measure(const WidgetCtx *c, WidgetSize *out) {
   memset(out, 0, sizeof(*out));
   const WidgetDesc *d = desc_for(c->id);
@@ -719,7 +726,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
   WlIdent mode = ident_of(c);
   if (mode == WL_IDENT_NONE) { return; }
   if (mode == WL_IDENT_UNIT) {
-    if (d->unit(c, buf, sizeof(buf))) {
+    if (unit_label(c, d, buf, sizeof(buf))) {
       int w, h;
       WidgetUnit_measure(buf, &w, &h);
       out->icon_w = (int16_t)w;
@@ -768,6 +775,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
 // diamond as the value shadow): their silhouette in bg at every shadow offset, then the
 // icon itself. A widget with a value or a unit keeps its icon below the hands.
 bool Widgets_iconOnTop(const WidgetCtx *c) {
+  if (c->unit_group) { return false; }
   const WidgetDesc *d = desc_for(c->id);
   return d && d->icon != ICON_NONE && !plugin_blank(c) && (!d->value || icon_only(c, d));
 }
@@ -802,13 +810,14 @@ static void draw_icon_shadow(GContext *g, const WidgetCtx *c, GRect box, GColor 
 }
 
 static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
+  if (c->unit_group && c->unit_text) { WidgetUnit_draw(g, c->unit_text, box, text_fg()); return; }   // a Side by side group's unit
   const WidgetDesc *d = desc_for(c->id);
   if (!d || ident_of(c) == WL_IDENT_NONE || plugin_blank(c)) { return; }
   GColor fg = text_fg(), bg = text_bg();
   IconKind kind = d->icon;
   char buf[24];
   if (ident_of(c) == WL_IDENT_UNIT) {
-    if (d->unit(c, buf, sizeof(buf))) { WidgetUnit_draw(g, buf, box, fg); }
+    if (unit_label(c, d, buf, sizeof(buf))) { WidgetUnit_draw(g, buf, box, fg); }
     return;
   }
   if (Widgets_iconOnTop(c)) { draw_icon_shadow(g, c, box, bg); }
@@ -928,10 +937,11 @@ const Widget *Widgets_get(uint8_t id) {
 }
 
 bool Widgets_unitText(const WidgetCtx *c, char *buf, size_t n) {
+  if (c->unit_group && c->unit_text) { snprintf(buf, n, "%s", c->unit_text); return buf[0] != '\0'; }   // a Side by side group's unit
   const WidgetDesc *d = desc_for(c->id);
   if (!d || !d->unit || plugin_blank(c) || ident_of(c) != WL_IDENT_UNIT || bar_of(c, d) || graph_of(c, d)) { return false; }
   buf[0] = '\0';
-  return d->unit(c, buf, n) && buf[0] != '\0';
+  return unit_label(c, d, buf, n) && buf[0] != '\0';
 }
 
 void Widgets_drawText(GContext *g, const char *text, int font, GRect box) {

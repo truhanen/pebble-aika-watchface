@@ -58,6 +58,7 @@
       "WidgetHeaders",
       "WidgetGfx",
       "WidgetReveal",
+      "WidgetUnits",
       "SettingRevealOnShake",
       "SettingRevealSeconds",
       "TestReveal",

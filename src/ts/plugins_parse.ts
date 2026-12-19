@@ -77,6 +77,7 @@ export interface PluginSelection {
   more?: { property: string; shape: 'n' | 't' | 'b' | 'x' | 'l'; fmt?: { dp?: number; trim?: number } }[];   // a fused hstack (plugin_slots_alloc.ts fuseHstacks): further readings of the same item joined to this one's value after the delimiter `delim` (resultFor / fusedResult); never set by the picker
   delim?: number;         // with `more`: the delimiter preset 1..7 (absent = 0, "/"; src/c/widget_list.h)
   units?: boolean;        // with `more`: the unit of each reading is part of the value text (or one shared unit at the end)
+  unitText?: string;      // a custom unit shown instead of the reading's own (config_widget_dialog.ts rowUnitText): the slot's PluginData unit; with `more` the one unit at the end
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with a bitmap: an icon / image reading: its requested height in px (24..46, the font's digit ink height; the watch scales to it); an iconProperty: 46 = the large icon; absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
@@ -188,6 +189,8 @@ export function normalizeSelection(raw: any): PluginSelection | null {
     else if (sel.iconProperty && raw.px === ICON_PIXEL_SIZE_LARGE) { sel.px = ICON_PIXEL_SIZE_LARGE; }
   }
   if (isStack) { sel.stack = cleanStack(raw.stack); }
+  const ut = (typeof raw.unitText === 'string' && sel.shape !== 'icon' && sel.shape !== 'image') ? customUnit(raw.unitText) : '';
+  if (ut !== '') { sel.unitText = ut; }
   const refresh = cleanRefresh(raw.refresh);
   if (refresh !== undefined) { sel.refresh = refresh; if (raw.refreshDef === true) { sel.refreshDef = true; } }
   return sel;
@@ -366,6 +369,11 @@ export function cleanStatBack(raw: any): number {
 
 // A window as compact text: at most 2 decimals, no trailing zeros ("12", "2.25", "0.33").
 export function windowNumber(n: number): string { return String(Math.round(n * 100) / 100); }
+
+// A custom unit text (the row's own choice): no control characters, none of the token separator, at most MAX_UNIT_BYTES bytes at whole characters.
+function customUnit(s: string): string {
+  return truncateUtf8(s.replace(/[\x00-\x1f\x7f]/g, '').replace(/^\s+|\s+$/g, ''), MAX_UNIT_BYTES);
+}
 
 // The unit label of a statistic: the series unit `base` and the statistic part `window` ("12h", "3d", "2.25h"), the tokens
 // joined by UNIT_SEP (the watch draws every token with a '/' as its own stacked fraction, any other as plain text):
@@ -1141,15 +1149,16 @@ function fusedResult(slot: number, sel: PluginSelection, inst: PebblePluginInsta
   });
   const delim = flDelimText(sel.delim || 0, 0);
   let value = '', unit = '';
+  const custom = sel.unitText ? customUnit(sel.unitText) : '';   // a custom unit: ONE unit at the end, no unit inside the text
   for (let k = parts.length; k >= 1; k--) {
     const u = units.slice(0, k);
-    const once = !!sel.units && k >= 2 && u[0] !== '' && u.every((x) => x === u[0]);
-    const own = !!sel.units && k >= 2 && !once;       // each value followed by its own unit (a single reading uses the unit field)
+    const once = !custom && !!sel.units && k >= 2 && u[0] !== '' && u.every((x) => x === u[0]);
+    const own = !custom && !!sel.units && k >= 2 && !once;       // each value followed by its own unit (a single reading uses the unit field)
     let v = '';
     for (let i = 0; i < k; i++) {
       v += (i > 0 ? delim : '') + texts[i] + ((own && u[i] !== '') ? ' ' + u[i].split(UNIT_SEP).join('/') : '');
     }
-    if (utf8Len(v) <= MAX_VALUE_BYTES) { value = v; unit = (sel.units && (once || k === 1)) ? u[0] : ''; break; }
+    if (utf8Len(v) <= MAX_VALUE_BYTES) { value = v; unit = custom !== '' ? custom : ((sel.units && (once || k === 1)) ? u[0] : ''); break; }
   }
   if (value === '') { return noData(slot); }
   const res: PluginResult = { slot: slot, value: value, unit: unit, raw: '' };
@@ -1167,6 +1176,15 @@ function fusedResult(slot: number, sel: PluginSelection, inst: PebblePluginInsta
 // carries "T<epoch>" (timestampValue), formatted on the watch. A numeric selection with an iconProperty also carries that
 // property's icon when it decoded (else the slot is a plain value slot).
 export function resultFor(slot: number, sel: PluginSelection, envelope: any, nowS?: number): PluginResult {
+  const res = resultForOwnUnit(slot, sel, envelope, nowS);
+  // A custom unit replaces the reading's own: every slot that shows a value (not an empty or "--" one, not a bitmap) carries it.
+  if (sel.unitText && res.value !== '' && res.value !== NO_DATA && res.value !== ICON_MARK) {
+    const ut = customUnit(sel.unitText);
+    if (ut !== '') { res.unit = ut; }
+  }
+  return res;
+}
+function resultForOwnUnit(slot: number, sel: PluginSelection, envelope: any, nowS?: number): PluginResult {
   if (sel.property === COUNT_PROPERTY) {   // the number of instances: 0 (not empty) when the plugin answered with none
     const n = (envelope && Array.isArray(envelope.instances)) ? envelope.instances.length : 0;
     return { slot: slot, value: String(n), unit: '', raw: String(n) };

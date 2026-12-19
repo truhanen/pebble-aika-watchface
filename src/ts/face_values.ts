@@ -412,14 +412,28 @@ function fvGraphSeries(cat: any, key: string): { pts: number[]; nowP: number; sa
   return { pts: sample, nowP: 12, sample: true };
 }
 
+// The custom unit text of a row ('' = the widget's own): its `unitText` while Beside value is Unit and the row shows no bar
+// (config_widget_dialog.ts rowUnitText, whose rows are already cleaned by the list).
+function fvCustomUnit(row: any): string {
+  if (!row || typeof row.unitText !== 'string' || row.unitText === '') { return ''; }
+  if (row.ident !== 'unit' || (row.gfx && row.gfx.kind === 'bar')) { return ''; }
+  return row.unitText;
+}
+// A Side by side group's unit text as the unit drawn at the end (the unit of a value-less row): fraction / tokens / plain text.
+export function faceUnitValue(text: string): FaceValue { return fvBuild('', text, null, true, 'unit', false); }
+
 function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
   const sel = row.sel;
   const ident = row.ident || 'icon';
   if (!sel || typeof sel !== 'object') { return fvBuild('--', '', null, true, ident, false); }
   const hasIcon = fvSelHasIcon(sel);
   const px = fvPluginPx(row, opts);
-  const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts);
-  const rec = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv[key] : undefined;
+  const cu = fvCustomUnit(row);
+  const tail = cu !== '' ? '|u' + cu : '';   // the slot of a row with a custom unit ends in it (config_widget_dialog.ts selKey)
+  const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts) + tail;
+  const key0 = (tail !== '' && key.length >= tail.length && key.substring(key.length - tail.length) === tail) ? key.substring(0, key.length - tail.length) : key;
+  const lv = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv : undefined;
+  const rec = lv ? (lv[key] !== undefined ? lv[key] : lv[key0]) : undefined;   // not sent yet: the reading without the unit
   const iconSlot = fvBitmapShape(sel);
   let value = '--', unit = '';
   if (rec && typeof rec.value === 'string' && rec.value === '') {
@@ -438,7 +452,7 @@ function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
       if (value === '1' || value === 'true') { value = 'On'; } else if (value === '0' || value === 'false') { value = 'Off'; }
     }
   }
-  if (value === '--') { unit = ''; }
+  if (value === '--') { unit = ''; } else if (cu !== '' && !(rec && typeof rec.value === 'string' && rec.value === '')) { unit = cu; }
   let out: FaceValue;
   if (iconSlot) {      // an icon reading: the bitmap alone, nothing to switch (the watch's ICON slot)
     out = { value: '', unit: '', icon: 'plugin', sample: false, iconOnly: true, mode: 'icon' };
@@ -450,10 +464,10 @@ function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
       if (value !== '--' && isFinite(num)) { out.reading = num; }
     }
   }
-  if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, key); }
+  if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, (cat && cat.lg && cat.lg[key] !== undefined) ? key : key0); }
   if (out.icon === 'plugin') {
     out.iconPx = px;
-    const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
+    const bm = (cat && cat.li && typeof cat.li === 'object') ? (cat.li[key] !== undefined ? cat.li[key] : cat.li[key0]) : undefined;
     if (bm && fvIconPixels(bm) !== null) { out.bmp = typeof bm.p === 'string' ? (bm.b === 1 ? { w: bm.w, h: bm.h, d: bm.d, p: bm.p, b: 1 } : { w: bm.w, h: bm.h, d: bm.d, p: bm.p }) : ((bm.a === 1 || bm.a === 2) ? { w: bm.w, h: bm.h, d: bm.d, a: bm.a } : { w: bm.w, h: bm.h, d: bm.d }); }
   }
   return out;
@@ -631,7 +645,8 @@ export function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     case 38: value = 'On'; sample = true; break;
     default: return empty;
   }
-  const out = fvBuild(value, unit, iconKey, hasUnit, ident, sample);
+  const cu = fvCustomUnit(row);
+  const out = fvBuild(value, cu !== '' ? cu : unit, iconKey, hasUnit, ident, sample);
   if (id === 2) { out.reading = FV_SAMPLE_BATTERY; }
   else if (id === 10) { out.reading = FV_SAMPLE_STEPS; }
   else if (id === 21) { out.reading = FV_SAMPLE_DISTANCE_TENTHS / 10; }

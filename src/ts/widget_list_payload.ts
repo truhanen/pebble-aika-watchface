@@ -26,7 +26,7 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
-import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, gfxDefaultRange, cleanReveal } from './config_widget_dialog';
+import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, gfxDefaultRange, cleanReveal, cleanUnitText, groupUnitText } from './config_widget_dialog';
 import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
@@ -58,10 +58,10 @@ const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; reveal?: any; }
+interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; reveal?: any; unitText?: string; }
 export const GROUP_TYPES = ['rotate', 'vstack', 'hstack', 'first'];
 export const DELIM_COUNT = 8;       // delimiter presets "/", " ", "–", "|", "·", ":", ",", "…" (src/c/widget_list.h)
-interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; }
+interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; unitText?: string; }
 
 function isPluginId(id: number): boolean {
   return id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + MAX_PLUGINS;
@@ -141,6 +141,10 @@ function entryFromObject(o: any): Entry | null {
   // The units / headers that show only on a shake (cleanReveal): the unit flag needs the unit shown, the header flag a header.
   const rv = id === 0 ? null : cleanReveal(o.reveal, { id: isPluginId(id) ? 'p' : id, ident: e.ident, header: e.header, gfx: e.gfx });
   if (rv) { e.reveal = rv; }
+  // A custom unit text of a native widget (WidgetUnits): only while the unit is its identifier, and not on a bar. A plugin row's travels in its PluginData
+  // (config_widget_dialog.ts placedSel puts it into the selection).
+  const ut = (id === 0 || isPluginId(id) || e.ident !== 'unit' || (e.gfx && e.gfx.kind === 'bar')) ? '' : cleanUnitText(o.unitText);
+  if (ut !== '') { e.unitText = ut; }
   return e;
 }
 
@@ -177,7 +181,10 @@ function parseSlots(list: any): Slot[] {
           const e = memberEntry(src[m]);
           if (e && e.id !== 0) { mems.push(e); }
         }
-        slots.push({ members: mems, interval: intervalOf(el.interval), group: true, type: typeOf(el), delim: delimOf(el.delim) });
+        const slotOut: Slot = { members: mems, interval: intervalOf(el.interval), group: true, type: typeOf(el), delim: delimOf(el.delim) };
+        const gu = groupUnitText(el);   // a Side by side group's own unit
+        if (gu !== '' && slotOut.type === GROUP_TYPES.indexOf('hstack')) { slotOut.unitText = gu; }
+        slots.push(slotOut);
       } else {
         const e = entryFromObject(el);
         if (e) { slots.push({ members: [e], interval: DEFAULT_INTERVAL, group: false, type: 0, delim: 0 }); }
@@ -418,6 +425,58 @@ export function revealRecordsToPayload(recs: RevealRecord[]): number[] {
 
 export function widgetRevealToPayload(lists: any[]): number[] {
   return revealRecordsToPayload(widgetRevealRecords(lists));
+}
+
+// The WidgetUnits bytes (docs/widget_contract.md; src/c/unit_list.c): per custom unit text a record list (0 centre, 1 left, 2 right),
+// slot | member << 4 (as the alarms; member 15 = a Side by side group's own unit), len 1..11, len UTF-8 bytes; at most 48 records. A
+// member's own text is left out while its group has a unit of its own (the watch hides it). `lists` as widgetAlarmsToPayload.
+export interface UnitRecord { list: number; slot: number; member: number; text: string; }
+export const UNIT_MAX_RECORDS = 48;
+export const UNIT_GROUP_MEMBER = 15;
+export function widgetUnitRecords(lists: any[]): UnitRecord[] {
+  const out: UnitRecord[] = [];
+  for (let l = 0; l < 3 && l < lists.length; l++) {
+    const slots = packedSlots(lists[l]);
+    for (let s = 0; s < slots.length && s < MAX_SLOT_INDEX + 1; s++) {
+      const slot = slots[s];
+      const isGroup = slot.group && slot.members.length >= 2;
+      if (isGroup && slot.unitText) {
+        if (out.length < UNIT_MAX_RECORDS) { out.push({ list: l, slot: s, member: UNIT_GROUP_MEMBER, text: slot.unitText }); }
+        continue;
+      }
+      const nm = isGroup ? slot.members.length : 1;
+      for (let mi = 0; mi < nm; mi++) {
+        const t = slot.members[mi].unitText;
+        if (t && out.length < UNIT_MAX_RECORDS) { out.push({ list: l, slot: s, member: mi, text: t }); }
+      }
+    }
+  }
+  return out;
+}
+function utf8Bytes(s: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    let c = s.charCodeAt(i);
+    if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) { c = 0x10000 + ((c - 0xd800) << 10) + (s.charCodeAt(++i) - 0xdc00); }
+    if (c < 0x80) { out.push(c); }
+    else if (c < 0x800) { out.push(0xc0 | (c >> 6), 0x80 | (c & 63)); }
+    else if (c < 0x10000) { out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); }
+    else { out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); }
+  }
+  return out;
+}
+export function unitRecordsToPayload(recs: UnitRecord[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < recs.length && i < UNIT_MAX_RECORDS; i++) {
+    const b = utf8Bytes(recs[i].text);
+    if (b.length < 1 || b.length > 11) { continue; }
+    out.push(recs[i].list, (recs[i].slot & 15) | ((recs[i].member & 15) << 4), b.length);
+    for (let k = 0; k < b.length; k++) { out.push(b[k]); }
+  }
+  return out;
+}
+export function widgetUnitsToPayload(lists: any[]): number[] {
+  return unitRecordsToPayload(widgetUnitRecords(lists));
 }
 
 // Plain widget ids (flags stripped, group markers removed) of a list, for the

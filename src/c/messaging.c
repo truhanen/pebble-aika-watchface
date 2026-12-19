@@ -12,6 +12,7 @@
 #include "headers.h"
 #include "gfx.h"
 #include "reveal.h"
+#include "units.h"
 #include "reveal_calc.h"
 
 void (*message_processed_callback)(void);
@@ -129,6 +130,7 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *headers_tuple = dict_find(iterator, MESSAGE_KEY_WidgetHeaders);
   Tuple *gfx_tuple = dict_find(iterator, MESSAGE_KEY_WidgetGfx);
   Tuple *reveal_tuple = dict_find(iterator, MESSAGE_KEY_WidgetReveal);
+  Tuple *units_tuple = dict_find(iterator, MESSAGE_KEY_WidgetUnits);
   Tuple *revealOn_tuple = dict_find(iterator, MESSAGE_KEY_SettingRevealOnShake);
   Tuple *revealSec_tuple = dict_find(iterator, MESSAGE_KEY_SettingRevealSeconds);
 
@@ -274,6 +276,12 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   if (reveal_tuple != NULL && reveal_tuple->type == TUPLE_BYTE_ARRAY) {
     if (reveal_tuple->length >= REVEAL_RECORD_BYTES) { Reveal_set(reveal_tuple->value->data, reveal_tuple->length); }
     else { Reveal_set(NULL, 0); }
+  }
+  // The custom unit texts (WidgetUnits) likewise: lists without the key keep them, the phone follows the lists with it (the
+  // records, or a payload shorter than one record = none).
+  if (units_tuple != NULL && units_tuple->type == TUPLE_BYTE_ARRAY) {
+    if (units_tuple->length >= UNIT_HEAD_BYTES + 1) { Units_set(units_tuple->value->data, units_tuple->length); }
+    else { Units_set(NULL, 0); }
   }
   if (revealOn_tuple != NULL) { settings.revealOnShake = revealOn_tuple->value->int32 ? 1 : 0; }
   if (revealSec_tuple != NULL) { settings.revealSeconds = (uint8_t)rv_clamp_seconds(revealSec_tuple->value->int32); }

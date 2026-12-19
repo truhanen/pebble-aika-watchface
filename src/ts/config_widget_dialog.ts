@@ -386,6 +386,8 @@ export function cleanSel(raw: any): any {
   if (px !== undefined) { sel.px = px; }   // the bitmap's height in px; absent = 23
   const refresh = cleanRefreshMin(raw.refresh);
   if (refresh !== undefined) { sel.refresh = refresh; }   // absent = the plugin's own interval
+  const ut = cleanUnitText(raw.unitText);
+  if (ut !== '' && !isBitmapShape(sel.shape)) { sel.unitText = ut; }   // a custom unit: the phone writes it into the slot's PluginData (placedSel merges a row's)
   const label = nonEmpty(raw.label);
   if (label !== '') { sel.label = label; }
   return sel;
@@ -406,7 +408,8 @@ export function selKey(sel: any): string {
     (normShape(sel.shape) === 't' && sel.week) ? 'w' + sel.week : '',
     (normShape(sel.shape) === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
     + (sel.more && sel.more.length ? '|m' + (sel.delim || 0) + (sel.units ? 'u' : '') + sel.more.map((m: any) => ':' + m.property + ':' + m.shape + ':' + (m.fmt ? (m.fmt.dp === undefined ? '' : m.fmt.dp) + ',' + (m.fmt.trim || '') : '')).join('') : '')
-    + (stackBase(sel.property) !== '' ? '|k' + stackKeyText(sel.stack) : '');
+    + (stackBase(sel.property) !== '' ? '|k' + stackKeyText(sel.stack) : '')
+    + (sel.unitText ? '|u' + sel.unitText : '');
 }
 // The selection of a plugin row as placed: cleaned, with the bitmap size (px, when not 23) its font gives
 // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
@@ -418,6 +421,8 @@ export function placedSel(e: any, def: number): any {
   const px = selPxFor(s, normFont(e.font), def);
   if (px !== ICON_PX_SMALL) { s.px = px; }
   placeStack(s, def);
+  const ut = rowUnitText(e);   // a custom unit is part of the slot's identity: the slot's PluginData carries it
+  if (ut !== '' && !isBitmapShape(s.shape)) { s.unitText = ut; } else { delete s.unitText; }
   return s;
 }
 // The distinct plugin selections placed in the given lists (rows and rotating members),
@@ -474,6 +479,15 @@ export function fuseHstackRow(slot: any): any {
     if (i > 0 && r.alarm) { return null; }
     sels.push(c);
   }
+  // The unit text of the fused row: the group's own, else the one text every member shows (each its own custom text, all equal: the
+  // unit-once rule); members that differ (or only some with a text) cannot be fused: the watch lays them out.
+  const gut = groupUnitText(slot);
+  let fut = gut;
+  if (gut === '') {
+    const t0 = rowUnitText(rows[0]);
+    for (let i = 1; i < rows.length; i++) { if (rowUnitText(rows[i]) !== t0) { return null; } }
+    fut = t0;
+  }
   const sel: any = sels[0];
   sel.more = [];
   let refresh: number | undefined;
@@ -486,6 +500,7 @@ export function fuseHstackRow(slot: any): any {
   if (d >= 1 && d <= 7) { sel.delim = d; }
   if (rows.every((r: any) => r.ident === 'unit')) { sel.units = true; }
   const out: any = { id: 'p', sel: sel, ident: rows[0].ident, font: rows[0].font };
+  if (fut !== '') { out.ident = 'unit'; out.unitText = fut; }   // the one unit at the end
   if (rows[0].alarm) { out.alarm = rows[0].alarm; }
   if (rows[0].header) { out.header = rows[0].header; }
   if (rows[0].reveal) { out.reveal = rows[0].reveal; }   // the unit / header of member 0 (cleaned against the fused row later)
@@ -983,6 +998,7 @@ function copyRow(row: any): any {
   if (row.header) { out.header = JSON.parse(JSON.stringify(row.header)); }
   if (row.gfx) { out.gfx = JSON.parse(JSON.stringify(row.gfx)); }
   if (row.reveal) { out.reveal = JSON.parse(JSON.stringify(row.reveal)); }
+  if (typeof row.unitText === 'string') { out.unitText = row.unitText; }
   if (row.id === ROTATING) { out.group = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate'; }   // the Group entry: the type to make
   return out;
 }
@@ -1031,7 +1047,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
 export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
 export const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
-  'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+  'font', 'ident', 'unit', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
   'gwith', 'refresh', 'trim', 'hshape'];
 // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
 export function sortByGroup(rows: any[]): any[] {
@@ -1388,7 +1404,9 @@ function textDropped(cp: number): boolean {
 // The text of a custom header as it is shown: newlines / tabs are spaces, control characters and emoji (anything outside the
 // BMP) are dropped, NFC-normalised when the runtime can, trimmed (unless `keepEnds`, while typing) and cut at whole characters
 // to at most 16 UTF-8 bytes (a trailing space left by the cut goes too). Shown exactly as typed otherwise (no case change).
-export function cleanHeaderText(raw: any, keepEnds?: boolean): string {
+export function cleanHeaderText(raw: any, keepEnds?: boolean): string { return cleanLabelText(raw, keepEnds, HEADER_TEXT_MAX_BYTES); }
+// The same clean-up for a text of at most `max` UTF-8 bytes (a custom header: 16; a custom unit: 11).
+function cleanLabelText(raw: any, keepEnds: boolean | undefined, max: number): string {
   let s = typeof raw === 'string' ? raw : (typeof raw === 'number' ? String(raw) : '');
   s = s.replace(/[\r\n\t\v\f\u2028\u2029]+/g, ' ');
   if (typeof (s as any).normalize === 'function') { try { s = (s as any).normalize('NFC'); } catch (e) { /* keep as is */ } }
@@ -1398,11 +1416,32 @@ export function cleanHeaderText(raw: any, keepEnds?: boolean): string {
     const cp = cps[i];
     if (textDropped(cp)) { continue; }
     if (!keepEnds && out === '' && cp === 0x20) { continue; }
-    if (bytes + textCpBytes(cp) > HEADER_TEXT_MAX_BYTES) { break; }
+    if (bytes + textCpBytes(cp) > max) { break; }
     bytes += textCpBytes(cp);
     out += String.fromCharCode(cp);
   }
   return keepEnds ? out : out.replace(/\s+$/, '');
+}
+// ---- the custom unit text (a unit shown beside the value instead of the widget's own; a Side by side group's one unit at the end)
+export const UNIT_TEXT_MAX_BYTES = 11;   // = UNIT_MAX_TEXT (src/c/unit_list.h) = MAX_UNIT_BYTES (plugins_parse.ts)
+// The text of a custom unit as it is shown: cleaned like a custom header text (newlines / tabs are spaces, control and invisible characters
+// and emoji dropped, NFC, trimmed unless `keepEnds`), cut at whole characters to 11 UTF-8 bytes. '' = none.
+export function cleanUnitText(raw: any, keepEnds?: boolean): string { return cleanLabelText(raw, keepEnds, UNIT_TEXT_MAX_BYTES); }
+// The custom unit of a row ('' = the widget's own): its `unitText`, only while a unit is shown beside the value (Beside value = Unit; a
+// bar has none, a line graph shows it) and the row is a real widget. A plugin row's text is merged into its selection by placedSel
+// (the phone writes it into the PluginData unit), a native row's travels in WidgetUnits.
+export function rowUnitText(e: any): string {
+  if (!e || typeof e !== 'object' || e.id === 0 || e.id === ROTATING || typeof e.unitText !== 'string') { return ''; }
+  if (groupTypeOf(e) !== '') { return ''; }
+  if (e.gfx && e.gfx.kind === 'bar') { return ''; }
+  const fused = e.id === 'p' && e.sel && Array.isArray(e.sel.more) && e.sel.more.length > 0;   // a fused Side by side: its unit is the group's
+  if (!fused && resolveIdentOf(e, e.ident) !== 'unit') { return ''; }
+  return cleanUnitText(e.unitText);
+}
+// A Side by side group's own unit ('' = none: each member shows its own, one shared unit when all are equal).
+export function groupUnitText(slot: any): string {
+  if (!slot || typeof slot !== 'object' || slot.group !== 'hstack' || typeof slot.unitText !== 'string') { return ''; }
+  return cleanUnitText(slot.unitText);
 }
 // The UTF-8 byte count of a header text.
 export function headerTextBytes(s: string): number {
@@ -1578,9 +1617,51 @@ function applyHeader(r: any, key: string, value: string, cat?: any): void {
   }
 }
 
+// ---- the custom unit (per row, `unitText`; a native row's travels in WidgetUnits, a plugin row's is written into its PluginData unit)
+
+// Does the row show a unit beside its value that the user may replace (Beside value = Unit, not a bar; a line graph does show one)?
+function unitOffered(row: any): boolean {
+  if (!row || typeof row !== 'object' || row.id === 0 || row.id === ROTATING || groupTypeOf(row) !== '') { return false; }
+  if (row.gfx && row.gfx.kind === 'bar' && gfxCapable(row)) { return false; }
+  return identModesOf(row).indexOf('unit') !== -1 && resolveIdentOf(row, row.ident) === 'unit';
+}
+// The warning line under the custom unit field: the characters the unit font (3XS Gothic) may not draw ('' = none).
+export function unitTextWarning(text: string): string {
+  const g = unsupportedGlyphs(text, 0);
+  return g.length === 0 ? '' : 'The watch font may not draw: ' + g.join(' ');
+}
+// The Unit rows of LOOK, under Beside value = Unit: Auto (the widget's own unit) / Custom, and the text field of Custom (the text as
+// typed, up to 11 bytes, with a byte counter and the glyph warning). Empty when no unit is shown.
+export function unitRows(row: any): any[] {
+  if (!unitOffered(row)) { return []; }
+  const custom = typeof row.unitText === 'string';
+  const r = chipRow('unit', 'Unit', 'look', [chip('auto', 'Auto', !custom), chip('custom', 'Custom', custom)]);
+  r.hint = custom ? '' : 'The widget\'s own unit.';
+  const out: any[] = [r];
+  if (custom) {
+    const txt = cleanUnitText(row.unitText, true);
+    const t = dropdownRow('utext', 'Unit text', 'look', []);
+    t.kind = 'text';
+    t.text = txt;
+    t.max = UNIT_TEXT_MAX_BYTES;
+    t.count = headerTextBytes(txt) + '/' + UNIT_TEXT_MAX_BYTES;
+    t.warn = unitTextWarning(txt);
+    out.push(t);
+  }
+  return out;
+}
+// The row after a choice of the Unit chips ('auto' / 'custom') or typing in the unit field.
+function applyUnit(r: any, key: string, value: string): void {
+  if (key === 'unit') {
+    if (value === 'custom') { r.unitText = typeof r.unitText === 'string' ? r.unitText : ''; } else { delete r.unitText; }
+  } else if (typeof r.unitText === 'string') {
+    r.unitText = cleanUnitText(value, true);   // untrimmed while typing; the finished row is trimmed (dialog result)
+  }
+}
+
 // ---- units and headers that show only on a shake (per row, `reveal`; sent as WidgetReveal, widget_list_payload.ts; src/c/reveal.c)
 
-// Is a unit shown beside this row's value (identifier Unit; a bar or a line graph has none)? Only then "Unit only on shake" means anything.
+// Is a unit shown beside this row's value (identifier Unit; a bar has none, a line graph does)? Only then "Unit only on shake" means anything.
 export function revealUnitOffered(row: any): boolean {
   return !!row && row.id !== 0 && row.id !== ROTATING && !row.gfx && row.ident === 'unit';
 }
@@ -1931,6 +2012,7 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
   else if (barOk && isGraphRow(row)) { out = out.concat(graphRows(row, !!(opts && opts.centre))); }
   const id = identRow(row);
   if (id) { out.push(id); }
+  out = out.concat(unitRows(row));
   const rvOn = !!(opts && opts.reveal);
   if (typeof alarmText === 'string') {   // plain rows and group members (the units of the others are not offered either)
     const ru = revealRow(row, 'unit', rvOn);
@@ -1977,6 +2059,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
   if (key === 'font') { r.font = normFont(value); return r; }
   if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
   if (key === 'ident') { r.ident = value; return r; }
+  if (key === 'unit' || key === 'utext') { applyUnit(r, key, value); return r; }
   if (key === 'shape' && value === 'graph') {   // Show as Graph: the series reading becomes a line graph (the icon, if any, stays beside it)
     if (graphCapable(r)) {
       r.sel.shape = 'g';
@@ -1985,7 +2068,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
       delete r.sel.iconProperty;   // a graph has no icon property (cleanSel)
       r.gfx = { kind: 'graph' };
       const gid = resolveIdentOf(r, r.ident);
-      if (gid === 'iconly' || gid === 'unit') { r.ident = (gid === 'iconly' && identModesOf(r).indexOf('icon') !== -1) ? 'icon' : 'none'; }
+      if (gid === 'iconly' || gid === 'unit') { r.ident = (gid === 'iconly' && identModesOf(r).indexOf('icon') !== -1) ? 'icon' : 'none'; }   // a new graph starts without a unit (Beside value = Unit shows it)
     }
     return r;
   }
@@ -2558,7 +2641,7 @@ export function openWidgetDialog(doc: any, p: any): any {
           (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
           '>' + esc(ch.label) + '</button>';
       }
-      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead' || rows[i].key === 'unit') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
       html += '</div></div>';
     }
     rowsEl.innerHTML = html;
@@ -2619,6 +2702,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (stashedHeader && !replaced) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
     const rv = cleanReveal(r.reveal, r);   // only what still exists (a unit shown, a header set)
     if (rv) { r.reveal = rv; } else { delete r.reveal; }
+    if (typeof r.unitText === 'string') { const ut = cleanUnitText(r.unitText); if (ut !== '') { r.unitText = ut; } else { delete r.unitText; } }   // a custom unit left empty is Auto
     return r;
   }
   // Group with… <type>: this widget becomes member 1 of a new group in its slot (the list builds it; it may refuse, with a note).
@@ -2750,12 +2834,13 @@ export function openWidgetDialog(doc: any, p: any): any {
       return;
     }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) {
-      row = applyDetail(row, 'htext', ev.target.value, cat);   // cut to 16 bytes; not rebuilt while typing: the counter and the warning follow
-      const hr = headerRows(row, cat);
+      const tk = ev.target.getAttribute('data-row');   // 'htext' (header text, 16 bytes) or 'utext' (unit text, 11 bytes)
+      row = applyDetail(row, tk, ev.target.value, cat);   // cut to its limit; not rebuilt while typing: the counter and the warning follow
+      const hr = tk === 'utext' ? unitRows(row) : headerRows(row, cat);
       for (let i = 0; i < hr.length; i++) {
-        if (hr[i].key !== 'htext') { continue; }
-        const cn = rowsEl.querySelector('.wd-htext-count');
-        const wn = rowsEl.querySelector('.wd-htext-warn');
+        if (hr[i].key !== tk) { continue; }
+        const cn = ev.target.parentNode.querySelector('.wd-htext-count');
+        const wn = ev.target.parentNode.querySelector('.wd-htext-warn');
         if (cn) { cn.textContent = hr[i].count; }
         if (wn) { wn.textContent = hr[i].warn; wn.hidden = hr[i].warn === ''; }
       }

@@ -1056,14 +1056,28 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { pts: sample, nowP: 12, sample: true };
   }
 
+  // The custom unit text of a row ('' = the widget's own): its `unitText` while Beside value is Unit and the row shows no bar
+  // (config_widget_dialog.ts rowUnitText, whose rows are already cleaned by the list).
+  function fvCustomUnit(row: any): string {
+    if (!row || typeof row.unitText !== 'string' || row.unitText === '') { return ''; }
+    if (row.ident !== 'unit' || (row.gfx && row.gfx.kind === 'bar')) { return ''; }
+    return row.unitText;
+  }
+  // A Side by side group's unit text as the unit drawn at the end (the unit of a value-less row): fraction / tokens / plain text.
+  function faceUnitValue(text: string): FaceValue { return fvBuild('', text, null, true, 'unit', false); }
+
   function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     const sel = row.sel;
     const ident = row.ident || 'icon';
     if (!sel || typeof sel !== 'object') { return fvBuild('--', '', null, true, ident, false); }
     const hasIcon = fvSelHasIcon(sel);
     const px = fvPluginPx(row, opts);
-    const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts);
-    const rec = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv[key] : undefined;
+    const cu = fvCustomUnit(row);
+    const tail = cu !== '' ? '|u' + cu : '';   // the slot of a row with a custom unit ends in it (config_widget_dialog.ts selKey)
+    const key = (opts && typeof opts.keyOf === 'function') ? opts.keyOf(row) : fvPluginKey(row, opts) + tail;
+    const key0 = (tail !== '' && key.length >= tail.length && key.substring(key.length - tail.length) === tail) ? key.substring(0, key.length - tail.length) : key;
+    const lv = (cat && cat.lv && typeof cat.lv === 'object') ? cat.lv : undefined;
+    const rec = lv ? (lv[key] !== undefined ? lv[key] : lv[key0]) : undefined;   // not sent yet: the reading without the unit
     const iconSlot = fvBitmapShape(sel);
     let value = '--', unit = '';
     if (rec && typeof rec.value === 'string' && rec.value === '') {
@@ -1082,7 +1096,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         if (value === '1' || value === 'true') { value = 'On'; } else if (value === '0' || value === 'false') { value = 'Off'; }
       }
     }
-    if (value === '--') { unit = ''; }
+    if (value === '--') { unit = ''; } else if (cu !== '' && !(rec && typeof rec.value === 'string' && rec.value === '')) { unit = cu; }
     let out: FaceValue;
     if (iconSlot) {      // an icon reading: the bitmap alone, nothing to switch (the watch's ICON slot)
       out = { value: '', unit: '', icon: 'plugin', sample: false, iconOnly: true, mode: 'icon' };
@@ -1094,10 +1108,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         if (value !== '--' && isFinite(num)) { out.reading = num; }
       }
     }
-    if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, key); }
+    if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, (cat && cat.lg && cat.lg[key] !== undefined) ? key : key0); }
     if (out.icon === 'plugin') {
       out.iconPx = px;
-      const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
+      const bm = (cat && cat.li && typeof cat.li === 'object') ? (cat.li[key] !== undefined ? cat.li[key] : cat.li[key0]) : undefined;
       if (bm && fvIconPixels(bm) !== null) { out.bmp = typeof bm.p === 'string' ? (bm.b === 1 ? { w: bm.w, h: bm.h, d: bm.d, p: bm.p, b: 1 } : { w: bm.w, h: bm.h, d: bm.d, p: bm.p }) : ((bm.a === 1 || bm.a === 2) ? { w: bm.w, h: bm.h, d: bm.d, a: bm.a } : { w: bm.w, h: bm.h, d: bm.d }); }
     }
     return out;
@@ -1275,7 +1289,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       case 38: value = 'On'; sample = true; break;
       default: return empty;
     }
-    const out = fvBuild(value, unit, iconKey, hasUnit, ident, sample);
+    const cu = fvCustomUnit(row);
+    const out = fvBuild(value, cu !== '' ? cu : unit, iconKey, hasUnit, ident, sample);
     if (id === 2) { out.reading = FV_SAMPLE_BATTERY; }
     else if (id === 10) { out.reading = FV_SAMPLE_STEPS; }
     else if (id === 21) { out.reading = FV_SAMPLE_DISTANCE_TENTHS / 10; }
@@ -1391,6 +1406,19 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { w: toks.length > 0 ? x - FL_UNIT_TOKEN_GAP : 0, h: flUnitFractionLayout(FL_UNIT_FONT, toks).h, xs: xs, ws: ws };
   }
 
+  // The box of a unit label (widgets.c WidgetUnit_measure): width, height, whether it is one inline line, whether that line has a descender.
+  function frUnitDims(fv: FaceValue, ctx: { measure: (text: string, font: number) => number }): { w: number; h: number; inline: boolean; desc: boolean } {
+    if (fv.tokens) {
+      const ue = frUnitExtent(fv.tokens, ctx);
+      return { w: ue.w, h: ue.h, inline: false, desc: false };
+    }
+    if (fv.fraction) {
+      const nw = ctx.measure(fv.fraction.num, FL_UNIT_FONT), dw = ctx.measure(fv.fraction.den, FL_UNIT_FONT);
+      return { w: nw > dw ? nw : dw, h: flFractionLayout(FL_UNIT_FONT, fv.fraction.num).h, inline: false, desc: false };
+    }
+    return { w: ctx.measure(fv.unit, FL_UNIT_FONT), h: FL_METRICS[FL_UNIT_FONT].digitH, inline: true, desc: flTextHasDescender(fv.unit) };
+  }
+
   // One plain row measured as widgets.c measure() + dims_of() do. fontOverride >= 0 measures it in that font (a
   // replacer in the slot of the widget above); withHeader false = no header (members of a rotating group).
   function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean, bars?: boolean):
@@ -1416,19 +1444,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         d.valueDesc = flTextHasDescender(fv.value);
       }
     }
-    if (fv.tokens) {
-      const ue = frUnitExtent(fv.tokens, ctx);
-      d.iconW = ue.w;
-      d.iconH = ue.h;
-    } else if (fv.fraction) {
-      const nw = ctx.measure(fv.fraction.num, FL_UNIT_FONT), dw = ctx.measure(fv.fraction.den, FL_UNIT_FONT);
-      d.iconW = nw > dw ? nw : dw;
-      d.iconH = flFractionLayout(FL_UNIT_FONT, fv.fraction.num).h;
-    } else if (fv.unit !== '') {
-      d.iconW = ctx.measure(fv.unit, FL_UNIT_FONT);
-      d.iconH = FL_METRICS[FL_UNIT_FONT].digitH;
-      d.unitInline = true;
-      d.unitDesc = flTextHasDescender(fv.unit);
+    if (fv.tokens || fv.fraction || fv.unit !== '') {
+      const ud = frUnitDims(fv, ctx);
+      d.iconW = ud.w;
+      d.iconH = ud.h;
+      d.unitInline = ud.inline;
+      d.unitDesc = ud.desc;
     } else if (fv.icon) {
       if (fv.icon === 'plugin') {
         const px = fv.iconPx ? fv.iconPx : 23;
@@ -1589,15 +1610,26 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       headY: slotTop + vp.headTop, headW: d.headW, headH: d.headH };
   }
 
-  interface FrHStackB { rs: any[]; dims: FlDims[]; hl: FlHStack; delim: string; delimW: number; front: boolean; }
+  interface FrHStackB { rs: any[]; dims: FlDims[]; hl: FlHStack; delim: string; delimW: number; front: boolean; gfv: FaceValue | null; }
   // resolve_hstack of widget_layer.c: member 0's icon in front (a graphical one), the units after their values or once at the end,
   // every member in member 0's header room.
   function frResolveHStack(s: any, mem: any[], ctx: FrCtx): FrHStackB {
     const rs: any[] = [];
     const gm: FlHMember[] = [];
+    // The group's own unit (slot.unitText): ONE unit text at the end, the members' own units hidden; it takes member 0's icon box.
+    const gut = (typeof s.unitText === 'string' && s.unitText !== '') ? s.unitText : '';
+    const gfv = gut !== '' ? faceUnitValue(gut) : null;
+    const gdim = gfv ? frUnitDims(gfv, ctx) : null;
     for (let k = 0; k < mem.length; k++) {
       const r = frMeasureRow(mem[k], ctx, -1, k === 0, false);   // a Side by side member always shows its number
       const d = r.dims;
+      if (gdim) {
+        gm.push({ valueW: d.valueW, unit: gut, unitW: gdim.w, iconW: 0 });
+        d.iconW = k === 0 ? gdim.w : 0; d.iconH = k === 0 ? gdim.h : 0; d.unitInline = k === 0 && gdim.inline; d.unitDesc = k === 0 && gdim.desc;
+        if (k > 0) { d.headH = rs[0].dims.headH; d.headW = 0; }
+        rs.push(r);
+        continue;
+      }
       const label = d.iconW > 0 ? frUnitLabel(r.fv) : '';
       const isUnit = label !== '';
       gm.push({ valueW: d.valueW, unit: label, unitW: isUnit ? d.iconW : 0, iconW: (k === 0 && !isUnit) ? d.iconW : 0 });
@@ -1610,7 +1642,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const delimW = delim === '' ? 0 : ctx.measure(delim, f0);
     const dims: FlDims[] = [];
     for (let k = 0; k < rs.length; k++) { dims.push(rs[k].dims); }
-    return { rs: rs, dims: dims, hl: flHStackLayout(gm, delimW), delim: delim, delimW: delimW, front: gm[0].iconW > 0 };
+    return { rs: rs, dims: dims, hl: flHStackLayout(gm, delimW), delim: delim, delimW: delimW, front: gm[0].iconW > 0, gfv: gfv };
   }
 
   // The x extent of the pieces of a stack slot -> the slot's tap rectangle.
@@ -1760,7 +1792,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
           const ic = frNoBox();
           ic.slotTop = p.slotTop; ic.slotH = p.slotH;
           ic.iconX = x0 + hl.onceX; ic.iconY = p.slotTop + vp.iconTop; ic.iconW = r0.dims.iconW; ic.iconH = r0.dims.iconH;
-          piece(frIconOnly(r0.fv), r0.font, ic, false, '', 0, r0.rvU, false);
+          piece(frIconOnly(hb.gfv ? hb.gfv : r0.fv), r0.font, ic, false, '', 0, r0.rvU, false);
         }
         const room = frColumnRoom(pos);
         if (hl.totalW > room) { wide.push({ src: a.src, w: hl.totalW, room: room }); }

@@ -10,7 +10,7 @@
    itself. The layer decides per unit / header what to draw (reveal_calc.h). */
 
 // One persist value (REVEAL_RAW_MAX = 192 bytes, at most 256). Persist keys in use: 4, 100, 319, 320..324, 325 + 362..364
-// (headers), 326..329 (alarms), 330..361 (plugin icons), 365 (gfx); 367 is the next free one.
+// (headers), 326..329 (alarms), 330..361 (plugin icons), 365 (gfx), 367..369 (units); 370 is the next free one.
 #define REVEAL_PERSIST_KEY 366
 
 // Load the persisted records (call once at start, before the first layout).

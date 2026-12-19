@@ -3,7 +3,7 @@
 
 /* Sending a config dict (config_dict.ts) to the watch in messages that each fit its 1400-byte inbox
    (src/c/messaging.c). The settings, the three widget lists and WidgetAlarms (at most 480 bytes) are message 1; the
-   per-row tables after them (FOLLOW_UPS: WidgetHeaders, up to 960 bytes, WidgetGfx, up to 208, WidgetReveal, up to 192)
+   per-row tables after them (FOLLOW_UPS: WidgetHeaders, up to 960 bytes, WidgetGfx, up to 208, WidgetReveal, up to 192, WidgetUnits, up to 672)
    are PACKED into as few messages as fit: each table, in that order, goes into the first message that still fits under
    PACK_LIMIT with it (message 1 included), else starts a new one, so a typical save is ONE message and the worst case
    (every table full) is three. Each message is sent only after the one before was delivered. A further
@@ -11,15 +11,16 @@
 
    The watch keeps a table when lists arrive without its key (messaging.c), so there is no frame without it between
    the messages; the phone ALWAYS follows lists with every table: the records, or the table's "none" payload (one 0 byte,
-   shorter than a record: NO_HEADERS, NO_GFX, NO_REVEAL) when no row has one ("absent" in the dict). Each key present
+   shorter than a record: NO_HEADERS, NO_GFX, NO_REVEAL, NO_UNITS) when no row has one ("absent" in the dict). Each key present
    replaces its table, in whichever message it travels.
    Tests: tests/config_send.test.js. */
 
 export const NO_HEADERS = [0];
 export const NO_GFX = [0];
 export const NO_REVEAL = [0];
+export const NO_UNITS = [0];
 // The per-row tables sent after the lists, in send order: [dict key, its "none" payload].
-const FOLLOW_UPS: [string, number[]][] = [['WidgetHeaders', NO_HEADERS], ['WidgetGfx', NO_GFX], ['WidgetReveal', NO_REVEAL]];
+const FOLLOW_UPS: [string, number[]][] = [['WidgetHeaders', NO_HEADERS], ['WidgetGfx', NO_GFX], ['WidgetReveal', NO_REVEAL], ['WidgetUnits', NO_UNITS]];
 export const WATCH_INBOX_BYTES = 1400;
 // What one packed message may total (dictBytes): the inbox minus a margin for the dictionary's own header.
 export const PACK_LIMIT = WATCH_INBOX_BYTES - 40;

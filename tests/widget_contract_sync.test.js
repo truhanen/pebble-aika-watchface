@@ -130,3 +130,25 @@ test('WidgetGfx: record size, limits and persist key agree across gfx_list.h, wi
   const pkg = JSON.parse(read('package.json'));
   assert.ok(pkg.pebble.messageKeys.indexOf('WidgetGfx') !== -1);
 });
+
+// WidgetUnits (docs/widget_contract.md, "Custom unit text"): the limits mirror src/c/unit_list.h, the three persist chunks are
+// documented, free and used once, and the message key exists.
+test('WidgetUnits: limits, member key and persist chunks agree across unit_list.h, widget_list_payload.ts, plugins_parse.ts, package.json and the contract', () => {
+  const h = read('src/c/unit_list.h');
+  const num = (name) => { const m = h.match(new RegExp('#define ' + name + '\\s+(\\d+)')); assert.ok(m, name); return Number(m[1]); };
+  const { UNIT_MAX_RECORDS, UNIT_GROUP_MEMBER } = require('../src/pkjs/widget_list_payload');
+  assert.strictEqual(num('UNIT_MAX_RECORDS'), UNIT_MAX_RECORDS);
+  assert.strictEqual(num('UNIT_GROUP_MEMBER'), UNIT_GROUP_MEMBER);
+  assert.strictEqual(num('UNIT_MAX_TEXT'), require('../src/pkjs/config_widget_dialog').UNIT_TEXT_MAX_BYTES);
+  assert.ok(/const MAX_UNIT_BYTES = 11;/.test(read('src/ts/plugins_parse.ts')), 'the unit field of a plugin slot');
+  assert.ok(num('UNIT_MAX_TEXT') === Number(read('src/c/plugin_slots.h').match(/#define PLUGIN_UNIT_LEN\s+(\d+)/)[1]) - 1);
+  const u = read('src/c/units.h');
+  const keys = ['UNITS_PERSIST_KEY', 'UNITS_PERSIST_KEY2', 'UNITS_PERSIST_KEY3'].map((n) => Number(u.match(new RegExp('#define ' + n + '\\s+(\\d+)'))[1]));
+  assert.strictEqual(keys.length, Math.ceil(num('UNIT_MAX_RECORDS') * (num('UNIT_HEAD_BYTES') + num('UNIT_MAX_TEXT')) / num('UNIT_CHUNK_BYTES')), 'one key per chunk');
+  keys.forEach((key) => {
+    assert.ok(new RegExp('\\*\\*367, 368, 369\\*\\*').test(read('docs/widget_contract.md')), 'the contract names the keys');
+    const used = ['alarms', 'headers', 'plugin', 'settings', 'gfx', 'reveal'].map((n) => read('src/c/' + n + '.h')).join('\n');
+    assert.ok(!new RegExp('#define \\w+\\s+' + key + '\\b').test(used), 'key ' + key + ' is free');
+  });
+  assert.ok(JSON.parse(read('package.json')).pebble.messageKeys.indexOf('WidgetUnits') !== -1);
+});

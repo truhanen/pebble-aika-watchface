@@ -16,6 +16,7 @@
 #include "headers.h"
 #include "gfx.h"
 #include "reveal.h"
+#include "units.h"
 #include "reveal_calc.h"
 #include "theme.h"
 #include "group_layout_calc.h"
@@ -47,6 +48,7 @@ typedef struct {
   const char *delim; // A_HSTACK: the delimiter text
   int16_t delim_w;
   bool front_icon;   // A_HSTACK: member 0's icon is a graphical one (in front of the row), not its unit
+  const char *group_unit;   // A_HSTACK: the group's own unit text (units.h), drawn once at the end instead of the members' units; NULL = none
 } Active;
 
 // An item with its final boxes.
@@ -107,6 +109,7 @@ void WidgetLayer_reload(void) {
   Headers_sanitize(lists, counts);   // same list numbering
   Gfx_sanitize(lists, counts);
   Reveal_sanitize(lists, counts);
+  Units_sanitize(lists, counts);
 }
 
 // head = the widget's header (NULL = none): its height and width in its own font go into the dims.
@@ -137,6 +140,8 @@ static void measure_member(int pos, int idx, const WidgetSlot *slot, int member,
   ctx->ident = (uint8_t)WidgetList_flagIdent(slot->flags[member]);
   ctx->gfx = allow_gfx ? Gfx_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member) : NULL;
   ctx->column = (uint8_t)alarm_list_of(pos);   // the gfx list numbering: 0 centre, 1 left, 2 right
+  ctx->unit_text = Units_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member);   // a custom unit (native widgets; plugin rows carry theirs in PluginData)
+  ctx->unit_group = false;
   Widgets_get(ctx->id)->measure(ctx, size);
 }
 
@@ -161,17 +166,34 @@ static void resolve_hstack(int pos, int idx, const WidgetSlot *slot, Active *a) 
   char unit[MAX_GROUP_MEMBERS][24];
   WlItemDims dims[MAX_GROUP_MEMBERS];
   int n = slot->count;
+  // The group's own unit (WidgetUnits, member UNIT_GROUP_MEMBER): ONE unit text at the end, the members' own units hidden. It
+  // takes member 0's icon box (so member 0 has no icon in front then).
+  const char *gu = Units_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, UNIT_GROUP_MEMBER);
+  a->group_unit = (gu && gu[0]) ? gu : NULL;
+  int gu_w = 0, gu_h = 0;
+  if (a->group_unit) { WidgetUnit_measure(a->group_unit, &gu_w, &gu_h); }
   for (int m = 0; m < n; m++) {
     Member *mm = &a->list[m];
     make_member(pos, slot, idx, m, m == 0, false, mm);
     bool is_unit = mm->size.icon_w > 0 && Widgets_unitText(&mm->ctx, unit[m], sizeof(unit[m]));
     gm[m].value_w = mm->size.value_w;
-    gm[m].unit = is_unit ? unit[m] : NULL;
-    gm[m].unit_w = is_unit ? mm->size.icon_w : 0;
-    gm[m].icon_w = (m == 0 && !is_unit) ? mm->size.icon_w : 0;
-    if (m > 0 && !is_unit) {   // only member 0 has an icon in the row
-      mm->size.icon_w = 0; mm->size.icon_h = 0; mm->size.unit_inline = false; mm->size.unit_desc = false;
-      mm->dims = dims_of(&mm->ctx, &mm->size, NULL);
+    if (a->group_unit) {
+      gm[m].unit = a->group_unit;
+      gm[m].unit_w = gu_w;
+      gm[m].icon_w = 0;
+      mm->size.icon_w = (int16_t)(m == 0 ? gu_w : 0);
+      mm->size.icon_h = (int16_t)(m == 0 ? gu_h : 0);
+      mm->size.unit_inline = m == 0 && WidgetUnit_isInline(a->group_unit);
+      mm->size.unit_desc = mm->size.unit_inline && wl_text_has_descender(a->group_unit);
+      mm->dims = dims_of(&mm->ctx, &mm->size, mm->head);
+    } else {
+      gm[m].unit = is_unit ? unit[m] : NULL;
+      gm[m].unit_w = is_unit ? mm->size.icon_w : 0;
+      gm[m].icon_w = (m == 0 && !is_unit) ? mm->size.icon_w : 0;
+      if (m > 0 && !is_unit) {   // only member 0 has an icon in the row
+        mm->size.icon_w = 0; mm->size.icon_h = 0; mm->size.unit_inline = false; mm->size.unit_desc = false;
+        mm->dims = dims_of(&mm->ctx, &mm->size, NULL);
+      }
     }
     if (m > 0) { mm->dims.head_h = a->list[0].dims.head_h; mm->dims.head_w = 0; }
   }
@@ -194,6 +216,7 @@ static void resolve_slot(int pos, int idx, const WidgetSlot *slot, int sod, Acti
   a->shown = 0;
   a->list = NULL;
   a->n = 0;
+  a->group_unit = NULL;
   if ((type == WL_GROUP_VSTACK || type == WL_GROUP_HSTACK) && s_pool_used + slot->count <= MEMBER_POOL) {
     a->list = &s_pool[s_pool_used];
     s_pool_used += slot->count;
@@ -401,6 +424,7 @@ static void place_hstack(const Active *a, int pos, int screen_w, int slot_top, i
     Placed u;
     memset(&u, 0, sizeof(u));
     u.ctx = mem->ctx;
+    if (a->group_unit) { u.ctx.unit_text = a->group_unit; u.ctx.unit_group = true; }   // the group's text, drawn as a unit whatever member 0 is
     u.hidden = a->hidden;
     u.has_icon = true;
     u.is_unit = true;

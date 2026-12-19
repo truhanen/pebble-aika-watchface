@@ -14,6 +14,7 @@
 #include "headers.h"
 #include "gfx.h"
 #include "reveal.h"
+#include "units.h"
 #include "test_hooks.h"
 
 // windows and layers
@@ -424,6 +425,7 @@ static void init() {
   Headers_init();  // the persisted widget header records
   Gfx_init();      // the persisted bar / graph records
   Reveal_init();   // the persisted "only on shake" unit / header records
+  Units_init();    // the persisted custom unit texts
 
   // Resolve the palette so the very first paint (before redrawScreen ever runs) is
   // already correct.

@@ -46,6 +46,7 @@ run_one t_header_list        tests/test_header_list.c        src/c/header_list.c
 run_one t_widget_graphic_calc tests/test_widget_graphic_calc.c src/c/widget_graphic_calc.c src/c/widget_layout_calc.c
 run_one t_gfx_list            tests/test_gfx_list.c           src/c/gfx_list.c src/c/widget_list.c
 run_one t_reveal_list          tests/test_reveal_list.c        src/c/reveal_list.c src/c/widget_list.c
+run_one t_unit_list            tests/test_unit_list.c          src/c/unit_list.c src/c/header_list.c src/c/widget_list.c
 run_one t_reveal_calc          tests/test_reveal_calc.c        src/c/reveal_calc.c
 run_one t_text_case          tests/test_text_case.c          src/c/text_case.c
 

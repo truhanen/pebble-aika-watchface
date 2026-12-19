@@ -4061,12 +4061,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       typeOpts += '<option value="' + GROUP_TYPES[t] + '"' + (GROUP_TYPES[t] === type ? ' selected' : '') + '>' + GROUP_SELECT_LABELS[GROUP_TYPES[t]] + '</option>';
     }
     let html = '<div class="wl-group">' +
-      '<div class="wl-introw"><span class="wl-intlbl">Type</span><select class="wl-gtype">' + typeOpts + '</select><span class="wl-dsample wl-dph"></span></div>' +
+      '<div class="wl-introw"><span class="wl-intlbl">Type</span><select class="wl-gtype">' + typeOpts + '</select><span class="wl-dph"></span></div>' +
       '<div class="wl-gexpl">' + esc(GROUP_TYPE_HINT[type]) + '</div>';
     if (type === 'rotate' || type === 'first') {
       const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
       html += '<div class="wl-introw"><span class="wl-intlbl">' + (type === 'first' ? 'Rotate every' : 'Every') + '</span>' +
-        '<select class="wl-int">' + intervalOptionsHtml(iv) + '</select><span class="wl-dsample wl-dph"></span></div>';
+        '<select class="wl-int">' + intervalOptionsHtml(iv) + '</select><span class="wl-dph"></span></div>';
     } else if (type === 'hstack') {
       const d = (typeof slot.delim === 'number') ? slot.delim : 0;
       let dopts = '';
@@ -4853,7 +4853,7 @@ const widgetListComponent = {
     '.wl-gtype,.wl-delim,.wl-gunit{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-gexpl{margin:-2px 0 6px calc(5.6rem + 16px);color:#c8c8c8;font-size:.72rem;line-height:1.25}' +
     '.wl-dsample{flex:0 0 3.2rem;box-sizing:border-box;margin-left:8px;text-align:center;padding:.2rem .4rem;background:#1f1f1f;color:#fff;border-radius:.3rem;font-size:.85rem}' +
-    '.wl-dph{visibility:hidden}' +
+    '.wl-dph{flex:0 0 3.2rem;margin-left:8px;visibility:hidden}' +
     '.wl-mrole{margin:0 0 2px 2px;font-size:.7rem;color:#c8c8c8}' +
     '.wl-mwarn{color:#ffd24d;font-weight:bold;cursor:pointer}' +
     '.wl-gbtns{display:flex;gap:6px;margin:2px 0 4px -12px;padding-left:20px;min-width:0}' +

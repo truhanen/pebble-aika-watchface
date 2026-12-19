@@ -122,7 +122,7 @@ test('dialog: ONE Header dropdown (None, Category, Name for a native); the font 
   assert.deepStrictEqual(d.on('header'), ['None']);
   assert.deepStrictEqual(d.rowKeys(), ['shape', 'font', 'ident', 'header', 'aop'], 'no font while None');
   d.tap('header', 'Name');
-  assert.deepStrictEqual(d.rowKeys(), ['shape', 'font', 'ident', 'header', 'hfont', 'aop'], 'no parts chips any more');
+  assert.deepStrictEqual(d.rowKeys(), ['shape', 'font', 'ident', 'header', 'hfont', 'rvhead', 'aop'], 'no parts chips any more');
   assert.deepStrictEqual(d.on('header'), ['Name']);
   assert.deepStrictEqual(d.on('hfont'), ['3XS Gothic'], 'default 0');
   assert.deepStrictEqual(d.chips('hfont').length, 17);

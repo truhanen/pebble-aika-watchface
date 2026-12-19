@@ -510,6 +510,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const out: any = { id: 'p', sel: sel, ident: rows[0].ident, font: rows[0].font };
     if (rows[0].alarm) { out.alarm = rows[0].alarm; }
     if (rows[0].header) { out.header = rows[0].header; }
+    if (rows[0].reveal) { out.reveal = rows[0].reveal; }   // the unit / header of member 0 (cleaned against the fused row later)
     return out;
   }
   // A legacy (1.x) PluginList / plugin_selections entry -> a row selection.
@@ -990,6 +991,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (row.alarm) { out.alarm = JSON.parse(JSON.stringify(row.alarm)); }
     if (row.header) { out.header = JSON.parse(JSON.stringify(row.header)); }
     if (row.gfx) { out.gfx = JSON.parse(JSON.stringify(row.gfx)); }
+    if (row.reveal) { out.reveal = JSON.parse(JSON.stringify(row.reveal)); }
     if (row.id === ROTATING) { out.group = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate'; }   // the Group entry: the type to make
     return out;
   }
@@ -1038,7 +1040,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'more'];
   const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', more: 'More' };
   const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
-    'font', 'ident', 'icon', 'dp', 'header', 'htext', 'hfont', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+    'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
   function sortByGroup(rows: any[]): any[] {
@@ -1481,11 +1483,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (!found) { return; }
     }
     r.header = h;
+    if (prev && prev.reveal && prev.reveal.header) { r.reveal = { header: true }; }   // the header's "only on shake" goes with it
   }
-  // The compact marker of a row summary: "H" with a header, else ''.
+  // The compact marker of a row summary: "H" with a header ("h" when it shows only on a shake), else ''.
   function headerSummary(e: any): string {
     const h = (e && e.id !== 0 && e.id !== ROTATING) ? cleanHeader(e.header, e.id === 'p') : null;
-    return (h && !(h.text !== undefined && h.text === '')) ? 'H' : '';
+    if (!h || (h.text !== undefined && h.text === '')) { return ''; }
+    return (e.reveal && e.reveal.header) ? 'h' : 'H';
   }
   // The Header rows of the Style group: ONE dropdown (None, Category, Name, for a plugin row Which and Reading, then each text
   // reading of its item labelled like the Reading dropdown from `values` = {property: text}), a Header shape selector when the
@@ -1585,6 +1589,46 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (shape !== '') { h.shape = shape; }
       r.header = cleanHeader(h, plugin);
     }
+  }
+
+  // ---- units and headers that show only on a shake (per row, `reveal`; sent as WidgetReveal, widget_list_payload.ts; src/c/reveal.c)
+
+  // Is a unit shown beside this row's value (identifier Unit; a bar or a line graph has none)? Only then "Unit only on shake" means anything.
+  function revealUnitOffered(row: any): boolean {
+    return !!row && row.id !== 0 && row.id !== ROTATING && !row.gfx && row.ident === 'unit';
+  }
+  // Has the row a header (a custom text that is still empty draws nothing)?
+  function revealHeaderOffered(row: any): boolean {
+    if (!row || row.id === 0 || row.id === ROTATING) { return false; }
+    const h = cleanHeader(row.header, row.id === 'p');
+    return !!h && !(h.text !== undefined && h.text === '');
+  }
+  // The stored `reveal` of a row, cleaned: {unit?: true, header?: true} for the parts that exist (a unit shown, a header set), or null.
+  function cleanReveal(raw: any, row: any): any {
+    if (!raw || typeof raw !== 'object') { return null; }
+    const out: any = {};
+    if (raw.unit === true && revealUnitOffered(row)) { out.unit = true; }
+    if (raw.header === true && revealHeaderOffered(row)) { out.header = true; }
+    return (out.unit || out.header) ? out : null;
+  }
+  // The "only on shake" rows: key 'rvunit' (LOOK, under Beside value) and 'rvhead' (HEADER). Each is one checkbox chip; while the global
+  // "Shake to show units & headers" setting is off (`on` false) the row stays editable and says so in its hint.
+  const REVEAL_OFF_HINT = 'Turn on "Shake to show units & headers" in the settings.';
+  function revealRow(row: any, which: string, on: boolean): any {
+    const unit = which === 'unit';
+    if (!(unit ? revealUnitOffered(row) : revealHeaderOffered(row))) { return null; }
+    const set = !!(row.reveal && row.reveal[unit ? 'unit' : 'header']);
+    const r = chipRow(unit ? 'rvunit' : 'rvhead', unit ? 'Show unit' : 'Show header', unit ? 'look' : 'header', [chip('1', 'Only on shake', set)]);
+    r.multi = true;
+    r.hint = on ? '' : REVEAL_OFF_HINT;
+    return r;
+  }
+  // The row after toggling its "only on shake" choice (key 'rvunit' / 'rvhead').
+  function applyReveal(r: any, key: string): void {
+    const f = key === 'rvunit' ? 'unit' : 'header';
+    const cur: any = r.reveal ? r.reveal : {};
+    if (cur[f]) { delete cur[f]; } else { cur[f] = true; }
+    if (cur.unit || cur.header) { r.reveal = cur; } else { delete r.reveal; }
   }
 
   // ---- bars and line graphs (per row, `gfx`; sent as WidgetGfx, widget_list_payload.ts; src/c/gfx_list.c)
@@ -1879,13 +1923,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // next reading of a plugin source that the group does not show yet.
   function memberCopy(src: any, type: string, siblings: any[], cat: any): any {
     const c = copyRow(src);
-    delete c.alarm; delete c.header;
+    delete c.alarm; delete c.header; delete c.reveal;
     return (type === 'hstack' && c.id === 'p') ? nextUnusedReading(c, siblings, cat) : c;
   }
   // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
   // placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
   // hstack's members 1.. : only member 0's header is drawn).
-  interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; bar?: boolean; centre?: boolean; }
+  interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; bar?: boolean; centre?: boolean; reveal?: boolean; }
   function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
     if (row.id === ROTATING) { return groupRows(row); }
     const barOk = !!(opts && opts.bar);   // Bar is offered: a plain row or a member of any group but Side by side
@@ -1900,10 +1944,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     else if (barOk && isGraphRow(row)) { out = out.concat(graphRows(row, !!(opts && opts.centre))); }
     const id = identRow(row);
     if (id) { out.push(id); }
+    const rvOn = !!(opts && opts.reveal);
+    if (typeof alarmText === 'string') {   // plain rows and group members (the units of the others are not offered either)
+      const ru = revealRow(row, 'unit', rvOn);
+      if (ru) { out.push(ru); }
+    }
     const f = fontRow(row, defaultFont);
     if (f) { out.push(f); }
     if (typeof alarmText === 'string') {   // plain rows and group members
-      if (!opts || opts.header) { out = out.concat(headerRows(row, cat, values)); }
+      if (!opts || opts.header) {
+        out = out.concat(headerRows(row, cat, values));
+        const rh = revealRow(row, 'header', rvOn);
+        if (rh) { out.push(rh); }
+      }
       out = out.concat(alarmRows(row, alarmText, !opts || opts.placement, !!(opts && opts.second)));
     }
     if (opts && opts.groupWith) { out.push(groupWithRow(row)); }
@@ -1993,6 +2046,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (r.alarm && (alarmKind(r) === '' || alarmKind(r) !== alarmKind(row))) { delete r.alarm; }   // not alarmable any more / another kind
       return r;
     }
+    if (key === 'rvunit' || key === 'rvhead') { applyReveal(r, key); return r; }
     if (key === 'header' || key === 'hshape' || key === 'hfont' || key === 'htext') { applyHeader(r, key, value, cat); return r; }
     if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep' || key === 'aclear' || key === 'asig2' || key === 'aclear2') { applyAlarm(r, key, value); return r; }
     const sel = r.sel;
@@ -2235,7 +2289,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       placement: !!p.top || ((gt === 'vstack' || gt === 'hstack') && mi === 0),   // rotate / first members and an hstack's / vstack's members 1.. have none
       header: !!p.top || !(gt === 'hstack' && mi > 0),                             // only member 0's header is drawn in an hstack
       centre: p.column === 'center',                                              // the centre column's graphs default to 72 px, the edges' to 48
-      bar: gt !== 'hstack'                                                         // a Side by side member always shows its number
+      bar: gt !== 'hstack',                                                        // a Side by side member always shows its number
+      reveal: !!p.revealOn                                                         // the global "Shake to show units & headers" setting (the "only on shake" rows hint when it is off)
     };
     if (!plain || alarmKind(row) === '') { delete row.alarm; }
     if (row.alarm && row.alarm.place && !hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { row.alarm.show = true; }   // a placement-only alarm = Signal 1 Show
@@ -2524,7 +2579,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
             '>' + esc(ch.label) + '</button>';
         }
-        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
         html += '</div></div>';
       }
       rowsEl.innerHTML = html;
@@ -2583,6 +2638,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     function result(): any {
       const r = copyRow(row);
       if (stashedHeader && !replaced) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
+      const rv = cleanReveal(r.reveal, r);   // only what still exists (a unit shown, a header set)
+      if (rv) { r.reveal = rv; } else { delete r.reveal; }
       return r;
     }
     // Group with… <type>: this widget becomes member 1 of a new group in its slot (the list builds it; it may refuse, with a note).
@@ -3575,6 +3632,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return { hour12: h12, lang: parseInt(st('SettingLanguageID', 0), 10) || 0, decimalSeparator: st('SettingDecimalSep', '.'),
       altTzOffset: parseInt(st('SettingAltClockOffset', 0), 10) || 0, altName: String(st('SettingAltClockName', 'ALT')) };
   }
+  // The global "Shake to show units & headers" setting: the dialog's "only on shake" rows hint while it is off.
+  function revealSwitchOn(): boolean {
+    try {
+      const it = clayConfig.getItemByMessageKey('SettingRevealOnShake');
+      return !!(it && it.get() === true);
+    } catch (e) { return false; }
+  }
   function firstMemberId(): number {
     const opts = currentOptions();
     for (let i = 0; i < opts.length; i++) {
@@ -3605,6 +3669,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (e.id !== 0 && e.id !== ROTATING) {   // the header (plain rows; the members of a group lose it below)
       const h = cleanHeader(raw.header, e.id === 'p');
       if (h) { e.header = h; }
+      const rv = cleanReveal(raw.reveal, e);   // "only on shake": the unit shown / the header set
+      if (rv) { e.reveal = rv; }
     }
     return e;
   }
@@ -3783,12 +3849,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       idt = '<span class="wl-idt" data-ident="' + bi + '" title="' + (bi === 'icon' ? 'Bar + icon' : 'Bar') + '">' + (bi === 'icon' ? '▮I' : '▮') + '</span>';
     } else if (e && (identModesOf(e).length > 0 || (e.id === 'p' && e.sel.shape === 'i'))) {
       const m = identShown(e);
+      const shk = m === 'unit' && revealUnitOffered(e) && !!(e.reveal && e.reveal.unit);   // the unit shows only on a shake: "Vu"
       idt = '<span class="wl-idt' + (m === 'none' ? ' wl-hidden' : '') + '" data-ident="' + m + '" title="' +
-        IDENT_TITLE[m] + '">' + IDENT_GLYPH[m] + '</span>';
+        IDENT_TITLE[m] + (shk ? ' (unit only on shake)' : '') + '">' + (shk ? 'Vu' : IDENT_GLYPH[m]) + '</span>';
     }
     const alm = (e && !hideAlarm) ? alarmSummary(e) : '';
     const hdr = e ? headerSummary(e) : '';
-    fnt = '<span class="wl-hdr"' + (hdr !== '' ? ' title="Header">' + hdr : '>') + '</span>' + fnt;
+    fnt = '<span class="wl-hdr"' + (hdr !== '' ? ' title="Header' + (hdr === 'h' ? ' (only on shake)' : '') + '">' + hdr : '>') + '</span>' + fnt;
     return '<div class="wl-sum" role="button" tabindex="0" title="Change widget"><span class="wl-lbl">' +
       esc(label) + (alm !== '' ? ' <span class="wl-alm" title="Alarm">' + esc(alm) + '</span>' : '') + '</span>' + fnt + idt + '</div>';
   }
@@ -4068,6 +4135,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       othersSels: otherSels(idx, mi),
       othersBars: otherBars(idx, mi),
       column: facePos,
+      revealOn: revealSwitchOn(),
       faceValueOf: function(r: any) {
         const o = readFaceOpts();
         o.defaultFont = cfgDefFont;

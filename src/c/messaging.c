@@ -252,7 +252,7 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   } else if (widgetList_tuple || rightWidgetList_tuple || centerWidgetList_tuple) {
     Alarms_set(NULL, 0);
   }
-  // The header records (WidgetHeaders) travel in their own message after the lists (the phone splits them so no
+  // The header records (WidgetHeaders) travel with the lists or in a message after them (the phone packs the tables so no
   // message can outgrow the inbox): lists WITHOUT the key keep the headers (no blank frame in between; they are
   // re-sanitized against the new lists by the redraw callback below), and the phone always follows with the key:
   // the records, or a payload shorter than one record (a single 0 byte) = no headers. A message with ONLY
@@ -261,8 +261,8 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     if (headers_tuple->length >= 4) { Headers_set(headers_tuple->value->data, headers_tuple->length); }
     else { Headers_set(NULL, 0); }
   }
-  // The graphics records (WidgetGfx, the bar / graph per row) travel in a message of their own after the headers, the
-  // same way: lists without the key keep them, the phone always follows the lists with it (the records, or a payload
+  // The graphics records (WidgetGfx, the bar / graph per row) travel the same way (the phone packs the tables into as few
+  // messages as fit): lists without the key keep them, the phone always follows the lists with it (the records, or a payload
   // shorter than one record, a single 0 byte = none).
   if (gfx_tuple != NULL && gfx_tuple->type == TUPLE_BYTE_ARRAY) {
     if (gfx_tuple->length >= GFX_RECORD_BYTES) { Gfx_set(gfx_tuple->value->data, gfx_tuple->length); }

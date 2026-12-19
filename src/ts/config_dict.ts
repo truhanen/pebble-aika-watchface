@@ -49,6 +49,7 @@ export function buildConfigDict(s: Record<string, any>, store: KeyValueStore, po
   dict.SettingRightWidgetList = applied.dict.SettingRightWidgetList;
   if (applied.dict.WidgetAlarms) { dict.WidgetAlarms = applied.dict.WidgetAlarms; }   // absent = no alarms
   if (applied.dict.WidgetHeaders) { dict.WidgetHeaders = applied.dict.WidgetHeaders; }   // absent = no headers
+  if (applied.dict.WidgetReveal) { dict.WidgetReveal = applied.dict.WidgetReveal; }   // absent = no "only on shake" parts
   if (applied.dict.WidgetGfx) { dict.WidgetGfx = applied.dict.WidgetGfx; }   // absent = no bars / graphs
   // The watch's poll interval follows the placed plugin widgets: the shortest refresh of their groups
   // (a widget's own, else its plugin's; 30 min with none), read from the selections just stored.

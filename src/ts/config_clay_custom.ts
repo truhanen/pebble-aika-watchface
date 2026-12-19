@@ -167,6 +167,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     const gi: { [k: string]: boolean } = {};
     gk.SettingAltClockName = altClock;
     gk.SettingAltClockOffset = altClock;
+    gk.SettingRevealSeconds = key('SettingRevealOnShake').get() === true;   // the duration matters only while the switch is on
     gk.SettingNightRotationStart = nightCustom;
     gk.SettingNightRotationEnd = nightCustom;
     gk.SettingNightSlowRotation = nightOn;
@@ -344,7 +345,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     openIndex = -1;
     wireHeadings();
     applyVisibility();
-    ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingNightRotationMode', 'SettingNightColors']
+    ['WidgetListCenter', 'WidgetList', 'WidgetListRight', 'SettingNightRotationMode', 'SettingNightColors', 'SettingRevealOnShake']
       .forEach((k) => { clayConfig.getItemByMessageKey(k).on('change', applyVisibility); });
     wireHandSelect('hand-width-preset', HAND_WIDTH_KEYS, HAND_WIDTH_PRESETS, false,
       () => matchHand(HAND_WIDTH_KEYS, HAND_WIDTH_PRESETS, false));

@@ -10,7 +10,7 @@
 import { allocatePluginSlots } from './plugin_slots_alloc';
 import { migrateLegacyList } from './config_widget_dialog';
 import { parseSelections, serializeSelections, anyPluginWidget } from './plugins_parse';
-import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeaderRecords, headerRecordsToPayload, widgetGfxToPayload } from './widget_list_payload';
+import { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeaderRecords, headerRecordsToPayload, widgetGfxToPayload, widgetRevealToPayload } from './widget_list_payload';
 import { specsFromRecords, storeHeaders, fillReadingHeaders } from './header_live';
 
 export interface KeyValueStore {
@@ -19,7 +19,7 @@ export interface KeyValueStore {
 }
 
 export interface WidgetListsResult {
-  dict: Record<string, number[]>;   // SettingCenterWidgetList / SettingWidgetList / SettingRightWidgetList, WidgetAlarms when any row has an alarm and WidgetHeaders when any has a header, WidgetGfx when any has a bar / graph
+  dict: Record<string, number[]>;   // SettingCenterWidgetList / SettingWidgetList / SettingRightWidgetList, WidgetAlarms when any row has an alarm and WidgetHeaders when any has a header, WidgetGfx when any has a bar / graph, WidgetReveal when any has a unit or header that shows only on a shake
   dropped: number;                  // distinct selections that did not fit the 32 plugin slots
 }
 
@@ -61,5 +61,8 @@ export function applyWidgetLists(settings: any, store: KeyValueStore): WidgetLis
   // The bars / graphs (WidgetGfx): no key = none.
   const gfx = widgetGfxToPayload(alloc.lists);
   if (gfx.length > 0) { dict.WidgetGfx = gfx; }
+  // The units / headers that show only on a shake (WidgetReveal): no key = none.
+  const reveal = widgetRevealToPayload(alloc.lists);
+  if (reveal.length > 0) { dict.WidgetReveal = reveal; }
   return { dict: dict, dropped: alloc.dropped };
 }

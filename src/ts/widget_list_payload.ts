@@ -26,7 +26,7 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
-import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, gfxDefaultRange } from './config_widget_dialog';
+import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, gfxDefaultRange, cleanReveal } from './config_widget_dialog';
 import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
@@ -58,7 +58,7 @@ const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; }
+interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; reveal?: any; }
 export const GROUP_TYPES = ['rotate', 'vstack', 'hstack', 'first'];
 export const DELIM_COUNT = 8;       // delimiter presets "/", " ", "–", "|", "·", ":", ",", "…" (src/c/widget_list.h)
 interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; }
@@ -138,6 +138,9 @@ function entryFromObject(o: any): Entry | null {
       e.header = h;
     }
   }
+  // The units / headers that show only on a shake (cleanReveal): the unit flag needs the unit shown, the header flag a header.
+  const rv = id === 0 ? null : cleanReveal(o.reveal, { id: isPluginId(id) ? 'p' : id, ident: e.ident, header: e.header, gfx: e.gfx });
+  if (rv) { e.reveal = rv; }
   return e;
 }
 
@@ -379,6 +382,42 @@ export function gfxRecordsToPayload(recs: GfxRecord[]): number[] {
 
 export function widgetGfxToPayload(lists: any[]): number[] {
   return gfxRecordsToPayload(widgetGfxRecords(lists));
+}
+
+// The WidgetReveal bytes (docs/widget_contract.md; src/c/reveal_list.c): 3 bytes per row (a plain row or a group member) with a unit
+// or header that shows only on a shake, at most 64: list, slot | member << 4 (as the alarms), mask (1 unit, 2 header). `lists` as
+// widgetAlarmsToPayload.
+export interface RevealRecord { list: number; slot: number; member?: number; mask: number; }
+export const REVEAL_MAX_RECORDS = 64;
+export function widgetRevealRecords(lists: any[]): RevealRecord[] {
+  const out: RevealRecord[] = [];
+  for (let l = 0; l < 3 && l < lists.length; l++) {
+    const slots = packedSlots(lists[l]);
+    for (let s = 0; s < slots.length && s < MAX_SLOT_INDEX + 1; s++) {
+     const slot = slots[s];
+     const nm = (slot.group && slot.members.length >= 2) ? slot.members.length : 1;
+     for (let mi = 0; mi < nm; mi++) {
+      const rv = slot.members[mi].reveal;
+      if (!rv || out.length >= REVEAL_MAX_RECORDS) { continue; }
+      const mask = (rv.unit ? 1 : 0) | (rv.header ? 2 : 0);
+      if (mask === 0) { continue; }
+      const r: RevealRecord = { list: l, slot: s, mask: mask };
+      if (mi > 0) { r.member = mi; }
+      out.push(r);
+     }
+    }
+  }
+  return out;
+}
+
+export function revealRecordsToPayload(recs: RevealRecord[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < recs.length && i < REVEAL_MAX_RECORDS; i++) { out.push(recs[i].list, (recs[i].slot & 15) | ((recs[i].member || 0) << 4), recs[i].mask); }
+  return out;
+}
+
+export function widgetRevealToPayload(lists: any[]): number[] {
+  return revealRecordsToPayload(widgetRevealRecords(lists));
 }
 
 // Plain widget ids (flags stripped, group markers removed) of a list, for the

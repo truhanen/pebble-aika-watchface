@@ -98,7 +98,7 @@ test('sections: What, Look, Header, Alarm in order; More last and collapsed; Ref
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'More ▸']);
   assert.strictEqual(d.moreOpen(), false);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'font', 'ident', 'icon', 'dp', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'aop']);
   d.toggleMore();
   assert.strictEqual(d.moreOpen(), true);
   assert.deepStrictEqual(d.groups().slice(-1), ['More ▾']);

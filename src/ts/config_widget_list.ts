@@ -4113,7 +4113,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       top: mi < 0,
       groupType: mi >= 0 ? gt : '',
       memberIndex: mi,
-      current: normEntry(current),
+      current: (mi < 0 && gt !== '') ? current : normEntry(current),   // the group's row (id ROTATING, its stored type) is built above: normEntry would read it as an Empty widget and lose the type
       defaultFont: cfgDefFont,
       othersSels: otherSels(idx, mi),
       othersBars: otherBars(idx, mi),

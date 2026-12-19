@@ -214,3 +214,18 @@ test('preview: a vstack / hstack member that is a fused hstack counts as one rea
   assert.strictEqual(fr.frBorderOn([[grp('rotate', [w(2), w(10, { alarm: { op: 'gt', value: 1, border: true } })])], [], []], true), true);
   assert.strictEqual(fr.frBorderOn([[grp('rotate', [w(2), w(10, { alarm: { op: 'gt', value: 1, border: true } })])], [], []], false), false);
 });
+
+test('opening a group from its row shows the stored type as the selected Type chip: every type and the old { rotating: true } marker', () => {
+  const cases = [
+    [grp('rotate', [w(2), w(10)]), 'Take turns'], [grp('vstack', [w(2), w(10)]), 'Stacked'],
+    [grp('hstack', [w(2), w(10)]), 'Side by side'], [grp('first', [w(2), w(10)]), 'Swap on alarm'],
+    [{ rotating: true, interval: 3, members: [w(2), w(10)] }, 'Take turns'],
+  ];
+  cases.forEach(([slot, label]) => {
+    const m = mount([slot], { catalogue: SAMPLE_CATALOGUE });
+    const d = m.open(0);
+    assert.deepStrictEqual(d.on('gtype'), [label], label);
+    d.done().click();
+    assert.strictEqual(m.value()[0].members.length, 2, 'Done without a change keeps the group');
+  });
+});

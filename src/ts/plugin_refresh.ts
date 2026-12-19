@@ -4,7 +4,8 @@
 /* Per-widget refresh of the plugin widgets (pure; tests/plugin_refresh.test.js).
    Every plugin source declares a `suggestedRefreshIntervalSec` (default 300) in
    Pebble.enumeratePlugins(). A plugin selection refreshes at its own `refresh` (minutes, 1..240)
-   or, when absent, at the plugin's interval (in minutes, rounded up, at least 1). A subscription
+   or, when absent, at the plugin's interval (in minutes, rounded up) but never below
+   DEFAULT_MIN_REFRESH_MIN (5); a custom 1..4 is an explicit choice. A subscription
    group (plugin + category + item + icon size) is fetched at the shortest interval of its slots.
    The watch polls at the shortest interval of all groups (watchPollMin, sent as
    SettingPollIntervalMin on a config save); on each poll the phone fetches only the groups that
@@ -15,6 +16,7 @@ import { PluginSelection, PluginResult, SelectionGroup } from './plugins_parse';
 export const DEFAULT_SOURCE_REFRESH_S = 300;   // = SourceDeclaration.DEFAULT_REFRESH_SEC of the phone app
 export const MIN_REFRESH_MIN = 1;
 export const MAX_REFRESH_MIN = 240;
+export const DEFAULT_MIN_REFRESH_MIN = 5;     // a plugin's default refresh is never shorter (battery); duplicated in config_widget_dialog.ts
 export const DEFAULT_POLL_MIN = 30;            // the watch's poll interval when no plugin widget is placed
 export const DUE_SLACK_S = 30;                 // watch polls land on minute boundaries: due this early
 
@@ -56,6 +58,12 @@ export function secToMin(sec: number): number {
   return m < MIN_REFRESH_MIN ? MIN_REFRESH_MIN : (m > MAX_REFRESH_MIN ? MAX_REFRESH_MIN : m);
 }
 
+// The default refresh in minutes for a plugin interval in seconds: at least 5, at most 240.
+export function defaultRefreshMin(sec: number): number {
+  const m = secToMin(sec);
+  return m < DEFAULT_MIN_REFRESH_MIN ? DEFAULT_MIN_REFRESH_MIN : m;
+}
+
 // A stored custom refresh (minutes) -> an integer 1..240, or undefined.
 export function cleanRefresh(raw: any): number | undefined {
   const n = (typeof raw === 'number') ? raw : (typeof raw === 'string' && /^\s*[0-9]+\s*$/.test(raw) ? parseInt(raw, 10) : NaN);
@@ -69,13 +77,13 @@ export function pluginIntervalSec(sel: PluginSelection, intervals: Record<string
   return v === undefined ? DEFAULT_SOURCE_REFRESH_S : v;
 }
 
-// The refresh of one slot's selection in minutes: its custom value, else the plugin's interval. Widgets
+// The refresh of one slot's selection in minutes: its custom value, else the plugin's interval (at least 5 min). Widgets
 // sharing a slot are merged at save time into the shortest custom `refresh` plus `refreshDef` (one of them
 // uses the plugin's interval): then the slot takes the shorter of the two.
 export function selectionRefreshMin(sel: PluginSelection, intervals: Record<string, number>): number {
   const own = cleanRefresh(sel.refresh);
-  if (own === undefined) { return secToMin(pluginIntervalSec(sel, intervals)); }
-  return sel.refreshDef === true ? Math.min(own, secToMin(pluginIntervalSec(sel, intervals))) : own;
+  if (own === undefined) { return defaultRefreshMin(pluginIntervalSec(sel, intervals)); }
+  return sel.refreshDef === true ? Math.min(own, defaultRefreshMin(pluginIntervalSec(sel, intervals))) : own;
 }
 
 // The stamp key of a subscription group (the grouping key of groupSelections).

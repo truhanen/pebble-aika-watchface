@@ -60,7 +60,11 @@ test('selectionRefreshMin: its own refresh, else the plugin\'s interval; old sel
   assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'other' }), I), 15);
   assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'slow', refresh: 2 }), I), 2);
   assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'slow', refresh: 500 }), I), 240);
-  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'fast', category: 'notifications', item: 'latest', property: 'text' }), I), 1);
+  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'fast', category: 'notifications', item: 'latest', property: 'text' }), I), 5, 'a 30 s plugin: default floored at 5');
+  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'fast', category: 'notifications', item: 'latest', property: 'text', refresh: 1 }), I), 1, 'explicit 1 stays');
+  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'fast', category: 'notifications', item: 'latest', property: 'text', refresh: 3, refreshDef: true }), I), 3);
+  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'fast', category: 'notifications', item: 'latest', property: 'text', refresh: 30, refreshDef: true }), I), 5);
+  assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'other' }), I), 15, 'slow plugin unchanged');
   assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'slow', category: 'power', item: 'price' }), I), 120);
   assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'slow', category: 'huge', item: 'x' }), I), 240);
   assert.strictEqual(R.selectionRefreshMin(S({ plugin: 'nobody' }), I), 5, 'unknown plugin: 300 s');
@@ -160,7 +164,7 @@ function setup(selections) {
     data: () => sent.filter((m) => m.PluginData !== undefined).map((m) => m.PluginData.split('\x1f')) };
 }
 
-const FAST = { plugin: 'fast', category: 'notifications', item: 'latest', property: 'text', shape: 'x' };
+const FAST = { plugin: 'fast', category: 'notifications', item: 'latest', property: 'text', shape: 'x', refresh: 1 };   // explicit 1 min: the default would be 5
 const SLOW = { plugin: 'slow', category: 'weather', item: 'location', property: 'temperature' };
 
 test('updatePlugins: only the due groups are fetched on a poll; the others come from the kept results (PluginData stays complete)', () => {

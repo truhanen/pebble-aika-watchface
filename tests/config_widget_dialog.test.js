@@ -948,11 +948,12 @@ test('the dialog: tapping the already selected category keeps the chosen reading
 test('Refresh: the plugin\'s interval (from the catalogue, rounded up to minutes, 1 at least) or a custom number of minutes', () => {
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   const row = () => dlg.pluginDetailRows(plug(TEMP), cat).filter((r) => r.key === 'refresh')[0];
-  assert.deepStrictEqual(row().chips.map((c) => c.label), ["Plugin's interval (5 min)", 'Custom'], 'no `r`: the default 300 s');
+  assert.deepStrictEqual(row().chips.map((c) => c.label), ["Default (5 min)", 'Custom'], 'no `r`: the default 300 s');
   cat.c[0].p[0].i[0].r = 30;
-  assert.strictEqual(row().chips[0].label, "Plugin's interval (1 min)");
+  assert.strictEqual(row().chips[0].label, "Default (5 min)", '30 s: floored at 5');
+  assert.strictEqual(dlg.applyDetail(plug(TEMP), 'refresh', 'custom', cat).sel.refresh, 5, 'Custom starts at the default');
   cat.c[0].p[0].i[0].r = 7200;
-  assert.strictEqual(row().chips[0].label, "Plugin's interval (120 min)");
+  assert.strictEqual(row().chips[0].label, "Default (120 min)");
   assert.strictEqual(row().chips[0].on, true);
   assert.strictEqual(row().number, undefined);
   const custom = dlg.pluginDetailRows(plug(Object.assign({}, TEMP, { refresh: 20 })), cat).filter((r) => r.key === 'refresh')[0];
@@ -984,7 +985,7 @@ test('Refresh: Custom starts at the plugin\'s interval; digits set the minutes (
 test('Refresh: the dialog shows the row, Custom reveals the minutes field and stores the plugin\'s interval as the start', () => {
   const { m, d } = open([plug(TEMP)]);
   assert.ok(d.rowKeys().indexOf('refresh') !== -1);
-  assert.deepStrictEqual(d.chips('refresh'), ["Plugin's interval (5 min)", 'Custom']);
+  assert.deepStrictEqual(d.chips('refresh'), ["Default (5 min)", 'Custom']);
   d.tap('refresh', 'Custom');
   assert.ok(d.overlay.querySelector('[data-row="refresh"] .wd-num-val'));
   d.done().click();

@@ -260,11 +260,12 @@ export function cleanRefreshMin(raw: any): number | undefined {
   if (!isFinite(n) || n < 1) { return undefined; }
   return n > REFRESH_MAX ? REFRESH_MAX : Math.floor(n);
 }
-// The plugin's own refresh interval of a catalogue item (`r`, seconds; absent = 300) in whole minutes, 1..240.
+// The default refresh of a catalogue item (`r`, seconds; absent = 300) in whole minutes, 5..240. The 5 minute floor
+// duplicates DEFAULT_MIN_REFRESH_MIN of plugin_refresh.ts (this block is inlined into Clay and cannot import).
 export function itemRefreshMin(it: any): number {
   const sec = (it && typeof it.r === 'number' && it.r > 0) ? it.r : 300;
   const m = Math.ceil(sec / 60);
-  return m < 1 ? 1 : (m > REFRESH_MAX ? REFRESH_MAX : m);
+  return m < 5 ? 5 : (m > REFRESH_MAX ? REFRESH_MAX : m);
 }
 function nonEmpty(v: any): string {
   if (typeof v === 'number') { return String(v); }
@@ -915,8 +916,8 @@ function fmtRows(sel: any): any[] {
 function refreshRow(sel: any, it: any): any {
   const custom = sel.refresh !== undefined;
   const r: any = chipRow('refresh', 'Refresh', 'reading', [
-    chip('plugin', "Plugin's interval (" + itemRefreshMin(it) + ' min)', !custom), chip('custom', 'Custom', custom)]);
-  if (custom) { r.number = true; r.unit = 'min'; r.min = 1; r.max = REFRESH_MAX; r.text = String(sel.refresh); }
+    chip('plugin', 'Default (' + itemRefreshMin(it) + ' min)', !custom), chip('custom', 'Custom', custom)]);
+  if (custom) { r.number = true; r.unit = 'min'; r.min = 1; r.max = REFRESH_MAX; r.text = String(sel.refresh); r.hint = 'Under 5 min uses more battery.'; }
   return r;
 }
 // The longest value text a Reading option shows before the ellipsis.
@@ -1784,6 +1785,7 @@ export function openWidgetDialog(doc: any, p: any): any {
           (ch.off ? ' disabled' : '') + (rows[i].key === 'ident' ? ' title="' + esc(IDENT_TITLE[ch.value] || '') + '"' : '') +
           '>' + esc(ch.label) + '</button>';
       }
+      if (rows[i].key === 'refresh' && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
       html += '</div></div>';
     }
     rowsEl.innerHTML = html;

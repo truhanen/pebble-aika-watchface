@@ -252,3 +252,12 @@ test('updatePlugins: a changed selection does not reuse its kept result', () => 
   assert.strictEqual(t.requests.length, 2);
   assert.strictEqual(t.data()[t.data().length - 1][1], 'hi10');
 });
+
+test('stalenessFor: half the interval in ms for a poll, 0 when forced or the interval is unusable', () => {
+  assert.strictEqual(R.stalenessFor(10, false), 300000);
+  assert.strictEqual(R.stalenessFor(5, false), 150000);
+  assert.strictEqual(R.stalenessFor(1, false), 30000);
+  assert.strictEqual(R.stalenessFor(10, true), 0);
+  assert.strictEqual(R.stalenessFor(0, false), 0);
+  assert.strictEqual(R.stalenessFor(NaN, false), 0);
+});

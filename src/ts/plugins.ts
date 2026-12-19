@@ -24,7 +24,7 @@ import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
   buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, groupRequestPx, inkKey, learnInk, INK_FRAC_KEY, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 import { LAST_ICONS_KEY, updateLastIcons } from './plugin_last_values';
-import { sourceIntervals, groupKey, watchPollMin, dueFlags, updatedCache, cachedResult, CachedResult } from './plugin_refresh';
+import { sourceIntervals, groupKey, watchPollMin, groupIntervalMin, stalenessFor, dueFlags, updatedCache, cachedResult, CachedResult } from './plugin_refresh';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
@@ -67,7 +67,7 @@ export function pollIntervalMin(): number {
   return watchPollMin(groups, sels, readIntervals());
 }
 
-function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], wants: { slot: number; prop: string; shape?: string }[],
+function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], staleMs: number, wants: { slot: number; prop: string; shape?: string }[],
                     done: (results: PluginResult[], names: Record<string, string>, readings: Record<string, string>) => void): void {
   let finished = false;
   let sub: PebbleSourceSubscription | undefined;
@@ -87,6 +87,7 @@ function fetchGroup(g: SelectionGroup, sels: (PluginSelection | null)[], wants: 
     sub = Pebble.subscribeToSource!({
       plugin: g.plugin, category: g.category, item: g.item, properties: g.properties,
       iconPixelSize: g.icons ? { w: reqPx, h: reqPx } : undefined,
+      maxStalenessMs: staleMs,
       onData: (env) => {
         // the live instance names, for the headers that follow them (header_live.ts)
         const names: Record<string, string> = {};
@@ -175,7 +176,7 @@ export function updatePlugins(forceUpdate?: boolean): void {
   let pending = due.filter((d) => d).length;
   groups.forEach((g, gi) => {
     if (!due[gi]) { return; }
-    fetchGroup(g, sels, wants, (r, n, lr) => {
+    fetchGroup(g, sels, stalenessFor(groupIntervalMin(g, sels, intervals), !!forceUpdate), wants, (r, n, lr) => {
       fetched = fetched.concat(r);
       Object.keys(n).forEach((k) => { names[k] = n[k]; });
       Object.keys(lr).forEach((k) => { liveReadings[k] = lr[k]; });

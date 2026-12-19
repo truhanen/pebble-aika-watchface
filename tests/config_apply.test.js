@@ -190,7 +190,7 @@ test('ready re-pushes the lists + alarms once after the placement bits changed (
   assert.strictEqual(none.ls.alarm_place_pushed, '1');
 });
 
-test('plugins.updatePlugins: no selection asks for a cache-less read (maxStalenessMs unset)', () => {
+test('plugins.updatePlugins: a forced update asks for a cache-less read (maxStalenessMs 0), a poll lets the phone app serve up to half the interval', () => {
   const reqs = [];
   const ls = { disable_plugins: 'no', plugin_selections: JSON.stringify([
     { plugin: 'x', category: 'finance', item: 'crypto', instanceId: '200', property: 'price' },
@@ -202,7 +202,11 @@ test('plugins.updatePlugins: no selection asks for a cache-less read (maxStalene
   global.setTimeout = (fn, ms) => { const t = realSet(fn, ms); t.unref(); return t; };   // the 15 s group timeouts must not hold the test process
   after(() => { global.setTimeout = realSet; });
   plugins.updatePlugins(true);
-  assert.deepStrictEqual(reqs.map((r) => r.maxStalenessMs), [undefined, undefined]);
+  assert.deepStrictEqual(reqs.map((r) => r.maxStalenessMs), [0, 0]);
+  reqs.length = 0;
+  delete ls.plugins_group_fetch;
+  plugins.updatePlugins(false);
+  assert.deepStrictEqual(reqs.map((r) => r.maxStalenessMs), [150000, 150000]);   // default 300 s interval -> half
 });
 
 /***** per-widget number format *****/

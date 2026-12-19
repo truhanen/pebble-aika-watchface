@@ -173,6 +173,7 @@ export function handleReadingsRequest(data: any, deps: ReadingsDeps, respond: (r
   try {
     sub = deps.subscribe({
       plugin: req.plugin, category: req.category, item: req.item, properties: req.properties,
+      maxStalenessMs: 0,   // the dropdown shows live values, never the phone app's cached envelope
       onData: (env: any) => { finish({ ok: true, readings: readingTexts(env, req.properties, deps.now()), count: instanceCount(env), series: seriesShapes(env, req.properties) }); },
       onError: () => { finish({ ok: false, error: 'source error' }); },
     });

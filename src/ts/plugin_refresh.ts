@@ -119,6 +119,13 @@ export function groupDue(lastFetchS: number | undefined, nowS: number, intervalM
   return (nowS - lastFetchS) >= intervalMin * 60 - DUE_SLACK_S;
 }
 
+// How old a cached envelope the phone app may serve for a group's fetch, in ms: half the group's interval for a normal poll,
+// 0 (read the plugin fresh) for a forced update (cold request / config save).
+export function stalenessFor(intervalMin: number, force: boolean): number {
+  if (force || !(intervalMin > 0)) { return 0; }
+  return Math.round(intervalMin * 60 * 1000 / 2);
+}
+
 // A last result as kept between polls: `k` = the selection it was read for (selSig), so a changed
 // selection never reuses it.
 export interface CachedResult { k: string; r: PluginResult; }

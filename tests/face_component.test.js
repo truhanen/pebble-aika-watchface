@@ -237,7 +237,7 @@ test('face: tapping a widget selects it; the panel shows its position, label and
     assert.ok(m.svg().querySelector('rect[stroke="#ff4700"]'), 'outline of the selection');
     assert.ok(m.btn('up') && m.btn('down') && m.btn('del'));
     assert.ok(!m.btn('prev') && !m.btn('next') && !m.btn('edit'), 'no Edit / ‹ / ›');
-    assert.ok(m.panel().querySelector('.wl-main .wl-sum + button[data-act="up"]'), '▲ ▼ ✕ on the summary line');
+    assert.ok(m.panel().querySelector('.wl-main .wl-sum + button[data-act="left"]'), '◀ ▲ ▼ ▶ ✕ on the summary line');
     fire(m, m.hit('center', 0));
     assert.strictEqual(m.title(), 'CENTER · 1 / 2');
     assert.strictEqual(m.sum(), 'DATE wkday d');
@@ -412,5 +412,177 @@ test('face: the alarm simulation toggle (off by default; highlight + border in t
     box().dispatchEvent(new m.win.Event('change', { bubbles: true }));
     assert.strictEqual(n(), 1);
     assert.strictEqual(m.root.querySelectorAll('.wf-hl').length, 0);
+  } finally { m.close(); }
+});
+
+// ------------------------------------------------------------------ move between columns (◀ ▶)
+
+const snackOf = (m) => m.doc.querySelector('.aika-snack');
+const undoSnack = (m) => snackOf(m).querySelector('.aika-snack-undo').click();
+const ids = (m, pos) => m.value(pos).map((e) => (e.members ? 'g' + e.members.map((x) => x.id).join('.') : e.id));
+const SELP = (property, extra) => Object.assign({ plugin: lh.WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property, shape: 'n' }, extra || {});
+
+test('face api: insert(at, slot) clamps to the end, moves the rows below down, notifies once', () => {
+  const m = lh.mount([nat(10), nat(2)], { config: FACE });
+  const api = apiOf(m);
+  let n = 0;
+  api.onChange(() => { n++; });
+  assert.strictEqual(api.insert(1, nat(12)), 1);
+  assert.deepStrictEqual(m.value().map((e) => e.id), [10, 12, 2]);
+  assert.strictEqual(api.insert(99, nat(30)), 3, 'clamped to the end');
+  assert.strictEqual(api.insert(0, nat(35)), 0);
+  assert.deepStrictEqual(m.value().map((e) => e.id), [35, 10, 12, 2, 30]);
+  assert.strictEqual(n, 3); assert.strictEqual(m.changes.n, 3);
+  assert.strictEqual(api.insert(0, null), -1);
+});
+
+test('face: ◀ is disabled in Left, ▶ in Right; the centre has both', () => {
+  const m = fh.mount({ lists: { left: [nat(10)], center: [nat(2)], right: [nat(12)] } });
+  try {
+    fire(m, m.hit('left', 0));
+    assert.strictEqual(m.btn('left').disabled, true);
+    assert.strictEqual(m.btn('right').disabled, false);
+    fire(m, m.hit('center', 0));
+    assert.strictEqual(m.btn('left').disabled, false);
+    assert.strictEqual(m.btn('right').disabled, false);
+    fire(m, m.hit('right', 0));
+    assert.strictEqual(m.btn('left').disabled, false);
+    assert.strictEqual(m.btn('right').disabled, true);
+    assert.ok(m.panel().querySelector('.wl-main .wl-sum + button[data-act="left"]'));
+  } finally { m.close(); }
+});
+
+test('face: ▶ moves the row to the next column at the same index (clamped), shrinking the source, selecting it there; one change per list', () => {
+  const m = fh.mount({ lists: { left: [nat(10), nat(2), nat(12)], center: [nat(30), nat(35)], right: [] } });
+  try {
+    fire(m, m.hit('left', 1));
+    fire(m, m.btn('right'));
+    assert.deepStrictEqual(ids(m, 'left'), [10, 12]);
+    assert.deepStrictEqual(ids(m, 'center'), [30, 2, 35], 'inserted at index 1; the one below moved down');
+    assert.strictEqual(m.title(), 'CENTER · 2 / 3');
+    assert.strictEqual(m.changes('left'), 1); assert.strictEqual(m.changes('center'), 1); assert.strictEqual(m.changes('right'), 0);
+    // on to the right column, which is empty: index clamped to 0 (the length)
+    fire(m, m.btn('right'));
+    assert.deepStrictEqual(ids(m, 'right'), [2]);
+    assert.deepStrictEqual(ids(m, 'center'), [30, 35]);
+    assert.strictEqual(m.title(), 'RIGHT · 1 / 1');
+    // no swap, no Empty left behind: the row below goes down in the target, the source shrinks
+    fire(m, m.hit('left', 1));
+    fire(m, m.btn('right'));
+    assert.deepStrictEqual(ids(m, 'center'), [30, 12, 35]);
+    assert.deepStrictEqual(ids(m, 'left'), [10]);
+  } finally { m.close(); }
+});
+
+test('face: ◀ moves toward the left; a font 31 row stays 31 (it follows the new column), an explicit font is kept', () => {
+  const m = fh.mount({ lists: { left: [], center: [], right: [nat(2), nat(10, 'icon', { font: 3 })] } });
+  try {
+    fire(m, m.hit('right', 0)); fire(m, m.btn('left'));   // to the centre
+    fire(m, m.btn('left'));                               // on to the left
+    fire(m, m.hit('right', 0)); fire(m, m.btn('left'));
+    fire(m, m.btn('left'));
+    assert.deepStrictEqual(m.value('left').map((e) => [e.id, e.font]), [[10, 3], [2, 31]]);
+    assert.deepStrictEqual(m.value('center'), []);
+    assert.deepStrictEqual(m.value('right'), []);
+  } finally { m.close(); }
+});
+
+test('face: a group moves as one row, intact', () => {
+  const g = { group: 'vstack', interval: 3, members: [nat(2, 'icon', { alarm: { op: 'le', value: 10, show: true } }), nat(10), nat(12)] };
+  const m = fh.mount({ lists: { left: [g], center: [nat(30)], right: [] } });
+  try {
+    fire(m, m.hit('left', 0));
+    fire(m, m.btn('right'));
+        assert.deepStrictEqual(m.value('center').map((e) => e.group || e.id), ['vstack', 30]);
+    assert.deepStrictEqual(m.value('center')[0].members.map((e) => e.id), [2, 10, 12]);
+    assert.deepStrictEqual(m.value('center')[0].members[0].alarm, { op: 'le', value: 10, show: true });
+    assert.deepStrictEqual(m.value('left'), []);
+  } finally { m.close(); }
+});
+
+test('face: refused at 16 rows, with a note, and nothing changes', () => {
+  const full = [];
+  for (let i = 0; i < 16; i++) { full.push(nat(0)); }
+  const m = fh.mount({ lists: { left: [nat(2)], center: full, right: [] } });
+  try {
+    fire(m, m.hit('left', 0));
+    fire(m, m.btn('right'));
+    assert.strictEqual(m.value('left').length, 1);
+    assert.strictEqual(m.value('center').length, 16);
+    assert.strictEqual(m.changes('left') + m.changes('center') + m.changes('right'), 0);
+    assert.ok(/Not moved to Center\. This list holds at most 16 widgets\./.test(m.panel().textContent), m.panel().textContent);
+    assert.strictEqual(m.title(), 'LEFT · 1 / 1', 'still selected');
+    assert.strictEqual(snackOf(m), null);
+    fire(m, m.hit('left', 0));   // selecting again clears the note
+    assert.ok(!/Not moved/.test(m.panel().textContent));
+  } finally { m.close(); }
+});
+
+test('face: refused at 64 bytes (a group counts 3 + 2 per member)', () => {
+  const grp = () => ({ group: 'rotate', interval: 3, members: [nat(2), nat(10), nat(12), nat(30)] });   // 11 bytes
+  const heavy = [grp(), grp(), grp(), grp(), grp()];                                                    // 55
+  const m = fh.mount({ lists: { left: [nat(2), grp()], center: heavy.concat([nat(30), nat(35), nat(10), nat(12)]), right: [] } });   // 55 + 8 = 63
+  try {
+    fire(m, m.hit('left', 0));
+    fire(m, m.btn('right'));   // a plain row: 63 + 2 = 65
+    assert.ok(/Not moved to Center\. This list is full: the watch holds 64 bytes/.test(m.panel().textContent), m.panel().textContent);
+    assert.strictEqual(m.value('center').length, 9);
+    fire(m, m.hit('left', 1));
+    fire(m, m.btn('right'));   // the group: 63 + 11
+    assert.ok(/Not moved to Center/.test(m.panel().textContent));
+    assert.strictEqual(m.value('left').length, 2);
+  } finally { m.close(); }
+});
+
+test('face: refused when the move would make a 33rd plugin selection: an icon placed in a column of another default font is another selection', () => {
+  const plain = [];
+  for (let i = 0; i < 31; i++) { plain.push({ id: 'p', sel: { plugin: 'x', category: 'c', item: 'i', property: 'p' + i, shape: 'n' }, ident: 'unit', font: 31 }); }
+  const withIcon = { id: 'p', sel: SELP('temperature', { iconProperty: 'condition' }), ident: 'icon', font: 31 };
+  // the same row twice in the left column (small icon: one selection); moving one to the centre (large icon) makes two
+  const lists = { left: [withIcon, withIcon], center: plain.slice(0, 15), right: plain.slice(15) };
+  const m = fh.mount({ lists, catalogue: lh.SAMPLE_CATALOGUE });
+  try {
+    fire(m, m.hit('left', 0));
+    fire(m, m.btn('right'));
+    assert.strictEqual(m.value('left').length, 2, 'nothing moved');
+    assert.strictEqual(m.value('center').length, 15);
+    assert.ok(/Not moved to Center\. At most 32 different plugin readings/.test(m.panel().textContent), m.panel().textContent);
+    assert.strictEqual(m.changes('left') + m.changes('center') + m.changes('right'), 0);
+    // the other way round the icon gets smaller: the two become one, which is fine
+    const m2 = fh.mount({ lists: { left: [], center: [withIcon, withIcon].concat(plain.slice(0, 15)), right: plain.slice(15) }, catalogue: lh.SAMPLE_CATALOGUE });
+    try {
+      fire(m2, m2.hit('center', 0));
+      fire(m2, m2.btn('left'));
+      assert.strictEqual(m2.value('left').length, 1);
+      assert.ok(snackOf(m2));
+    } finally { m2.close(); }
+  } finally { m.close(); }
+});
+
+test('face: a Side by side group too wide for the target moves and shows the width note', () => {
+  const g = { group: 'hstack', interval: 3, delim: 2, members: [nat(2), nat(12), nat(30)] };
+  const m = fh.mount({ lists: { left: [], center: [g], right: [] }, measure: () => 30 });
+  try {
+    fire(m, m.hit('center', 0));
+    assert.ok(!/Wider than its column/.test(m.panel().textContent), 'fits in the centre');
+    fire(m, m.btn('left'));
+    assert.strictEqual(m.value('left').length, 1);
+    assert.ok(/Wider than its column/.test(m.panel().textContent), m.panel().textContent);
+  } finally { m.close(); }
+});
+
+test('face: a move can be undone: both lists and the selection come back, one change each', () => {
+  const m = fh.mount({ lists: { left: [nat(10), nat(2), nat(12)], center: [nat(30)], right: [] } });
+  try {
+    fire(m, m.hit('left', 2));
+    fire(m, m.btn('right'));
+    assert.ok(/Moved to Center/.test(snackOf(m).textContent));
+    assert.deepStrictEqual(ids(m, 'center'), [30, 12]);
+    const l = m.changes('left'), c = m.changes('center');
+    undoSnack(m);
+    assert.deepStrictEqual(ids(m, 'left'), [10, 2, 12]);
+    assert.deepStrictEqual(ids(m, 'center'), [30]);
+    assert.strictEqual(m.changes('left'), l + 1); assert.strictEqual(m.changes('center'), c + 1);
+    assert.strictEqual(m.title(), 'LEFT · 3 / 3');
   } finally { m.close(); }
 });

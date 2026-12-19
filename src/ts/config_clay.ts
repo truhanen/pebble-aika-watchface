@@ -203,7 +203,7 @@ const config = [
         '<b>right edge</b> of the screen, laid out as on the watch (the fonts are stand-ins, so widths are ' +
         'approximate). It uses the phone\'s clock and the last values of the plugin widgets; steps, heart rate, ' +
         'sleep and battery show typical <b>sample values</b>. Dashed outlines are empty widgets. ' +
-        '<b>Tap a widget</b> to select it: the panel under the face shows it with ▲ / ▼ (move) and ✕ (remove); ' +
+        '<b>Tap a widget</b> to select it: the panel under the face shows it with ◀ / ▶ (move to the column on the left / right, at the same place in it), ▲ / ▼ (move) and ✕ (remove; removing, ungrouping and moving offer <b>Undo</b> for a few seconds); ' +
         'tap its name to change it. Widgets hidden until an alarm can be selected with <b>Show as if alarms ' +
         'are on</b>. <b>+ Left / Center / Right</b> add ' +
         'an empty widget to that column (selected; tap its name to choose what it shows). <b>Show as if alarms are on</b> under the face pretends every alarm is active: ' +
@@ -223,7 +223,7 @@ const config = [
         '<b>LOOK</b> (the <b>Font</b>, <b>Beside value</b>, an <b>Icon</b> from the plugin and the <b>Decimals</b>; Default font = M Gothic at the edges, ' +
         'XL Bitham in the center column), <b>HEADER</b>, <b>ALARM</b> and <b>MORE ▸</b> (collapsed unless it holds a changed value: <b>Refresh</b>, <b>Drop digits</b>, <b>Header shape</b>). ' +
         'Choices that do not apply to a widget are not shown. Cancel and Done are at the bottom, with the reason when Done is disabled. Reorder widgets with ' +
-        '▲ / ▼, remove with ✕, and add more with “+”. At most 32 different ' +
+        '▲ / ▼ (◀ / ▶ move one to another column; a column that is full refuses it, with a note), remove with ✕, and add more with “+”. At most 32 different ' +
         'plugin readings can be used across the three lists.<br><br>' +
         '<b>Refresh.</b> Each plugin widget has a <b>Refresh</b> choice (under MORE): the ' +
         '<b>plugin\'s own interval</b> (the default: plugins suggest how often their data is worth ' +

@@ -526,4 +526,10 @@ export function frAfterRemove(n: number, idx: number): number {
   if (n <= 0) { return -1; }
   return idx < n ? idx : n - 1;
 }
+// Where a row moved from index idx of another column lands in a column of nTarget rows (◀ ▶): the same index, at most the end.
+// The rows of the target at or below it move down; nothing is swapped and no Empty is left behind in the source.
+export function frMoveTarget(nTarget: number, idx: number): number {
+  if (nTarget <= 0 || idx <= 0) { return 0; }
+  return idx < nTarget ? idx : nTarget;
+}
 // END face_render

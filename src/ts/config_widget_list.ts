@@ -3809,6 +3809,44 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     draw(); self.trigger('change');
     return to;
   }
+  // Move between columns (the face's ◀ ▶): why this list cannot take `slot` (a copy of row fromIdx of the list at fromPos) now, '' = it can.
+  // The rows, the 64 bytes and the 32 plugin selections are checked as the three lists would be after the move: an icon / image
+  // selection depends on its column's default font (selKey carries the bitmap size), so the move can add a distinct selection.
+  function acceptMessage(slot: any, fromPos: string, fromIdx: number): string {
+    if (!slot || typeof slot !== 'object') { return 'Nothing to move.'; }
+    const msg = fullMessage(groupTypeOf(slot) !== '' ? 3 + 2 * slot.members.length : 2, 1);
+    if (msg !== '') { return msg; }
+    const w = snackWin();
+    const reg = (w && w.__aikaWl) ? w.__aikaWl : {};
+    const lists: any[] = [];
+    const defs: number[] = [];
+    const order = ['left', 'right', 'center'];
+    for (let i = 0; i < order.length; i++) {
+      const pos = order[i];
+      let arr: any[];
+      let def: number;
+      if (pos === facePos) { arr = JSON.parse(JSON.stringify(slots)); arr.push(JSON.parse(JSON.stringify(slot))); def = cfgDefFont; }
+      else if (reg[pos]) {
+        arr = reg[pos].slots();
+        if (pos === fromPos && fromIdx >= 0 && fromIdx < arr.length) { arr.splice(fromIdx, 1); }
+        def = reg[pos].defaultFont;
+      } else { continue; }
+      lists.push(arr); defs.push(def);
+    }
+    if (collectSels(lists, defs).length > MAX_PLUGIN_SELECTIONS) {
+      return 'At most ' + MAX_PLUGIN_SELECTIONS + ' different plugin readings fit in the lists; remove one first.';
+    }
+    return '';
+  }
+  // Insert a copy of `slot` at index `at` (at most the length); the rows below move down. Returns the index, -1 when the list is full.
+  function insertSlot(at: number, slot: any): number {
+    if (!slot || typeof slot !== 'object' || slots.length >= MAX) { return -1; }
+    const i = (at >= 0 && at < slots.length) ? at : slots.length;
+    fullNote = '';
+    slots.splice(i, 0, JSON.parse(JSON.stringify(slot)));
+    draw(); self.trigger('change');
+    return i;
+  }
   function addMemberTo(idx: number): void {
     const s = slots[idx];
     if (!s || groupTypeOf(s) === '' || s.members.length >= MAX_MEMBERS) { return; }
@@ -4031,6 +4069,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     move: function(idx: number, delta: number): number { return moveSlot(idx, delta); },
     remove: removeSlot,
     setSlots: setSlots,
+    insert: insertSlot,
+    acceptMessage: acceptMessage,
+    setNote: noteFull,
     snack: showSnack,
     add: addSlot,
     addMember: addMemberTo,

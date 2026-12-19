@@ -347,3 +347,13 @@ test('alarms simulated: both signal sets count as active (the union of the signa
   const none = { op: 'lt', value: 10, place: 'blank', sig2: { vibe: true } };
   assert.strictEqual(fr.frBorderOn([[row(2, 'none', 31, { alarm: none })]], true), false);
 });
+
+test('frMoveTarget: the same index in the target column, at most its length', () => {
+  assert.strictEqual(fr.frMoveTarget(5, 2), 2);
+  assert.strictEqual(fr.frMoveTarget(5, 0), 0);
+  assert.strictEqual(fr.frMoveTarget(2, 4), 2, 'past the end: the end');
+  assert.strictEqual(fr.frMoveTarget(2, 2), 2, 'the end itself');
+  assert.strictEqual(fr.frMoveTarget(0, 3), 0, 'an empty target');
+  assert.strictEqual(fr.frMoveTarget(16, 15), 15);
+  assert.strictEqual(fr.frMoveTarget(3, -1), 0);
+});

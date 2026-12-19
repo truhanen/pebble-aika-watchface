@@ -1602,6 +1602,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (n <= 0) { return -1; }
     return idx < n ? idx : n - 1;
   }
+  // Where a row moved from index idx of another column lands in a column of nTarget rows (◀ ▶): the same index, at most the end.
+  // The rows of the target at or below it move down; nothing is swapped and no Empty is left behind in the source.
+  function frMoveTarget(nTarget: number, idx: number): number {
+    if (nTarget <= 0 || idx <= 0) { return 0; }
+    return idx < nTarget ? idx : nTarget;
+  }
   // END face_render
 
   const STAGE_H = FL_SCREEN_H + 28;    // the watch screen + a strip for the "+" buttons
@@ -1896,8 +1902,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       (c.api.note() !== '' ? '<div class="wf-note">' + esc(c.api.note()) + '</div>' : '') +
       '<div class="wf-sumhost"></div>';
     const buttons =
+      '<button type="button" class="wl-left" data-act="left" title="Move to the column on the left"' + (selPos === 'left' ? ' disabled' : '') + '>&#9664;</button>' +
       '<button type="button" class="wl-up" data-act="up" title="Move up"' + (selIdx === 0 ? ' disabled' : '') + '>&#9650;</button>' +
       '<button type="button" class="wl-down" data-act="down" title="Move down"' + (selIdx === n - 1 ? ' disabled' : '') + '>&#9660;</button>' +
+      '<button type="button" class="wl-right" data-act="right" title="Move to the column on the right"' + (selPos === 'right' ? ' disabled' : '') + '>&#9654;</button>' +
       '<button type="button" class="wl-del" data-act="del" title="Remove">&#10005;</button>';
     c.api.renderPanel(selIdx, panel.querySelector('.wf-sumhost') as HTMLElement, buttons);
   }
@@ -1915,6 +1923,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   function select(pos: string, idx: number): void {
+    for (let i = 0; i < POSITIONS.length; i++) { const a = registry(POSITIONS[i]); if (a && a.note() !== '') { a.setNote(''); } }   // (a refusal's note goes with the old selection)
     selPos = pos; selIdx = idx;
     render();
   }
@@ -1930,11 +1939,36 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     }, poss);
   }
 
+  // ◀ ▶: the selected row goes to the next column (dir -1 left, +1 right) at the same index (at most the end); refused, with a note, when the
+  // column has no room for it (rows, bytes, plugin readings).
+  function moveAcross(dir: number): void {
+    const from = selPos, fromIdx = selIdx;
+    const ti = POSITIONS.indexOf(from) + dir;
+    if (ti < 0 || ti >= POSITIONS.length) { return; }
+    const target = POSITIONS[ti];
+    const src = registry(from), dst = registry(target);
+    if (!src || !dst) { return; }
+    const slot = src.slots()[fromIdx];
+    if (!slot) { return; }
+    const msg = dst.acceptMessage(slot, from, fromIdx);
+    if (msg !== '') { src.setNote('Not moved to ' + POS_LABEL[target] + '. ' + msg); return; }
+    const before: any = {};
+    before[from] = src.slots();
+    before[target] = dst.slots();
+    const at = frMoveTarget(before[target].length, fromIdx);
+    selPos = target; selIdx = at;   // first: the redraws the two changes trigger must find a valid selection
+    dst.insert(at, slot);
+    src.remove(fromIdx);
+    render();
+    offerUndo('Moved to ' + POS_LABEL[target], before, [from, target], from, fromIdx);
+  }
+
   function act(name: string): void {
     const api = registry(selPos);
     if (!api || selIdx < 0) { return; }
     const n = api.slots().length;
-    if (name === 'up' || name === 'down') { selIdx = api.move(selIdx, name === 'up' ? -1 : 1); render(); }
+    if (name === 'left' || name === 'right') { moveAcross(name === 'left' ? -1 : 1); }
+    else if (name === 'up' || name === 'down') { selIdx = api.move(selIdx, name === 'up' ? -1 : 1); render(); }
     else if (name === 'del') {
       const gone = selIdx;
       const pos0 = selPos;

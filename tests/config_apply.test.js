@@ -238,3 +238,30 @@ test('migration: a saved battery days-left row (22), alone or in a rotating grou
   assert.deepStrictEqual(r.list[1], { id: 10 });
   assert.deepStrictEqual(r.list[2].members, [{ id: 0, font: 6 }, { id: 2 }]);
 });
+
+/***** moves between columns: the records are rebuilt from the rows *****/
+
+test('after a move between columns the alarm / header records carry the new list and slot, and the rows below the gap shift up by one', () => {
+  const fh = require('./face_harness');
+  const row = (id, v) => ({ id, ident: 'icon', font: 31, alarm: { op: 'le', value: v, vibe: true }, header: { parts: ['name'], font: 0 } });
+  const lists = { left: [row(2, 10), row(10, 20), row(12, 30)], center: [row(2, 40)], right: [] };
+  const recs = (dict, key, size) => {
+    const out = [];
+    for (let i = 0; i < dict[key].length; i += size) { out.push(dict[key].slice(i, i + size)); }
+    return out;
+  };
+  const alarmKeys = (dict) => recs(dict, 'WidgetAlarms', 10).map((r) => [r[0], r[1] & 15, (r[3] | (r[4] << 8)) / 1000]);   // list, slot, value
+  const save = (m) => applyWidgetLists({ WidgetListCenter: m.value('center'), WidgetList: m.value('left'), WidgetListRight: m.value('right') }, memStore());
+  const m = fh.mount({ lists });
+  try {
+    const before = alarmKeys(save(m).dict);
+    assert.deepStrictEqual(before, [[0, 0, 40], [1, 0, 10], [1, 1, 20], [1, 2, 30]]);
+    const fire = (el) => el.dispatchEvent(new m.win.MouseEvent('click', { bubbles: true }));
+    fire(m.hit('left', 1));
+    fire(m.btn('right'));   // left row 1 -> centre at index 1
+    const r = save(m);
+    assert.deepStrictEqual(alarmKeys(r.dict), [[0, 0, 40], [0, 1, 20], [1, 0, 10], [1, 1, 30]], 'the moved row is centre slot 1, the one below it in the left list is slot 1 now');
+    const hdr = (dict) => { const out = []; for (let i = 0; i < dict.WidgetHeaders.length; ) { const len = dict.WidgetHeaders[i + 3]; out.push([dict.WidgetHeaders[i], dict.WidgetHeaders[i + 1] & 15]); i += 4 + len; } return out; };
+    assert.deepStrictEqual(hdr(r.dict), [[0, 0], [0, 1], [1, 0], [1, 1]]);
+  } finally { m.close(); }
+});

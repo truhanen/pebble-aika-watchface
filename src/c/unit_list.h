@@ -6,12 +6,11 @@
 #include "widget_list.h"
 
 /* The WidgetUnits byte format (docs/widget_contract.md), pebble-free, host-tested by tests/test_unit_list.c. One
-   variable-length record per widget (a plain row or a group member) that shows a custom unit text instead of its own,
-   and per Side by side group that shows one unit text at the end (the group's unit). The shared per-row key first
+   variable-length record per widget (a plain row or a group member) that shows a custom unit text instead of its own (the
+   LAST member's text of a Side by side group is its one unit at the end). The shared per-row key first
    (alarm_list.h, header_list.h, gfx_list.h, reveal_list.h):
      byte 0    list: 0 centre, 1 left, 2 right
      byte 1    slot | member << 4: slot index in that list (0..15), member 0..5 of a group (0 for a plain row);
-               member UNIT_GROUP_MEMBER (15) = the group's own unit (a Side by side group)
      byte 2    len 1..UNIT_MAX_TEXT
      byte 3..  len bytes of UTF-8 text (no NUL, no control characters)
    Plugin rows do not use the table: the phone puts a custom unit into their PluginData. */
@@ -19,7 +18,6 @@
 #define UNIT_HEAD_BYTES    3
 #define UNIT_MAX_RECORDS   48          // 3 lists x MAX_WIDGET_SLOTS
 #define UNIT_LIST_COUNT    3
-#define UNIT_GROUP_MEMBER  15
 #define UNIT_RAW_MAX       (UNIT_MAX_RECORDS * (UNIT_HEAD_BYTES + UNIT_MAX_TEXT))   // 672
 
 /* A persist value holds at most 256 bytes: the raw records are stored in UNIT_CHUNK_COUNT chunks of at most
@@ -30,7 +28,7 @@
 typedef struct {
   uint8_t list;
   uint8_t slot;     // 0..15
-  uint8_t member;   // 0 for a plain row, else the group member 0..5, or UNIT_GROUP_MEMBER
+  uint8_t member;   // 0 for a plain row, else the group member 0..5
   char text[UNIT_MAX_TEXT + 1];   // NUL-terminated UTF-8
 } UnitRec;
 
@@ -43,8 +41,7 @@ int UnitList_parse(const uint8_t *bytes, int len, UnitRec *out, int max);
 const UnitRec *UnitList_find(const UnitRec *recs, int count, uint8_t list, uint8_t slot, uint8_t member);
 
 // Drop, IN PLACE, the records that cannot apply: pointing past the list (slot >= counts[list]), at a member past the
-// group (member >= slot->count) or an Empty member, a group record (UNIT_GROUP_MEMBER) on a slot that is not a Side by
-// side group, and a second record for one widget. `lists` / `counts` as alarm_list.h numbers them. Returns the new count.
+// group (member >= slot->count) or an Empty member (an old group record, member 15, is past every group), and a second record for one widget. `lists` / `counts` as alarm_list.h numbers them. Returns the new count.
 int UnitList_sanitize(UnitRec *recs, int count, const WidgetSlot *const lists[UNIT_LIST_COUNT],
                       const int counts[UNIT_LIST_COUNT]);
 

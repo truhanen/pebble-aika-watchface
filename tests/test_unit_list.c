@@ -20,12 +20,12 @@ int main(void) {
   uint8_t b[UNIT_RAW_MAX + 64];
   assert(UNIT_RAW_MAX == 672 && UNIT_CHUNK_COUNT == 3);
 
-  // one record, every field; the group record (member 15); UTF-8 text
+  // one record, every field; a high member (15: an old group record parses, sanitize drops it); UTF-8 text
   int n = put(b, 0, 1, 3 | (2 << 4), "mph");
-  n = put(b, n, 0, 5 | (UNIT_GROUP_MEMBER << 4), "\xC2\xB0""C");
+  n = put(b, n, 0, 5 | (15 << 4), "\xC2\xB0""C");
   assert(UnitList_parse(b, n, out, UNIT_MAX_RECORDS) == 2);
   assert(out[0].list == 1 && out[0].slot == 3 && out[0].member == 2 && !strcmp(out[0].text, "mph"));
-  assert(out[1].list == 0 && out[1].slot == 5 && out[1].member == UNIT_GROUP_MEMBER && !strcmp(out[1].text, "\xC2\xB0""C"));
+  assert(out[1].list == 0 && out[1].slot == 5 && out[1].member == 15 && !strcmp(out[1].text, "\xC2\xB0""C"));
 
   // the longest text (11 bytes); a bad list, a control character and a broken UTF-8 sequence skip that record only
   n = put(b, 0, 2, 0, "12345678901");
@@ -72,21 +72,21 @@ int main(void) {
   n = put(b, n, 1, 3, "d");                                                     // past the list
   n = put(b, n, 2, 1 | (1 << 4), "e");                                          // member 1 of the Side by side
   n = put(b, n, 2, 1 | (2 << 4), "f");                                          // past the group
-  n = put(b, n, 2, 1 | (UNIT_GROUP_MEMBER << 4), "g");                          // the Side by side's own unit
-  n = put(b, n, 2, 2 | (UNIT_GROUP_MEMBER << 4), "h");                          // a stack has none
-  n = put(b, n, 1, 1 | (UNIT_GROUP_MEMBER << 4), "i");                          // a plain row has none
+  n = put(b, n, 2, 1 | (15 << 4), "g");                                         // an old group record (member 15): gone
+  n = put(b, n, 2, 2 | (15 << 4), "h");
+  n = put(b, n, 1, 1 | (15 << 4), "i");
   n = put(b, n, 0, 0, "j");
   n = put(b, n, 1, 0, "k");                                                     // a second one for (1, 0, 0)
   int c = UnitList_parse(b, n, out, UNIT_MAX_RECORDS);
   assert(c == 11);
   c = UnitList_sanitize(out, c, lists, counts);
-  assert(c == 5);
-  assert(!strcmp(out[0].text, "a") && !strcmp(out[1].text, "b") && !strcmp(out[2].text, "e") && !strcmp(out[3].text, "g") && !strcmp(out[4].text, "j"));
-  assert(UnitList_find(out, c, 2, 1, UNIT_GROUP_MEMBER) == &out[3] && !UnitList_find(out, c, 2, 2, UNIT_GROUP_MEMBER));
+  assert(c == 4);
+  assert(!strcmp(out[0].text, "a") && !strcmp(out[1].text, "b") && !strcmp(out[2].text, "e") && !strcmp(out[3].text, "j"));
+  assert(!UnitList_find(out, c, 2, 1, 15) && !UnitList_find(out, c, 2, 2, 15));
   assert(!UnitList_find(out, c, 1, 2, 0) && !UnitList_find(out, c, 2, 1, 0));
   const WidgetSlot *nolist[3] = { NULL, left, right };
   c = UnitList_parse(b, n, out, UNIT_MAX_RECORDS);
-  assert(UnitList_sanitize(out, c, nolist, counts) == 4);
+  assert(UnitList_sanitize(out, c, nolist, counts) == 3);
 
   // chunks of 256 bytes, the last one short, none past the data
   assert(UnitList_chunkLen(0, 0) == 0 && UnitList_chunkLen(100, 0) == 100 && UnitList_chunkLen(100, 1) == 0);

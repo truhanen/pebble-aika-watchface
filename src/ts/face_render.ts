@@ -335,8 +335,9 @@ interface FrHStackB { rs: any[]; dims: FlDims[]; hl: FlHStack; delim: string; de
 function frResolveHStack(s: any, mem: any[], ctx: FrCtx): FrHStackB {
   const rs: any[] = [];
   const gm: FlHMember[] = [];
-  // The group's own unit (slot.unitText): ONE unit text at the end, the members' own units hidden; it takes member 0's icon box.
-  const gut = (typeof s.unitText === 'string' && s.unitText !== '') ? s.unitText : '';
+  // A custom unit on the LAST member: ONE unit text at the end, the members' own units hidden; it takes member 0's icon box.
+  const lastM = mem.length > 0 ? mem[mem.length - 1] : null;
+  const gut = (lastM && typeof lastM.unitText === 'string' && lastM.unitText !== '' && lastM.ident === 'unit' && !(lastM.gfx && lastM.gfx.kind === 'bar')) ? lastM.unitText : '';
   const gfv = gut !== '' ? faceUnitValue(gut) : null;
   const gdim = gfv ? frUnitDims(gfv, ctx) : null;
   for (let k = 0; k < mem.length; k++) {

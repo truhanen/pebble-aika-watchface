@@ -136,9 +136,9 @@ test('WidgetGfx: record size, limits and persist key agree across gfx_list.h, wi
 test('WidgetUnits: limits, member key and persist chunks agree across unit_list.h, widget_list_payload.ts, plugins_parse.ts, package.json and the contract', () => {
   const h = read('src/c/unit_list.h');
   const num = (name) => { const m = h.match(new RegExp('#define ' + name + '\\s+(\\d+)')); assert.ok(m, name); return Number(m[1]); };
-  const { UNIT_MAX_RECORDS, UNIT_GROUP_MEMBER } = require('../src/pkjs/widget_list_payload');
+  const { UNIT_MAX_RECORDS } = require('../src/pkjs/widget_list_payload');
   assert.strictEqual(num('UNIT_MAX_RECORDS'), UNIT_MAX_RECORDS);
-  assert.strictEqual(num('UNIT_GROUP_MEMBER'), UNIT_GROUP_MEMBER);
+  assert.ok(!/UNIT_GROUP_MEMBER/.test(h), 'no group record');
   assert.strictEqual(num('UNIT_MAX_TEXT'), require('../src/pkjs/config_widget_dialog').UNIT_TEXT_MAX_BYTES);
   assert.ok(/const MAX_UNIT_BYTES = 11;/.test(read('src/ts/plugins_parse.ts')), 'the unit field of a plugin slot');
   assert.ok(num('UNIT_MAX_TEXT') === Number(read('src/c/plugin_slots.h').match(/#define PLUGIN_UNIT_LEN\s+(\d+)/)[1]) - 1);

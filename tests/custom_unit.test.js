@@ -41,7 +41,7 @@ test('cleanUnitText: like a custom header text, cut at whole characters to 11 UT
   assert.strictEqual(dlg.unitTextWarning('km/h'), '');
 });
 
-test('rowUnitText: only while the unit is the identifier (and no bar); a fused Side by side row counts; groupUnitText: Side by side only', () => {
+test('rowUnitText: only while the unit is the identifier (and no bar); a fused Side by side row counts; an older group unit moves to the last member', () => {
   assert.strictEqual(dlg.rowUnitText(w(10, { unitText: 'x' })), 'x');
   assert.strictEqual(dlg.rowUnitText(w(10, { unitText: 'x', ident: 'icon' })), '');
   assert.strictEqual(dlg.rowUnitText(w(10, { unitText: 'x', ident: 'none' })), '');
@@ -49,26 +49,32 @@ test('rowUnitText: only while the unit is the identifier (and no bar); a fused S
   assert.strictEqual(dlg.rowUnitText(w(0, { unitText: 'x' })), '');
   assert.strictEqual(dlg.rowUnitText(w(10, { unitText: '' })), '');
   assert.strictEqual(dlg.rowUnitText(w(10)), '');
-  assert.strictEqual(dlg.groupUnitText(grp('hstack', [], { unitText: ' C ' })), 'C');
-  assert.strictEqual(dlg.groupUnitText(grp('vstack', [], { unitText: 'C' })), '');
-  assert.strictEqual(dlg.groupUnitText(grp('hstack', [])), '');
+  // an older Side by side group's own unit becomes the last member's custom unit (as a Unit identifier), when it has none
+  const mig = dlg.migratedMembers(grp('hstack', [w(2, { ident: 'icon' }), w(10, { ident: 'icon' })], { unitText: ' C ' }));
+  assert.deepStrictEqual([mig[0].unitText, mig[1].unitText, mig[1].ident], [undefined, 'C', 'unit']);
+  assert.strictEqual(dlg.migratedMembers(grp('hstack', [w(2), w(10, { unitText: 'mm' })], { unitText: 'C' }))[1].unitText, 'mm', 'its own text wins');
+  assert.strictEqual(dlg.migratedMembers(grp('vstack', [w(2), w(10)], { unitText: 'C' }))[1].unitText, undefined, 'Side by side only');
+  assert.strictEqual(dlg.migratedMembers(grp('hstack', [w(2), w(10)]))[1].unitText, undefined);
 });
 
-test('WidgetUnits bytes: [list][slot | member << 4][len][utf8]; a member of a group; the group\'s own unit is member 15 and hides its members\'', () => {
+test('WidgetUnits bytes: [list][slot | member << 4][len][utf8]; a member of a group; there is no group record any more (the last member text is the group one unit)', () => {
   const lists = [[w(30, { ident: 'none' }), w(35, { unitText: 'h' })], [w(10, { unitText: 'kävely' }), grp('vstack', [w(2), w(12, { unitText: 'bpm' })])],
-    [grp('hstack', [w(2, { unitText: 'a' }), w(10, { unitText: 'b' })], { unitText: 'C' }), grp('hstack', [w(2, { unitText: 'a' }), w(10)])]];
+    [grp('hstack', [w(2, { unitText: 'a' }), w(10, { unitText: 'b' })]), grp('hstack', [w(2, { unitText: 'a' }), w(10)])]];
   const recs = widgetUnitRecords(lists);
   assert.deepStrictEqual(recs.map((r) => [r.list, r.slot, r.member, r.text]), [
-    [0, 1, 0, 'h'], [1, 0, 0, 'kävely'], [1, 1, 1, 'bpm'], [2, 0, 15, 'C'], [2, 1, 0, 'a']]);
+    [0, 1, 0, 'h'], [1, 0, 0, 'kävely'], [1, 1, 1, 'bpm'], [2, 0, 0, 'a'], [2, 0, 1, 'b'], [2, 1, 0, 'a']]);
   assert.deepStrictEqual(widgetUnitsToPayload(lists), [
     0, 1, 1, 104,
     1, 0, 7, 107, 0xc3, 0xa4, 118, 101, 108, 121,
     1, 1 | (1 << 4), 3, 98, 112, 109,
-    2, 0 | (15 << 4), 1, 67,
+    2, 0, 1, 97,
+    2, 0 | (1 << 4), 1, 98,
     2, 1, 1, 97]);
   assert.deepStrictEqual(widgetUnitsToPayload([[w(10)], [], []]), [], 'none = no bytes');
-  // a group of one member is a plain row; the group's unit is ignored there
-  assert.deepStrictEqual(widgetUnitRecords([[], [grp('hstack', [w(10)], { unitText: 'x' })], []]), []);
+  // an older group unit is sent as the last member's text
+  assert.deepStrictEqual(widgetUnitRecords([[], [grp('hstack', [w(10), w(2)], { unitText: 'x' })], []]).map((r) => [r.slot, r.member, r.text]), [[0, 1, 'x']]);
+  // a group of one member is a plain row (the older group unit is its unit)
+  assert.deepStrictEqual(widgetUnitRecords([[], [grp('hstack', [w(10)], { unitText: 'x' })], []]).map((r) => [r.slot, r.member, r.text]), [[0, 0, 'x']]);
 });
 
 test('WidgetUnits is capped at 48 records of up to 14 bytes', () => {
@@ -116,29 +122,32 @@ test('PluginData: the custom unit replaces the reading\'s own (not for an empty 
   assert.strictEqual(parse.parseSelections(JSON.stringify([Object.assign({ unitText: 'a\u0001b\u001e' + '0123456789' }, sel)]))[0].unitText, 'ab012345678', 'cut to 11 bytes, no separators');
 });
 
-test('fused Side by side: the group\'s unit (or the one text every member shows) becomes the fused row\'s; members that differ stay watch-side', () => {
+test('fused Side by side: the LAST member\'s custom unit (or the one text every member shows) becomes the fused row\'s; members that differ stay watch-side', () => {
   const mem = (sel, extra) => plug(sel, extra);
   const g = (members, extra) => grp('hstack', members, extra);
-  const f1 = dlg.fuseHstackRow(g([mem(TEMP), mem(LOW)], { unitText: 'C' }));
+  const f1 = dlg.fuseHstackRow(g([mem(TEMP), mem(LOW, { unitText: 'C' })]));
   assert.strictEqual(f1.unitText, 'C'); assert.strictEqual(f1.ident, 'unit');
+  const f1b = dlg.fuseHstackRow(g([mem(TEMP, { unitText: 'x' }), mem(LOW, { unitText: 'C' })]));
+  assert.strictEqual(f1b.unitText, 'C', 'the last member\'s text, whatever the earlier ones have');
   const f2 = dlg.fuseHstackRow(g([mem(TEMP, { ident: 'none' }), mem(LOW, { ident: 'none' })], { unitText: 'C' }));
-  assert.strictEqual(f2.ident, 'unit', 'the group\'s unit shows whatever the members\' own Beside value is');
+  assert.strictEqual(f2.ident, 'unit', 'an older group unit is the last member\'s: shown whatever Beside value was');
+  assert.strictEqual(f2.unitText, 'C');
   const f3 = dlg.fuseHstackRow(g([mem(TEMP, { unitText: 'x' }), mem(LOW, { unitText: 'x' })]));
   assert.strictEqual(f3.unitText, 'x');
-  assert.strictEqual(dlg.fuseHstackRow(g([mem(TEMP, { unitText: 'x' }), mem(LOW, { unitText: 'y' })])), null);
+  assert.strictEqual(dlg.fuseHstackRow(g([mem(TEMP, { unitText: 'x' }), mem(LOW, { unitText: 'y' })])).unitText, 'y', 'the last one wins');
   assert.strictEqual(dlg.fuseHstackRow(g([mem(TEMP, { unitText: 'x' }), mem(LOW)])), null);
   assert.strictEqual(dlg.fuseHstackRow(g([mem(TEMP), mem(LOW)])).unitText, undefined);
   // through the allocation: ONE plugin slot whose selection carries the unit, no WidgetUnits record
-  const a = applyWidgetLists({ WidgetList: [g([mem(TEMP), mem(LOW)], { unitText: 'C' })], WidgetListCenter: [], WidgetListRight: [] }, store());
+  const a = applyWidgetLists({ WidgetList: [g([mem(TEMP), mem(LOW, { unitText: 'C' })])], WidgetListCenter: [], WidgetListRight: [] }, store());
   assert.strictEqual(a.dict.WidgetUnits, undefined);
-  const sels = allocatePluginSlots([[], [g([mem(TEMP), mem(LOW)], { unitText: 'C' })], []], []).selections;
+  const sels = allocatePluginSlots([[], [g([mem(TEMP), mem(LOW, { unitText: 'C' })])], []], []).selections;
   assert.strictEqual(sels.length, 1);
   assert.deepStrictEqual([sels[0].unitText, sels[0].more.length], ['C', 1]);
 });
 
-test('the watch-side Side by side (not fusable: a native member) sends the group\'s unit as member 15', () => {
-  const a = applyWidgetLists({ WidgetList: [grp('hstack', [w(10), plug(TEMP)], { unitText: 'x' })], WidgetListCenter: [], WidgetListRight: [] }, store());
-  assert.deepStrictEqual(a.dict.WidgetUnits, [1, 15 << 4, 1, 120]);
+test('the watch-side Side by side (not fusable: a native member) sends the members\' texts; the watch shows the last one as the one unit', () => {
+  const a = applyWidgetLists({ WidgetList: [grp('hstack', [plug(TEMP), w(10, { unitText: 'x' })])], WidgetListCenter: [], WidgetListRight: [] }, store());
+  assert.deepStrictEqual(a.dict.WidgetUnits, [1, 1 << 4, 1, 120]);
 });
 
 test('the table travels as a follow-up: the explicit none payload with lists, packed with the others', () => {
@@ -212,43 +221,32 @@ test('"Only on shake" for the unit still applies to a custom unit', () => {
   assert.deepStrictEqual(a.dict.WidgetUnits, [1, 0, 2, 107, 109]);
 });
 
-test('group panel: a Side by side has a Unit field next to the Separator (11 bytes, blank = each value\'s own); other groups have none', () => {
+test('group panel: a Side by side has no Unit field any more; an older group unit moves to the last member (as a custom Unit) when stored', () => {
   const { m } = open([grp('hstack', [w(10), w(2)])]);
-  const input = () => m.doc.querySelector('.wl-gunit');
-  assert.ok(input());
-  assert.strictEqual(input().value, '');
-  input().value = '  °C  ';
-  input().dispatchEvent(new m.dom.window.Event('change', { bubbles: true }));
-  assert.strictEqual(m.value()[0].unitText, '°C');
-  assert.strictEqual(input().value, '°C');
-  assert.strictEqual(m.doc.querySelector('.wl-gunit').parentNode.textContent.indexOf('3/11') !== -1, true, 'byte counter');
-  input().value = '';
-  input().dispatchEvent(new m.dom.window.Event('change', { bubbles: true }));
-  assert.strictEqual(m.value()[0].unitText, undefined);
-  // another type drops it
-  input().value = 'x';
-  input().dispatchEvent(new m.dom.window.Event('change', { bubbles: true }));
-  m.doc.querySelector('.wl-gtype').value = 'vstack';
-  m.doc.querySelector('.wl-gtype').dispatchEvent(new m.dom.window.Event('change', { bubbles: true }));
-  assert.strictEqual(m.value()[0].unitText, undefined);
   assert.strictEqual(m.doc.querySelector('.wl-gunit'), null);
-  // the stored value comes back
-  const s = mount([grp('hstack', [w(10), w(2)], { unitText: 'mm' })], { catalogue: SAMPLE_CATALOGUE });
-  assert.strictEqual(s.doc.querySelector('.wl-gunit').value, 'mm');
-  assert.strictEqual(widgetListToPayload([grp('hstack', [w(10), w(2)], { unitText: 'mm' })]).length, widgetListToPayload([grp('hstack', [w(10), w(2)])]).length, 'the lists themselves do not change');
+  assert.strictEqual(m.root.querySelectorAll('.wl-intlbl').length, 2, 'Type and Separator only');
+  const s = mount([grp('hstack', [w(10, { ident: 'icon' }), w(2, { ident: 'icon' })], { unitText: 'mm' })], { catalogue: SAMPLE_CATALOGUE });
+  const v = s.value()[0];
+  assert.strictEqual(v.unitText, undefined, 'the group has none');
+  assert.deepStrictEqual([v.members[0].unitText, v.members[1].unitText, v.members[1].ident], [undefined, 'mm', 'unit']);
+  const t = mount([grp('hstack', [w(10), w(2, { unitText: 'x' })], { unitText: 'mm' })], { catalogue: SAMPLE_CATALOGUE });
+  assert.strictEqual(t.value()[0].members[1].unitText, 'x', 'the last member\'s own text wins');
+  // a member nested as a stack / another group keeps no text from it
+  const u = mount([grp('vstack', [w(10), w(2)], { unitText: 'mm' })], { catalogue: SAMPLE_CATALOGUE });
+  assert.strictEqual(u.value()[0].members[1].unitText, undefined);
 });
 
-test('face preview: a custom unit replaces the widget\'s own; a Side by side with a group unit draws ONE unit at the end', () => {
+test('face preview: a custom unit replaces the widget\'s own; a Side by side whose last member has a custom unit draws ONE unit at the end', () => {
   const o = { hour12: false, lang: 0, decimalSeparator: '.', altTzOffset: 0, altName: 'ALT' };
   assert.strictEqual(fv.faceValue(w(2, { unitText: 'pct' }), new Date(2026, 6, 4, 14, 5), o, null).unit, 'pct');
   assert.strictEqual(fv.faceValue(w(2), new Date(2026, 6, 4, 14, 5), o, null).unit, '%');
   assert.strictEqual(fv.faceValue(w(2, { unitText: 'pct', ident: 'icon' }), new Date(2026, 6, 4, 14, 5), o, null).unit, '', 'not while the unit is not shown');
   const ctx = { now: new Date(2026, 6, 4, 14, 5), opts: o, cat: null, defaultFont: 5, measure: (t) => t.length * 8, headerText: () => '' };
   const own = fr.frBuildColumn([grp('hstack', [w(2), w(12)])], fl.FL_LEFT, ctx, false, 0);
-  const withGroup = fr.frBuildColumn([grp('hstack', [w(2), w(12)], { unitText: 'C' })], fl.FL_LEFT, ctx, false, 0);
+  const withGroup = fr.frBuildColumn([grp('hstack', [w(2), w(12, { unitText: 'C' })])], fl.FL_LEFT, ctx, false, 0);
   const unitsOf = (col) => col.items.filter((it) => it.part && it.fv.mode === 'unit').map((it) => it.fv.unit);
   assert.deepStrictEqual(unitsOf(own), ['%', 'bpm'], 'today: each its own');
-  assert.deepStrictEqual(unitsOf(withGroup), ['C'], 'one unit with the group\'s text');
+  assert.deepStrictEqual(unitsOf(withGroup), ['C'], 'one unit with the last member\'s text');
   // it sits after the last value
   const parts = withGroup.items.filter((it) => it.part);
   const u = parts.filter((it) => it.fv.mode === 'unit')[0], last = parts.filter((it) => it.fv.value !== '' && it.fv.mode === 'none' && !it.fv.unit).pop();

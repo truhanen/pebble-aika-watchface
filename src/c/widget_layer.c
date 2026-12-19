@@ -48,7 +48,7 @@ typedef struct {
   const char *delim; // A_HSTACK: the delimiter text
   int16_t delim_w;
   bool front_icon;   // A_HSTACK: member 0's icon is a graphical one (in front of the row), not its unit
-  const char *group_unit;   // A_HSTACK: the group's own unit text (units.h), drawn once at the end instead of the members' units; NULL = none
+  const char *group_unit;   // A_HSTACK: the last member's custom unit text (units.h), drawn once at the end instead of the members' units; NULL = none
 } Active;
 
 // An item with its final boxes.
@@ -166,9 +166,9 @@ static void resolve_hstack(int pos, int idx, const WidgetSlot *slot, Active *a) 
   char unit[MAX_GROUP_MEMBERS][24];
   WlItemDims dims[MAX_GROUP_MEMBERS];
   int n = slot->count;
-  // The group's own unit (WidgetUnits, member UNIT_GROUP_MEMBER): ONE unit text at the end, the members' own units hidden. It
-  // takes member 0's icon box (so member 0 has no icon in front then).
-  const char *gu = Units_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, UNIT_GROUP_MEMBER);
+  // A custom unit on the LAST member (WidgetUnits): ONE unit text at the end, the members' own units hidden. It takes member 0's
+  // icon box (so member 0 has no icon in front then).
+  const char *gu = slot->count > 0 ? Units_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)(slot->count - 1)) : NULL;
   a->group_unit = (gu && gu[0]) ? gu : NULL;
   int gu_w = 0, gu_h = 0;
   if (a->group_unit) { WidgetUnit_measure(a->group_unit, &gu_w, &gu_h); }

@@ -472,7 +472,7 @@ export function collectSels(lists: any[], defaults?: number[]): any[] {
 // member 0), or null when the hstack cannot be fused. Also what the config-page preview draws such an hstack as.
 export function fuseHstackRow(slot: any): any {
   if (!isGroupSlot(slot) || slot.group !== 'hstack' || !Array.isArray(slot.members) || slot.members.length < 2) { return null; }
-  const rows: any[] = slot.members;
+  const rows: any[] = migratedMembers(slot);   // (an older group unit is the last member's custom unit now)
   if (rows.length > GROUP_MAX_MEMBERS) { return null; }
   const sels: any[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -483,11 +483,11 @@ export function fuseHstackRow(slot: any): any {
     if (i > 0 && r.alarm) { return null; }
     sels.push(c);
   }
-  // The unit text of the fused row: the group's own, else the one text every member shows (each its own custom text, all equal: the
-  // unit-once rule); members that differ (or only some with a text) cannot be fused: the watch lays them out.
-  const gut = groupUnitText(slot);
-  let fut = gut;
-  if (gut === '') {
+  // The unit text of the fused row: the LAST member's custom text is the ONE unit at the end (the members' own units are not shown);
+  // else the one text every member shows (each its own custom text, all equal: the unit-once rule); members that differ (or only some
+  // with a text) cannot be fused: the watch lays them out.
+  let fut = rowUnitText(rows[rows.length - 1]);
+  if (fut === '') {
     const t0 = rowUnitText(rows[0]);
     for (let i = 1; i < rows.length; i++) { if (rowUnitText(rows[i]) !== t0) { return null; } }
     fut = t0;
@@ -1461,10 +1461,21 @@ export function rowUnitText(e: any): string {
   if (!fused && resolveIdentOf(e, e.ident) !== 'unit') { return ''; }
   return cleanUnitText(e.unitText);
 }
-// A Side by side group's own unit ('' = none: each member shows its own, one shared unit when all are equal).
-export function groupUnitText(slot: any): string {
-  if (!slot || typeof slot !== 'object' || slot.group !== 'hstack' || typeof slot.unitText !== 'string') { return ''; }
-  return cleanUnitText(slot.unitText);
+// An older Side by side group held a unit of its own (`slot.unitText`: ONE unit at the end); that is now the LAST member's custom unit.
+// The members of `slot` as they are now: the group's text moved to the last member (as a Unit identifier with that text) unless that
+// member already has a custom unit of its own, or is a nested group; the slot's own `unitText` is not carried on by the caller.
+export function migratedMembers(slot: any): any[] {
+  const mems: any[] = (slot && Array.isArray(slot.members)) ? slot.members : [];
+  const gut = (slot && typeof slot.unitText === 'string' && slot.group === 'hstack') ? cleanUnitText(slot.unitText) : '';
+  if (gut === '' || mems.length === 0) { return mems; }
+  const last = mems[mems.length - 1];
+  if (!last || typeof last !== 'object' || last.id === 0 || last.id === ROTATING || groupTypeOf(last) !== '' || cleanUnitText(last.unitText) !== '') { return mems; }
+  const out = mems.slice(0, mems.length - 1);
+  const m = Object.assign({}, last);
+  m.unitText = gut;
+  if (m.id !== 'p' || !(m.sel && Array.isArray(m.sel.more) && m.sel.more.length > 0)) { m.ident = 'unit'; }
+  out.push(m);
+  return out;
 }
 // The UTF-8 byte count of a header text.
 export function headerTextBytes(s: string): number {

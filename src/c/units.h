@@ -21,5 +21,5 @@ void Units_init(void);
 void Units_set(const uint8_t *bytes, int len);
 void Units_sanitize(const WidgetSlot *const lists[UNIT_LIST_COUNT], const int counts[UNIT_LIST_COUNT]);
 // The custom unit text of a row (list as alarm_list.h numbers them, slot index in that list, member), or NULL = the
-// widget's own. member UNIT_GROUP_MEMBER = the unit of a Side by side group.
+// widget's own.
 const char *Units_get(uint8_t list, uint8_t slot, uint8_t member);

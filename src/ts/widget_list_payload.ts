@@ -26,7 +26,7 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
-import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, gfxDefaultRange, cleanReveal, cleanUnitText, groupUnitText } from './config_widget_dialog';
+import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, gfxDefaultRange, cleanReveal, cleanUnitText, migratedMembers } from './config_widget_dialog';
 import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
@@ -61,7 +61,7 @@ export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
 interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; reveal?: any; unitText?: string; }
 export const GROUP_TYPES = ['rotate', 'vstack', 'hstack', 'first'];
 export const DELIM_COUNT = 8;       // delimiter presets "/", " ", "–", "|", "·", ":", ",", "…" (src/c/widget_list.h)
-interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; unitText?: string; }
+interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; }
 
 function isPluginId(id: number): boolean {
   return id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + MAX_PLUGINS;
@@ -176,14 +176,12 @@ function parseSlots(list: any): Slot[] {
     if (el && typeof el === 'object') {
       if (isGroupSlot(el)) {
         const mems: Entry[] = [];
-        const src: any[] = Array.isArray(el.members) ? el.members : [];
+        const src: any[] = migratedMembers(el);   // (an older group unit is the last member's unit now)
         for (let m = 0; m < src.length && m < MAX_GROUP_MEMBERS; m++) {
           const e = memberEntry(src[m]);
           if (e && e.id !== 0) { mems.push(e); }
         }
         const slotOut: Slot = { members: mems, interval: intervalOf(el.interval), group: true, type: typeOf(el), delim: delimOf(el.delim) };
-        const gu = groupUnitText(el);   // a Side by side group's own unit
-        if (gu !== '' && slotOut.type === GROUP_TYPES.indexOf('hstack')) { slotOut.unitText = gu; }
         slots.push(slotOut);
       } else {
         const e = entryFromObject(el);
@@ -428,11 +426,10 @@ export function widgetRevealToPayload(lists: any[]): number[] {
 }
 
 // The WidgetUnits bytes (docs/widget_contract.md; src/c/unit_list.c): per custom unit text a record list (0 centre, 1 left, 2 right),
-// slot | member << 4 (as the alarms; member 15 = a Side by side group's own unit), len 1..11, len UTF-8 bytes; at most 48 records. A
-// member's own text is left out while its group has a unit of its own (the watch hides it). `lists` as widgetAlarmsToPayload.
+// slot | member << 4 (as the alarms), len 1..11, len UTF-8 bytes; at most 48 records. The LAST member of a Side by side group with a
+// text shows it as the group's one unit at the end (the watch). `lists` as widgetAlarmsToPayload.
 export interface UnitRecord { list: number; slot: number; member: number; text: string; }
 export const UNIT_MAX_RECORDS = 48;
-export const UNIT_GROUP_MEMBER = 15;
 export function widgetUnitRecords(lists: any[]): UnitRecord[] {
   const out: UnitRecord[] = [];
   for (let l = 0; l < 3 && l < lists.length; l++) {
@@ -440,10 +437,6 @@ export function widgetUnitRecords(lists: any[]): UnitRecord[] {
     for (let s = 0; s < slots.length && s < MAX_SLOT_INDEX + 1; s++) {
       const slot = slots[s];
       const isGroup = slot.group && slot.members.length >= 2;
-      if (isGroup && slot.unitText) {
-        if (out.length < UNIT_MAX_RECORDS) { out.push({ list: l, slot: s, member: UNIT_GROUP_MEMBER, text: slot.unitText }); }
-        continue;
-      }
       const nm = isGroup ? slot.members.length : 1;
       for (let mi = 0; mi < nm; mi++) {
         const t = slot.members[mi].unitText;

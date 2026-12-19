@@ -40,9 +40,7 @@ int UnitList_sanitize(UnitRec *recs, int count, const WidgetSlot *const lists[UN
     const UnitRec *r = &recs[i];
     if (r->list >= UNIT_LIST_COUNT || !lists[r->list] || r->slot >= counts[r->list]) { continue; }
     const WidgetSlot *s = &lists[r->list][r->slot];
-    if (r->member == UNIT_GROUP_MEMBER) {
-      if (s->count < 2 || s->type != WL_GROUP_HSTACK) { continue; }   // only a Side by side group has a unit of its own
-    } else if (r->member >= s->count || s->members[r->member] == 0) { continue; }   // past the group, or an Empty member
+    if (r->member >= s->count || s->members[r->member] == 0) { continue; }   // past the group (an old group record, member 15, too), or an Empty member
     if (UnitList_find(recs, n, r->list, r->slot, r->member)) { continue; }   // one unit per widget
     recs[n] = *r;
     n++;

@@ -494,7 +494,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // member 0), or null when the hstack cannot be fused. Also what the config-page preview draws such an hstack as.
   function fuseHstackRow(slot: any): any {
     if (!isGroupSlot(slot) || slot.group !== 'hstack' || !Array.isArray(slot.members) || slot.members.length < 2) { return null; }
-    const rows: any[] = slot.members;
+    const rows: any[] = migratedMembers(slot);   // (an older group unit is the last member's custom unit now)
     if (rows.length > GROUP_MAX_MEMBERS) { return null; }
     const sels: any[] = [];
     for (let i = 0; i < rows.length; i++) {
@@ -505,11 +505,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (i > 0 && r.alarm) { return null; }
       sels.push(c);
     }
-    // The unit text of the fused row: the group's own, else the one text every member shows (each its own custom text, all equal: the
-    // unit-once rule); members that differ (or only some with a text) cannot be fused: the watch lays them out.
-    const gut = groupUnitText(slot);
-    let fut = gut;
-    if (gut === '') {
+    // The unit text of the fused row: the LAST member's custom text is the ONE unit at the end (the members' own units are not shown);
+    // else the one text every member shows (each its own custom text, all equal: the unit-once rule); members that differ (or only some
+    // with a text) cannot be fused: the watch lays them out.
+    let fut = rowUnitText(rows[rows.length - 1]);
+    if (fut === '') {
       const t0 = rowUnitText(rows[0]);
       for (let i = 1; i < rows.length; i++) { if (rowUnitText(rows[i]) !== t0) { return null; } }
       fut = t0;
@@ -1483,10 +1483,21 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!fused && resolveIdentOf(e, e.ident) !== 'unit') { return ''; }
     return cleanUnitText(e.unitText);
   }
-  // A Side by side group's own unit ('' = none: each member shows its own, one shared unit when all are equal).
-  function groupUnitText(slot: any): string {
-    if (!slot || typeof slot !== 'object' || slot.group !== 'hstack' || typeof slot.unitText !== 'string') { return ''; }
-    return cleanUnitText(slot.unitText);
+  // An older Side by side group held a unit of its own (`slot.unitText`: ONE unit at the end); that is now the LAST member's custom unit.
+  // The members of `slot` as they are now: the group's text moved to the last member (as a Unit identifier with that text) unless that
+  // member already has a custom unit of its own, or is a nested group; the slot's own `unitText` is not carried on by the caller.
+  function migratedMembers(slot: any): any[] {
+    const mems: any[] = (slot && Array.isArray(slot.members)) ? slot.members : [];
+    const gut = (slot && typeof slot.unitText === 'string' && slot.group === 'hstack') ? cleanUnitText(slot.unitText) : '';
+    if (gut === '' || mems.length === 0) { return mems; }
+    const last = mems[mems.length - 1];
+    if (!last || typeof last !== 'object' || last.id === 0 || last.id === ROTATING || groupTypeOf(last) !== '' || cleanUnitText(last.unitText) !== '') { return mems; }
+    const out = mems.slice(0, mems.length - 1);
+    const m = Object.assign({}, last);
+    m.unitText = gut;
+    if (m.id !== 'p' || !(m.sel && Array.isArray(m.sel.more) && m.sel.more.length > 0)) { m.ident = 'unit'; }
+    out.push(m);
+    return out;
   }
   // The UTF-8 byte count of a header text.
   function headerTextBytes(s: string): number {
@@ -3874,7 +3885,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function normMember(raw: any, type: string, mi: number): any {
     if (raw && typeof raw === 'object' && groupTypeOf(raw) !== '') {
       const inner: any[] = [];
-      const arr = Array.isArray(raw.members) ? raw.members : [];
+      const arr = migratedMembers(raw);
       for (let q = 0; q < arr.length && inner.length < MAX_MEMBERS; q++) {
         const e = normEntry(arr[q]);
         if (e.id !== 0 && e.id !== ROTATING) { inner.push(outEntry(e)); }
@@ -3882,8 +3893,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (inner.length === 0) { return null; }
       const g: any = { group: 'hstack', members: inner };
       if (raw.delim) { g.delim = raw.delim; }
-      const gun = cleanUnitText(raw.unitText);
-      if (gun !== '') { g.unitText = gun; }
       if (inner.length === 1 || !fuseHstackRow(g)) { return normMember(inner[0], type, mi); }
       return g;
     }
@@ -3899,7 +3908,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       return e.id === ROTATING ? null : outEntry(e);
     }
     const mems: any[] = [];
-    const arr = Array.isArray(raw.members) ? raw.members : [];
+    const arr = migratedMembers(raw);   // (an older group unit is the last member's custom unit now)
     for (let m = 0; m < arr.length && mems.length < MAX_MEMBERS; m++) {
       const e = normMember(arr[m], type, mems.length);
       if (e !== null) { mems.push(e); }
@@ -3909,8 +3918,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const g: any = { group: type, interval: (iv >= 0 && iv <= 5) ? iv : DEFAULT_INTERVAL, members: mems };
       const d = parseInt(raw.delim, 10);
       if (type === 'hstack' && d >= 1 && d <= 7) { g.delim = d; }
-      const gun = type === 'hstack' ? cleanUnitText(raw.unitText) : '';   // the group's own unit
-      if (gun !== '') { g.unitText = gun; }
       return g;
     }
     return mems.length === 1 ? mems[0] : null;
@@ -4071,14 +4078,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const d = (typeof slot.delim === 'number') ? slot.delim : 0;
       let dopts = '';
       for (let i = 0; i < DELIM_OPTIONS.length; i++) { dopts += '<option value="' + i + '"' + (i === d ? ' selected' : '') + '>' + esc(DELIM_OPTIONS[i]) + '</option>'; }
-      const gut = typeof slot.unitText === 'string' ? cleanUnitText(slot.unitText) : '';
-      const unitBytes = headerTextBytes(gut), unitWarn = unitTextWarning(gut);
       html += '<div class="wl-introw"><span class="wl-intlbl">Separator</span><select class="wl-delim">' + dopts + '</select>' +
-        '<span class="wl-dsample" title="Sample">' + esc(delimSample(d)) + '</span></div>' +
-        '<div class="wl-introw"><span class="wl-intlbl">Unit</span><input type="text" class="wl-gunit" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" ' +
-        'aria-label="Unit of the group" placeholder="Each value\'s own" value="' + esc(typeof slot.unitText === 'string' ? slot.unitText : '') + '">' +
-        '<span class="wl-dsample" title="Bytes of 11">' + unitBytes + '/' + UNIT_TEXT_MAX_BYTES + '</span></div>' +
-        (unitWarn !== '' ? '<div class="wl-gexpl wl-gwarn">' + esc(unitWarn) + '</div>' : '');
+        '<span class="wl-dsample" title="Sample">' + esc(delimSample(d)) + '</span></div>';
     }
     return html + '<div class="wl-mems">' + mem + '</div>' +
       '<div class="wl-gbtns"><button type="button" class="wl-madd"' + (members.length >= MAX_MEMBERS ? ' disabled' : '') + '>+ Add member (' + members.length + '/' + MAX_MEMBERS + ')</button>' +
@@ -4365,7 +4366,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const type = (GROUP_TYPES.indexOf(r.group) !== -1) ? r.group : 'rotate';
       if (gt !== '') {
         slots[idx].group = type;
-        if (type !== 'hstack') { delete slots[idx].delim; delete slots[idx].unitText; }
+        if (type !== 'hstack') { delete slots[idx].delim; }
       } else {
         // a plain widget becomes the group's first member (with a copy beside it); an Empty slot starts with two default members
         const cur = slots[idx];
@@ -4559,7 +4560,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const s = slots[idx];
     if (!s || groupTypeOf(s) === '' || GROUP_TYPES.indexOf(type) === -1) { return; }
     s.group = type;
-    if (type !== 'hstack') { delete s.delim; delete s.unitText; }
+    if (type !== 'hstack') { delete s.delim; }
     draw(); self.trigger('change');
   }
   // Ungroup: member 1 stays in the slot as a plain widget, the other members go (with an undo).
@@ -4580,34 +4581,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (d >= 1 && d <= 7) { s.delim = d; } else { delete s.delim; }
     draw(); self.trigger('change');
   }
-  // The group's own unit (Side by side): cleaned like a custom unit; blank = none (each member's own, one shared when all are equal).
-  // `input` (live, while typing): the model and the preview follow but the field is NOT rebuilt (a rebuilt input loses the focus and
-  // closes the phone's keyboard); the byte counter and the warning next to it are updated in place. The finished text (change) redraws.
-  function setGroupUnitOf(idx: number, value: any, input?: HTMLInputElement): void {
-    const s = slots[idx];
-    if (!s || groupTypeOf(s) !== 'hstack') { return; }
-    const t = cleanUnitText(value);
-    if (t !== '') { s.unitText = t; } else { delete s.unitText; }
-    if (input) {
-      const rowEl = input.parentNode as HTMLElement;
-      const cn = rowEl.querySelector('.wl-dsample');
-      if (cn) { cn.textContent = headerTextBytes(t) + '/' + UNIT_TEXT_MAX_BYTES; }
-      const grp = rowEl.parentNode as HTMLElement;
-      let wn = grp.querySelector('.wl-gwarn') as HTMLElement | null;
-      const w = unitTextWarning(t);
-      if (w !== '' && !wn) {
-        wn = rowEl.ownerDocument.createElement('div');
-        wn.className = 'wl-gexpl wl-gwarn';
-        grp.insertBefore(wn, rowEl.nextSibling);
-      }
-      if (wn) { if (w === '') { grp.removeChild(wn); } else { wn.textContent = w; } }
-      if (faceMode) { notifyFace(); }
-      self.trigger('change');
-      return;
-    }
-    draw(); self.trigger('change');
-  }
-
   root.addEventListener('click', function(ev: Event) {
     let target = ev.target as HTMLElement;
     if (!target) { return; }
@@ -4659,23 +4632,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
   });
 
-  root.addEventListener('input', function(ev: Event) {
-    const t = ev.target as HTMLInputElement;
-    if (t && t.tagName === 'INPUT' && t.classList.contains('wl-gunit')) {
-      const grow = topRowOf(t);
-      const gidx = grow ? rowIndexOf(grow) : -1;
-      if (gidx !== -1) { setGroupUnitOf(gidx, t.value, t); }
-    }
-  });
-
   root.addEventListener('change', function(ev: Event) {
     const t = ev.target as HTMLSelectElement;
-    if (t && t.tagName === 'INPUT' && t.classList.contains('wl-gunit')) {
-      const grow = topRowOf(t);
-      const gidx = grow ? rowIndexOf(grow) : -1;
-      if (gidx !== -1) { setGroupUnitOf(gidx, t.value); }
-      return;
-    }
     if (!t || t.tagName !== 'SELECT') { return; }
     const row = topRowOf(t);
     const idx = row ? rowIndexOf(row) : -1;
@@ -4742,13 +4700,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         openAt(idx, memberIndexOf(t));
       }
     };
-    el.oninput = function(ev: Event) {
-      const t = ev.target as HTMLInputElement;
-      if (t && t.tagName === 'INPUT' && t.classList.contains('wl-gunit')) { setGroupUnitOf(idx, t.value, t); }
-    };
     el.onchange = function(ev: Event) {
       const t = ev.target as HTMLSelectElement;
-      if (t && t.tagName === 'INPUT' && t.classList.contains('wl-gunit')) { setGroupUnitOf(idx, t.value); return; }
       if (!t || t.tagName !== 'SELECT') { return; }
       if (t.classList.contains('wl-int')) { setIntervalOf(idx, t.value); }
       else if (t.classList.contains('wl-gtype')) { setGroupType(idx, t.value); }
@@ -4850,7 +4803,7 @@ const widgetListComponent = {
       'border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-mems{margin:0 0 0 -12px;padding:0 0 0 20px}' +
     '.wl-mem{margin:0 0 6px 0}' +
-    '.wl-gtype,.wl-delim,.wl-gunit{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
+    '.wl-gtype,.wl-delim{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-gexpl{margin:-2px 0 6px calc(5.6rem + 16px);color:#c8c8c8;font-size:.72rem;line-height:1.25}' +
     '.wl-dsample{flex:0 0 3.2rem;box-sizing:border-box;margin-left:8px;text-align:center;padding:.2rem .4rem;background:#1f1f1f;color:#fff;border-radius:.3rem;font-size:.85rem}' +
     '.wl-dph{flex:0 0 3.2rem;margin-left:8px;visibility:hidden}' +

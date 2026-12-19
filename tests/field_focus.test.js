@@ -68,3 +68,20 @@ test('dialog: the custom unit and header text fields keep their element and focu
   d.done().click();
   assert.strictEqual(m.value()[0].unitText, 'km');
 });
+
+test('dialog: a range slider is not replaced while it is dragged (input events update the field and caption in place)', () => {
+  const sel = { plugin: lh.WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'hi', hours: 12 } };
+  const cat = JSON.parse(JSON.stringify(lh.SAMPLE_CATALOGUE));
+  cat.c[0].p[0].i[0].sm = { hourly_temperature: [3600, 54, 30] };
+  const m = lh.mount([{ id: 'p', sel, ident: 'unit', font: 31 }], { catalogue: cat });
+  const d = m.open(0);
+  const el = d.slider('window');
+  assert.ok(el);
+  el.focus();
+  for (const v of [3, 6, 9, 12]) { d.slide('window', v); }
+  assert.strictEqual(d.slider('window'), el, 'the same element');
+  assert.strictEqual(m.doc.activeElement, el);
+  assert.strictEqual(d.numInput('window').value, '12');
+  m.dom.window.dispatchEvent(new m.dom.window.Event('resize'));
+  assert.strictEqual(d.slider('window'), el);
+});

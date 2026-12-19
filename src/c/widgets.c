@@ -19,6 +19,7 @@
 #include "clock_face.h"
 #include "widget_text.h"
 #include "widget_layout_calc.h"
+#include "widget_graphic_calc.h"
 #include "clock_face_calc.h"
 #include "test_hooks.h"
 #include "text_case.h"
@@ -454,19 +455,9 @@ static const WidgetDesc *desc_for(uint8_t id) {
 // (resource, height) in a small cache.
 static int native_h(const WidgetCtx *c) { return wl_native_icon_h(WidgetText_inkHeight(c->font)); }
 
-typedef struct { int w, h, nub_w, nub_h, body_h, border, gap; } BatteryGeo;
-static BatteryGeo battery_geo(int h) {   // at h = 23: 14 wide, 3 px nub (6 wide) over a 20 px body, 2 px border and gap
-  BatteryGeo b;
-  b.h = h;
-  b.w = wl_native_icon_w(14, h);
-  b.nub_w = wl_native_icon_w(6, h);
-  if ((b.w - b.nub_w) & 1) { b.nub_w++; }   // centred on the body
-  b.nub_h = wl_native_icon_w(3, h) < 2 ? 2 : wl_native_icon_w(3, h);
-  b.body_h = h - b.nub_h;
-  b.border = (h + 6) / 12;
-  b.gap = b.border;
-  return b;
-}
+// The battery icon is a vertical battery-style gauge (gauge_geo), designed 14 x 23: 14 wide at the native height h.
+static int battery_w(int h) { return wl_native_icon_w(14, h); }
+static GaugeGeo battery_geo(int h) { return gauge_geo(h, battery_w(h), true, true); }
 
 // The Bluetooth rune (2 px strokes; the Bluetooth widget 38 and the disconnect fallback),
 // same box connected or not. Designed on 14 x 23.
@@ -511,10 +502,10 @@ static GDrawCommandImage *icon_image(IconKind kind, int h) {
 
 // Nub and body in one colour (the icon's shape, for its shadow).
 static void draw_battery_silhouette(GContext *g, GRect box, int h, GColor color) {
-  BatteryGeo b = battery_geo(h);
+  GaugeGeo b = battery_geo(h);
   graphics_context_set_fill_color(g, color);
-  graphics_fill_rect(g, GRect(box.origin.x + (b.w - b.nub_w) / 2, box.origin.y, b.nub_w, b.nub_h), 0, GCornerNone);
-  graphics_fill_rect(g, GRect(box.origin.x, box.origin.y + b.nub_h, b.w, b.body_h), 2, GCornersAll);
+  graphics_fill_rect(g, GRect(box.origin.x + b.nub.x, box.origin.y + b.nub.y, b.nub.w, b.nub.h), 0, GCornerNone);
+  graphics_fill_rect(g, GRect(box.origin.x + b.body.x, box.origin.y + b.body.y, b.body.w, b.body.h), 2, GCornersAll);
 }
 
 // While a highlighted alarm widget is drawn (Widgets_setAlarmColors) the colours are the alarm ones.
@@ -526,43 +517,60 @@ static GColor icon_fill(void) { return s_alarm_colors ? theme.alarmBgColor : the
 
 void Widgets_setAlarmColors(bool on) { s_alarm_colors = on; }
 
-static void draw_battery(GContext *g, GRect box, int h, GColor fg, GColor bg) {
-  BatteryChargeState st = battery_state_service_peek();
-  uint8_t pct = battery_percent();
-  BatteryGeo b = battery_geo(h);
+// A gauge (bar) in `box` (its size is the gauge's: the long side along the fill axis): battery style = nub, rounded outlined
+// body, a gap, the fill; plain style = a 1 px outline (drawn even when empty, so a dataless gauge reads as an empty bar)
+// and the fill. The fill grows up from the bottom of a vertical gauge, right from the left of a horizontal one. `fill` is
+// its colour (fg unless the caller has a reason, the battery's red); `charging` (battery style, vertical) fills the whole
+// area and cuts a bolt in it in bg. Used by the battery icon and the sleep bar; the bars and graphs of the later widgets.
+static void draw_gauge(GContext *g, GRect box, bool vertical, bool battery_style, int fill_px, bool charging,
+                       GColor fg, GColor bg, GColor fill) {
+  int len = vertical ? box.size.h : box.size.w, thick = vertical ? box.size.w : box.size.h;
+  GaugeGeo b = gauge_geo(len, thick, vertical, battery_style);
   int x = box.origin.x, y = box.origin.y;
-  int body_y = y + b.nub_h;
-  int inset = b.border + b.gap;
-  int fill_x = x + inset, fill_w = b.w - 2 * inset;
-  int fill_inner_h = b.body_h - 2 * inset;
-  int fill_h = fill_inner_h * pct / 100;
-  int fill_y = body_y + inset + (fill_inner_h - fill_h);
-
-  graphics_context_set_fill_color(g, fg);
-  graphics_fill_rect(g, GRect(x + (b.w - b.nub_w) / 2, y, b.nub_w, b.nub_h), 0, GCornerNone);
-  graphics_fill_rect(g, GRect(x, body_y, b.w, b.body_h), 2, GCornersAll);
-  graphics_context_set_fill_color(g, bg);
-  graphics_fill_rect(g, GRect(x + b.border, body_y + b.border, b.w - 2 * b.border, b.body_h - 2 * b.border), 1, GCornersAll);
-#ifdef PBL_COLOR
-  graphics_context_set_fill_color(g, (pct <= 20 && !s_alarm_colors) ? GColorRed : fg);
-#else
-  graphics_context_set_fill_color(g, fg);
-#endif
-  if (st.is_charging) {
-    graphics_fill_rect(g, GRect(fill_x, body_y + inset, fill_w, fill_inner_h), 0, GCornerNone);
-    // the bolt: a bg zig-zag across the solid fill (at h = 23 on a 6 x 12 fill: 4,0 - 1,6 - 4,6 - 1,11)
+  if (battery_style) {
+    graphics_context_set_fill_color(g, fg);
+    graphics_fill_rect(g, GRect(x + b.nub.x, y + b.nub.y, b.nub.w, b.nub.h), 0, GCornerNone);
+    graphics_fill_rect(g, GRect(x + b.body.x, y + b.body.y, b.body.w, b.body.h), 2, GCornersAll);
+    graphics_context_set_fill_color(g, bg);
+    graphics_fill_rect(g, GRect(x + b.body.x + b.border, y + b.body.y + b.border, b.body.w - 2 * b.border, b.body.h - 2 * b.border), 1, GCornersAll);
+  } else {
+    graphics_context_set_stroke_color(g, fg);
+    graphics_context_set_stroke_width(g, 1);
+    graphics_draw_rect(g, GRect(x, y, b.w, b.h));
+  }
+  graphics_context_set_fill_color(g, fill);
+  if (charging) {
+    GfxRect f = b.fill;
+    graphics_fill_rect(g, GRect(x + f.x, y + f.y, f.w, f.h), 0, GCornerNone);
+    // the bolt: a bg zig-zag across the solid fill (at the native height 23 on a 6 x 12 fill: 4,0 - 1,6 - 4,6 - 1,11)
     graphics_context_set_antialiased(g, false);
     graphics_context_set_stroke_color(g, bg);
     graphics_context_set_stroke_width(g, 1);
-    int bx = fill_x, by = body_y + inset;
-    int xr = fill_w * 2 / 3, xl = fill_w / 6, ym = fill_inner_h / 2;
+    int bx = x + f.x, by = y + f.y;
+    int xr = f.w * 2 / 3, xl = f.w / 6, ym = f.h / 2;
     graphics_draw_line(g, GPoint(bx + xr, by), GPoint(bx + xl, by + ym));
     graphics_draw_line(g, GPoint(bx + xl, by + ym), GPoint(bx + xr, by + ym));
-    graphics_draw_line(g, GPoint(bx + xr, by + ym), GPoint(bx + xl, by + fill_inner_h - 1));
+    graphics_draw_line(g, GPoint(bx + xr, by + ym), GPoint(bx + xl, by + f.h - 1));
     graphics_context_set_antialiased(g, true);
-  } else {
-    graphics_fill_rect(g, GRect(fill_x, fill_y, fill_w, fill_h), 0, GCornerNone);
+  } else if (fill_px > 0) {
+    GfxRect f = gauge_fill_rect(&b, fill_px);
+    graphics_fill_rect(g, GRect(x + f.x, y + f.y, f.w, f.h), 0, GCornerNone);
   }
+}
+
+// The battery widget's icon: the gauge filled to the percentage; red up to 20 % on colour unless the alarm colours are on
+// (the widget is highlighted); the charging bolt.
+static void draw_battery(GContext *g, GRect box, int h, GColor fg, GColor bg) {
+  BatteryChargeState st = battery_state_service_peek();
+  uint8_t pct = battery_percent();
+  GaugeGeo b = battery_geo(h);
+  int fill_px = b.fill.h * pct / 100;
+#ifdef PBL_COLOR
+  GColor fill = (pct <= 20 && !s_alarm_colors) ? GColorRed : fg;
+#else
+  GColor fill = fg;
+#endif
+  draw_gauge(g, GRect(box.origin.x, box.origin.y, b.w, b.h), true, true, fill_px, st.is_charging, fg, bg, fill);
 }
 
 // The rune is drawn with 2 px strokes. graphics_context_set_stroke_width only honours odd
@@ -620,14 +628,8 @@ static void draw_sleep_bar(GContext *g, GRect box, int h, GColor fg) {
   int total, deep;
   sleep_seconds(&total, &deep);
   int w = sleep_bar_w(h);
-  graphics_context_set_stroke_color(g, fg);
-  graphics_context_set_stroke_width(g, 1);
-  graphics_draw_rect(g, GRect(box.origin.x, box.origin.y, w, h));
   int fill = sleep_bar_fill_px(total, deep, h - 2);
-  if (fill > 0) {
-    graphics_context_set_fill_color(g, fg);
-    graphics_fill_rect(g, GRect(box.origin.x + 1, box.origin.y + h - 1 - fill, w - 2, fill), 0, GCornerNone);
-  }
+  draw_gauge(g, GRect(box.origin.x, box.origin.y, w, h), true, false, fill, false, fg, fg, fg);
 }
 
 /********** the Widget functions **********/
@@ -686,7 +688,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
     case ICON_NONE:
       break;
     case ICON_BATTERY:
-      out->icon_w = battery_geo(native_h(c)).w;
+      out->icon_w = battery_w(native_h(c));
       out->icon_h = native_h(c);
       break;
     case ICON_BT_STATE:

@@ -796,6 +796,17 @@ const Widget *Widgets_get(uint8_t id) {
   return &WIDGET;
 }
 
+bool Widgets_unitText(const WidgetCtx *c, char *buf, size_t n) {
+  const WidgetDesc *d = desc_for(c->id);
+  if (!d || !d->unit || plugin_blank(c) || ident_of(c) != WL_IDENT_UNIT) { return false; }
+  buf[0] = '\0';
+  return d->unit(c, buf, n) && buf[0] != '\0';
+}
+
+void Widgets_drawText(GContext *g, const char *text, int font, GRect box) {
+  WidgetText_drawValue(g, text, font, box.origin.x, box.origin.y, text_fg(), text_bg());
+}
+
 /********** alarm values **********/
 
 // The reading of a widget as an alarm compares it, in milli-units of its DISPLAYED unit; false =

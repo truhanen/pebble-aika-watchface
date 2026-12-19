@@ -96,6 +96,12 @@ const Widget *Widgets_get(uint8_t id);
 // with the values, and draw_icon gives it the background shadow.
 bool Widgets_iconOnTop(const WidgetCtx *ctx);
 
+// The unit label the widget shows beside its value right now (identifier mode UNIT and a non-empty label); false
+// otherwise (an icon, no identifier, no unit). An hstack group compares these to draw a shared unit once.
+bool Widgets_unitText(const WidgetCtx *ctx, char *buf, size_t n);
+// Draw plain text (an hstack delimiter) like a widget value, with its shadow: box.origin.y = the digits' ink top.
+void Widgets_drawText(GContext *g, const char *text, int font, GRect box);
+
 // Draw the next widget(s) in the alarm colours (theme.alarmFgColor on theme.alarmBgColor) instead of
 // the face colours: the highlight of an active alarm. Always switch back off afterwards.
 void Widgets_setAlarmColors(bool on);

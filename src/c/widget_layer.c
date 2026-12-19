@@ -15,17 +15,34 @@
 #include "alarm_place.h"
 #include "headers.h"
 #include "theme.h"
+#include "group_layout_calc.h"
 
-// One slot as shown right now: the active member, its size, and the height the slot
-// reserves (the tallest member, so the column does not reflow as a group rotates).
+// One widget as shown: a member of a slot, measured, with its own header and alarm highlight.
 typedef struct {
   WidgetCtx ctx;
   WidgetSize size;
-  int16_t slot_h;
-  WlItemDims dims;   // of the active member
-  bool highlight;    // the widget drawn here has an active alarm with the highlight signal
-  bool hidden;       // Blank placement and the alarm is off: the slot stays, nothing is drawn
+  WlItemDims dims;
   const HeaderRec *head;   // the header above the value (headers.h), NULL = none; its size is in dims
+  bool highlight;          // its alarm is active with the highlight signal
+} Member;
+
+typedef enum { A_SINGLE, A_VSTACK, A_HSTACK } ActiveKind;
+
+// One slot as shown right now. A plain slot, a rotate and a first group show ONE member (m, the member `shown`);
+// a vstack / hstack shows all members (list[0..n-1], from s_pool). The slot reserves slot_h: the tallest member
+// (header included), the sum of a vstack's rows, so the column does not reflow as a group rotates.
+typedef struct {
+  ActiveKind kind;
+  int16_t slot_h;
+  uint8_t shown;     // A_SINGLE: the member shown (its alarm decides the placement)
+  bool hidden;       // Blank placement and the alarm is off: the slot stays, nothing is drawn
+  Member m;          // A_SINGLE
+  Member *list;      // stacks: the members
+  uint8_t n;
+  GlHStack hl;       // A_HSTACK: the row layout
+  const char *delim; // A_HSTACK: the delimiter text
+  int16_t delim_w;
+  bool front_icon;   // A_HSTACK: member 0's icon is a graphical one (in front of the row), not its unit
 } Active;
 
 // An item with its final boxes.
@@ -37,10 +54,16 @@ typedef struct {
   bool hidden;       // reserves its slot, draws nothing
   const HeaderRec *head;   // drawn at head_box (below the hands, in the foreground colour)
   GRect head_box;
+  const char *delim;       // an hstack delimiter: this text drawn at value_box in ctx.font (no widget)
 } Placed;
 
 _Static_assert(MAX_WIDGET_SLOTS <= AP_MAX_SLOTS, "alarm_place.h holds one column");
-#define MAX_PLACED (2 * MAX_WIDGET_SLOTS + 2)
+// An hstack of 6 members is up to 12 items (values, units, delimiters, the shared unit).
+#define MAX_PLACED SS_MAX_ITEMS
+// Members of the vstack / hstack slots of one frame (a stack beyond it shows like a rotate group).
+#define MEMBER_POOL (2 * MAX_GROUP_MEMBERS * 2)
+static Member s_pool[MEMBER_POOL];
+static int s_pool_used;
 
 static WidgetSlot s_slots[WIDGET_POS_COUNT][MAX_WIDGET_SLOTS];
 static int s_slot_count[WIDGET_POS_COUNT];
@@ -89,12 +112,6 @@ static WlItemDims dims_of(const WidgetCtx *c, const WidgetSize *s, const HeaderR
   return d;
 }
 
-// Height a widget reserves: everything it draws, descenders and the header included.
-static int widget_height(const WidgetCtx *c, const WidgetSize *s, const HeaderRec *head) {
-  WlItemDims d = dims_of(c, s, head);
-  return wl_item_height(&d);
-}
-
 // The font of a member: the test-hook override, else the one in its flags, else the
 // position's default (side widgets Gothic medium, centre Bitham large).
 static int font_for(int pos, uint8_t flags) {
@@ -113,19 +130,95 @@ static void measure_member(int pos, const WidgetSlot *slot, int member, int font
   Widgets_get(ctx->id)->measure(ctx, size);
 }
 
-// idx = the slot's index in its list (the header records are keyed by it; a rotating group has none).
+static const HeaderRec *head_of(int pos, int idx, int member) {
+  return Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member);
+}
+
+static void make_member(int pos, const WidgetSlot *slot, int idx, int m, bool with_head, Member *out) {
+  measure_member(pos, slot, m, -1, &out->ctx, &out->size);
+  out->head = with_head ? head_of(pos, idx, m) : NULL;
+  out->dims = dims_of(&out->ctx, &out->size, out->head);
+  out->highlight = false;
+}
+
+// The member whose placement alarm and font stand for the slot.
+static const Member *lead_member(const Active *a) { return a->kind == A_SINGLE ? &a->m : &a->list[0]; }
+
+// An hstack: member 0's icon in front (a graphical one; the other members' icons are not drawn), the values with the
+// delimiter between them, each unit after its value, or the shared unit once at the end (gl_hstack_unit_once). The
+// header is member 0's. Every member gets member 0's header room so the values share a baseline.
+static void resolve_hstack(int pos, int idx, const WidgetSlot *slot, Active *a) {
+  GlHMember gm[MAX_GROUP_MEMBERS];
+  char unit[MAX_GROUP_MEMBERS][24];
+  WlItemDims dims[MAX_GROUP_MEMBERS];
+  int n = slot->count;
+  for (int m = 0; m < n; m++) {
+    Member *mm = &a->list[m];
+    make_member(pos, slot, idx, m, m == 0, mm);
+    bool is_unit = mm->size.icon_w > 0 && Widgets_unitText(&mm->ctx, unit[m], sizeof(unit[m]));
+    gm[m].value_w = mm->size.value_w;
+    gm[m].unit = is_unit ? unit[m] : NULL;
+    gm[m].unit_w = is_unit ? mm->size.icon_w : 0;
+    gm[m].icon_w = (m == 0 && !is_unit) ? mm->size.icon_w : 0;
+    if (m > 0 && !is_unit) {   // only member 0 has an icon in the row
+      mm->size.icon_w = 0; mm->size.icon_h = 0; mm->size.unit_inline = false; mm->size.unit_desc = false;
+      mm->dims = dims_of(&mm->ctx, &mm->size, NULL);
+    }
+    if (m > 0) { mm->dims.head_h = a->list[0].dims.head_h; mm->dims.head_w = 0; }
+  }
+  for (int m = 0; m < n; m++) { dims[m] = a->list[m].dims; }
+  a->delim = gl_delim_text(slot->delim, a->list[0].ctx.font);
+  a->delim_w = (int16_t)WidgetText_width(a->delim, a->list[0].ctx.font);
+  a->front_icon = gm[0].icon_w > 0;
+  gl_hstack_layout(gm, n, a->delim_w, &a->hl);
+  a->slot_h = (int16_t)gl_group_height(WL_GROUP_HSTACK, dims, n);
+  a->kind = A_HSTACK;
+  a->n = (uint8_t)n;
+}
+
+// idx = the slot's index in its list (the header and alarm records are keyed by it and the member).
 static void resolve_slot(int pos, int idx, const WidgetSlot *slot, int sod, Active *a) {
-  int active = WidgetSlot_activeIndex(slot, sod);
+  int type = slot->count > 1 ? slot->type : WL_GROUP_ROTATE;
+  a->kind = A_SINGLE;
   a->slot_h = 0;
-  a->highlight = false;
   a->hidden = false;
-  a->head = slot->count == 1 ? Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, 0) : NULL;
+  a->shown = 0;
+  a->list = NULL;
+  a->n = 0;
+  if ((type == WL_GROUP_VSTACK || type == WL_GROUP_HSTACK) && s_pool_used + slot->count <= MEMBER_POOL) {
+    a->list = &s_pool[s_pool_used];
+    s_pool_used += slot->count;
+    if (type == WL_GROUP_HSTACK) {
+      resolve_hstack(pos, idx, slot, a);
+    } else {
+      WlItemDims dims[MAX_GROUP_MEMBERS];
+      for (int m = 0; m < slot->count; m++) {
+        make_member(pos, slot, idx, m, true, &a->list[m]);
+        dims[m] = a->list[m].dims;
+      }
+      a->slot_h = (int16_t)gl_group_height(WL_GROUP_VSTACK, dims, slot->count);
+      a->kind = A_VSTACK;
+      a->n = slot->count;
+    }
+    return;
+  }
+  int sec = WidgetList_intervalSeconds(slot->interval_code);
+  int shown = WidgetSlot_activeIndex(slot, sod);
+  if (type == WL_GROUP_FIRST) {
+    bool act[MAX_GROUP_MEMBERS];
+    for (int m = 0; m < slot->count; m++) {
+      uint8_t sig;
+      act[m] = false;
+      if (!Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)m, &sig, &act[m])) { act[m] = false; }
+    }
+    shown = gl_first_pick(act, slot->count, sec > 0 ? sod / sec : 0);
+  }
+  a->shown = (uint8_t)shown;
   for (int m = 0; m < slot->count; m++) {
-    WidgetCtx c;
-    WidgetSize s;
-    measure_member(pos, slot, m, -1, &c, &s);
-    if (m == active) { a->ctx = c; a->size = s; a->dims = dims_of(&c, &s, a->head); }
-    int h = widget_height(&c, &s, a->head);
+    Member mm;
+    make_member(pos, slot, idx, m, true, &mm);
+    if (m == shown) { a->m = mm; }
+    int h = wl_item_height(&mm.dims);
     if (h > a->slot_h) { a->slot_h = (int16_t)h; }
   }
 }
@@ -164,12 +257,14 @@ static int minute_of_day(void) {
 static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, int minute) {
   ApIn in[MAX_WIDGET_SLOTS];
   uint8_t sig[MAX_WIDGET_SLOTS];
+  uint8_t lead[MAX_WIDGET_SLOTS];   // the member whose alarm places the slot: the shown one, member 0 of a stack
   ApOut out[MAX_WIDGET_SLOTS];
+  uint8_t list = (uint8_t)alarm_list_of(pos);
   for (int i = 0; i < n; i++) {
     bool act = false;
     sig[i] = 0;
-    // (the group types are not rendered yet: a group slot takes no placement alarm, as before)
-    if (slots[i].count != 1 || !Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, 0, &sig[i], &act)) { sig[i] = 0; act = false; }
+    lead[i] = col[i].kind == A_SINGLE ? col[i].shown : 0;
+    if (!Alarms_info(list, (uint8_t)i, lead[i], &sig[i], &act)) { sig[i] = 0; act = false; }
     in[i].place = AlarmCalc_place(sig[i]);
     in[i].active = act;
   }
@@ -181,43 +276,38 @@ static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, in
     if (out[i].kind == AP_BLANK) {
       a.hidden = true;
     } else if (out[i].kind == AP_OWN) {
-      a.highlight = in[i].active && (sig[i] & ALARM_SIG_HIGHLIGHT);
-    } else {   // AP_REPLACER
+      if (a.kind == A_SINGLE) {
+        a.m.highlight = in[i].active && (sig[i] & ALARM_SIG_HIGHLIGHT);
+      } else {   // each member of a stack highlights on its own alarm
+        for (int k = 0; k < a.n; k++) {
+          uint8_t ms = 0;
+          bool mact = false;
+          a.list[k].highlight = Alarms_info(list, (uint8_t)i, (uint8_t)k, &ms, &mact) && mact && (ms & ALARM_SIG_HIGHLIGHT);
+        }
+      }
+    } else {   // AP_REPLACER (shown as one member; a stack replacer shows its member 0)
       int r = out[i].from;
-      measure_member(pos, &slots[r], 0, a.ctx.font, &a.ctx, &a.size);
-      a.head = Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)r, 0);
-      a.dims = dims_of(&a.ctx, &a.size, a.head);
-      int h = widget_height(&a.ctx, &a.size, a.head);
+      int font = lead_member(&a)->ctx.font;
+      a.kind = A_SINGLE;
+      a.shown = lead[r];
+      measure_member(pos, &slots[r], lead[r], font, &a.m.ctx, &a.m.size);
+      a.m.head = head_of(pos, r, lead[r]);
+      a.m.dims = dims_of(&a.m.ctx, &a.m.size, a.m.head);
+      int h = wl_item_height(&a.m.dims);
       if (h > a.slot_h) { a.slot_h = (int16_t)h; }
-      a.highlight = (sig[r] & ALARM_SIG_HIGHLIGHT) != 0;   // a replacer is only shown while active
+      a.m.highlight = (sig[r] & ALARM_SIG_HIGHLIGHT) != 0;   // a replacer is only shown while active
     }
     col[m++] = a;
   }
   return m;
 }
 
-// Place an item whose slot is slot_h high from slot_top (wl_place_v keeps everything it
-// draws, descenders included, inside the slot; a widget without a value is centred as it is).
-static void place(const Active *a, int pos, int screen_w, int slot_top, int slot_h) {
+// Add an item with its final boxes; the slot rect (everything the widget draws, see wl_place_v) is what other
+// shadows must not touch.
+static void push(const Placed *src, int slot_top, int slot_h) {
   if (s_placed_count >= MAX_PLACED) { return; }
-  WlHPlace hp;
-  wl_place_h((WlPosition)pos, screen_w, CF_STRIP_W, a->size.value_w, a->size.icon_w, &hp);
-  WlVPlace vp;
-  wl_place_v(&a->dims, slot_h, &vp);
   Placed *p = &s_placed[s_placed_count++];
-  p->ctx = a->ctx;
-  p->highlight = a->highlight && !a->hidden;
-  p->hidden = a->hidden;
-  p->has_value = a->size.value_w > 0;
-  p->has_icon = a->size.icon_w > 0;
-  p->value_box = GRect(hp.value_x, slot_top + vp.ink_top, a->size.value_w, a->size.ink_h);
-  p->icon_box = GRect(hp.icon_x, slot_top + vp.icon_top, a->size.icon_w, a->size.icon_h);
-  p->head = a->dims.head_h > 0 ? a->head : NULL;
-  if (p->head) {
-    p->head_box = GRect(wl_header_x((WlPosition)pos, screen_w, CF_STRIP_W, a->dims.head_w, a->size.value_w, a->size.icon_w, &hp),
-                        slot_top + vp.head_top, a->dims.head_w, a->dims.head_h);
-  }
-  // The slot rect (everything the widget draws, see wl_place_v) is what other shadows must not touch.
+  *p = *src;
   SsItem *it = &s_scene.item[s_placed_count - 1];
   int x0 = 1000, x1 = -1000;
   if (p->has_value) { x0 = p->value_box.origin.x; x1 = x0 + p->value_box.size.w; }
@@ -236,6 +326,100 @@ static void place(const Active *a, int pos, int screen_w, int slot_top, int slot
   s_scene.n_items = s_placed_count;
 }
 
+// Place a member whose slot is slot_h high from slot_top (wl_place_v keeps everything it draws, descenders
+// included, inside the slot; a widget without a value is centred as it is).
+static void place_member(const Member *mem, bool hidden, int pos, int screen_w, int slot_top, int slot_h) {
+  WlHPlace hp;
+  wl_place_h((WlPosition)pos, screen_w, CF_STRIP_W, mem->size.value_w, mem->size.icon_w, &hp);
+  WlVPlace vp;
+  wl_place_v(&mem->dims, slot_h, &vp);
+  Placed p;
+  memset(&p, 0, sizeof(p));
+  p.ctx = mem->ctx;
+  p.highlight = mem->highlight && !hidden;
+  p.hidden = hidden;
+  p.has_value = mem->size.value_w > 0;
+  p.has_icon = mem->size.icon_w > 0;
+  p.value_box = GRect(hp.value_x, slot_top + vp.ink_top, mem->size.value_w, mem->size.ink_h);
+  p.icon_box = GRect(hp.icon_x, slot_top + vp.icon_top, mem->size.icon_w, mem->size.icon_h);
+  p.head = mem->dims.head_h > 0 ? mem->head : NULL;
+  if (p.head) {
+    p.head_box = GRect(wl_header_x((WlPosition)pos, screen_w, CF_STRIP_W, mem->dims.head_w, mem->size.value_w, mem->size.icon_w, &hp),
+                       slot_top + vp.head_top, mem->dims.head_w, mem->dims.head_h);
+  }
+  push(&p, slot_top, slot_h);
+}
+
+static void place_hstack(const Active *a, int pos, int screen_w, int slot_top, int slot_h) {
+  const GlHStack *hl = &a->hl;
+  WlHPlace hp;
+  wl_place_h((WlPosition)pos, screen_w, CF_STRIP_W, hl->total_w, 0, &hp);
+  int x0 = hp.value_x;
+  for (int i = 0; i < a->n; i++) {
+    const Member *mem = &a->list[i];
+    WlVPlace vp;
+    wl_place_v(&mem->dims, slot_h, &vp);
+    Placed p;
+    memset(&p, 0, sizeof(p));
+    p.ctx = mem->ctx;
+    p.highlight = mem->highlight && !a->hidden;
+    p.hidden = a->hidden;
+    p.has_value = mem->size.value_w > 0;
+    p.value_box = GRect(x0 + hl->value_x[i], slot_top + vp.ink_top, mem->size.value_w, mem->size.ink_h);
+    int ix = -1;   // member 0's front icon, or the member's own unit after its value (not when the unit is shared)
+    if (i == 0 && a->front_icon) { ix = hl->icon_x; }
+    else if (!hl->unit_once && mem->size.icon_w > 0) { ix = hl->unit_x[i]; }
+    if (ix >= 0 && mem->size.icon_w > 0) {
+      p.has_icon = true;
+      p.icon_box = GRect(x0 + ix, slot_top + vp.icon_top, mem->size.icon_w, mem->size.icon_h);
+    }
+    if (i == 0 && mem->dims.head_h > 0 && mem->head) {
+      p.head = mem->head;
+      p.head_box = GRect(wl_header_x((WlPosition)pos, screen_w, CF_STRIP_W, mem->dims.head_w, hl->total_w, 0, &hp),
+                         slot_top + vp.head_top, mem->dims.head_w, mem->dims.head_h);
+    }
+    push(&p, slot_top, slot_h);
+    if (i < a->n - 1) {   // the delimiter after it, on the same baseline
+      Placed d;
+      memset(&d, 0, sizeof(d));
+      d.ctx = a->list[0].ctx;
+      d.hidden = a->hidden;
+      d.has_value = a->delim_w > 0;
+      d.delim = a->delim;
+      d.value_box = GRect(x0 + hl->delim_x[i], slot_top + vp.ink_top, a->delim_w, mem->size.ink_h);
+      push(&d, slot_top, slot_h);
+    }
+  }
+  if (hl->unit_once && a->list[0].size.icon_w > 0) {   // the shared unit, drawn by member 0
+    const Member *mem = &a->list[0];
+    WlVPlace vp;
+    wl_place_v(&mem->dims, slot_h, &vp);
+    Placed u;
+    memset(&u, 0, sizeof(u));
+    u.ctx = mem->ctx;
+    u.hidden = a->hidden;
+    u.has_icon = true;
+    u.icon_box = GRect(x0 + hl->once_x, slot_top + vp.icon_top, mem->size.icon_w, mem->size.icon_h);
+    push(&u, slot_top, slot_h);
+  }
+}
+
+static void place(const Active *a, int pos, int screen_w, int slot_top, int slot_h) {
+  if (a->kind == A_VSTACK) {
+    WlItemDims dims[MAX_GROUP_MEMBERS];
+    GlVStack vs;
+    for (int i = 0; i < a->n; i++) { dims[i] = a->list[i].dims; }
+    gl_vstack_layout(dims, a->n, &vs);
+    for (int i = 0; i < a->n; i++) {
+      place_member(&a->list[i], a->hidden, pos, screen_w, slot_top + vs.top[i], vs.height[i]);
+    }
+  } else if (a->kind == A_HSTACK) {
+    place_hstack(a, pos, screen_w, slot_top, slot_h);
+  } else {
+    place_member(&a->m, a->hidden, pos, screen_w, slot_top, slot_h);
+  }
+}
+
 static void place_column(const Active *col, int n, int pos, GRect bounds) {
   int top, bottom;
   wl_column_bounds(bounds.size.h, CF_STRIP_W, &top, &bottom);
@@ -252,6 +436,7 @@ void WidgetLayer_prepare(GRect bounds) {
   s_placed_count = 0;
   s_scene.n_items = 0;
   s_scene.has_hands = false;
+  s_pool_used = 0;
   int sod = seconds_of_day();
   Alarms_evaluate();   // the states the layout and the signals below read
 
@@ -325,7 +510,9 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
     WidgetText_setShadowScene(&s_scene, i);
     // alarm colours only on the highlighted part: the value, or an icon-only widget's icon
     Widgets_setAlarmColors(p->highlight);
-    if (p->has_value) {
+    if (p->delim) {
+      Widgets_drawText(ctx, p->delim, p->ctx.font, p->value_box);
+    } else if (p->has_value) {
       Widgets_get(p->ctx.id)->draw_value(ctx, &p->ctx, p->value_box, GTextAlignmentLeft);
     }
     if (p->has_icon && Widgets_iconOnTop(&p->ctx)) {   // icon-only: above the hands, shadowed

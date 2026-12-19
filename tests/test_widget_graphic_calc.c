@@ -106,6 +106,36 @@ int main(void) {
     GaugeGeo p = gauge_geo(1, 1, true, false);
     assert(p.fill.w == 0 && p.fill.h == 0 && gauge_fill_rect(&p, 5).h == 0);
   }
+  // the line graph: levels per column, the fill top, the now tick
+  {
+    const uint8_t ramp[3] = { 0, 125, 250 };
+    assert(gfx_graph_level(ramp, 3, 0, 48) == 0 && gfx_graph_level(ramp, 3, 47, 48) == 250);   // ends on the points
+    assert(gfx_graph_level(ramp, 3, 23, 48) > 100 && gfx_graph_level(ramp, 3, 24, 48) < 150);  // about the middle point
+    int prev = -1;
+    for (int x = 0; x < 48; x++) { int l = gfx_graph_level(ramp, 3, x, 48); assert(l >= prev); prev = l; }   // monotone for a ramp
+    const uint8_t one[1] = { 90 };
+    assert(gfx_graph_level(one, 1, 0, 40) == 90 && gfx_graph_level(one, 1, 39, 40) == 90);
+    assert(gfx_graph_level(one, 0, 0, 40) == -1 && gfx_graph_level(NULL, 3, 0, 40) == -1 && gfx_graph_level(ramp, 3, 48, 48) == -1);
+    assert(gfx_graph_level(ramp, 3, 0, 1) == 0);   // a one column graph shows the first point
+    // a gap: columns near it are empty, the valid neighbours keep their half
+    const uint8_t gap[5] = { 100, 100, 255, 100, 100 };   // w = 41: points every 10 columns
+    assert(gfx_graph_level(gap, 5, 0, 41) == 100 && gfx_graph_level(gap, 5, 14, 41) == 100);
+    assert(gfx_graph_level(gap, 5, 15, 41) == -1 && gfx_graph_level(gap, 5, 20, 41) == -1 && gfx_graph_level(gap, 5, 24, 41) == -1);
+    assert(gfx_graph_level(gap, 5, 26, 41) == 100 && gfx_graph_level(gap, 5, 40, 41) == 100);
+    const uint8_t allgap[2] = { 255, 255 };
+    assert(gfx_graph_level(allgap, 2, 0, 20) == -1 && gfx_graph_level(allgap, 2, 19, 20) == -1);
+    // the top row: the lowest value sits FLOOR px above the bottom of the box, the highest on the top row
+    assert(gfx_graph_top(0, 28) == 28 - GFX_GRAPH_FLOOR && gfx_graph_top(250, 28) == 0 && gfx_graph_top(-1, 28) == 28);
+    assert(gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 12 || gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 11);
+    assert(gfx_graph_top(999, 28) == 0 && gfx_graph_top(0, 3) == 0 && gfx_graph_top(0, 0) == 0);   // a box under the floor still has a top row
+    // the tick: the column of point nowP, none at the first point or outside the window
+    assert(gfx_graph_tick_x(0, 24, 48) == -1 && gfx_graph_tick_x(255, 24, 48) == -1 && gfx_graph_tick_x(24, 24, 48) == -1 && gfx_graph_tick_x(5, 1, 48) == -1);
+    assert(gfx_graph_tick_x(23, 24, 48) == 47 && gfx_graph_tick_x(1, 24, 48) == 2);
+    int tx = gfx_graph_tick_x(12, 24, 72);
+    assert(tx > 0 && tx < 71 && tx == (12 * 71 * 2 + 23) / 46);
+    GfxRect t = gfx_graph_tick_rect(tx, 28);
+    assert(t.x == tx && t.w == 1 && t.h == GFX_GRAPH_TICK_H && t.y + t.h == 28 - 1 && t.y >= 28 - GFX_GRAPH_FLOOR);   // inside the floor band, above the bottom row
+  }
   printf("test_widget_graphic_calc: all passed\n");
   return 0;
 }

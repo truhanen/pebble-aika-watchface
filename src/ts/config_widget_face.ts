@@ -560,6 +560,50 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return (digitH < 0 ? 0 : digitH) + FL_GFX_GRAPH_EXTRA_H;
   }
 
+  const FL_GFX_GRAPH_TOP = 250;
+  const FL_GFX_GRAPH_GAP = 255;
+  const FL_GFX_GRAPH_FLOOR = 5;
+  const FL_GFX_GRAPH_TICK_H = 3;
+
+  // gfx_graph_level: the level (0..250) of column x of a graph w columns wide from its points (255 = a gap), -1 = an empty column.
+  // Linear between neighbouring points (point 0 at column 0, the last at w - 1); beside a gap the nearer neighbour decides.
+  function flGfxGraphLevel(pts: number[], x: number, w: number): number {
+    const n = pts ? pts.length : 0;
+    if (n <= 0 || x < 0 || w <= 0 || x >= w) { return -1; }
+    if (n === 1) { return pts[0] === FL_GFX_GRAPH_GAP ? -1 : pts[0]; }
+    const pos = w === 1 ? 0 : Math.floor(x * (n - 1) * 256 / (w - 1));
+    const i = pos >> 8, frac = pos & 255;
+    if (i >= n - 1) { return pts[n - 1] === FL_GFX_GRAPH_GAP ? -1 : pts[n - 1]; }
+    const a = pts[i], b = pts[i + 1];
+    const ga = a === FL_GFX_GRAPH_GAP, gb = b === FL_GFX_GRAPH_GAP;
+    if (ga && gb) { return -1; }
+    if (ga) { return frac >= 128 ? b : -1; }
+    if (gb) { return frac < 128 ? a : -1; }
+    return a + flDiv((b - a) * frac + (b >= a ? 128 : -128), 256);
+  }
+
+  // gfx_graph_top: the row where the fill of a column of `level` starts in a boxH high box (the minimum sits FLOOR px above the bottom).
+  function flGfxGraphTop(level: number, boxH: number): number {
+    if (boxH < 0) { boxH = 0; }
+    if (level < 0) { return boxH; }
+    if (level > FL_GFX_GRAPH_TOP) { level = FL_GFX_GRAPH_TOP; }
+    let span = boxH - FL_GFX_GRAPH_FLOOR;
+    if (span < 0) { span = 0; }
+    const top = boxH - FL_GFX_GRAPH_FLOOR - Math.floor((level * span + FL_GFX_GRAPH_TOP / 2) / FL_GFX_GRAPH_TOP);
+    return top < 0 ? 0 : top;
+  }
+
+  // gfx_graph_tick_x: the column of the point nowP of n, -1 = no tick (nowP outside 1..n-1).
+  function flGfxGraphTickX(nowP: number, n: number, w: number): number {
+    if (n < 2 || w < 1 || nowP < 1 || nowP >= n) { return -1; }
+    return Math.floor((nowP * (w - 1) * 2 + (n - 1)) / (2 * (n - 1)));
+  }
+
+  // gfx_graph_tick_rect: the now tick, 1 px wide, inside the floor band.
+  function flGfxGraphTickRect(tickX: number, boxH: number): FlRect {
+    return { x: tickX, y: boxH - 1 - FL_GFX_GRAPH_TICK_H, w: 1, h: FL_GFX_GRAPH_TICK_H };
+  }
+
   interface FlRect { x: number; y: number; w: number; h: number; }
   interface FlGaugeGeo { w: number; h: number; body: FlRect; nub: FlRect; border: number; inset: number; fill: FlRect; vertical: boolean; }
 
@@ -908,10 +952,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function fvPluginKey(row: any, opts: any): string {
     const sel = row.sel;
     const px = fvPluginPx(row, opts);
-    const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
+    const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'g' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
-      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : '',
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') : '') : ''),
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
       + fvMoreKey(sel) + fvStackKey(sel, opts);

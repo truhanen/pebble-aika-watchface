@@ -130,6 +130,7 @@ static void measure_member(int pos, int idx, const WidgetSlot *slot, int member,
   ctx->font = (uint8_t)(font_override >= 0 ? font_override : font_for(pos, slot->flags[member]));
   ctx->ident = (uint8_t)WidgetList_flagIdent(slot->flags[member]);
   ctx->gfx = allow_gfx ? Gfx_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member) : NULL;
+  ctx->column = (uint8_t)alarm_list_of(pos);   // the gfx list numbering: 0 centre, 1 left, 2 right
   Widgets_get(ctx->id)->measure(ctx, size);
 }
 

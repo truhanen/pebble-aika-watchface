@@ -380,6 +380,7 @@ static bool value_plugin(const WidgetCtx *c, char *buf, size_t n) {
   if (s && s->kind == PLUGIN_KIND_DATE && format_plugin_date(s, buf, n)) { return true; }
   if (s && s->kind == PLUGIN_KIND_TIME && format_plugin_time(s, buf, n)) { return true; }
   if (s && s->value[0] == '\0') { return false; }   // the plugin had nothing: draw nothing
+  if (s && s->kind == PLUGIN_KIND_GRAPH) { snprintf(buf, n, "--"); return true; }   // a graph slot whose row has no graph record (the phone always sends one)
   snprintf(buf, n, "%s", s ? s->value : "--");
   return true;
 }
@@ -669,6 +670,20 @@ static void bar_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
   *h = ink_h;
 }
 
+// The graph record of a widget that shows a series as a line graph, else NULL: a graph record on a graph slot (the phone made the
+// slot one with the "~" value) that has a value to replace.
+static const GfxRec *graph_of(const WidgetCtx *c, const WidgetDesc *d) {
+  if (!c->gfx || c->gfx->kind != GFX_KIND_GRAPH || !d || !d->value || icon_only(c, d) || plugin_blank(c) || !Plugin_isGraphWid(c->id)) { return NULL; }
+  return c->gfx;
+}
+
+// A graph's box: the stored / default width for its column, the font's digit ink height plus the floor.
+static void graph_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
+  int ink_h = WidgetText_inkHeight(c->font);
+  *w = gfx_resolve_width(GFXC_GRAPH, r->width, false, ink_h, c->column);
+  *h = gfx_graph_height(ink_h);
+}
+
 static void measure(const WidgetCtx *c, WidgetSize *out) {
   memset(out, 0, sizeof(*out));
   const WidgetDesc *d = desc_for(c->id);
@@ -684,7 +699,14 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
     out->ink_h = (int16_t)WidgetText_inkHeight(c->font);
   }
   const GfxRec *bar = bar_of(c, d);
-  if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
+  const GfxRec *graph = graph_of(c, d);
+  if (graph) {   // the graph replaces the number in its own box; a unit is not drawn for it (the icon may stay)
+    int gw, gh;
+    graph_size(c, graph, &gw, &gh);
+    out->value_w = (int16_t)gw;
+    out->ink_h = (int16_t)gh;
+    if (ident_of(c) == WL_IDENT_UNIT) { return; }
+  } else if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
     int bw, bh;
     bar_size(c, bar, &bw, &bh);
     out->value_w = (int16_t)bw;
@@ -840,9 +862,58 @@ static void draw_bar(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box
   draw_gauge(g, box, vertical, battery_style, fill_px, charging, fg, bg, fg);
 }
 
+// The fill of a graph, column by column in `color`: the area from the curve down to the bottom of the box. tops[x] = the first row of
+// the column's fill (box height = nothing: a gap). Without points (none arrived yet) only the 1 px baseline.
+static void graph_tops(const WidgetCtx *c, int w, int h, int *tops, bool *has_points) {
+  uint8_t n, now_p;
+  const uint8_t *pts = Plugin_series(c->id, &n, &now_p);
+  *has_points = pts != NULL;
+  for (int x = 0; x < w; x++) {
+    tops[x] = pts ? gfx_graph_top(gfx_graph_level(pts, n, x, w), h) : h - 1;
+  }
+}
+
+static void graph_fill(GContext *g, GRect box, const int *tops, int w, GColor color) {
+  graphics_context_set_fill_color(g, color);
+  for (int x = 0; x < w; x++) {
+    if (tops[x] < box.size.h) { graphics_fill_rect(g, GRect(box.origin.x + x, box.origin.y + tops[x], 1, box.size.h - tops[x]), 0, GCornerNone); }
+  }
+}
+
+// The graph of a slot: shadowed like a value (the area in bg at the shadow offsets), then the area in the text colour and the
+// now tick, a 1 px wide cut of bg in the floor band at the point that contains now (only when the window has past points).
+static void draw_graph(GContext *g, const WidgetCtx *c, GRect box) {
+  GColor fg = text_fg(), bg = text_bg();
+  int w = box.size.w, h = box.size.h;
+  if (w > GFX_GRAPH_W_MAX) { w = GFX_GRAPH_W_MAX; }
+  if (w <= 0 || h <= 0) { return; }
+  int tops[GFX_GRAPH_W_MAX];
+  bool has_points;
+  graph_tops(c, w, h, tops, &has_points);
+  if (WidgetShadow_needed(box, CF_SHADOW_R, false)) {
+    for (int i = 0; i < CF_SHADOW_OFFSET_COUNT; i++) {
+      GRect b = box;
+      b.origin.x += CF_SHADOW_OFFSETS[i][0];
+      b.origin.y += CF_SHADOW_OFFSETS[i][1];
+      graph_fill(g, b, tops, w, bg);
+    }
+  }
+  graph_fill(g, box, tops, w, fg);
+  uint8_t n, now_p;
+  if (has_points && Plugin_series(c->id, &n, &now_p)) {
+    int tx = gfx_graph_tick_x(now_p, n, w);
+    if (tx >= 0 && tops[tx] < h) {
+      GfxRect t = gfx_graph_tick_rect(tx, h);
+      graphics_context_set_fill_color(g, bg);
+      graphics_fill_rect(g, GRect(box.origin.x + t.x, box.origin.y + t.y, t.w, t.h), 0, GCornerNone);
+    }
+  }
+}
+
 static void draw_value(GContext *g, const WidgetCtx *c, GRect box, GTextAlignment align) {
   const WidgetDesc *d = desc_for(c->id);
   char buf[24];
+  if (graph_of(c, d)) { draw_graph(g, c, box); return; }
   const GfxRec *bar = bar_of(c, d);
   if (bar) { draw_bar(g, c, bar, box); return; }
   if (!d || !d->value || icon_only(c, d) || !d->value(c, buf, sizeof(buf))) { return; }
@@ -858,7 +929,7 @@ const Widget *Widgets_get(uint8_t id) {
 
 bool Widgets_unitText(const WidgetCtx *c, char *buf, size_t n) {
   const WidgetDesc *d = desc_for(c->id);
-  if (!d || !d->unit || plugin_blank(c) || ident_of(c) != WL_IDENT_UNIT || bar_of(c, d)) { return false; }
+  if (!d || !d->unit || plugin_blank(c) || ident_of(c) != WL_IDENT_UNIT || bar_of(c, d) || graph_of(c, d)) { return false; }
   buf[0] = '\0';
   return d->unit(c, buf, n) && buf[0] != '\0';
 }

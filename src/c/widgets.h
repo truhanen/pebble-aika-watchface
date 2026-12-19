@@ -67,7 +67,8 @@ typedef struct {
   uint8_t id;         // WidgetType, or a plugin wid
   uint8_t font;       // widget_fonts.h index of the value font
   uint8_t ident;      // WlIdent the user asked for (widget_list.h); the widget resolves it
-  const GfxRec *gfx;  // the row's graphics record (gfx.h), NULL = the plain number; only a BAR record changes a widget
+  const GfxRec *gfx;  // the row's graphics record (gfx.h), NULL = the plain number; only a BAR record or a GRAPH record changes a widget
+  uint8_t column;     // the column the widget is in: 0 centre, 1 left, 2 right (the default width of a graph depends on it)
 } WidgetCtx;
 
 // What a widget reports about itself. Everything is 0 for a widget that draws nothing.

@@ -78,3 +78,35 @@ GfxRect gauge_fill_rect(const GaugeGeo *g, int fill_px) {
   if (fill_px < 0) { fill_px = 0; }
   return g->vertical ? rect(f->x, f->y + f->h - fill_px, f->w, fill_px) : rect(f->x, f->y, fill_px, f->h);
 }
+
+int gfx_graph_level(const uint8_t *pts, int n, int x, int w) {
+  if (!pts || n <= 0 || x < 0 || w <= 0 || x >= w) { return -1; }
+  if (n == 1) { return pts[0] == GFX_GRAPH_GAP ? -1 : pts[0]; }
+  // position in 1/256 point units: x * (n - 1) / (w - 1)
+  const int pos = w == 1 ? 0 : (int)(((int64_t)x * (n - 1) * 256) / (w - 1));
+  const int i = pos >> 8, frac = pos & 255;
+  if (i >= n - 1) { return pts[n - 1] == GFX_GRAPH_GAP ? -1 : pts[n - 1]; }
+  const int a = pts[i], b = pts[i + 1];
+  const bool ga = a == GFX_GRAPH_GAP, gb = b == GFX_GRAPH_GAP;
+  if (ga && gb) { return -1; }
+  if (ga) { return frac >= 128 ? b : -1; }   // the nearer neighbour decides: the right one is valid and nearer from the middle on
+  if (gb) { return frac < 128 ? a : -1; }
+  return a + ((b - a) * frac + (b >= a ? 128 : -128)) / 256;
+}
+
+int gfx_graph_top(int level, int box_h) {
+  if (box_h < 0) { box_h = 0; }
+  if (level < 0) { return box_h; }
+  if (level > GFX_GRAPH_TOP) { level = GFX_GRAPH_TOP; }
+  int span = box_h - GFX_GRAPH_FLOOR;
+  if (span < 0) { span = 0; }
+  int top = box_h - GFX_GRAPH_FLOOR - (level * span + GFX_GRAPH_TOP / 2) / GFX_GRAPH_TOP;
+  return top < 0 ? 0 : top;
+}
+
+int gfx_graph_tick_x(int now_p, int n, int w) {
+  if (n < 2 || w < 1 || now_p < 1 || now_p >= n) { return -1; }
+  return (int)(((int64_t)now_p * (w - 1) * 2 + (n - 1)) / (2 * (n - 1)));
+}
+
+GfxRect gfx_graph_tick_rect(int tick_x, int box_h) { return rect(tick_x, box_h - 1 - GFX_GRAPH_TICK_H, 1, GFX_GRAPH_TICK_H); }

@@ -199,6 +199,21 @@ static void cmd_gwidth(void) {
          gfx_resolve_width(kind, stored, horiz != 0, ink, col), gfx_bar_height(ink), gfx_graph_height(ink));
 }
 
+// "glevel n nowP w p0..p(n-1)": every column's level, the fill tops of a 28 px box, the tick
+static void cmd_graph(void) {
+  int n, now_p, w, box_h;
+  uint8_t pts[96];
+  if (scanf("%d %d %d %d", &n, &now_p, &w, &box_h) != 4) { return; }
+  for (int i = 0; i < n; i++) { int v; if (scanf("%d", &v) != 1) { return; } pts[i] = (uint8_t)v; }
+  printf("{\"cmd\":\"graph\",\"levels\":[");
+  for (int x = 0; x < w; x++) { printf("%s%d", x ? "," : "", gfx_graph_level(pts, n, x, w)); }
+  printf("],\"tops\":[");
+  for (int x = 0; x < w; x++) { printf("%s%d", x ? "," : "", gfx_graph_top(gfx_graph_level(pts, n, x, w), box_h)); }
+  int tx = gfx_graph_tick_x(now_p, n, w);
+  GfxRect t = gfx_graph_tick_rect(tx, box_h);
+  printf("],\"tickX\":%d,\"tick\":{\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}}\n", tx, t.x, t.y, t.w, t.h);
+}
+
 static void print_rect(const char *name, GfxRect r) {
   printf("\"%s\":{\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", name, r.x, r.y, r.w, r.h);
 }
@@ -228,6 +243,7 @@ int main(void) {
     else if (!strcmp(cmd, "delim")) { cmd_delim(); }
     else if (!strcmp(cmd, "gscale")) { cmd_gscale(); }
     else if (!strcmp(cmd, "gwidth")) { cmd_gwidth(); }
+    else if (!strcmp(cmd, "graph")) { cmd_graph(); }
     else if (!strcmp(cmd, "gauge")) { cmd_gauge(); }
   }
   return 0;

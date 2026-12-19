@@ -60,3 +60,25 @@ typedef struct {
 GaugeGeo gauge_geo(int len, int thick, bool vertical, bool battery_style);
 // The rect of a fill of fill_px (clamped to the fill area) inside `g`.
 GfxRect gauge_fill_rect(const GaugeGeo *g, int fill_px);
+
+/* The line graph (an area chart): `n` points 0..GFX_GRAPH_TOP (0 = the low end of the window, drawn GFX_GRAPH_FLOOR px above
+   the bottom of the box, so the minimum still shows) or GFX_GRAPH_GAP (no value). The curve is the linear interpolation
+   between neighbouring points over the box's `w` columns (point 0 at column 0, the last point at column w - 1); the fill
+   runs from the curve down to the bottom of the box. A column whose interpolation touches a gap takes the value of the
+   nearer valid point when the gap is not the nearer neighbour, else it is empty (a gap is empty only where it is nearest). */
+#define GFX_GRAPH_TOP    250
+#define GFX_GRAPH_GAP    255
+#define GFX_GRAPH_NOW_NONE 255   // nowP: now is outside the window
+#define GFX_GRAPH_FLOOR  5       // px between the bottom of the box and the curve of the lowest value
+#define GFX_GRAPH_TICK_H 3       // the now tick: 1 px wide, this high, inside the floor band (its top is 1 px above the bottom row)
+
+// The level (0..250) of column x (0..w-1) of a graph of w columns from n points, or -1 for an empty column (a gap, no points).
+int gfx_graph_level(const uint8_t *pts, int n, int x, int w);
+// The row (from the top of a box_h high box) where the fill of a column of `level` starts: box_h - FLOOR for level 0 up to 0 for the top
+// level; the fill is the rows top..box_h-1. level < 0 = box_h (nothing). Rounded to the nearest row.
+int gfx_graph_top(int level, int box_h);
+// The column of the point `now_p` of n (its x as the curve places it), or -1 when there is no tick: now_p outside 1..n-1 (nowP 0 or
+// 255: the window has no past points / now is outside it).
+int gfx_graph_tick_x(int now_p, int n, int w);
+// The tick's rect inside the box: 1 px wide at tick_x, GFX_GRAPH_TICK_H high, its top box_h - 4 (rows box_h-4 .. box_h-2).
+GfxRect gfx_graph_tick_rect(int tick_x, int box_h);

@@ -298,3 +298,25 @@ test('bar / graph scale, default widths and gauge geometry match the C code', { 
       body: rect(g.body), nub: rect(g.nub), fill: rect(g.fill), fillRect: rect(fl.flGaugeFillRect(g, c[4])) }, c.join(' '));
   });
 });
+
+test('graph column levels, fill tops and the now tick match the C code', { skip: !HAVE_GCC && 'no gcc' }, () => {
+  let seed = 4242;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+  const cases = [];
+  const fixed = [[0, 125, 250], [250, 0], [255, 255, 255], [10, 255, 200, 255, 40], [255, 50, 60], [70, 80, 255], [125], [255], [0, 250, 0, 250, 0, 250, 0, 250]];
+  for (const pts of fixed) { for (const w of [1, 2, 16, 47, 48, 72, 120]) { for (const bh of [5, 12, 28, 33]) { cases.push([pts, pts.length > 2 ? 1 : 0, w, bh]); } } }
+  for (let k = 0; k < 120; k++) {
+    const n = 1 + rnd() % 96, pts = [];
+    for (let i = 0; i < n; i++) { pts.push(rnd() % 9 === 0 ? 255 : rnd() % 251); }
+    cases.push([pts, rnd() % (n + 2), 16 + rnd() % 105, 5 + rnd() % 40]);
+  }
+  const out = runC(cases.map((c) => 'graph ' + [c[0].length, c[1], c[2], c[3]].concat(c[0]).join(' ') + '\n').join(''));
+  assert.strictEqual(out.length, cases.length);
+  cases.forEach((c, i) => {
+    const levels = [], tops = [];
+    for (let x = 0; x < c[2]; x++) { const l = fl.flGfxGraphLevel(c[0], x, c[2]); levels.push(l); tops.push(fl.flGfxGraphTop(l, c[3])); }
+    const tx = fl.flGfxGraphTickX(c[1], c[0].length, c[2]);
+    const t = fl.flGfxGraphTickRect(tx, c[3]);
+    assert.deepStrictEqual(out[i], { cmd: 'graph', levels: levels, tops: tops, tickX: tx, tick: { x: t.x, y: t.y, w: t.w, h: t.h } }, JSON.stringify(c));
+  });
+});

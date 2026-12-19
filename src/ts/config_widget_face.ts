@@ -590,8 +590,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const FL_GFX_GRAPH_TOP = 250;
   const FL_GFX_GRAPH_GAP = 255;
-  const FL_GFX_GRAPH_FLOOR = 5;
-  const FL_GFX_GRAPH_TICK_H = 5;   // = GFX_GRAPH_FLOOR: the tick cuts the whole floor band
+  const FL_GFX_GRAPH_FLOOR = 2;
+  const FL_GFX_GRAPH_TICK_H = 2;   // = GFX_GRAPH_FLOOR: the tick cuts the whole floor band
 
   // gfx_graph_level: the level (0..250) of column x of a graph w columns wide from its points (255 = a gap), -1 = an empty column.
   // Linear between neighbouring points (point 0 at column 0, the last at w - 1); beside a gap the nearer neighbour decides.
@@ -2038,7 +2038,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // A line graph at (x, y): widgets.c draw_graph (the area from the curve to the bottom column by column in fg; a gap or no points = an empty
-  // column, no points at all = the 1 px baseline) and the now tick, a 1 x 3 px notch in the background colour inside the floor band.
+  // column, no points at all = the 1 px baseline) and the now tick, a 1 x 2 px notch in the background colour inside the floor band.
   function graphSvg(gq: any, x: number, y: number, fg: string, bgc: string): string {
     const w = gq.w, h = gq.h, pts = gq.graph.pts, n = pts.length;
     const tops: number[] = [];

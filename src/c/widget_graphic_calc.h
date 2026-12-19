@@ -73,7 +73,7 @@ GfxRect gauge_fill_rect(const GaugeGeo *g, int fill_px);
 #define GFX_GRAPH_TOP    250
 #define GFX_GRAPH_GAP    255
 #define GFX_GRAPH_NOW_NONE 255   // nowP: now is outside the window
-#define GFX_GRAPH_FLOOR  5       // px between the bottom of the box and the curve of the lowest value
+#define GFX_GRAPH_FLOOR  2       // px between the bottom of the box and the curve of the lowest value
 #define GFX_GRAPH_TICK_H GFX_GRAPH_FLOOR   // the now tick: 1 px wide, cut through the whole floor band
 
 // The level (0..250) of column x (0..w-1) of a graph of w columns from n points, or -1 for an empty column (a gap, no points).
@@ -84,5 +84,5 @@ int gfx_graph_top(int level, int box_h);
 // The column of the point `now_p` of n (its x as the curve places it), or -1 when there is no tick: now_p outside 1..n-1 (nowP 0 or
 // 255: the window has no past points / now is outside it).
 int gfx_graph_tick_x(int now_p, int n, int w);
-// The tick's rect inside the box: 1 px wide at tick_x, GFX_GRAPH_TICK_H high: the whole floor band (rows box_h-5 .. box_h-1).
+// The tick's rect inside the box: 1 px wide at tick_x, GFX_GRAPH_TICK_H high: the whole floor band (rows box_h-2 .. box_h-1).
 GfxRect gfx_graph_tick_rect(int tick_x, int box_h);

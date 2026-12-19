@@ -141,8 +141,8 @@ int main(void) {
     assert(gfx_graph_level(allgap, 2, 0, 20) == -1 && gfx_graph_level(allgap, 2, 19, 20) == -1);
     // the top row: the lowest value sits FLOOR px above the bottom of the box, the highest on the top row
     assert(gfx_graph_top(0, 28) == 28 - GFX_GRAPH_FLOOR && gfx_graph_top(250, 28) == 0 && gfx_graph_top(-1, 28) == 28);
-    assert(gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 12 || gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 11);
-    assert(gfx_graph_top(999, 28) == 0 && gfx_graph_top(0, 3) == 0 && gfx_graph_top(0, 0) == 0);   // a box under the floor still has a top row
+    assert(gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 13 || gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 12);
+    assert(gfx_graph_top(999, 28) == 0 && gfx_graph_top(0, 2) == 0 && gfx_graph_top(0, 0) == 0);   // a box under the floor still has a top row
     // the tick: the column of point nowP, none at the first point or outside the window
     assert(gfx_graph_tick_x(0, 24, 48) == -1 && gfx_graph_tick_x(255, 24, 48) == -1 && gfx_graph_tick_x(24, 24, 48) == -1 && gfx_graph_tick_x(5, 1, 48) == -1);
     assert(gfx_graph_tick_x(23, 24, 48) == 47 && gfx_graph_tick_x(1, 24, 48) == 2);

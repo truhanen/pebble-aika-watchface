@@ -4535,11 +4535,30 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     draw(); self.trigger('change');
   }
   // The group's own unit (Side by side): cleaned like a custom unit; blank = none (each member's own, one shared when all are equal).
-  function setGroupUnitOf(idx: number, value: any): void {
+  // `input` (live, while typing): the model and the preview follow but the field is NOT rebuilt (a rebuilt input loses the focus and
+  // closes the phone's keyboard); the byte counter and the warning next to it are updated in place. The finished text (change) redraws.
+  function setGroupUnitOf(idx: number, value: any, input?: HTMLInputElement): void {
     const s = slots[idx];
     if (!s || groupTypeOf(s) !== 'hstack') { return; }
     const t = cleanUnitText(value);
     if (t !== '') { s.unitText = t; } else { delete s.unitText; }
+    if (input) {
+      const rowEl = input.parentNode as HTMLElement;
+      const cn = rowEl.querySelector('.wl-dsample');
+      if (cn) { cn.textContent = headerTextBytes(t) + '/' + UNIT_TEXT_MAX_BYTES; }
+      const grp = rowEl.parentNode as HTMLElement;
+      let wn = grp.querySelector('.wl-gwarn') as HTMLElement | null;
+      const w = unitTextWarning(t);
+      if (w !== '' && !wn) {
+        wn = rowEl.ownerDocument.createElement('div');
+        wn.className = 'wl-gexpl wl-gwarn';
+        grp.insertBefore(wn, rowEl.nextSibling);
+      }
+      if (wn) { if (w === '') { grp.removeChild(wn); } else { wn.textContent = w; } }
+      if (faceMode) { notifyFace(); }
+      self.trigger('change');
+      return;
+    }
     draw(); self.trigger('change');
   }
 
@@ -4591,6 +4610,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if ((k === 'Enter' || k === ' ') && t && t.classList && (t.classList.contains('wl-sum') || t.classList.contains('wl-mwarn'))) {
       ev.preventDefault();
       openFor(t);
+    }
+  });
+
+  root.addEventListener('input', function(ev: Event) {
+    const t = ev.target as HTMLInputElement;
+    if (t && t.tagName === 'INPUT' && t.classList.contains('wl-gunit')) {
+      const grow = topRowOf(t);
+      const gidx = grow ? rowIndexOf(grow) : -1;
+      if (gidx !== -1) { setGroupUnitOf(gidx, t.value, t); }
     }
   });
 
@@ -4667,6 +4695,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         ev.preventDefault();
         openAt(idx, memberIndexOf(t));
       }
+    };
+    el.oninput = function(ev: Event) {
+      const t = ev.target as HTMLInputElement;
+      if (t && t.tagName === 'INPUT' && t.classList.contains('wl-gunit')) { setGroupUnitOf(idx, t.value, t); }
     };
     el.onchange = function(ev: Event) {
       const t = ev.target as HTMLSelectElement;

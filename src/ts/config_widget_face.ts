@@ -2242,6 +2242,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         'Dashed outlines are empty slots. A group (take turns, stacked, side by side, swap on alarm) is made from a widget: open it and use Group with…</div>';
       return;
     }
+    // A text field of the panel being typed in stays: rebuilding it (a resize as the phone's keyboard opens, a live redraw) would drop the
+    // focus and close the keyboard. The field's own handlers keep the model; its `change` (the blur) redraws everything.
+    const ae = root.ownerDocument.activeElement as HTMLElement | null;
+    if (ae && ae.tagName === 'INPUT' && panel.contains(ae)) { return; }
     const c = m.cols[selPos];
     const n = c.slots.length;
     const e = c.slots[selIdx];

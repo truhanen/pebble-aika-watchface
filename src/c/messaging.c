@@ -83,6 +83,12 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
                    icon_colour_tuple ? (uint8_t)icon_colour_tuple->value->int32 : 0);
   }
 
+  // The points of the graph slots (PluginSeries: records [slot][n][nowP][points], plugin_slots.h); after the PluginData that made them graphs.
+  Tuple *series_tuple = dict_find(iterator, MESSAGE_KEY_PluginSeries);
+  if (series_tuple != NULL && series_tuple->type == TUPLE_BYTE_ARRAY) {
+    Plugin_setSeriesMessage(series_tuple->value->data, series_tuple->length);
+  }
+
   // does this message contain new config information?
   Tuple *timeColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingColorTime);
   Tuple *bgColor_tuple = dict_find(iterator, MESSAGE_KEY_SettingColorBG);

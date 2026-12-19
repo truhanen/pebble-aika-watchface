@@ -41,6 +41,17 @@ PluginSlot *Plugin_find(uint8_t wid);         // slot with data for a wid, or NU
 bool      Plugin_isIconWid(uint8_t wid);       // plugin widget whose slot is an icon-only slot (kind ICON)
 GBitmap  *Plugin_icon(uint8_t wid);            // the slot's bitmap (either kind), or NULL when none (yet)
 bool      Plugin_iconMissing(uint8_t wid);     // slot expecting a bitmap (hasIcon) without one
+// Graph slots (kind PLUGIN_KIND_GRAPH, value "~"): the points arrive in a PluginSeries message (plugin_slots.h PluginSeries_next), after the
+// PluginData that makes the slot a graph. RAM: n + 2 bytes per graph slot (malloc'd, freed when the slot stops being a graph);
+// persisted as the record [0x83][n][nowP][points] under the slot's icon key and counted in PLUGIN_ICON_PERSIST_BUDGET (a series
+// that does not fit is shown but not stored: after a restart Plugin_seriesMissing() makes main.c ask for a cold refresh).
+bool           Plugin_isGraphWid(uint8_t wid);   // plugin widget whose slot is a graph slot
+// The slot's points: *n of them (0..250 = low..high of the window, 255 = a gap), *nowP the index of the point that contains now
+// (255 = outside the window). NULL when the slot is no graph or has no points yet.
+const uint8_t *Plugin_series(uint8_t wid, uint8_t *n, uint8_t *nowP);
+bool           Plugin_seriesMissing(uint8_t wid);   // a graph slot without points
+void           Plugin_setSeries(uint8_t slot, uint8_t n, uint8_t nowP, const uint8_t *pts);   // ignored unless the slot is a graph slot
+void           Plugin_setSeriesMessage(const uint8_t *data, size_t len);   // every record of a PluginSeries byte array
 // Apply a PluginIcon* message: slot, size, palette, 4bpp pixels. `mode` = PluginIconColor (absent = 0): 1 = a colour image with
 // its own palette of 1..16 bytes, drawn in those colours; 2 = an antialiased theme icon, palette exactly 5 bytes (indices 3 / 4
 // are blends of the ink toward the background, computed at draw time); 0 (or anything else) = a theme icon with exactly 3

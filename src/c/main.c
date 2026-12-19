@@ -241,7 +241,7 @@ static int poll_interval_sec(void) {
 // A placed widget whose data the watch does NOT have. Per-wid for the phone-data
 // slots, so a newly configured coin/sensor also counts as missing.
 static bool widget_source_missing(uint8_t w) {
-  if (Plugin_isWid(w)) { return Plugin_find(w) == NULL || Plugin_iconMissing(w); }
+  if (Plugin_isWid(w)) { return Plugin_find(w) == NULL || Plugin_iconMissing(w) || Plugin_seriesMissing(w); }
   return false;
 }
 

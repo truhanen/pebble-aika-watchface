@@ -19,7 +19,9 @@ static GBitmap *s_icons[PLUGIN_SLOT_COUNT];   // one blank 4bpp-palette bitmap p
 static uint8_t s_mode[PLUGIN_SLOT_COUNT];     // PLUGIN_ICON_MODE_*: theme-coloured icon, colour image (own palette), antialiased theme icon, or either of the last two with a background class (an icon stack's halo)
 static uint8_t s_pal_len[PLUGIN_SLOT_COUNT];  // palette entries of the bitmap (the last one of a mode 4 image is the background class)
 
-static uint16_t s_stored[PLUGIN_SLOT_COUNT];   // persisted icon bytes per slot (0 = none)
+static uint16_t s_stored[PLUGIN_SLOT_COUNT];   // persisted icon bytes per slot (0 = none): an icon record, or a graph slot's series record
+// A graph slot's points: malloc'd [n][nowP][p0..p(n-1)] (n + 2 bytes), NULL = none (yet). Persisted under the slot's icon key.
+static uint8_t *s_series[PLUGIN_SLOT_COUNT];
 
 #define ICON_ENC_CAP (PERSIST_DATA_MAX_LENGTH - 2)
 _Static_assert(PLUGIN_ICON_PERSIST_BUDGET < 4096 - 1500, "icon budget leaves too little of the 4 KB store");
@@ -31,6 +33,10 @@ static void forget_stored(uint8_t i) {
 static void free_icon(uint8_t i) {
   if (s_icons[i]) { gbitmap_destroy(s_icons[i]); s_icons[i] = NULL; }   // frees its palette too
   s_mode[i] = PLUGIN_ICON_MODE_THEME;
+}
+
+static void free_series(uint8_t i) {
+  if (s_series[i]) { free(s_series[i]); s_series[i] = NULL; }
 }
 
 bool Plugin_isWid(uint8_t wid) {
@@ -53,8 +59,14 @@ bool Plugin_parse(const char *data) {
   const uint32_t mask = PluginSlots_changedBlobs(Plugin_slots, next, PLUGIN_PERSIST_BLOBS, PLUGIN_SLOTS_PER_BLOB);
   if (mask == 0) { return false; }
   memcpy(Plugin_slots, next, sizeof(next));
-  for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a slot that no longer has an icon drops its bitmap
-    if (!Plugin_slots[i].hasIcon) { free_icon(i); forget_stored(i); }
+  for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) {
+    if (Plugin_slots[i].has && Plugin_slots[i].kind == PLUGIN_KIND_GRAPH) {   // a graph slot keeps its points (and their record), no bitmap
+      free_icon(i);
+      if (!s_series[i]) { forget_stored(i); }   // a stored record without points is an old icon's
+    } else {
+      if (s_series[i]) { free_series(i); forget_stored(i); }   // no longer a graph
+      if (!Plugin_slots[i].hasIcon) { free_icon(i); forget_stored(i); }   // a slot that no longer has an icon drops its bitmap
+    }
   }
   save_changed(mask);
   return true;
@@ -63,6 +75,61 @@ bool Plugin_parse(const char *data) {
 bool Plugin_isIconWid(uint8_t wid) {
   return Plugin_isWid(wid) && Plugin_slots[wid - PLUGIN_WID_BASE].has
       && Plugin_slots[wid - PLUGIN_WID_BASE].kind == PLUGIN_KIND_ICON;
+}
+
+bool Plugin_isGraphWid(uint8_t wid) {
+  return Plugin_isWid(wid) && Plugin_slots[wid - PLUGIN_WID_BASE].has && Plugin_slots[wid - PLUGIN_WID_BASE].kind == PLUGIN_KIND_GRAPH;
+}
+
+const uint8_t *Plugin_series(uint8_t wid, uint8_t *n, uint8_t *nowP) {
+  if (!Plugin_isGraphWid(wid)) { return NULL; }
+  const uint8_t *s = s_series[wid - PLUGIN_WID_BASE];
+  if (!s) { return NULL; }
+  *n = s[0];
+  *nowP = s[1];
+  return s + 2;
+}
+
+bool Plugin_seriesMissing(uint8_t wid) {
+  return Plugin_isGraphWid(wid) && s_series[wid - PLUGIN_WID_BASE] == NULL;
+}
+
+// Persist the series record under the slot's icon key (the icon budget) unless the identical one is stored.
+static void persist_series(uint8_t slot, uint8_t n, uint8_t nowP, const uint8_t *pts) {
+  const uint32_t key = PLUGIN_ICON_PERSIST_KEY_BASE + slot;
+  uint8_t rec[3 + PLUGIN_SERIES_MAX], old[3 + PLUGIN_SERIES_MAX];
+  const size_t len = PluginSeries_encode(n, nowP, pts, rec, sizeof(rec));
+  uint32_t total = 0;
+  for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) { if (i != slot) { total += s_stored[i]; } }
+  if (len == 0 || total + len > PLUGIN_ICON_PERSIST_BUDGET) {
+    forget_stored(slot);
+  } else if (!(s_stored[slot] == len && persist_get_size(key) == (int)len
+               && persist_read_data(key, old, len) == (int)len && memcmp(rec, old, len) == 0)) {
+    s_stored[slot] = persist_write_data(key, rec, len) == (int)len ? (uint16_t)len : 0;
+  }
+}
+
+void Plugin_setSeries(uint8_t slot, uint8_t n, uint8_t nowP, const uint8_t *pts) {
+  if (slot >= PLUGIN_SLOT_COUNT || !Plugin_isGraphWid(PLUGIN_WID_BASE + slot) || !pts || n == 0 || n > PLUGIN_SERIES_MAX) { return; }
+  for (uint8_t i = 0; i < n; i++) { if (!PluginSeries_pointOk(pts[i])) { return; } }
+  uint8_t *buf = s_series[slot];
+  if (!buf || buf[0] != n) {   // another size: a fresh buffer
+    buf = (uint8_t *)malloc((size_t)n + 2);
+    if (!buf) { return; }
+    free_series(slot);
+    s_series[slot] = buf;
+  }
+  buf[0] = n;
+  buf[1] = nowP;
+  memcpy(buf + 2, pts, n);
+  persist_series(slot, n, nowP, pts);
+}
+
+void Plugin_setSeriesMessage(const uint8_t *data, size_t len) {
+  size_t pos = 0;
+  uint8_t slot, n, nowP;
+  const uint8_t *pts;
+  while (PluginSeries_next(data, len, &pos, &slot, &n, &nowP, &pts)) { Plugin_setSeries(slot, n, nowP, pts); }
 }
 
 GBitmap *Plugin_icon(uint8_t wid) {
@@ -153,6 +220,20 @@ static void load_icons(void) {
     const uint32_t key = PLUGIN_ICON_PERSIST_KEY_BASE + i;
     if (!persist_exists(key)) { continue; }
     const int len = persist_get_size(key);
+    if (buf && Plugin_slots[i].has && Plugin_slots[i].kind == PLUGIN_KIND_GRAPH && len > 3 && len <= 3 + PLUGIN_SERIES_MAX
+        && persist_read_data(key, buf, len) == len) {   // a graph slot's series record
+      uint8_t n, nowP, pts[PLUGIN_SERIES_MAX];
+      if (PluginSeries_decode(buf, (size_t)len, &n, &nowP, pts)) {
+        s_series[i] = (uint8_t *)malloc((size_t)n + 2);
+        if (s_series[i]) {
+          s_series[i][0] = n; s_series[i][1] = nowP; memcpy(s_series[i] + 2, pts, n);
+          s_stored[i] = (uint16_t)len;
+          continue;
+        }
+      }
+      persist_delete(key);
+      continue;
+    }
     bool ok = buf && Plugin_slots[i].has && Plugin_slots[i].hasIcon && len > 3 && len <= PERSIST_DATA_MAX_LENGTH
         && persist_read_data(key, buf, len) == len;
     if (ok) {
@@ -234,7 +315,7 @@ void Plugin_drawIcon(GContext *g, uint8_t wid, GPoint origin, GColor stroke, GCo
 }
 
 void Plugin_deinit(void) {
-  for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) { free_icon(i); }
+  for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) { free_icon(i); free_series(i); }
 }
 
 PluginSlot *Plugin_find(uint8_t wid) {
@@ -254,7 +335,7 @@ void Plugin_init() {
     }
   }
   for (int i = 0; i < PLUGIN_SLOT_COUNT; i++) {   // a corrupt blob must not leave unterminated text
-    if (Plugin_slots[i].kind > PLUGIN_KIND_DATE) { Plugin_slots[i].kind = PLUGIN_KIND_NUMBER; }   // a timestamp / date slot stays one across a restart
+    if (Plugin_slots[i].kind > PLUGIN_KIND_GRAPH) { Plugin_slots[i].kind = PLUGIN_KIND_NUMBER; }   // a timestamp / date slot stays one across a restart
     if (Plugin_slots[i].hasIcon > 1) { Plugin_slots[i].hasIcon = 1; }
     if (Plugin_slots[i].has_raw > 1) { Plugin_slots[i].has_raw = 1; }
     Plugin_slots[i].value[PLUGIN_VALUE_LEN - 1] = '\0';

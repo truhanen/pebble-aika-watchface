@@ -161,6 +161,7 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
       memcpy(slot->value, value, PLUGIN_VALUE_LEN);
       memcpy(slot->unit, unit, PLUGIN_UNIT_LEN);
       slot->kind = (strcmp(value, PLUGIN_ICON_MARK) == 0) ? PLUGIN_KIND_ICON
+                 : (strcmp(value, PLUGIN_GRAPH_MARK) == 0) ? PLUGIN_KIND_GRAPH
                  : (PluginTime_parse(value, NULL, NULL) ? PLUGIN_KIND_TIME
                  : (PluginDate_parse(value, NULL, NULL, NULL, NULL, NULL, NULL) ? PLUGIN_KIND_DATE : PLUGIN_KIND_NUMBER));
       slot->hasIcon = (slot->kind == PLUGIN_KIND_ICON || iconBuf[0] == '1') ? 1 : 0;
@@ -172,6 +173,42 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
     }
   }
   return applied;
+}
+
+bool PluginSeries_pointOk(uint8_t p) { return p <= PLUGIN_SERIES_TOP || p == PLUGIN_SERIES_GAP; }
+
+bool PluginSeries_next(const uint8_t *data, size_t len, size_t *pos, uint8_t *slot, uint8_t *n, uint8_t *nowP, const uint8_t **pts) {
+  if (!data || !pos || *pos >= len) { return false; }
+  size_t p = *pos;
+  if (len - p < 3) { *pos = len; return false; }
+  const uint8_t cnt = data[p + 1];
+  if (cnt == 0 || cnt > PLUGIN_SERIES_MAX || len - p - 3 < cnt) { *pos = len; return false; }
+  *slot = data[p];
+  *n = cnt;
+  *nowP = data[p + 2];
+  *pts = data + p + 3;
+  *pos = p + 3 + cnt;
+  return true;
+}
+
+size_t PluginSeries_encode(uint8_t n, uint8_t nowP, const uint8_t *pts, uint8_t *out, size_t cap) {
+  if (n == 0 || n > PLUGIN_SERIES_MAX || !pts || !out || cap < (size_t)3 + n) { return 0; }
+  out[0] = PLUGIN_SERIES_MARK;
+  out[1] = n;
+  out[2] = nowP;
+  memcpy(out + 3, pts, n);
+  return (size_t)3 + n;
+}
+
+bool PluginSeries_decode(const uint8_t *rec, size_t len, uint8_t *n, uint8_t *nowP, uint8_t *pts) {
+  if (!rec || len < 4 || rec[0] != PLUGIN_SERIES_MARK) { return false; }
+  const uint8_t cnt = rec[1];
+  if (cnt == 0 || cnt > PLUGIN_SERIES_MAX || len != (size_t)3 + cnt) { return false; }
+  for (uint8_t i = 0; i < cnt; i++) { if (!PluginSeries_pointOk(rec[3 + i])) { return false; } }
+  *n = cnt;
+  *nowP = rec[2];
+  memcpy(pts, rec + 3, cnt);
+  return true;
 }
 
 PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index) {

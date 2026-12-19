@@ -84,7 +84,8 @@
       "SettingMinuteWidthPct",
       "SettingMinuteLengthPct",
       "PluginIconColor",
-      "TestPoll"
+      "TestPoll",
+      "PluginSeries"
     ],
     "resources": {
       "media": [

@@ -36,7 +36,8 @@ int HeaderList_parse(const uint8_t *bytes, int len, HeaderRec *out, int max) {
     off += 4 + tl;
     if (r[0] >= HEADER_LIST_COUNT || r[2] > HEADER_MAX_FONT || !HeaderList_validText(r + 4, tl)) { continue; }
     out[n].list = r[0];
-    out[n].slot = r[1];
+    out[n].slot = (uint8_t)(r[1] & 0x0F);
+    out[n].member = (uint8_t)(r[1] >> 4);
     out[n].font = r[2];
     memcpy(out[n].text, r + 4, (size_t)tl);
     out[n].text[tl] = '\0';
@@ -45,9 +46,9 @@ int HeaderList_parse(const uint8_t *bytes, int len, HeaderRec *out, int max) {
   return n;
 }
 
-const HeaderRec *HeaderList_find(const HeaderRec *recs, int count, uint8_t list, uint8_t slot) {
+const HeaderRec *HeaderList_find(const HeaderRec *recs, int count, uint8_t list, uint8_t slot, uint8_t member) {
   for (int i = 0; i < count; i++) {
-    if (recs[i].list == list && recs[i].slot == slot) { return &recs[i]; }
+    if (recs[i].list == list && recs[i].slot == slot && recs[i].member == member) { return &recs[i]; }
   }
   return NULL;
 }
@@ -59,8 +60,8 @@ int HeaderList_sanitize(HeaderRec *recs, int count, const WidgetSlot *const list
     const HeaderRec *r = &recs[i];
     if (r->list >= HEADER_LIST_COUNT || !lists[r->list] || r->slot >= counts[r->list]) { continue; }
     const WidgetSlot *s = &lists[r->list][r->slot];
-    if (s->count != 1 || s->members[0] == 0) { continue; }             // a rotating group or Empty gets no header
-    if (HeaderList_find(recs, n, r->list, r->slot)) { continue; }      // one header per widget
+    if (r->member >= s->count || s->members[r->member] == 0) { continue; }   // past the group, or an Empty member
+    if (HeaderList_find(recs, n, r->list, r->slot, r->member)) { continue; } // one header per widget
     recs[n] = *r;
     n++;
   }

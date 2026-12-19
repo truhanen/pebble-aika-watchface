@@ -6,7 +6,7 @@
 // | hide (bit 5).
 const test = require('node:test');
 const assert = require('node:assert');
-const { widgetListToPayload, widgetListIds } = require('../src/pkjs/widget_list_payload');
+const { widgetListToPayload, widgetListIds, widgetAlarmsToPayload, widgetHeadersToPayload } = require('../src/pkjs/widget_list_payload');
 
 const w = (id, hide, font) => ({ id: id, hide: !!hide, font: font === undefined ? 31 : font });
 const rot = (interval, members) => ({ rotating: true, interval: interval, members: members });
@@ -309,4 +309,66 @@ test('the built-in weather ids 7, 8, 13, 37 and the rain ids 40..44 are retired:
   assert.deepStrictEqual(widgetListToPayload([7, 8, 13, 10]), [10, 31]);
   assert.deepStrictEqual(widgetListToPayload([39, 40, 45, 10]), [10, 31]);   // flat numbers 33..57 are the ancient hidden-id encoding: 45 = hidden 13 there
   assert.deepStrictEqual(widgetListToPayload([w(45)]), [45, 31], 'an object entry 45 is the DATE wkday d widget');
+});
+
+// --- group types: the group byte = interval | type << 3 | delimiter << 5 ---
+const grp = (group, interval, delim, members) => ({ group, interval, delim, members });
+const AL = (value) => ({ op: 'lt', value, vibe: true });
+
+test('group types encode in bits 3-4 of the group byte, the delimiter in bits 5-7', () => {
+  const m = [w(26), w(27)];
+  const byteOf = (g) => widgetListToPayload([g])[2];
+  assert.strictEqual(byteOf(grp('rotate', 2, 0, m)), 2);
+  assert.strictEqual(byteOf(grp('vstack', 0, 0, m)), 1 << 3);
+  assert.strictEqual(byteOf(grp('hstack', 1, 5, m)), 1 | (2 << 3) | (5 << 5));
+  assert.strictEqual(byteOf(grp('first', 5, 7, m)), 5 | (3 << 3) | (7 << 5));
+  assert.strictEqual(byteOf(grp('first', 9, 9, m)), 3 | (3 << 3), 'bad interval -> 3, bad delimiter -> 0');
+  assert.strictEqual(byteOf(grp('bogus', 1, 0, m)), 1, 'an unknown type is rotate');
+});
+
+test('the old { rotating: true } model is a rotate group with the same bytes as before', () => {
+  const m = [w(26, false, 3), w(27)];
+  assert.deepStrictEqual(widgetListToPayload([rot(4, m)]), [255, 2, 4, 26, 3, 27, 31]);
+  assert.deepStrictEqual(widgetListToPayload([grp('rotate', 4, 0, m)]), widgetListToPayload([rot(4, m)]));
+  assert.strictEqual(widgetListToPayload([{ rotating: true, group: 'hstack', interval: 3, members: m }])[2], 3 | (2 << 3));
+});
+
+test('a one-member stack degrades to a plain slot; group types do not change member parsing', () => {
+  assert.deepStrictEqual(widgetListToPayload([grp('vstack', 3, 0, [w(26), w(0)])]), [26, 31]);
+  assert.deepStrictEqual(widgetListIds([grp('hstack', 3, 2, [w(26), w(27)])]), [26, 27]);
+});
+
+test('64-byte cap with typed groups: whole groups only', () => {
+  const six = ['rotate', 'vstack', 'hstack', 'first', 'rotate'].map((t, i) => grp(t, 3, i, [w(26), w(27), w(28), w(29), w(30), w(31)]));
+  const p = widgetListToPayload(six);
+  assert.strictEqual(p.length, 60);
+  assert.strictEqual(p[15 * 3 + 2] >> 3 & 3, 3);
+});
+
+// --- per-member alarms and headers: byte 1 = slot | member << 4 ---
+test('alarm records of group members carry the member in the high nibble of byte 1', () => {
+  const g = grp('first', 3, 0, [w(2, 31, 0), w(10), w(12)]);
+  g.members[0].alarm = AL(20); g.members[2].alarm = AL(40);
+  const lists = [[], [w(10), g, { id: 2, ident: 'icon', font: 31, alarm: AL(5) }], []];
+  const b = widgetAlarmsToPayload(lists);
+  assert.strictEqual(b.length, 30);
+  assert.deepStrictEqual([b[0], b[1]], [1, 1], 'group slot 1, member 0');
+  assert.deepStrictEqual([b[10], b[11]], [1, 1 | (2 << 4)], 'member 2');
+  assert.deepStrictEqual([b[20], b[21]], [1, 2], 'plain row after the group: slot 2, member 0');
+});
+
+test('a plain row keeps its old alarm bytes (high nibble 0); a record past slot 15 is not sent', () => {
+  const a = { id: 2, ident: 'icon', font: 31, alarm: AL(5) };
+  assert.deepStrictEqual(widgetAlarmsToPayload([[w(10), a], [], []]).slice(0, 2), [0, 1]);
+  const many = []; for (let i = 0; i < 17; i++) { many.push(i === 16 ? a : w(10)); }
+  assert.deepStrictEqual(widgetAlarmsToPayload([many, [], []]), []);
+});
+
+test('header records of group members carry the member in the high nibble of byte 1', () => {
+  const h = (text) => ({ text, font: 5 });
+  const g = grp('vstack', 3, 0, [w(10), w(12), w(2)]);
+  g.members[0].header = h('A'); g.members[1].header = h('B'); g.members[2].header = h('C');
+  const b = widgetHeadersToPayload([[], [w(10), g], []]);
+  assert.deepStrictEqual(b, [1, 1, 5, 1, 65, 1, 1 | (1 << 4), 5, 1, 66, 1, 1 | (2 << 4), 5, 1, 67]);
+  assert.deepStrictEqual(widgetHeadersToPayload([[], [{ ...w(10), header: h('X') }], []]), [1, 0, 5, 1, 88], 'plain row: old bytes');
 });

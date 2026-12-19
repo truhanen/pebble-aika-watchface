@@ -26,6 +26,7 @@ export const HEADER_READING_LAST_KEY = 'header_reading_last';   // JSON { readin
 // readingKey of the selection + property (where the last text is kept). The text `t` may be '' (no value known yet).
 export interface HeaderSpec {
   l: number; s: number; f: number; t: string;
+  m?: number;   // the group member the header is of (WidgetHeaders byte 1 high nibble); absent = 0
   d?: { slot: number; pre: string[]; post: string[]; w: string };
   r?: { slot: number; prop: string; shape?: string; k: string };
 }
@@ -54,6 +55,7 @@ export function parseHeaderSpecs(raw: string | null): HeaderSpec[] {
     const l = o.l | 0, s = o.s | 0, f = o.f | 0;
     if (l < 0 || l > 2 || s < 0 || f < 0 || f > 16) { return; }
     const spec: HeaderSpec = { l: l, s: s, f: f, t: o.t };
+    if (typeof o.m === 'number' && o.m >= 1 && o.m <= 5) { spec.m = o.m | 0; }
     if (o.d && typeof o.d === 'object' && typeof o.d.slot === 'number' && typeof o.d.w === 'string') {
       spec.d = { slot: o.d.slot | 0, pre: strs(o.d.pre), post: strs(o.d.post), w: o.d.w };
     }
@@ -68,10 +70,11 @@ export function parseHeaderSpecs(raw: string | null): HeaderSpec[] {
 
 // The specs of the saved headers (widgetHeaderRecords of the allocated lists).
 // `selections` = the stored selection by slot (allocation.selections), for the key of a reading header.
-export function specsFromRecords(recs: { list: number; slot: number; font: number; text: string; plugin?: number;
+export function specsFromRecords(recs: { list: number; slot: number; member?: number; font: number; text: string; plugin?: number;
     dyn?: { pre: string[]; post: string[]; which: string }; reading?: string; shape?: string }[], selections?: any[]): HeaderSpec[] {
   return recs.map((r) => {
     const spec: HeaderSpec = { l: r.list, s: r.slot, f: r.font, t: r.text };
+    if (r.member) { spec.m = r.member; }
     if (r.dyn && r.plugin !== undefined) { spec.d = { slot: r.plugin, pre: r.dyn.pre, post: r.dyn.post, w: r.dyn.which }; }
     if (r.reading !== undefined && r.plugin !== undefined) {
       const sel = selections ? selections[r.plugin] : null;
@@ -83,7 +86,7 @@ export function specsFromRecords(recs: { list: number; slot: number; font: numbe
 }
 
 export function specsToPayload(specs: HeaderSpec[]): number[] {
-  return headerRecordsToPayload(specs.map((p) => ({ list: p.l, slot: p.s, font: p.f, text: p.t })));
+  return headerRecordsToPayload(specs.map((p) => ({ list: p.l, slot: p.s, member: p.m, font: p.f, text: p.t })));
 }
 
 // The plugin slots whose instance name some header follows.

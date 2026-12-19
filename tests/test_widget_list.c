@@ -125,9 +125,45 @@ int main(void) {
   { uint8_t b[] = {12, D, 0xFF, 0, 3, 9, D}; int n = SAN(b, 64, 16);
     assert(n == 4 && b[0] == 12 && b[2] == 9); }
 
-  // --- sanitize: bad interval code clamped to 3 ---
-  { uint8_t b[] = {0xFF, 2, 9, 26, D, 27, D}; int n = SAN(b, 64, 16);
+  // --- sanitize: bad interval code (6, 7) clamped to 3 ---
+  { uint8_t b[] = {0xFF, 2, 6, 26, D, 27, D}; int n = SAN(b, 64, 16);
     assert(n == 7 && b[2] == 3); }
+  { uint8_t b[] = {0xFF, 2, 7, 26, D, 27, D}; int n = SAN(b, 64, 16);
+    assert(n == 7 && b[2] == 3); }
+
+  // --- group type and delimiter in the third byte (bits 3-4 type, 5-7 delimiter) ---
+  { assert(WidgetList_groupByte(2, WL_GROUP_HSTACK, 5) == (2 | (2 << 3) | (5 << 5)));
+    assert(WidgetList_groupByte(9, 3, 9) == (3 | (3 << 3) | (1 << 5)));   // interval clamped to 3, delim & 7
+    for (int t = 0; t < 4; t++) for (int d = 0; d < 8; d++) for (int iv = 0; iv < 6; iv++) {
+      uint8_t b[] = {0xFF, 2, 0, 26, D, 27, D}; b[2] = WidgetList_groupByte(iv, t, d);
+      uint8_t orig = b[2];
+      int n = SAN(b, 64, 16);
+      assert(n == 7 && b[2] == orig);           // a round trip keeps the byte
+      WidgetSlot s[2];
+      assert(WidgetList_parse(b, n, s, 2) == 1);
+      assert(s[0].type == t && s[0].delim == d && s[0].interval_code == iv && s[0].count == 2);
+    } }
+  // an old list (third byte 0..5) is a rotating group, delimiter 0
+  { uint8_t b[] = {0xFF, 2, 4, 26, D, 27, D}; WidgetSlot s[1];
+    assert(WidgetList_parse(b, 7, s, 1) == 1 && s[0].type == WL_GROUP_ROTATE && s[0].delim == 0 && s[0].interval_code == 4); }
+  // a plain slot is rotate / delimiter 0
+  { uint8_t b[] = {26, D}; WidgetSlot s[1];
+    assert(WidgetList_parse(b, 2, s, 1) == 1 && s[0].type == WL_GROUP_ROTATE && s[0].delim == 0); }
+  // a group degraded to a plain slot loses its type; stacks never ask for sub-minute ticks, rotate / first do
+  { uint8_t b[] = {0xFF, 2, 0, 26, D, 27, D, 0xFF, 2, 0, 28, D, 29, D}; b[2] = WidgetList_groupByte(0, WL_GROUP_VSTACK, 0);
+    b[9] = WidgetList_groupByte(1, WL_GROUP_ROTATE, 0);
+    assert(WidgetList_minSubMinuteIntervalSec(b, 14) == 10);   // the vstack does not count
+    b[9] = WidgetList_groupByte(1, WL_GROUP_FIRST, 0);
+    assert(WidgetList_minSubMinuteIntervalSec(b, 14) == 10); }
+  { uint8_t b[] = {0xFF, 2, 0, 26, D, 27, D}; b[2] = WidgetList_groupByte(0, WL_GROUP_HSTACK, 3);
+    assert(WidgetList_minSubMinuteIntervalSec(b, 7) == 0); }
+  { uint8_t b[] = {0xFF, 2, 0, 26, D, 99, D}; b[2] = WidgetList_groupByte(0, WL_GROUP_HSTACK, 3);   // one member left
+    WidgetSlot s[1]; int n = SAN(b, 64, 16);
+    assert(n == 2 && b[0] == 26); assert(WidgetList_parse(b, n, s, 1) == 1 && s[0].count == 1 && s[0].type == WL_GROUP_ROTATE && s[0].delim == 0); }
+  // 64-byte cap: 6 members = 15 bytes; four whole groups (60), the fifth does not fit
+  { uint8_t b[75]; int w = 0;
+    for (int g = 0; g < 5; g++) { b[w++] = 0xFF; b[w++] = 6; b[w++] = WidgetList_groupByte(3, g % 4, g); for (int m = 0; m < 6; m++) { b[w++] = 26 + m; b[w++] = D; } }
+    int n = WidgetList_sanitize(b, 75, 64, 16); assert(n == 60); }
 
   // --- sanitize: truncated input ---
   { uint8_t b[] = {12, D, 0xFF, 3, 1, 26, D}; int n = SAN(b, 64, 16);   // group declares 3, has 1 pair

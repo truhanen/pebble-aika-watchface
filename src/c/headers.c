@@ -52,6 +52,6 @@ void Headers_sanitize(const WidgetSlot *const lists[HEADER_LIST_COUNT], const in
   s_count = HeaderList_sanitize(s_rec, n, lists, counts);
 }
 
-const HeaderRec *Headers_get(uint8_t list, uint8_t slot) {
-  return HeaderList_find(s_rec, s_count, list, slot);
+const HeaderRec *Headers_get(uint8_t list, uint8_t slot, uint8_t member) {
+  return HeaderList_find(s_rec, s_count, list, slot, member);
 }

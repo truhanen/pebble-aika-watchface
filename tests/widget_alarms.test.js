@@ -294,7 +294,7 @@ test('widgetAlarmsToPayload: the slot index is the position in the SANITIZED pay
     { id: 99, ident: 'icon', font: 31, alarm: a('le', 1) },           // invalid id: dropped, takes no slot
     w(0),                                                             // slot 1 (Empty counts)
     w(2, 31, a('le', 10)),                                            // slot 2 <- record
-    { rotating: true, interval: 3, members: [w(2, 31, a('le', 5)), w(10)] },   // slot 3: a group, no record
+    { rotating: true, interval: 3, members: [w(2, 31, a('le', 5)), w(10)] },   // slot 3: a group, member 0 has a record
     { rotating: true, interval: 3, members: [] },                     // empty group: no slot
     w(10, 31, a('ge', 8000)),                                         // slot 4 <- record
     w(3, 31, a('le', 1)),                                             // slot 5: alt time is not alarmable
@@ -304,8 +304,9 @@ test('widgetAlarmsToPayload: the slot index is the position in the SANITIZED pay
   const slots = parseSlots(payload);
   assert.deepStrictEqual(slots.map((s) => s.ids), [[30], [0], [2], [2, 10], [10], [3]]);
   const recs = records(widgetAlarmsToPayload(lists));
-  assert.deepStrictEqual(recs.map((r) => [r.list, r.slot, r.milli]), [[1, 2, 10000], [1, 4, 8000000]]);
-  recs.forEach((r) => assert.ok(slots[r.slot].ids.length === 1 && [2, 10].indexOf(slots[r.slot].ids[0]) !== -1, 'each record points at its own widget'));
+  // a group member now carries its own record: byte 1 = slot | member << 4 (records() reads it as slot)
+  assert.deepStrictEqual(recs.map((r) => [r.list, r.slot, r.milli]), [[1, 2, 10000], [1, 3, 5000], [1, 4, 8000000]]);
+  recs.forEach((r) => assert.ok([2, 10].indexOf(slots[r.slot].ids[0]) !== -1, 'each record points at its own widget'));
 });
 
 test('widgetAlarmsToPayload: rows past the 64-byte list cap have no record (the watch never sees them)', () => {
@@ -313,8 +314,8 @@ test('widgetAlarmsToPayload: rows past the 64-byte list cap have no record (the 
   for (let i = 0; i < 40; i++) { list.push(w(2, 31, { op: 'le', value: i, vibe: true })); }
   const recs = records(widgetAlarmsToPayload([list, [], []]));
   assert.strictEqual(widgetListToPayload(list).length, 64);
-  assert.strictEqual(recs.length, 32);
-  assert.deepStrictEqual(recs.map((r) => r.slot), Array.from({ length: 32 }, (_, i) => i));
+  assert.strictEqual(recs.length, 16, 'the watch holds 16 slots a list; byte 1 has 4 bits for the slot');
+  assert.deepStrictEqual(recs.map((r) => r.slot), Array.from({ length: 16 }, (_, i) => i));
 });
 
 test('widgetAlarmsToPayload: at most 48 records (3 lists x 16 slots)', () => {

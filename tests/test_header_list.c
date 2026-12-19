@@ -80,7 +80,7 @@ int main(void) {
   // sanitize: past the list, rotating group, Empty, duplicates drop; kept records stay in order
   WidgetSlot left[3] = { plain(10), plain(2), plain(0) };
   WidgetSlot right[2] = { plain(12), plain(2) };
-  right[1].count = 2; right[1].members[1] = 10;                              // a rotating group
+  right[1].count = 2; right[1].members[1] = 10;                              // a group
   WidgetSlot centre[1] = { plain(30) };
   const WidgetSlot *lists[3] = { centre, left, right };
   int counts[3] = { 1, 3, 2 };
@@ -89,21 +89,39 @@ int main(void) {
   n = put(b, n, 1, 2, 0, "Empty");        // Empty row
   n = put(b, n, 1, 3, 0, "Past");         // past the list
   n = put(b, n, 2, 0, 2, "Heart rate");
-  n = put(b, n, 2, 1, 0, "Group");        // rotating group
+  n = put(b, n, 2, 1, 0, "Group");        // a group's member 0: kept now
   n = put(b, n, 0, 0, 1, "Date");
   n = put(b, n, 1, 0, 4, "Again");        // a second one for (1, 0)
   int c = HeaderList_parse(b, n, out, HEADER_MAX_RECORDS);
   assert(c == 8);
   c = HeaderList_sanitize(out, c, lists, counts);
-  assert(c == 4);
+  assert(c == 5);
   assert(strcmp(out[0].text, "Steps") == 0 && strcmp(out[1].text, "Battery") == 0);
-  assert(strcmp(out[2].text, "Heart rate") == 0 && strcmp(out[3].text, "Date") == 0);
-  assert(HeaderList_find(out, c, 1, 0) && HeaderList_find(out, c, 1, 0)->font == 0);
-  assert(!HeaderList_find(out, c, 1, 2));
+  assert(strcmp(out[2].text, "Heart rate") == 0 && strcmp(out[3].text, "Group") == 0 && strcmp(out[4].text, "Date") == 0);
+  assert(HeaderList_find(out, c, 1, 0, 0) && HeaderList_find(out, c, 1, 0, 0)->font == 0);
+  assert(!HeaderList_find(out, c, 1, 2, 0));
   // a missing list (NULL) drops its records
   const WidgetSlot *none[3] = { NULL, left, right };
   c = HeaderList_parse(b, n, out, HEADER_MAX_RECORDS);
-  assert(HeaderList_sanitize(out, c, none, counts) == 3);
+  assert(HeaderList_sanitize(out, c, none, counts) == 4);
+
+  // member nibble: byte 1 = slot | member << 4; old records are member 0; bounds against the group
+  {
+    uint8_t m[] = { 2, 0x21, 3, 2, 'A', 'b', 2, 0x01, 3, 1, 'C', 1, 4, 0, 1, 'x' };   // (2,1,member 2) (2,1,member 0) (1,4)
+    HeaderRec r[4];
+    int k = HeaderList_parse(m, sizeof m, r, 4);
+    assert(k == 3 && r[0].slot == 1 && r[0].member == 2 && r[1].slot == 1 && r[1].member == 0 && r[2].slot == 4 && r[2].member == 0);
+    // right = [plain 12, group(12, 10, 2)]: member 2 exists, member 3 does not; (1,4) is past the list
+    WidgetSlot rg[2] = { plain(12), plain(12) };
+    rg[1].count = 3; rg[1].members[1] = 10; rg[1].members[2] = 2;
+    WidgetSlot lf[5] = { plain(10), plain(10), plain(10), plain(10), plain(10) };
+    const WidgetSlot *ls[3] = { centre, lf, rg };
+    int cn[3] = { 1, 5, 2 };
+    r[0].list = 2; r[1].list = 2; r[2].list = 2;
+    r[2].slot = 1; r[2].member = 3;
+    assert(HeaderList_sanitize(r, 3, ls, cn) == 2);
+    assert(HeaderList_find(r, 2, 2, 1, 2) == &r[0] && HeaderList_find(r, 2, 2, 1, 0) == &r[1] && !HeaderList_find(r, 2, 2, 1, 3));
+  }
 
   printf("test_header_list: all passed\n");
   // persist chunking: chunks of 256, the last one the rest, none past the data

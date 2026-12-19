@@ -10,7 +10,7 @@
    (stdint/stdbool only).
 
    A "list" is a byte array; each slot is either ONE plain widget, 2 bytes
-   `id, flags`, or a rotating group: WIDGET_ROTATING_MARKER, count, interval_code,
+   `id, flags`, or a group: WIDGET_ROTATING_MARKER, count, group byte (interval | type<<3 | delim<<5),
    then count x (id, flags). flags: bits 0-4 font index (31 = the position's default),
    bit 5 no identifier (NONE), bit 6 the unit as identifier (UNIT; neither bit = ICON,
    both bits = invalid, read as NONE), bit 7 ICONONLY (valid on the widgets with an icon beside a
@@ -36,6 +36,19 @@
 #define WIDGET_ROTATING_MARKER 0xFF
 #define MAX_GROUP_MEMBERS      6
 #define MAX_WIDGET_SLOTS       16
+
+/* The group header's third byte: bits 0-2 interval code (0..5; 6/7 read as 3), bits 3-4 group type, bits 5-7
+   delimiter preset (hstack). Old lists (byte 0..5) are type rotate, delimiter 0. */
+#define WL_GH_INTERVAL_MASK 0x07
+#define WL_GH_TYPE_SHIFT    3
+#define WL_GH_DELIM_SHIFT   5
+#define WL_GROUP_ROTATE 0      // one member at a time, rotating on the interval
+#define WL_GROUP_VSTACK 1      // members on separate lines
+#define WL_GROUP_HSTACK 2      // member values in a row with the delimiter between them
+#define WL_GROUP_FIRST  3      // member 0, or the members with an active alarm (rotating among several)
+#define WL_DELIM_COUNT  8      // delimiter presets: "/", " ", "\xE2\x80\x93", "|", "\xC2\xB7", ":", ",", "\xE2\x80\xA6"
+// The group header byte for (interval 0..5, type, delimiter index).
+uint8_t WidgetList_groupByte(uint8_t interval, uint8_t type, uint8_t delim);
 
 #define WL_FLAG_FONT_MASK   0x1F
 #define WL_FLAG_NONE        0x20   // identifier hidden
@@ -81,6 +94,8 @@ typedef struct {
   uint8_t flags[MAX_GROUP_MEMBERS];     // canonical flags of each member
   uint8_t count;          // 1 = plain slot; 2..MAX_GROUP_MEMBERS = rotating
   uint8_t interval_code;  // 0..5, meaningful only when count > 1
+  uint8_t type;           // WL_GROUP_*; ROTATE for a plain slot
+  uint8_t delim;          // delimiter preset 0..7 (hstack); 0 for a plain slot
 } WidgetSlot;
 
 // Drawable id: a normal type 0..WL_MAX_WIDGET_TYPE (not a retired one) or a plugin wid. EMPTY(0) draws nothing but is a real slot (it reserves the ink

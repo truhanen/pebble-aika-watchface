@@ -239,12 +239,13 @@ test('payload: a plugin row keeps its header through the slot allocation; Which 
   assert.deepStrictEqual(widgetHeadersToPayload(alloc.lists), SLOT_HDR(1, 0, 1, 'Helsinki'));
 });
 
-test('payload: nothing without headers; a header without text (Which of a single-instance row) is dropped; a group member gets none', () => {
+test('payload: nothing without headers; a header without text (Which of a single-instance row) is dropped; a group member gets its own record', () => {
   assert.deepStrictEqual(widgetHeadersToPayload([[w(2)], [], []]), []);
   const lone = Object.assign({}, TEMP, { label: 'WEATHER Temperature' });
   const alloc = allocatePluginSlots([[], [plug(lone, { parts: ['which'], font: 0 })], []], []);
   assert.deepStrictEqual(widgetHeadersToPayload(alloc.lists), []);
-  assert.deepStrictEqual(widgetHeadersToPayload([[{ rotating: true, interval: 3, members: [w(2, { parts: ['cat'], font: 0 }), w(10)] }], [], []]), []);
+  // a group member keeps its header: byte 1 = slot | member << 4 (member 0 here, the second member has none)
+  assert.deepStrictEqual(widgetHeadersToPayload([[{ rotating: true, interval: 3, members: [w(2, { parts: ['cat'], font: 0 }), w(10)] }], [], []]), SLOT_HDR(0, 0, 0, 'Battery'));
 });
 
 test('applyWidgetLists: WidgetHeaders is in the dict only when a row has a header; utf-8 bytes', () => {

@@ -7,9 +7,10 @@
 #include "widget_list.h"
 
 /* The WidgetAlarms byte format (docs/widget_contract.md), pebble-free, host-tested by
-   tests/test_alarm_list.c. One 10-byte record per alarmed plain row:
+   tests/test_alarm_list.c. One 10-byte record per alarmed widget (a plain row or a group member):
      byte 0    list: 0 centre, 1 left, 2 right
-     byte 1    slot index in that list (as parsed by WidgetList_parse)
+     byte 1    slot | member << 4: slot index in that list (as parsed by WidgetList_parse, 0..15), member 0..5 of a
+               group (0 for a plain row; old records have a zero high nibble)
      byte 2    (op << 5) | signals   (AlarmOp 0..4, ALARM_SIG_* bits 0..4)
      byte 3..6 threshold, int32 milli-units, little-endian
      byte 7    Signal 1 clear-after minutes 0..240 (0 = never; alarm_clear.h)
@@ -32,13 +33,14 @@
 
 typedef struct {
   uint8_t list;
-  uint8_t slot;
+  uint8_t slot;              // 0..15
   uint8_t op;                // AlarmOp
   uint8_t signals;           // Signal 1 + placement: ALARM_SIG_* bits incl. ALARM_SIG_SHOW (set bits may be 0 when signals2 is set)
   int32_t threshold_milli;
   uint8_t clear_min;         // Signal 1: 0 never, else 1..240; always 0 when signals has no ALARM_SET_MASK bit
   uint8_t signals2;          // Signal 2: ALARM_SET_MASK bits (incl. ALARM_SIG_SHOW), 0 = none
   uint8_t clear2_min;        // Signal 2: as clear_min; 0 when signals2 is 0
+  uint8_t member;            // 0 for a plain row, else the group member 0..5 (last: positional initialisers stay valid)
 } AlarmRec;
 
 // Parse `len` bytes into out[max] (max <= ALARM_MAX_RECORDS is honoured as given). A record with a
@@ -55,12 +57,12 @@ int AlarmList_encode(const AlarmRec *recs, int count, uint8_t *out);
 // length written. A truncated trailing record is dropped. rec_bytes 10 copies.
 int AlarmList_widen(const uint8_t *in, int len, int rec_bytes, uint8_t *out, int max_out);
 
-// The record of (list, slot), or NULL. (A list never holds two records for one slot after sanitize.)
-const AlarmRec *AlarmList_find(const AlarmRec *recs, int count, uint8_t list, uint8_t slot);
+// The record of (list, slot, member), or NULL. (Never two records for one member after sanitize.)
+const AlarmRec *AlarmList_find(const AlarmRec *recs, int count, uint8_t list, uint8_t slot, uint8_t member);
 
 // Drop, IN PLACE, the records that cannot apply: pointing past the list (slot >= counts[list]),
-// at a rotating group (slot->count > 1), at an id for which is_alarmable(id) is false, or a
-// second record for a slot already taken. Order is kept. lists[l] / counts[l] are the parsed
+// at a member past the group (member >= slot->count), at an id for which is_alarmable(id) is false, or a
+// second record for a member already taken. Order is kept. lists[l] / counts[l] are the parsed
 // WidgetSlot arrays (WidgetList_parse) of centre / left / right. Returns the new count.
 int AlarmList_sanitize(AlarmRec *recs, int count, const WidgetSlot *const lists[ALARM_LIST_COUNT],
                        const int counts[ALARM_LIST_COUNT], bool (*is_alarmable)(uint8_t id));

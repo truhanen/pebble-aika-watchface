@@ -4,7 +4,9 @@
 // Converts the `widgetList` Clay value into the v2 byte payload sent under
 // SettingWidgetList / SettingRightWidgetList / SettingCenterWidgetList. See docs/widget_contract.md (the binding contract):
 //   plain widget   : id, flags
-//   rotating group : 0xFF, count (2..6), interval_code (0..5), (id, flags) x count
+//   group          : 0xFF, count (2..6), group byte, (id, flags) x count; the group byte is
+//                    interval_code (bits 0-2, 0..5) | type << 3 (0 rotate, 1 vstack, 2 hstack, 3 first)
+//                    | delimiter preset << 5 (0..7, hstack); an old interval-only byte is a rotate group
 //   flags          : bits 0-4 font index (0..16, 31 = position default),
 //                    bit 5 no identifier ('none'), bit 6 the unit ('unit'; neither bit =
 //                    the icon), bit 7 the icon alone ('iconly', widgets with an
@@ -12,7 +14,8 @@
 //                    and sent as id 2 + bit 7).
 // The Clay value is an array of slot objects:
 //   { id, ident: 'icon'|'unit'|'none', font }           plain slot
-//   { rotating: true, interval, members: [{id, ident, font}, ...] }
+//   { group: 'rotate'|'vstack'|'hstack'|'first', interval?, delim?, members: [{id, ident, font}, ...] }
+//   { rotating: true, interval, members: [...] }          the older form of a rotate group
 // Values stored by older versions carry `hide: boolean` instead of `ident`
 // (hide -> 'none', else 'icon').
 // For values stored by older versions a flat marker-encoded int array is still
@@ -56,7 +59,9 @@ const LEGACY_MAX_TYPE = 25;
 
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
 interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; }
-interface Slot { members: Entry[]; interval: number; group: boolean; }
+export const GROUP_TYPES = ['rotate', 'vstack', 'hstack', 'first'];
+export const DELIM_COUNT = 8;       // delimiter presets "/", " ", "–", "|", "·", ":", ",", "…" (src/c/widget_list.h)
+interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; }
 
 function isPluginId(id: number): boolean {
   return id >= PLUGIN_WID_BASE && id < PLUGIN_WID_BASE + MAX_PLUGINS;
@@ -74,6 +79,16 @@ function isValidId(id: number): boolean {
 function fontOf(raw: any): number {
   const f = parseInt(raw, 10);
   return (!isNaN(f) && ((f >= 0 && f <= MAX_FONT) || f === FONT_DEFAULT)) ? f : FONT_DEFAULT;
+}
+
+function typeOf(el: any): number {
+  const t = el && typeof el.group === 'string' ? GROUP_TYPES.indexOf(el.group) : 0;   // rotating:true / unknown = rotate
+  return t === -1 ? 0 : t;
+}
+
+function delimOf(raw: any): number {
+  const n = parseInt(raw, 10);
+  return (!isNaN(n) && n >= 0 && n < DELIM_COUNT) ? n : 0;
 }
 
 function intervalOf(raw: any): number {
@@ -149,17 +164,17 @@ function parseSlots(list: any): Slot[] {
   while (i < arr.length) {
     const el = arr[i];
     if (el && typeof el === 'object') {
-      if (el.rotating) {
+      if (el.rotating || typeof el.group === 'string') {
         const mems: Entry[] = [];
         const src: any[] = Array.isArray(el.members) ? el.members : [];
         for (let m = 0; m < src.length && m < MAX_GROUP_MEMBERS; m++) {
           const e = memberEntry(src[m]);
           if (e && e.id !== 0) { mems.push(e); }
         }
-        slots.push({ members: mems, interval: intervalOf(el.interval), group: true });
+        slots.push({ members: mems, interval: intervalOf(el.interval), group: true, type: typeOf(el), delim: delimOf(el.delim) });
       } else {
         const e = entryFromObject(el);
-        if (e) { slots.push({ members: [e], interval: DEFAULT_INTERVAL, group: false }); }
+        if (e) { slots.push({ members: [e], interval: DEFAULT_INTERVAL, group: false, type: 0, delim: 0 }); }
       }
       i += 1;
       continue;
@@ -176,10 +191,10 @@ function parseSlots(list: any): Slot[] {
         if (e && e.id !== 0) { mems.push(e); }
       }
       i = memStart + count;
-      slots.push({ members: mems, interval: intervalOf(intervalRaw), group: true });
+      slots.push({ members: mems, interval: intervalOf(intervalRaw), group: true, type: 0, delim: 0 });
     } else {
       const e = isNaN(head) ? null : entryFromLegacy(head);
-      if (e) { slots.push({ members: [e], interval: DEFAULT_INTERVAL, group: false }); }
+      if (e) { slots.push({ members: [e], interval: DEFAULT_INTERVAL, group: false, type: 0, delim: 0 }); }
       i += 1;
     }
   }
@@ -217,7 +232,7 @@ export function widgetListToPayload(list: any): number[] {
     const slot = slots[s];
     const n = slot.members.length;
     if (slot.group && n >= 2) {
-      out.push(ROTATING_MARKER, n, slot.interval);
+      out.push(ROTATING_MARKER, n, slot.interval | (slot.type << 3) | (slot.delim << 5));
       for (let m = 0; m < n; m++) { out.push(slot.members[m].id, flagsOf(slot.members[m])); }
     } else {
       out.push(slot.members[0].id, flagsOf(slot.members[0]));
@@ -227,23 +242,25 @@ export function widgetListToPayload(list: any): number[] {
 }
 
 // The WidgetAlarms bytes (docs/widget_contract.md; src/c/alarm_list.c): 10 bytes per alarmed plain
-// row: list (0 centre, 1 left, 2 right), slot index in the SANITIZED payload of that list, (op << 5) |
+// row: list (0 centre, 1 left, 2 right), slot | member << 4 (slot index in the SANITIZED payload of that list, member 0 for a plain row or the 0..5 index in a group), (op << 5) |
 // signals (Signal 1 + placement; Show has no bit here), int32 threshold in milli-units, little-endian, Signal 1 clear-after minutes
 // 0..240 (0 = never), Signal 2 signals (border / vibe / highlight bits + 4 = Show of Signal 2 + 16 = Show of Signal 1), Signal 2 clear-after minutes. A placement-only alarm is sent as Signal 1 = Show. A clear time of a
 // set without a signal is sent as 0. `lists` = the three lists in that order
-// (after the plugin slot allocation, as for widgetListToPayload). Rotating groups carry no alarm.
+// (after the plugin slot allocation, as for widgetListToPayload). Every member of a group may carry its own alarm.
 // Placement = bits 2 and 4: none Always, 4 Blank, 16 Hidden, 20 Replace.
 const SIG_BORDER = 1, SIG_VIBE = 2, SIG_HIGHLIGHT = 8, PLACE_BITS: any = { blank: 4, hidden: 16, replace: 20 };
 const MAX_ALARM_RECORDS = 48;
+const MAX_SLOT_INDEX = 15;       // byte 1 of an alarm / header record is slot | member << 4 (the watch holds 16 slots a list anyway)
 function cleanClear(v: any): number { return (typeof v === 'number' && v >= 1) ? Math.min(ALARM_CLEAR_MAX, Math.round(v)) : 0; }
 export function widgetAlarmsToPayload(lists: any[]): number[] {
   const out: number[] = [];
   for (let l = 0; l < 3 && l < lists.length; l++) {
     const slots = packedSlots(lists[l]);
-    for (let s = 0; s < slots.length; s++) {
-      const slot = slots[s];
-      if (slot.group && slot.members.length >= 2) { continue; }
-      const a = slot.members[0].alarm;
+    for (let s = 0; s < slots.length && s < MAX_SLOT_INDEX + 1; s++) {
+     const slot = slots[s];
+     const nm = (slot.group && slot.members.length >= 2) ? slot.members.length : 1;
+     for (let mi = 0; mi < nm; mi++) {
+      const a = slot.members[mi].alarm;
       if (!a || out.length >= MAX_ALARM_RECORDS * 10) { continue; }
       const bits = (x: any): number => (x ? ((x.border ? SIG_BORDER : 0) | (x.vibe ? SIG_VIBE : 0) | (x.highlight ? SIG_HIGHLIGHT : 0)) : 0);
       let show1 = a.show === true;           // (the legacy show: 'alarm' string is a placement, read below)
@@ -259,44 +276,48 @@ export function widgetAlarmsToPayload(lists: any[]): number[] {
       let milli = Math.round(a.value * 1000);
       if (milli > 2147483647) { milli = 2147483647; } else if (milli < -2147483648) { milli = -2147483648; }
       const u = milli >>> 0;
-      out.push(l, s, (ALARM_OPS.indexOf(a.op) << 5) | sig, u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF,
+      out.push(l, s | (mi << 4), (ALARM_OPS.indexOf(a.op) << 5) | sig, u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF,
         (sig1 || show1) ? cleanClear(a.clear) : 0, sig2 | (show2 ? 4 : 0) | (show1 ? 16 : 0), (sig2 || show2) ? cleanClear(a.sig2.clear) : 0);
+     }
     }
   }
   return out;
 }
 
 // The WidgetHeaders bytes (docs/widget_contract.md; src/c/header_list.c): per header a record list (0 centre, 1 left,
-// 2 right), slot index in the SANITIZED payload of that list (packedSlots, as the alarms), font 0..16, len 1..16,
-// len UTF-8 bytes. Plain rows only (a rotating group carries no header). `lists` as widgetAlarmsToPayload.
-export interface HeaderRecord { list: number; slot: number; font: number; text: string; plugin?: number; dyn?: { pre: string[]; post: string[]; which: string }; reading?: string; shape?: string; }
+// 2 right), slot | member << 4 (the SANITIZED payload's slot index, packedSlots, as the alarms), font 0..16, len 1..16,
+// len UTF-8 bytes. Every member of a group may carry its own header. `lists` as widgetAlarmsToPayload.
+export interface HeaderRecord { list: number; slot: number; member?: number; font: number; text: string; plugin?: number; dyn?: { pre: string[]; post: string[]; which: string }; reading?: string; shape?: string; }
 export function widgetHeaderRecords(lists: any[]): HeaderRecord[] {
   const out: HeaderRecord[] = [];
   for (let l = 0; l < 3 && l < lists.length; l++) {
     const slots = packedSlots(lists[l]);
-    for (let s = 0; s < slots.length; s++) {
-      const slot = slots[s];
-      if (slot.group && slot.members.length >= 2) { continue; }
-      const h = slot.members[0].header;
+    for (let s = 0; s < slots.length && s < MAX_SLOT_INDEX + 1; s++) {
+     const slot = slots[s];
+     const nm = (slot.group && slot.members.length >= 2) ? slot.members.length : 1;
+     for (let mi = 0; mi < nm; mi++) {
+      const h = slot.members[mi].header;
       if (!h) { continue; }
       const bytes = headerBytes(h.text || '');
       const isReading = typeof h.reading === 'string';   // kept without text: the live value fills it in later
       if ((bytes.length === 0 && !isReading) || bytes.length > HEADER_MAX_BYTES) { continue; }
       const r: HeaderRecord = { list: l, slot: s, font: h.font, text: h.text || '' };
-      if (isReading) { r.plugin = slot.members[0].id - PLUGIN_WID_BASE; r.reading = h.reading; if (h.shape) { r.shape = h.shape; } }
-      if (h.dyn) { r.plugin = slot.members[0].id - PLUGIN_WID_BASE; r.dyn = h.dyn; }
+      if (mi > 0) { r.member = mi; }
+      if (isReading) { r.plugin = slot.members[mi].id - PLUGIN_WID_BASE; r.reading = h.reading; if (h.shape) { r.shape = h.shape; } }
+      if (h.dyn) { r.plugin = slot.members[mi].id - PLUGIN_WID_BASE; r.dyn = h.dyn; }
       out.push(r);
+     }
     }
   }
   return out;
 }
 
-export function headerRecordsToPayload(recs: { list: number; slot: number; font: number; text: string }[]): number[] {
+export function headerRecordsToPayload(recs: { list: number; slot: number; member?: number; font: number; text: string }[]): number[] {
   const out: number[] = [];
   for (let i = 0; i < recs.length; i++) {
     const bytes = headerBytes(recs[i].text);
     if (bytes.length === 0 || bytes.length > HEADER_MAX_BYTES) { continue; }
-    out.push(recs[i].list, recs[i].slot, recs[i].font, bytes.length);
+    out.push(recs[i].list, (recs[i].slot & 15) | ((recs[i].member || 0) << 4), recs[i].font, bytes.length);
     for (let k = 0; k < bytes.length; k++) { out.push(bytes[k]); }
   }
   return out;

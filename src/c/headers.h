@@ -22,4 +22,4 @@ void Headers_set(const uint8_t *bytes, int len);
 // alarm_list.h numbers them).
 void Headers_sanitize(const WidgetSlot *const lists[HEADER_LIST_COUNT], const int counts[HEADER_LIST_COUNT]);
 // The header of a row (list as alarm_list.h numbers them, slot index in that list), or NULL.
-const HeaderRec *Headers_get(uint8_t list, uint8_t slot);
+const HeaderRec *Headers_get(uint8_t list, uint8_t slot, uint8_t member);

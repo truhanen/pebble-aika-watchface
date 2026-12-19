@@ -16,7 +16,8 @@ int AlarmList_parse(const uint8_t *bytes, int len, AlarmRec *out, int max) {
     if (!(sig & ALARM_SET_MASK) && !sig2) { sig |= ALARM_SIG_SHOW; }       // placement only: Signal 1 = Show
     uint32_t u = (uint32_t)r[3] | ((uint32_t)r[4] << 8) | ((uint32_t)r[5] << 16) | ((uint32_t)r[6] << 24);
     out[n].list = r[0];
-    out[n].slot = r[1];
+    out[n].slot = (uint8_t)(r[1] & 0x0F);
+    out[n].member = (uint8_t)(r[1] >> 4);
     out[n].op = op;
     out[n].signals = sig;
     out[n].threshold_milli = (int32_t)u;
@@ -33,7 +34,7 @@ int AlarmList_encode(const AlarmRec *recs, int count, uint8_t *out) {
   for (int i = 0; i < count && i < ALARM_MAX_RECORDS; i++, off += ALARM_RECORD_BYTES) {
     uint32_t u = (uint32_t)recs[i].threshold_milli;
     out[off] = recs[i].list;
-    out[off + 1] = recs[i].slot;
+    out[off + 1] = (uint8_t)((recs[i].slot & 0x0F) | (recs[i].member << 4));
     out[off + 2] = (uint8_t)((recs[i].op << 5) | (recs[i].signals & ALARM_SIG_MASK));
     out[off + 3] = (uint8_t)u;
     out[off + 4] = (uint8_t)(u >> 8);
@@ -56,9 +57,9 @@ int AlarmList_widen(const uint8_t *in, int len, int rec_bytes, uint8_t *out, int
   return n;
 }
 
-const AlarmRec *AlarmList_find(const AlarmRec *recs, int count, uint8_t list, uint8_t slot) {
+const AlarmRec *AlarmList_find(const AlarmRec *recs, int count, uint8_t list, uint8_t slot, uint8_t member) {
   for (int i = 0; i < count; i++) {
-    if (recs[i].list == list && recs[i].slot == slot) { return &recs[i]; }
+    if (recs[i].list == list && recs[i].slot == slot && recs[i].member == member) { return &recs[i]; }
   }
   return NULL;
 }
@@ -70,9 +71,9 @@ int AlarmList_sanitize(AlarmRec *recs, int count, const WidgetSlot *const lists[
     const AlarmRec *r = &recs[i];
     if (r->list >= ALARM_LIST_COUNT || !lists[r->list] || r->slot >= counts[r->list]) { continue; }
     const WidgetSlot *s = &lists[r->list][r->slot];
-    if (s->count != 1) { continue; }                                   // rotating groups get no alarm
-    if (!is_alarmable || !is_alarmable(s->members[0])) { continue; }
-    if (AlarmList_find(recs, n, r->list, r->slot)) { continue; }       // one alarm per widget
+    if (r->member >= s->count) { continue; }                           // past the group's members
+    if (!is_alarmable || !is_alarmable(s->members[r->member])) { continue; }
+    if (AlarmList_find(recs, n, r->list, r->slot, r->member)) { continue; }   // one alarm per widget
     recs[n] = *r;
     n++;
   }

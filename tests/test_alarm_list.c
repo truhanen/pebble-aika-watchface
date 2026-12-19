@@ -127,10 +127,10 @@ int main(void) {
   // find
   {
     AlarmRec r[2] = { { 1, 0, 0, 1, 5 }, { 2, 0, 0, 1, 6 } };
-    assert(AlarmList_find(r, 2, 2, 0) == &r[1]);
-    assert(AlarmList_find(r, 2, 0, 0) == NULL);
-    assert(AlarmList_find(r, 2, 1, 1) == NULL);
-    assert(AlarmList_find(r, 0, 1, 0) == NULL);
+    assert(AlarmList_find(r, 2, 2, 0, 0) == &r[1]);
+    assert(AlarmList_find(r, 2, 0, 0, 0) == NULL);
+    assert(AlarmList_find(r, 2, 1, 1, 0) == NULL);
+    assert(AlarmList_find(r, 0, 1, 0, 0) == NULL);
   }
 
   // sanitize: past the list, rotating groups, non-alarmable ids, duplicates
@@ -147,7 +147,7 @@ int main(void) {
     AlarmRec r[9] = {
       { 1, 0, 0, 1, 1 },   // battery: ok
       { 1, 1, 0, 1, 2 },   // steps: ok
-      { 1, 2, 0, 1, 3 },   // rotating: dropped
+      { 1, 2, 0, 1, 3 },   // a group's member 0: now kept
       { 1, 4, 0, 1, 4 },   // 38: ok (slot 4, after the group and seconds)
       { 1, 5, 0, 1, 5 },   // past the list
       { 2, 0, 0, 1, 6 },   // plugin: ok
@@ -156,8 +156,8 @@ int main(void) {
       { 1, 0, 1, 2, 9 },   // duplicate of the first: dropped
     };
     int n = AlarmList_sanitize(r, 9, lists, counts, alarmable);
-    assert(n == 4);
-    assert(r[0].threshold_milli == 1 && r[1].threshold_milli == 2 && r[2].threshold_milli == 4 && r[3].threshold_milli == 6);
+    assert(n == 5);
+    assert(r[0].threshold_milli == 1 && r[1].threshold_milli == 2 && r[2].threshold_milli == 3 && r[3].threshold_milli == 4 && r[4].threshold_milli == 6);
     // slot 3 (seconds) is not alarmable
     uint8_t left2[] = { 5, 0 };
     nl = WidgetList_parse(left2, 2, l, 8);
@@ -167,6 +167,35 @@ int main(void) {
     assert(AlarmList_sanitize(s, 0, lists, counts, alarmable) == 0);
     AlarmRec t[1] = { { 1, 0, 0, 1, 1 } };
     assert(AlarmList_sanitize(t, 1, lists, counts, NULL) == 0);
+  }
+  // member nibble: byte 1 = slot | member << 4; old records read as member 0; round trip; member bounds
+  {
+    uint8_t b[10] = { 1, 0x53, 0x20 | 1, 5, 0, 0, 0, 0, 0, 0 };   // slot 3, member 5
+    AlarmRec out[2];
+    assert(AlarmList_parse(b, 10, out, 2) == 1 && out[0].slot == 3 && out[0].member == 5);
+    uint8_t back[10];
+    assert(AlarmList_encode(out, 1, back) == 10 && back[1] == 0x53);
+    b[1] = 7;
+    assert(AlarmList_parse(b, 10, out, 2) == 1 && out[0].slot == 7 && out[0].member == 0);
+    AlarmList_encode(out, 1, back); assert(back[1] == 7);
+    // group [2 (battery), 10, 38]: members 0..2 alarmable, 3 is past it; a plain row only has member 0
+    uint8_t left[] = { WIDGET_ROTATING_MARKER, 3, 1, 2, 0, 10, 0, 38, 0, 2, 0 };
+    WidgetSlot l[4], c[1], rr[1];
+    int nl = WidgetList_parse(left, sizeof(left), l, 4);
+    assert(nl == 2 && l[0].count == 3);
+    const WidgetSlot *lists[3] = { c, l, rr };
+    int counts[3] = { 0, nl, 0 };
+    AlarmRec r[6] = { 0 };
+    for (int i = 0; i < 6; i++) { r[i].list = 1; r[i].signals = 1; r[i].threshold_milli = i; }
+    r[0].slot = 0; r[0].member = 0;
+    r[1].slot = 0; r[1].member = 2;
+    r[2].slot = 0; r[2].member = 3;   // past the group
+    r[3].slot = 1; r[3].member = 1;   // a plain row has no member 1
+    r[4].slot = 1; r[4].member = 0;
+    r[5].slot = 0; r[5].member = 2;   // duplicate of r[1]
+    int n = AlarmList_sanitize(r, 6, lists, counts, alarmable);
+    assert(n == 3 && r[0].member == 0 && r[1].member == 2 && r[2].slot == 1);
+    assert(AlarmList_find(r, n, 1, 0, 2) == &r[1] && AlarmList_find(r, n, 1, 0, 1) == NULL && AlarmList_find(r, n, 1, 0, 0) == &r[0]);
   }
   // sanitize keeps every placement bit as sent (no mapping of 16 any more)
   {

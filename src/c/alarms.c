@@ -118,7 +118,7 @@ static void persist_state(void) {
       if (clr == 0 || s_cs[i][k].since == 0) { continue; }
       uint8_t *e = buf + n * ALARM_STATE_BYTES;
       e[0] = s_rec[i].list;
-      e[1] = s_rec[i].slot;
+      e[1] = (uint8_t)(s_rec[i].slot | (s_rec[i].member << 4));
       e[2] = AlarmClear_check(s_rec[i].op, s_rec[i].threshold_milli, clr);
       e[3] = (uint8_t)((s_cs[i][k].cleared ? 1 : 0) | (k ? 2 : 0));
       e[4] = (uint8_t)s_cs[i][k].since;
@@ -159,7 +159,7 @@ void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int 
     bool carried = false;
     // carry the state of a record that is the same alarm as before
     for (int k = 0; k < s_count; k++) {
-      if (s_rec[k].list == fresh[i].list && s_rec[k].slot == fresh[i].slot && s_rec[k].op == fresh[i].op
+      if (s_rec[k].list == fresh[i].list && s_rec[k].slot == fresh[i].slot && s_rec[k].member == fresh[i].member && s_rec[k].op == fresh[i].op
           && s_rec[k].signals == fresh[i].signals && s_rec[k].threshold_milli == fresh[i].threshold_milli
           && s_rec[k].clear_min == fresh[i].clear_min && s_rec[k].signals2 == fresh[i].signals2
           && s_rec[k].clear2_min == fresh[i].clear2_min) {
@@ -177,7 +177,7 @@ void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int 
       uint8_t chk = AlarmClear_check(fresh[i].op, fresh[i].threshold_milli, clr);
       for (int k = 0; k < s_pers_n; k++) {
         const uint8_t *e = s_pers + k * ALARM_STATE_BYTES;
-        if (e[0] == fresh[i].list && e[1] == fresh[i].slot && e[2] == chk && ((e[3] >> 1) & 1) == set) {
+        if (e[0] == fresh[i].list && e[1] == (uint8_t)(fresh[i].slot | (fresh[i].member << 4)) && e[2] == chk && ((e[3] >> 1) & 1) == set) {
           cs[i][set].cleared = (e[3] & 1) != 0;
           cs[i][set].since = (uint32_t)e[4] | ((uint32_t)e[5] << 8) | ((uint32_t)e[6] << 16) | ((uint32_t)e[7] << 24);
           break;
@@ -193,7 +193,7 @@ void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int 
   memcpy(s_cs, cs, (size_t)n * sizeof cs[0]);
   for (int i = 0; i < n; i++) {
     const WidgetSlot *sl = &lists[s_rec[i].list][s_rec[i].slot];
-    s_id[i] = sl->members[0];
+    s_id[i] = sl->members[s_rec[i].member];
   }
   s_count = n;
   s_ready = true;
@@ -229,10 +229,10 @@ void Alarms_evaluate(void) {
   }
 }
 
-bool Alarms_info(uint8_t list, uint8_t slot, uint8_t *signals, bool *active) {
+bool Alarms_info(uint8_t list, uint8_t slot, uint8_t member, uint8_t *signals, bool *active) {
   if (!s_ready) { return false; }
   for (int i = 0; i < s_count; i++) {
-    if (s_rec[i].list == list && s_rec[i].slot == slot) {
+    if (s_rec[i].list == list && s_rec[i].slot == slot && s_rec[i].member == member) {
       *signals = (uint8_t)((s_rec[i].signals & ALARM_PLACE_MASK) | s_sig[i]);
       *active = s_active[i];
       return true;

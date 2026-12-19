@@ -96,3 +96,17 @@ test('FONT_KEYS in src/c/widget_fonts.c has exactly the 17 contract fonts, in or
   assert.strictEqual(keys.length, 17, 'FONT_KEYS must have exactly 17 entries, found ' + keys.length);
   assert.deepStrictEqual(keys, CONTRACT_FONTS.map((f) => f[1]));
 });
+
+// The group byte (docs/widget_contract.md): the TS types / delimiter count mirror the WL_GROUP_* / WL_DELIM_COUNT
+// numbers of src/c/widget_list.h.
+test('group types and delimiter presets: TS mirrors widget_list.h', () => {
+  const h = read('src/c/widget_list.h');
+  const num = (name) => { const m = h.match(new RegExp('#define ' + name + '\\s+(0x[0-9A-Fa-f]+|\\d+)')); assert.ok(m, name); return Number(m[1]); };
+  const { GROUP_TYPES, DELIM_COUNT } = require('../src/pkjs/widget_list_payload');
+  assert.deepStrictEqual(GROUP_TYPES, ['rotate', 'vstack', 'hstack', 'first']);
+  GROUP_TYPES.forEach((t, i) => assert.strictEqual(num('WL_GROUP_' + t.toUpperCase()), i, t));
+  assert.strictEqual(num('WL_DELIM_COUNT'), DELIM_COUNT);
+  assert.strictEqual(num('WL_GH_TYPE_SHIFT'), 3);
+  assert.strictEqual(num('WL_GH_DELIM_SHIFT'), 5);
+  assert.strictEqual(num('WL_GH_INTERVAL_MASK'), 7);
+});

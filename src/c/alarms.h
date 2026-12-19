@@ -27,9 +27,9 @@ void Alarms_set(const uint8_t *bytes, int len);
 void Alarms_sanitize(const WidgetSlot *const lists[ALARM_LIST_COUNT], const int counts[ALARM_LIST_COUNT]);
 // Evaluate every alarm; vibrate on the rising edge of one with the vibrate signal (not in quiet time).
 void Alarms_evaluate(void);
-// The alarm of a row. *signals = its placement bits plus the signal bits (border / vibrate / highlight) of
+// The alarm of a row (member 0 for a plain row, else the group member). *signals = its placement bits plus the signal bits (border / vibrate / highlight) of
 // the signal sets that are active now (not cleared); *active = the placement's "alarm on" (the condition
 // holds and a signal set with signals is not cleared; alarm_clear.h). False when the row has none.
-bool Alarms_info(uint8_t list, uint8_t slot, uint8_t *signals, bool *active);
+bool Alarms_info(uint8_t list, uint8_t slot, uint8_t member, uint8_t *signals, bool *active);
 // An active signal set carries the border signal.
 bool Alarms_borderActive(void);

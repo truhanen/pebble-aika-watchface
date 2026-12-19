@@ -63,6 +63,11 @@ bool WidgetList_isDrawableId(uint8_t id) {
   return false;
 }
 
+uint8_t WidgetList_groupByte(uint8_t interval, uint8_t type, uint8_t delim) {
+  if (interval > 5) { interval = 3; }
+  return (uint8_t)(interval | ((type & 3) << WL_GH_TYPE_SHIFT) | ((delim & 7) << WL_GH_DELIM_SHIFT));
+}
+
 int WidgetList_intervalSeconds(uint8_t code) {
   switch (code) {
     case 0: return 5;
@@ -80,6 +85,8 @@ typedef struct {
   uint8_t id[MAX_GROUP_MEMBERS], flags[MAX_GROUP_MEMBERS];
   uint8_t count;      // valid members kept (0 = the slot is dropped)
   uint8_t interval;
+  uint8_t type;       // WL_GROUP_*
+  uint8_t delim;      // delimiter preset index 0..7
 } RawSlot;
 
 // Read the slot at *i and advance *i. False at the end of the list or when what is
@@ -87,11 +94,15 @@ typedef struct {
 static bool read_slot(const uint8_t *b, int len, int *i, RawSlot *s) {
   s->count = 0;
   s->interval = 3;
+  s->type = WL_GROUP_ROTATE;
+  s->delim = 0;
   if (*i >= len) { return false; }
   if (b[*i] == WIDGET_ROTATING_MARKER) {
     if (*i + 2 >= len) { *i = len; return false; }     // truncated header
     int count = b[*i + 1];
-    s->interval = b[*i + 2] > 5 ? 3 : b[*i + 2];
+    s->interval = (b[*i + 2] & WL_GH_INTERVAL_MASK) > 5 ? 3 : (b[*i + 2] & WL_GH_INTERVAL_MASK);
+    s->type = (uint8_t)((b[*i + 2] >> WL_GH_TYPE_SHIFT) & 3);
+    s->delim = (uint8_t)(b[*i + 2] >> WL_GH_DELIM_SHIFT);
     int p = *i + 3;
     int avail = (len - p) / 2;
     int n = count < avail ? count : avail;             // a short group keeps its whole pairs
@@ -134,7 +145,7 @@ int WidgetList_sanitize(uint8_t *bytes, int len, int maxBytes, int maxSlots) {
     if (s.count >= 2) {
       tmp[w++] = WIDGET_ROTATING_MARKER;
       tmp[w++] = s.count;
-      tmp[w++] = s.interval;
+      tmp[w++] = WidgetList_groupByte(s.interval, s.type, s.delim);
     }
     for (int m = 0; m < s.count; m++) {
       tmp[w++] = s.id[m];
@@ -157,6 +168,8 @@ int WidgetList_parse(const uint8_t *bytes, int len, WidgetSlot *out, int maxSlot
     }
     out[n].count = s.count;
     out[n].interval_code = s.count >= 2 ? s.interval : 3;
+    out[n].type = s.count >= 2 ? s.type : WL_GROUP_ROTATE;
+    out[n].delim = s.count >= 2 ? s.delim : 0;
     n++;
   }
   return n;
@@ -175,7 +188,7 @@ int WidgetList_minSubMinuteIntervalSec(const uint8_t *bytes, int len) {
   int best = 0, i = 0;
   RawSlot s;
   while (read_slot(bytes, len, &i, &s)) {
-    if (s.count < 2) { continue; }
+    if (s.count < 2 || (s.type != WL_GROUP_ROTATE && s.type != WL_GROUP_FIRST)) { continue; }   // stacks never rotate
     int sec = WidgetList_intervalSeconds(s.interval);
     if (sec < 60 && (best == 0 || sec < best)) { best = sec; }
   }

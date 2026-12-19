@@ -119,7 +119,7 @@ static void resolve_slot(int pos, int idx, const WidgetSlot *slot, int sod, Acti
   a->slot_h = 0;
   a->highlight = false;
   a->hidden = false;
-  a->head = slot->count == 1 ? Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)idx) : NULL;
+  a->head = slot->count == 1 ? Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, 0) : NULL;
   for (int m = 0; m < slot->count; m++) {
     WidgetCtx c;
     WidgetSize s;
@@ -168,7 +168,8 @@ static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, in
   for (int i = 0; i < n; i++) {
     bool act = false;
     sig[i] = 0;
-    if (!Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, &sig[i], &act)) { sig[i] = 0; act = false; }
+    // (the group types are not rendered yet: a group slot takes no placement alarm, as before)
+    if (slots[i].count != 1 || !Alarms_info((uint8_t)alarm_list_of(pos), (uint8_t)i, 0, &sig[i], &act)) { sig[i] = 0; act = false; }
     in[i].place = AlarmCalc_place(sig[i]);
     in[i].active = act;
   }
@@ -184,7 +185,7 @@ static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, in
     } else {   // AP_REPLACER
       int r = out[i].from;
       measure_member(pos, &slots[r], 0, a.ctx.font, &a.ctx, &a.size);
-      a.head = Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)r);
+      a.head = Headers_get((uint8_t)alarm_list_of(pos), (uint8_t)r, 0);
       a.dims = dims_of(&a.ctx, &a.size, a.head);
       int h = widget_height(&a.ctx, &a.size, a.head);
       if (h > a.slot_h) { a.slot_h = (int16_t)h; }

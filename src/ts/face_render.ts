@@ -48,6 +48,8 @@ export interface FrItem {
   font: number;         // the value font (31 resolved)
   headText: string;
   headFont: number;
+  rvUnit?: boolean;     // its unit shows only on a shake (the preview hides it unless the shake is previewed)
+  rvHead?: boolean;     // likewise its header
   placed: FlPlacedItem;
   box: FrBox;           // the slot rectangle: the tap area (the outline of an empty / blank slot)
 }
@@ -126,7 +128,7 @@ export function frUnitExtent(toks: FaceUnitToken[], ctx: { measure: (text: strin
 // One plain row measured as widgets.c measure() + dims_of() do. fontOverride >= 0 measures it in that font (a
 // replacer in the slot of the widget above); withHeader false = no header (members of a rotating group).
 export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean, bars?: boolean):
-    { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number } {
+    { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number; rvU: boolean; rvH: boolean } {
   if (e && Array.isArray(e.members)) { e = (ctx.fuse ? ctx.fuse(e) : null) || (e.members.length ? e.members[0] : null); }   // a fused hstack as a member: one plugin row
   const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx);
   const o: any = {};
@@ -180,7 +182,15 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     d.headH = flHeaderHeight(headFont, headText);
     d.headW = d.headH > 0 ? ctx.measure(headText, headFont) : 0;
   }
-  return { dims: d, fv: fv, font: font, headText: d.headH > 0 ? headText : '', headFont: headFont };
+  return { dims: d, fv: fv, font: font, headText: d.headH > 0 ? headText : '', headFont: headFont,
+    rvU: !!(e && e.reveal && e.reveal.unit), rvH: !!(e && e.reveal && e.reveal.header) };
+}
+
+// Is a unit or header with the "only on shake" option drawn in the preview? reveal_calc.c rv_decide: the global "Shake to show units &
+// headers" switch off draws everything as always; on, an "only on shake" part shows only while the shake is previewed. The layout
+// reserves the room either way, so no widget moves.
+export function frRevealShows(switchOn: boolean, onlyOnShake: boolean, shake: boolean): boolean {
+  return !switchOn || !onlyOnShake || shake;
 }
 
 // Does the row show a line graph: a graph record on a plugin series read as a graph (shape 'g'), with points to draw (not an icon
@@ -421,22 +431,22 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
       const r = b.r;
       const empty = !!r.fv.empty;
       items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight, group: b.type, part: false, hitOnly: false, empty: empty, warn: !!b.warn,
-        fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont, placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
+        fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont, rvUnit: r.rvU, rvHead: r.rvH, placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
       continue;
     }
     const parts: FrItem[] = [];
     const boxes: FlPlacedItem[] = [];
-    const piece = function(fv: FaceValue, font: number, pl: FlPlacedItem, hl: boolean, head: string, headFont: number): void {
+    const piece = function(fv: FaceValue, font: number, pl: FlPlacedItem, hl: boolean, head: string, headFont: number, rvU?: boolean, rvH?: boolean): void {
       boxes.push(pl);
       parts.push({ src: a.src, from: -1, hidden: false, highlight: hl, group: b.type, part: true, hitOnly: false, empty: false, fv: fv, font: font,
-        headText: head, headFont: headFont, placed: pl, box: { x: 0, y: 0, w: 0, h: 0 } });
+        headText: head, headFont: headFont, rvUnit: !!rvU, rvHead: !!rvH, placed: pl, box: { x: 0, y: 0, w: 0, h: 0 } });
     };
     if (b.type === 'vstack') {
       const vs = flVStackLayout(b.dims);
       for (let m = 0; m < b.rs.length; m++) {
         const r = b.rs[m];
         const pl = frPlaceMember(r.dims, pos, p.slotTop + vs.top[m], vs.height[m]);
-        piece(r.fv, r.font, pl, a.highlight || (simulate && frAlarmHl(b.mem[m])), r.headText, r.headFont);
+        piece(r.fv, r.font, pl, a.highlight || (simulate && frAlarmHl(b.mem[m])), r.headText, r.headFont, r.rvU, r.rvH);
       }
     } else {
       const hb: FrHStackB = b.hb;
@@ -456,14 +466,14 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
           pl.headX = flHeaderX(pos, FL_SCREEN_W, FL_STRIP_W, r.dims.headW, hl.totalW, 0, hp);
           pl.headY = p.slotTop + vp.headTop;
         }
-        if (r.fv.value !== '' || pl.hasHead) { piece(frValueOnly(r.fv), r.font, pl, hlOn, m === 0 ? r.headText : '', r.headFont); }
+        if (r.fv.value !== '' || pl.hasHead) { piece(frValueOnly(r.fv), r.font, pl, hlOn, m === 0 ? r.headText : '', r.headFont, false, m === 0 && r.rvH); }
         let ix = -1;
         if (m === 0 && hb.front) { ix = hl.iconX; } else if (!hl.unitOnce && r.dims.iconW > 0) { ix = hl.unitX[m]; }
         if (ix >= 0 && r.dims.iconW > 0) {
           const ic = frNoBox();
           ic.slotTop = p.slotTop; ic.slotH = p.slotH;
           ic.iconX = x0 + ix; ic.iconY = p.slotTop + vp.iconTop; ic.iconW = r.dims.iconW; ic.iconH = r.dims.iconH;
-          piece(frIconOnly(r.fv), r.font, ic, hlOn, '', 0);
+          piece(frIconOnly(r.fv), r.font, ic, hlOn, '', 0, r.rvU, false);
         }
         if (m < hb.rs.length - 1 && hb.delimW > 0) {   // the delimiter after it, on the same baseline
           const dp = frNoBox();
@@ -478,7 +488,7 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
         const ic = frNoBox();
         ic.slotTop = p.slotTop; ic.slotH = p.slotH;
         ic.iconX = x0 + hl.onceX; ic.iconY = p.slotTop + vp.iconTop; ic.iconW = r0.dims.iconW; ic.iconH = r0.dims.iconH;
-        piece(frIconOnly(r0.fv), r0.font, ic, false, '', 0);
+        piece(frIconOnly(r0.fv), r0.font, ic, false, '', 0, r0.rvU, false);
       }
       const room = frColumnRoom(pos);
       if (hl.totalW > room) { wide.push({ src: a.src, w: hl.totalW, room: room }); }

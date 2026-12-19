@@ -1292,6 +1292,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     font: number;         // the value font (31 resolved)
     headText: string;
     headFont: number;
+    rvUnit?: boolean;     // its unit shows only on a shake (the preview hides it unless the shake is previewed)
+    rvHead?: boolean;     // likewise its header
     placed: FlPlacedItem;
     box: FrBox;           // the slot rectangle: the tap area (the outline of an empty / blank slot)
   }
@@ -1370,7 +1372,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // One plain row measured as widgets.c measure() + dims_of() do. fontOverride >= 0 measures it in that font (a
   // replacer in the slot of the widget above); withHeader false = no header (members of a rotating group).
   function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean, bars?: boolean):
-      { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number } {
+      { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number; rvU: boolean; rvH: boolean } {
     if (e && Array.isArray(e.members)) { e = (ctx.fuse ? ctx.fuse(e) : null) || (e.members.length ? e.members[0] : null); }   // a fused hstack as a member: one plugin row
     const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx);
     const o: any = {};
@@ -1424,7 +1426,15 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       d.headH = flHeaderHeight(headFont, headText);
       d.headW = d.headH > 0 ? ctx.measure(headText, headFont) : 0;
     }
-    return { dims: d, fv: fv, font: font, headText: d.headH > 0 ? headText : '', headFont: headFont };
+    return { dims: d, fv: fv, font: font, headText: d.headH > 0 ? headText : '', headFont: headFont,
+      rvU: !!(e && e.reveal && e.reveal.unit), rvH: !!(e && e.reveal && e.reveal.header) };
+  }
+
+  // Is a unit or header with the "only on shake" option drawn in the preview? reveal_calc.c rv_decide: the global "Shake to show units &
+  // headers" switch off draws everything as always; on, an "only on shake" part shows only while the shake is previewed. The layout
+  // reserves the room either way, so no widget moves.
+  function frRevealShows(switchOn: boolean, onlyOnShake: boolean, shake: boolean): boolean {
+    return !switchOn || !onlyOnShake || shake;
   }
 
   // Does the row show a line graph: a graph record on a plugin series read as a graph (shape 'g'), with points to draw (not an icon
@@ -1665,22 +1675,22 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         const r = b.r;
         const empty = !!r.fv.empty;
         items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight, group: b.type, part: false, hitOnly: false, empty: empty, warn: !!b.warn,
-          fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont, placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
+          fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont, rvUnit: r.rvU, rvHead: r.rvH, placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
         continue;
       }
       const parts: FrItem[] = [];
       const boxes: FlPlacedItem[] = [];
-      const piece = function(fv: FaceValue, font: number, pl: FlPlacedItem, hl: boolean, head: string, headFont: number): void {
+      const piece = function(fv: FaceValue, font: number, pl: FlPlacedItem, hl: boolean, head: string, headFont: number, rvU?: boolean, rvH?: boolean): void {
         boxes.push(pl);
         parts.push({ src: a.src, from: -1, hidden: false, highlight: hl, group: b.type, part: true, hitOnly: false, empty: false, fv: fv, font: font,
-          headText: head, headFont: headFont, placed: pl, box: { x: 0, y: 0, w: 0, h: 0 } });
+          headText: head, headFont: headFont, rvUnit: !!rvU, rvHead: !!rvH, placed: pl, box: { x: 0, y: 0, w: 0, h: 0 } });
       };
       if (b.type === 'vstack') {
         const vs = flVStackLayout(b.dims);
         for (let m = 0; m < b.rs.length; m++) {
           const r = b.rs[m];
           const pl = frPlaceMember(r.dims, pos, p.slotTop + vs.top[m], vs.height[m]);
-          piece(r.fv, r.font, pl, a.highlight || (simulate && frAlarmHl(b.mem[m])), r.headText, r.headFont);
+          piece(r.fv, r.font, pl, a.highlight || (simulate && frAlarmHl(b.mem[m])), r.headText, r.headFont, r.rvU, r.rvH);
         }
       } else {
         const hb: FrHStackB = b.hb;
@@ -1700,14 +1710,14 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
             pl.headX = flHeaderX(pos, FL_SCREEN_W, FL_STRIP_W, r.dims.headW, hl.totalW, 0, hp);
             pl.headY = p.slotTop + vp.headTop;
           }
-          if (r.fv.value !== '' || pl.hasHead) { piece(frValueOnly(r.fv), r.font, pl, hlOn, m === 0 ? r.headText : '', r.headFont); }
+          if (r.fv.value !== '' || pl.hasHead) { piece(frValueOnly(r.fv), r.font, pl, hlOn, m === 0 ? r.headText : '', r.headFont, false, m === 0 && r.rvH); }
           let ix = -1;
           if (m === 0 && hb.front) { ix = hl.iconX; } else if (!hl.unitOnce && r.dims.iconW > 0) { ix = hl.unitX[m]; }
           if (ix >= 0 && r.dims.iconW > 0) {
             const ic = frNoBox();
             ic.slotTop = p.slotTop; ic.slotH = p.slotH;
             ic.iconX = x0 + ix; ic.iconY = p.slotTop + vp.iconTop; ic.iconW = r.dims.iconW; ic.iconH = r.dims.iconH;
-            piece(frIconOnly(r.fv), r.font, ic, hlOn, '', 0);
+            piece(frIconOnly(r.fv), r.font, ic, hlOn, '', 0, r.rvU, false);
           }
           if (m < hb.rs.length - 1 && hb.delimW > 0) {   // the delimiter after it, on the same baseline
             const dp = frNoBox();
@@ -1722,7 +1732,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
           const ic = frNoBox();
           ic.slotTop = p.slotTop; ic.slotH = p.slotH;
           ic.iconX = x0 + hl.onceX; ic.iconY = p.slotTop + vp.iconTop; ic.iconW = r0.dims.iconW; ic.iconH = r0.dims.iconH;
-          piece(frIconOnly(r0.fv), r0.font, ic, false, '', 0);
+          piece(frIconOnly(r0.fv), r0.font, ic, false, '', 0, r0.rvU, false);
         }
         const room = frColumnRoom(pos);
         if (hl.totalW > room) { wide.push({ src: a.src, w: hl.totalW, room: room }); }
@@ -1843,13 +1853,13 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const POSITIONS: string[] = ['left', 'center', 'right'];
   const POS_NO: any = { left: FL_LEFT, center: FL_CENTER, right: FL_RIGHT };
   const POS_LABEL: any = { left: 'Left', center: 'Center', right: 'Right' };
-  const COLOR_KEYS: string[] = ['SettingColorTime', 'SettingColorBG', 'SettingDecimalSep',
+  const COLOR_KEYS: string[] = ['SettingColorTime', 'SettingColorBG', 'SettingRevealOnShake', 'SettingDecimalSep',
     'SettingLanguageID', 'SettingAltClockOffset', 'SettingAltClockName', 'SettingAlarmFgColor', 'SettingAlarmBgColor'];
 
   let started = false;
   let selPos = '';
   let selIdx = -1;
-  const state: any = { simulate: false };   // what the render reads besides the lists and the settings
+  const state: any = { simulate: false, shake: false, revealOn: false };   // what the render reads besides the lists and the settings
   const MAX_SCALE = 1.25;   // about 250 css px wide: room around the face on a phone (it filled the width at 1.5+)
   let scale = MAX_SCALE;
   let canvasCtx: any = null;
@@ -1997,7 +2007,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (it.hitOnly && !it.hidden) { return groupBadge(it); }   // the slot's parts draw it; this is its frame
     if (it.empty || it.hidden || (it.fv && it.fv.blank)) {
       let hd = '';
-      if (!it.empty && !it.hidden && p.hasHead && it.headText !== '') {   // a blank plugin value keeps its header
+      if (!it.empty && !it.hidden && p.hasHead && it.headText !== '' && frRevealShows(!!state.revealOn, !!it.rvHead, !!state.shake)) {   // a blank plugin value keeps its header
         hd = textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont), it.headFont, fg);
       }
       return hd + '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="3" fill="none" stroke="' + fg +
@@ -2006,7 +2016,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     let g = '';
     const fv = it.fv;
     const hl = !!it.highlight;
-    if (p.hasHead && it.headText !== '') {   // above the highlight boxes (drawn first), in the foreground colour
+    // "only on shake": the room stays, the part is drawn only while the shake is previewed (the global switch on)
+    const showUnit = frRevealShows(!!state.revealOn, !!it.rvUnit, !!state.shake);
+    const showHead = frRevealShows(!!state.revealOn, !!it.rvHead, !!state.shake);
+    if (p.hasHead && it.headText !== '' && showHead) {   // above the highlight boxes (drawn first), in the foreground colour
       g += textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont), it.headFont, fg);
     }
     if (fv.gauge) {   // a bar instead of the number
@@ -2014,7 +2027,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     } else if (fv.value !== '') {
       g += textSvg(fv.value, p.valueX, p.valueY + FL_METRICS[it.font].digitH, it.font, hl ? afg : fg);
     }
-    if (p.iconW > 0) {
+    if (p.iconW > 0 && (showUnit || !(fv.tokens || fv.fraction || fv.unit !== ''))) {   // (a unit only on a shake is hidden; an icon never is)
       if (fv.tokens) {
         const ue = frUnitExtent(fv.tokens, { measure: measureText });
         const fr = flUnitFractionLayout(FL_UNIT_FONT, fv.tokens);
@@ -2189,8 +2202,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!started || !allRegistered()) { return; }
     const w = root.clientWidth;
     if (w > 0) { scale = Math.max(1, Math.min(MAX_SCALE, Math.floor(w / FL_SCREEN_W * 100) / 100)); }
+    state.revealOn = setting('SettingRevealOnShake', false) === true;   // the global switch: the "only on shake" parts hide until the shake is previewed
     const m = buildAll();
     if (!validSel(m)) { selPos = ''; selIdx = -1; }
+    (root.querySelector('.wf-shake') as HTMLElement).style.display = state.revealOn ? '' : 'none';
+    (root.querySelector('.wf-shake input') as HTMLInputElement).checked = !!state.shake;
     (root.querySelector('.wf-sim input') as HTMLInputElement).checked = !!state.simulate;
     (root.querySelector('.wf-stage') as HTMLElement).innerHTML = stageSvg(m);
     renderPanel(m);
@@ -2259,6 +2275,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   root.addEventListener('change', function(ev: Event) {
     const t = ev.target as HTMLInputElement;
     if (t && t.closest && t.closest('.wf-sim')) { state.simulate = !!t.checked; render(); }
+    if (t && t.closest && t.closest('.wf-shake')) { state.shake = !!t.checked; render(); }
   });
 
   root.addEventListener('click', function(ev: Event) {
@@ -2310,6 +2327,10 @@ const widgetFaceComponent = {
     // the toggle is Clay's own toggle markup (component-toggle), so it looks like every other switch on the page
     '<div class="component component-toggle wf-sim"><label class="tap-highlight"><span class="label">Show as if alarms are on</span>' +
     '<span class="input"><input type="checkbox"><span class="graphic"><span class="slide"></span><span class="marker"></span></span></span>' +
+    '</label></div>' +
+    // Preview shake: draws the units and headers that show only on a shake (shown while "Shake to show units & headers" is on)
+    '<div class="component component-toggle wf-shake" style="display:none"><label class="tap-highlight"><span class="label">Preview shake (show units &amp; headers)</span>' +
+    '<span class="input"><input type="checkbox"><span class="graphic"><span class="slide"></span><span class="marker"></span></span></span>' +
     '</label></div><div class="wf-panel"></div></div>',
   // Clay's base theme styles `button { min-width: 12rem; margin: 0 auto }`: the panel buttons override it.
   style:
@@ -2317,9 +2338,9 @@ const widgetFaceComponent = {
     '.wf-stage{text-align:center;line-height:0}' +
     '.wf-svg{max-width:100%;height:auto}' +
     '.wf-hit,.wf-add{cursor:pointer}' +
-    '.wf-sim{margin:6px 0 0 0}' +
+    '.wf-sim,.wf-shake{margin:6px 0 0 0}' +
     // Clay pads a toggle's label sideways (a section toggle has no padding of its own); inside this padded component it would be doubled
-    '.wf-root .wf-sim{padding:0}.wf-root .wf-sim label{padding-left:0;padding-right:0}' +
+    '.wf-root .wf-sim,.wf-root .wf-shake{padding:0}.wf-root .wf-sim label,.wf-root .wf-shake label{padding-left:0;padding-right:0}' +
     '.wf-panel{margin:8px 0 0 0}' +
     '.wf-title{font-weight:bold;font-size:.8rem;margin:0 0 4px 0}' +
     '.wf-note{color:#ffd24d;font-size:.72rem;font-weight:normal}' +

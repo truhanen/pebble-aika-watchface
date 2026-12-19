@@ -24,11 +24,12 @@ import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
   buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, groupRequestPx, inkKey, learnInk, INK_FRAC_KEY, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 import { LAST_ICONS_KEY, updateLastIcons } from './plugin_last_values';
-import { sourceIntervals, groupKey, watchPollMin, groupIntervalMin, stalenessFor, dueFlags, updatedCache, cachedResult, CachedResult } from './plugin_refresh';
+import { sourceIntervals, groupKey, watchPollMin, groupIntervalMin, stalenessFor, dueFlags, updatedCache, cachedResult, failureOutcome, CachedResult } from './plugin_refresh';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
 const ICONS_SENT_KEY = 'plugins_icons_sent';  // JSON {slot: iconKey} of the bitmaps the watch has
 const GROUP_FETCH_KEY = 'plugins_group_fetch';  // JSON {groupKey: unix-seconds of the group's last fetch attempt}
+const GROUP_FAILS_KEY = 'plugins_group_fails';  // JSON {groupKey: consecutive failed fetches}: up to 2 keep the last good values (failureOutcome)
 const POLL_SENT_KEY = 'plugins_poll_sent';      // the SettingPollIntervalMin the watch was last given
 const RESULTS_KEY = 'plugins_results';          // JSON {slot: {k: selection signature, r: PluginResult}}: the last results, for the groups not due
 // Plugin data is local to the phone, but each subscription can wake a plugin that hits the
@@ -177,7 +178,12 @@ export function updatePlugins(forceUpdate?: boolean): void {
   groups.forEach((g, gi) => {
     if (!due[gi]) { return; }
     fetchGroup(g, sels, stalenessFor(groupIntervalMin(g, sels, intervals), !!forceUpdate), wants, (r, n, lr) => {
-      fetched = fetched.concat(r);
+      // A failed fetch keeps the group's last good values for 2 failures in a row (the count is per group).
+      const fails: Record<string, number> = readJson(GROUP_FAILS_KEY);
+      const outcome = failureOutcome(r, (slot) => cachedResult(cache, slot, sels[slot]), fails[groupKey(g)] || 0);
+      if (outcome.fails > 0) { fails[groupKey(g)] = outcome.fails; } else { delete fails[groupKey(g)]; }
+      window.localStorage.setItem(GROUP_FAILS_KEY, JSON.stringify(fails));
+      fetched = fetched.concat(outcome.results);
       Object.keys(n).forEach((k) => { names[k] = n[k]; });
       Object.keys(lr).forEach((k) => { liveReadings[k] = lr[k]; });
       // A failed fetch must not hold off the group's retry for its interval.

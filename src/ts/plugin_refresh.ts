@@ -11,7 +11,7 @@
    SettingPollIntervalMin on a config save); on each poll the phone fetches only the groups that
    are due (dueFlags) and fills the others from the last results it kept (cachedResult). */
 
-import { PluginSelection, PluginResult, SelectionGroup } from './plugins_parse';
+import { PluginSelection, PluginResult, SelectionGroup, allNoData, noData } from './plugins_parse';
 
 export const DEFAULT_SOURCE_REFRESH_S = 300;   // = SourceDeclaration.DEFAULT_REFRESH_SEC of the phone app
 export const MIN_REFRESH_MIN = 1;
@@ -166,4 +166,18 @@ export function updatedCache(groups: SelectionGroup[], sels: (PluginSelection | 
   }));
   fetched.forEach((r) => { out[String(r.slot)] = { k: selSig(sels[r.slot]), r: r }; });
   return out;
+}
+
+export const MAX_REUSED_FAILURES = 2;   // consecutive failed fetches of a group that still show its last good values
+
+// What a group's fetch shows. A fetch that failed (no answer, an error or nothing usable: every slot "--", allNoData) keeps the
+// group's last good results (`cachedFor`, per slot) for MAX_REUSED_FAILURES consecutive failures; the next one reads "--", as does
+// a slot with no kept result. An answer, even one that is EMPTY for a slot (the plugin has nothing), is no failure and resets the count.
+// `fails` is the group's new consecutive-failure count (capped, 0 after an answer).
+export function failureOutcome(fresh: PluginResult[], cachedFor: (slot: number) => PluginResult | null,
+                               prevFails: number): { results: PluginResult[]; fails: number } {
+  if (!allNoData(fresh)) { return { results: fresh, fails: 0 }; }
+  const fails = Math.min((prevFails > 0 ? Math.floor(prevFails) : 0) + 1, MAX_REUSED_FAILURES + 1);
+  if (fails > MAX_REUSED_FAILURES) { return { results: fresh, fails: fails }; }
+  return { results: fresh.map((r) => cachedFor(r.slot) || noData(r.slot)), fails: fails };
 }

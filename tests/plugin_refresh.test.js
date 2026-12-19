@@ -261,3 +261,44 @@ test('stalenessFor: half the interval in ms for a poll, 0 when forced or the int
   assert.strictEqual(R.stalenessFor(0, false), 0);
   assert.strictEqual(R.stalenessFor(NaN, false), 0);
 });
+
+/***** failed fetches keep the last good value (failureOutcome) *****/
+
+test('failureOutcome: success, 1st and 2nd failure reuse the kept value, the 3rd reads "--", a success resets', () => {
+  const good = { slot: 0, value: '10', unit: 'C' };
+  const kept = (slot) => (slot === 0 ? good : null);
+  const fail = [noData(0)];
+  assert.deepStrictEqual(R.failureOutcome([{ slot: 0, value: '11', unit: 'C' }], kept, 2), { results: [{ slot: 0, value: '11', unit: 'C' }], fails: 0 });
+  assert.deepStrictEqual(R.failureOutcome(fail, kept, 0), { results: [good], fails: 1 });
+  assert.deepStrictEqual(R.failureOutcome(fail, kept, 1), { results: [good], fails: 2 });
+  assert.deepStrictEqual(R.failureOutcome(fail, kept, 2), { results: [noData(0)], fails: 3 });
+  assert.deepStrictEqual(R.failureOutcome(fail, kept, 3), { results: [noData(0)], fails: 3 }, 'stays "--", count capped');
+  assert.strictEqual(R.failureOutcome(fail, kept, undefined).fails, 1);
+});
+
+test('failureOutcome: no kept value yet = "--" at once; an EMPTY answer is no failure', () => {
+  assert.deepStrictEqual(R.failureOutcome([noData(3)], () => null, 0).results, [noData(3)]);
+  const empty = { slot: 0, value: '', unit: '' };
+  assert.deepStrictEqual(R.failureOutcome([empty], () => ({ slot: 0, value: '10', unit: 'C' }), 1), { results: [empty], fails: 0 });
+});
+
+test('updatePlugins: a failing group keeps its last value for 2 polls, shows "--" on the 3rd, and a success resets the count', () => {
+  const t = setup([SLOW]);
+  const shown = () => t.store.plugins_last_sent.split('\x1f').slice(1, 3);
+  t.update(true);
+  assert.deepStrictEqual(shown(), ['10', 'C']);
+  t.behaviour.fail.slow = true;
+  t.advance(300); t.update(false);
+  assert.deepStrictEqual(shown(), ['10', 'C'], '1st failure');
+  t.advance(60); t.update(false);
+  assert.deepStrictEqual(shown(), ['10', 'C'], '2nd failure');
+  t.advance(60); t.update(false);
+  assert.strictEqual(shown()[0], '--', '3rd failure');
+  t.behaviour.fail.slow = false; t.behaviour.value.slow = 12;
+  t.advance(60); t.update(false);
+  assert.deepStrictEqual(shown(), ['12', 'C']);
+  t.behaviour.fail.slow = true;
+  t.advance(300); t.update(false);
+  t.advance(60); t.update(false);
+  assert.deepStrictEqual(shown(), ['12', 'C'], 'the count restarted after the success');
+});

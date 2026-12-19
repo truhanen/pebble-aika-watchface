@@ -1608,7 +1608,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The "only on shake" rows: key 'rvunit' (LOOK, under Beside value) and 'rvhead' (HEADER). Each is one checkbox chip; while the global
   // "Shake to show units & headers" setting is off (`on` false) the row stays editable and says so in its hint.
-  const REVEAL_OFF_HINT = 'Turn on "Shake to show units & headers" in the settings.';
+  const REVEAL_OFF_HINT = 'Needs "Shake to show units & headers" in the settings.';
   function revealRow(row: any, which: string, on: boolean): any {
     const unit = which === 'unit';
     if (!(unit ? revealUnitOffered(row) : revealHeaderOffered(row))) { return null; }

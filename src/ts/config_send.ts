@@ -28,26 +28,44 @@ export function splitConfigDict(dict: Record<string, any>): Record<string, any>[
   return out;
 }
 
+function utf8Length(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) { n += 1; }
+    else if (c < 0x800) { n += 2; }
+    else if (c >= 0xd800 && c < 0xdc00) { n += 4; i++; }   // a surrogate pair
+    else { n += 3; }
+  }
+  return n;
+}
+
 // The size of an AppMessage dictionary: 1 byte count + per tuple 7 bytes (key 4, type 1, length 2) + the data
 // (ints 4 bytes, strings with their NUL, byte arrays their length).
 export function dictBytes(msg: Record<string, any>): number {
   let n = 1;
   Object.keys(msg).forEach((k) => {
     const v = msg[k];
-    n += 7 + (Array.isArray(v) ? v.length : typeof v === 'string' ? v.length + 1 : 4);
+    n += 7 + (Array.isArray(v) ? v.length : typeof v === 'string' ? utf8Length(v) + 1 : 4);
   });
   return n;
 }
 
-// Send `dict` as split above, one message at a time; `ok` after the last was delivered, `fail` (once) when any
-// was not (the rest are not sent).
+export const SEND_RETRIES = 2;       // a failed message is tried again this many times (busy / NACK are mostly transient)
+export const SEND_RETRY_MS = 500;
+
+// Send `dict` as split above, one message at a time; `ok` after the last was delivered, `fail` (once) when a message
+// still failed after its retries (the rest are not sent). `later` is the timer (setTimeout; injected for the tests).
 export function sendConfigDict(dict: Record<string, any>,
                                send: (msg: Record<string, any>, ok: () => void, fail: () => void) => void,
-                               ok: () => void, fail: () => void): void {
+                               ok: () => void, fail: () => void,
+                               later: (fn: () => void, ms: number) => void = (fn, ms) => { setTimeout(fn, ms); }): void {
   const msgs = splitConfigDict(dict);
-  const next = (i: number) => {
+  const attempt = (i: number, tries: number) => {
     if (i >= msgs.length) { ok(); return; }
-    send(msgs[i], () => next(i + 1), fail);
+    send(msgs[i], () => attempt(i + 1, 0), () => {
+      if (tries < SEND_RETRIES) { later(() => attempt(i, tries + 1), SEND_RETRY_MS); } else { fail(); }
+    });
   };
-  next(0);
+  attempt(0, 0);
 }

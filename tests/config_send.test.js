@@ -27,9 +27,10 @@ test('split: a settings-only change is one message with no headers; a lone Widge
 test('sendConfigDict: one at a time, message 2 only after message 1 was delivered; ok after the last; fail once and stop', () => {
   const log = [];
   const pend = [];
+  const now = (fn) => fn();   // the retry timer, synchronous
   const send = (m, ok, fail) => { log.push(Object.keys(m)); pend.push({ ok, fail }); };
   let oks = 0, fails = 0;
-  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; });
+  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; }, now);
   assert.strictEqual(log.length, 1);
   assert.strictEqual(oks, 0);
   pend[0].ok();
@@ -40,14 +41,14 @@ test('sendConfigDict: one at a time, message 2 only after message 1 was delivere
   assert.strictEqual(oks, 1);
   // message 1 fails: no headers message, fail once
   log.length = 0; pend.length = 0;
-  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; });
-  pend[0].fail();
-  assert.strictEqual(log.length, 1);
+  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; }, now);
+  pend[0].fail(); pend[1].fail(); pend[2].fail();   // 1 + 2 retries
+  assert.strictEqual(log.length, 3);
   assert.deepStrictEqual([oks, fails], [1, 1]);
   // message 2 fails: fail once
   log.length = 0; pend.length = 0;
-  sendConfigDict({ SettingWidgetList: [1] }, send, () => { oks++; }, () => { fails++; });
-  pend[0].ok(); pend[1].fail();
+  sendConfigDict({ SettingWidgetList: [1] }, send, () => { oks++; }, () => { fails++; }, now);
+  pend[0].ok(); pend[1].fail(); pend[2].fail(); pend[3].fail();
   assert.deepStrictEqual([oks, fails], [1, 2]);
 });
 
@@ -79,4 +80,28 @@ test('buildConfigDict + split: a built dict yields message 1 without headers', (
   assert.strictEqual(msgs.length, 2);
   assert.strictEqual(msgs[0].WidgetHeaders, undefined);
   assert.ok(Array.isArray(msgs[1].WidgetHeaders));
+});
+
+test('sendConfigDict: a transient failure is retried after a delay and then goes on', () => {
+  const log = [], pend = [], waits = [];
+  const send = (m, ok, fail) => { log.push(Object.keys(m)); pend.push({ ok, fail }); };
+  let oks = 0, fails = 0;
+  sendConfigDict({ SettingWidgetList: [1], WidgetHeaders: [1, 0, 0, 1, 65] }, send, () => { oks++; }, () => { fails++; }, (fn, ms) => waits.push({ fn, ms }));
+  pend[0].fail();
+  assert.strictEqual(log.length, 1, 'not at once');
+  assert.strictEqual(waits.length, 1);
+  assert.ok(waits[0].ms > 0);
+  waits[0].fn();
+  assert.strictEqual(log.length, 2);
+  assert.deepStrictEqual(log[1], log[0], 'the same message again');
+  pend[1].ok();
+  assert.deepStrictEqual(log[2], ['WidgetHeaders']);
+  pend[2].ok();
+  assert.deepStrictEqual([oks, fails], [1, 0]);
+});
+
+test('dictBytes: a string counts its UTF-8 bytes', () => {
+  assert.strictEqual(dictBytes({ A: 'abc' }), 1 + 7 + 4);
+  assert.strictEqual(dictBytes({ A: '\u00e4\u20ac' }), 1 + 7 + 5 + 1);   // 2 + 3 bytes + NUL
+  assert.strictEqual(dictBytes({ A: '\ud83d\ude00' }), 1 + 7 + 4 + 1);   // a surrogate pair = 4 bytes
 });

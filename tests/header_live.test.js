@@ -128,3 +128,28 @@ test('updatePlugins: no name property when no header follows it', async () => {
   assert.deepStrictEqual(t.subs[0].properties, ['temperature']);
   assert.strictEqual(t.sent.filter((m) => m.WidgetHeaders).length, 0);
 });
+
+test('liveHeaderUpdate: a lost send (header_last_sent absent) resends static headers; none = [0]; present keeps today\'s behaviour', () => {
+  const st = mem();
+  applyWidgetLists({ WidgetList: [row({ parts: ['cat'], font: 0 })] }, st);   // static: no dynamic spec
+  assert.strictEqual(hl.liveHeaderUpdate(st, {}), null, 'sent: nothing to do');
+  const sent = st.m.header_last_sent;
+  delete st.m.header_last_sent;   // a failed send removed it
+  const u = hl.liveHeaderUpdate(st, {});
+  assert.ok(u && u.bytes.length > 1 && u.hex === sent);
+  st.setItem('header_last_sent', u.hex);   // delivered
+  assert.strictEqual(hl.liveHeaderUpdate(st, {}), null);
+  // all headers removed, the send lost: an explicit none, once
+  applyWidgetLists({ WidgetList: [row(null)] }, st);
+  delete st.m.header_last_sent;
+  const n = hl.liveHeaderUpdate(st, {});
+  assert.deepStrictEqual(n, { bytes: [0], hex: '' });
+  st.setItem('header_last_sent', n.hex);
+  assert.strictEqual(hl.liveHeaderUpdate(st, {}), null, 'no repeat after delivery');
+  // a fresh install (never saved): nothing
+  assert.strictEqual(hl.liveHeaderUpdate(mem(), {}), null);
+  // present and no headers (today): nothing
+  const ok = mem();
+  applyWidgetLists({ WidgetList: [row(null)] }, ok);
+  assert.strictEqual(hl.liveHeaderUpdate(ok, {}), null);
+});

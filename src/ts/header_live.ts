@@ -171,7 +171,10 @@ export function fillReadingHeaders(lists: any[], selections: any[], store: Store
 // text changed; returns the bytes to send when they differ from header_last_sent, else null.
 export function liveHeaderUpdate(store: Store, names: Record<string, string>, readings?: Record<string, string>): LiveHeaderUpdate | null {
   const specs = parseHeaderSpecs(store.getItem(HEADER_SPECS_KEY));
-  if (!specs.some((p) => !!p.d || !!p.r)) { return null; }
+  // header_last_sent is absent after a failed send (a save stored it with the specs): the watch may hold stale headers,
+  // so resend whatever the specs give, static or none, even without a dynamic spec.
+  const lostSend = store.getItem(HEADER_SPECS_KEY) !== null && store.getItem(HEADER_LAST_SENT_KEY) === null;
+  if (!lostSend && !specs.some((p) => !!p.d || !!p.r)) { return null; }
   let changed = false;
   let lastChanged = false;
   const last = parseReadingLast(store.getItem(HEADER_READING_LAST_KEY));
@@ -195,6 +198,9 @@ export function liveHeaderUpdate(store: Store, names: Record<string, string>, re
   if (lastChanged) { store.setItem(HEADER_READING_LAST_KEY, JSON.stringify(last)); }
   const bytes = specsToPayload(specs);
   const hex = bytesToHex(bytes);
-  if (bytes.length === 0 || hex === store.getItem(HEADER_LAST_SENT_KEY)) { return null; }
+  if (hex === store.getItem(HEADER_LAST_SENT_KEY)) { return null; }
+  // No header at all: an explicit "none" (config_send.ts NO_HEADERS); the watch keeps its headers otherwise. Its delivery
+  // sets header_last_sent to '' (hex of no bytes), so a fresh install does not repeat it.
+  if (bytes.length === 0) { return lostSend ? { bytes: [0], hex: hex } : null; }
   return { bytes: bytes, hex: hex };
 }

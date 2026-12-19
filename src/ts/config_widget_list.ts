@@ -751,6 +751,26 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const days = windowUnit(it, property) === 'd';
     return windowNumberText(windowHoursOf(it, property, windowPosition(it, property, hours)) / (days ? 24 : 1));
   }
+  // The signed offset in steps of a statistic's start from now: how many steps back the window starts (0 = now), clamped to
+  // 0..the recorded past when `clamp`; for Value at (nth) the offset of its point (negative = past, 0 = now, positive = ahead).
+  function statBackSteps(it: any, property: string, stat: any, clamp?: boolean): number {
+    const n = Math.round((stat.back > 0 ? stat.back : 0) / windowStepHours(it, property));
+    return clamp ? Math.min(n, seriesPast(it, property)) : n;
+  }
+  function nthOffsetSteps(it: any, property: string, stat: any): number {
+    if (stat.back > 0) { return -statBackSteps(it, property, stat); }
+    return Math.max(0, Math.round(stat.hours / windowStepHours(it, property)) - 1);
+  }
+  // A signed step count as text in the series' unit (hours or days; "-6", "0", "+3", "-1.75"); `plus` writes a "+" before a positive.
+  function offsetText(it: any, property: string, steps: number, plus?: boolean): string {
+    const days = windowUnit(it, property) === 'd';
+    const n = Math.round(Math.abs(steps) * windowStepHours(it, property) / (days ? 24 : 1) * 10000) / 10000;
+    return (steps < 0 ? '-' : (plus && steps > 0 ? '+' : '')) + windowNumberText(n);
+  }
+  // The caption under a start / point slider: "now", "-2 h", "+3 h".
+  function offsetCaption(it: any, property: string, steps: number): string {
+    return steps === 0 ? 'now' : offsetText(it, property, steps, true).replace('-', '\u2212') + (windowUnit(it, property) === 'd' ? ' d' : ' h');
+  }
   // A statistic for a series property: the given function (default hi) over 12 h, or 1 d for a daily series.
   function defaultStat(it: any, property: string, fn?: string): any {
     const st: any = { fn: fn || 'hi', hours: 12 };
@@ -993,7 +1013,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'more'];
   const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', more: 'More' };
-  const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'fn', 'window', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+  const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'fn', 'window', 'start', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
     'font', 'ident', 'icon', 'dp', 'header', 'htext', 'hfont', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
@@ -1124,10 +1144,26 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       // series, else hours, with decimals for a sub-hour series); typing rounds to the closest step. Hours stay the stored form.
       const unit = windowUnit(it, sel.property);
       const steps = windowSteps(it, sel.property);
-      out.push({ key: 'window', label: sel.stat.fn === 'nth' ? 'Point' : 'Window', group: 'what', kind: 'chips', number: true,
-        unit: unit, min: windowHoursOf(it, sel.property, 1) / (unit === 'd' ? 24 : 1), max: windowMax(it, sel.property),
-        text: windowFieldText(it, sel.property, sel.stat.hours), chips: [],
-        slider: { min: 1, max: steps, value: windowPosition(it, sel.property, sel.stat.hours) } });
+      const past = seriesPast(it, sel.property);
+      if (sel.stat.fn === 'nth') {
+        // Value at: ONE signed Point slider, from the oldest recorded past point to the last future one (0 = now)
+        const off = Math.max(-past, Math.min(steps - 1, nthOffsetSteps(it, sel.property, sel.stat)));
+        out.push({ key: 'window', label: 'Point', group: 'what', kind: 'chips', number: true, unit: unit,
+          min: offsetText(it, sel.property, -past), max: offsetText(it, sel.property, steps - 1, true),
+          text: offsetText(it, sel.property, off), caption: offsetCaption(it, sel.property, off), chips: [],
+          slider: { min: -past, max: steps - 1, value: off } });
+      } else {
+        out.push({ key: 'window', label: 'Window', group: 'what', kind: 'chips', number: true,
+          unit: unit, min: windowHoursOf(it, sel.property, 1) / (unit === 'd' ? 24 : 1), max: windowMax(it, sel.property),
+          text: windowFieldText(it, sel.property, sel.stat.hours), chips: [],
+          slider: { min: 1, max: steps, value: windowPosition(it, sel.property, sel.stat.hours) } });
+        if (past > 0) {   // Start: how far back the window begins (-past..0 steps; 0 = now); hidden without a recorded past
+          const bs = statBackSteps(it, sel.property, sel.stat, true);
+          out.push({ key: 'start', label: 'Start', group: 'what', kind: 'chips', number: true, unit: unit,
+            min: offsetText(it, sel.property, -past), max: 'now', text: offsetText(it, sel.property, -bs),
+            caption: offsetCaption(it, sel.property, -bs), chips: [], slider: { min: -past, max: 0, value: -bs } });
+        }
+      }
     }
     const icons: any[] = [];
     for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i' && !props[i].stack) { icons.push(props[i]); } }
@@ -1784,7 +1820,22 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     } else if (key === 'far') {
       if (normShape(sel.shape) === 't' && value !== 'same' && FAR_IDS.indexOf(value) !== -1) { sel.far = value; } else { delete sel.far; }
     } else if (key === 'fn' && sel.stat) {
+      if ((value === 'nth') !== (sel.stat.fn === 'nth')) { delete sel.stat.back; }   // a Value at point and a window start do not carry over
       sel.stat.fn = value;
+    } else if ((key === 'window' || key === 'windowstep') && sel.stat && sel.stat.fn === 'nth') {
+      // Value at: a signed offset from now, in steps (windowstep, an integer) or in the series' unit (window, "+3" / "-2" /
+      // decimals), clamped to -past..last future step; a past point is back = k steps with a window of one step
+      const it = findItem(cat, sel.plugin, sel.category, sel.item);
+      const days = windowUnit(it, sel.property) === 'd', sh = windowStepHours(it, sel.property);
+      const txt = String(value).replace(/^\s*\+/, '');
+      const n = key === 'window' ? parseNumber(txt) : (/^\s*-?[0-9]+\s*$/.test(txt) ? parseInt(txt, 10) : NaN);
+      if (!isNaN(n)) {
+        const off0 = key === 'window' ? Math.round(n * (days ? 24 : 1) / sh) : n;
+        const off = Math.max(-seriesPast(it, sel.property), Math.min(windowSteps(it, sel.property) - 1, off0));
+        if (off < 0) { sel.stat.back = Math.round(-off * sh * 10000) / 10000; sel.stat.hours = sh; }
+        else { delete sel.stat.back; sel.stat.hours = Math.round((off + 1) * sh * 10000) / 10000; }
+        if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; }
+      }
     } else if ((key === 'window' || key === 'windowstep') && sel.stat) {
       // window: the window in the series' unit (hours or days, a decimal point allowed), rounded to the closest series step and
       // clamped to 1..series length; windowstep: a slider position (1..steps); not a number: unchanged
@@ -1795,6 +1846,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         const pos = key === 'window' ? windowPosition(it, sel.property, n * (days ? 24 : 1)) : windowPosition(it, sel.property, n * windowStepHours(it, sel.property));
         sel.stat.hours = windowHoursOf(it, sel.property, pos);
         if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; }
+      }
+    } else if ((key === 'start' || key === 'startstep') && sel.stat && sel.stat.fn !== 'nth') {
+      // Start: how far back the window begins, as a slider position (startstep: -past..0 steps) or a number in the series'
+      // unit ("6" and "-6" both mean 6 back); clamped to the recorded past; 0 = now removes `back`
+      const it = findItem(cat, sel.plugin, sel.category, sel.item);
+      const days = windowUnit(it, sel.property) === 'd', sh = windowStepHours(it, sel.property);
+      const n = key === 'start' ? parseNumber(value) : (/^\s*-?[0-9]+\s*$/.test(String(value)) ? parseInt(value, 10) : NaN);
+      if (!isNaN(n)) {
+        const steps = Math.min(seriesPast(it, sel.property), Math.round(Math.abs(n) * (key === 'start' ? (days ? 24 : 1) / sh : 1)));
+        if (steps > 0) { sel.stat.back = Math.round(steps * sh * 10000) / 10000; } else { delete sel.stat.back; }
       }
     } else if ((key === 'stackby' || key === 'stackmax' || key === 'stackdir') && stackBase(sel.property) !== '') {
       const st = cleanStack(sel.stack);
@@ -2179,7 +2240,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           }
           html += '<input type="text" class="wd-num-val" inputmode="' + (rows[i].slider ? 'decimal' : 'numeric') + '" autocomplete="off" aria-label="' + esc(rows[i].label) +
             '" data-row="' + esc(rows[i].key) + '" value="' + esc(rows[i].text) + '"><span class="wd-unit">' + esc(rows[i].unit) +
-            ' (' +(rows[i].min !== undefined ? rows[i].min : 1) + '..' + rows[i].max + ')</span>';
+            (rows[i].caption !== undefined ? '' : ' (' + (rows[i].min !== undefined ? rows[i].min : 1) + '..' + rows[i].max + ')') + '</span>';
+          // a signed row (Start / Point): the position in words ("now", "-2 h") with the range under the slider, not beside the field
+          if (rows[i].caption !== undefined) {
+            html += '<div class="wd-hint"><span class="wd-num-cap" data-row="' + esc(rows[i].key) + '">' + esc(rows[i].caption) + '</span> (' +
+              esc(rows[i].min) + '..' + esc(rows[i].max) + ' ' + esc(rows[i].unit) + ')</div>';
+          }
         }
         for (let c = 0; c < rows[i].chips.length; c++) {
           const ch = rows[i].chips[c];
@@ -2338,26 +2404,32 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       }
     });
     overlay.addEventListener('input', function(ev: any) {
-      if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) {
-        // the slider moves the window by whole series steps; the text field follows (not rebuilt while dragging)
-        row = applyDetail(row, 'windowstep', ev.target.value, cat);
+      // The number rows (Window / Start / Point): each slider and field carries its row key (data-row), so the handlers act on
+      // that row only; after a change every number row's field, caption and (but the one being dragged) slider follow.
+      const numSync = function(skip: any) {
         const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, undefined, detailOpts);
         for (let i = 0; i < rr.length; i++) {
-          if (rr[i].key === 'window' && rr[i].number) {
-            const tf = rowsEl.querySelector('.wd-num-val[data-row="window"]');
-            if (tf) { tf.value = rr[i].text; }
-          }
+          if (!rr[i].number) { continue; }
+          const k = esc(rr[i].key);
+          const tf = rowsEl.querySelector('.wd-num-val[data-row="' + k + '"]');
+          const sl = rowsEl.querySelector('.wd-num-slider[data-row="' + k + '"]');
+          const cp = rowsEl.querySelector('.wd-num-cap[data-row="' + k + '"]');
+          if (tf && tf !== skip) { tf.value = rr[i].text; }
+          if (sl && sl !== skip && rr[i].slider) { sl.value = String(rr[i].slider.value); }
+          if (cp && rr[i].caption !== undefined) { cp.textContent = rr[i].caption; }
         }
+      };
+      if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) {
+        // a slider moves its row by whole series steps; the text field follows (not rebuilt while dragging)
+        const k = ev.target.getAttribute('data-row');
+        row = applyDetail(row, k === 'start' ? 'startstep' : 'windowstep', ev.target.value, cat);
+        numSync(ev.target);
         updateStatus();
         return;
       }
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) {
         row = applyDetail(row, ev.target.getAttribute('data-row'), ev.target.value, cat);   // clamped; not rebuilt while typing
-        const sl = rowsEl.querySelector('.wd-num-slider');   // the slider follows the typed number
-        if (sl && ev.target.getAttribute('data-row') === 'window') {
-          const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, undefined, detailOpts);
-          for (let i = 0; i < rr.length; i++) { if (rr[i].key === 'window' && rr[i].slider) { sl.value = String(rr[i].slider.value); } }
-        }
+        numSync(ev.target);   // the slider follows the typed number
         updateStatus();
         return;
       }

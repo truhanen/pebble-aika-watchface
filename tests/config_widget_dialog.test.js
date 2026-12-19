@@ -500,7 +500,7 @@ test('Nth value: the Window row reads "Point" and the summary "nth Reading #N un
   assert.strictEqual(d.rowKeys().indexOf('window') !== -1, true);
   d.tap('fn', 'Value at');
   assert.deepStrictEqual(d.on('fn'), ['Value at']);
-  d.typeNum('window', '2');
+  d.typeNum('window', '1');
   d.done().click();
   const r = m.value()[0];
   assert.deepStrictEqual(r.sel.stat, { fn: 'nth', hours: 48, unit: 'd' });
@@ -1177,4 +1177,67 @@ test('cleanStat / selKey / statWindowText with a start in the past (back)', () =
   assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 24, back: 24 }), '−24 h…now');
   assert.strictEqual(dlg.statWindowText({ fn: 'nth', hours: 1, back: 2 }), '−2 h');
   assert.strictEqual(dlg.statWindowText({ fn: 'hi', hours: 72, back: 24, unit: 'd' }), '−1…+2 d');
+});
+
+// ----------------------------------------------------------------------- Start / signed Point sliders (a series with past points)
+
+function pastCatalogue() {
+  const cat = seriesCatalogue();
+  cat.c[0].p[0].i[0].sm.hourly_temperature = [3600, 54, 30];   // 54 hourly points, 30 of them before now: 24 ahead
+  return cat;
+}
+
+test('Window max counts the future points only; Start offers -past..0 and is hidden for a series without a past', () => {
+  const { m, d } = open([plug(HOURLY)], { catalogue: pastCatalogue() });
+  assert.strictEqual(d.slider('window').getAttribute('max'), '24');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..24)');
+  const st = d.slider('start');
+  assert.strictEqual(st.getAttribute('min'), '-30');
+  assert.strictEqual(st.getAttribute('max'), '0');
+  assert.strictEqual(st.value, '0');
+  assert.strictEqual(d.numInput('start').value, '0');
+  assert.strictEqual(d.numInput('start').parentNode.querySelector('.wd-num-cap').textContent, 'now');
+  d.slide('start', -6);
+  assert.strictEqual(d.numInput('start').value, '-6', 'the field follows the slider');
+  assert.strictEqual(d.slider('window').value, '12', 'the Window slider is its own row and keeps its position');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'hi', hours: 12, back: 6 });
+  assert.strictEqual(m.label(0), 'WEATHER hi Hourly temperature −6…+6 h · Jyväskylä');
+  const none = open([plug(HOURLY)], { catalogue: seriesCatalogue() });
+  assert.strictEqual(none.d.rowKeys().indexOf('start'), -1, 'no recorded past: no Start row');
+});
+
+test('Start field: any number rounds to a step and clamps to the past; 0 removes back; a stored back survives a hidden row', () => {
+  const { m, d } = open([plug(HOURLY)], { catalogue: pastCatalogue() });
+  d.typeNum('start', '-99');
+  assert.strictEqual(d.slider('start').value, '-30');
+  d.typeNum('start', '2.4');
+  assert.strictEqual(d.slider('start').value, '-2', '2.4 h back rounds to 2 steps');
+  d.typeNum('start', '0');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'hi', hours: 12 });
+  const kept = open([plug(Object.assign({}, HOURLY, { stat: { fn: 'hi', hours: 12, back: 5 } }))], { catalogue: seriesCatalogue() });
+  assert.strictEqual(kept.d.rowKeys().indexOf('start'), -1);
+  kept.d.done().click();
+  assert.deepStrictEqual(kept.m.value()[0].sel.stat, { fn: 'hi', hours: 12, back: 5 }, 'the stored back is kept while the series has no recorded past');
+});
+
+test('Value at: one signed Point slider (-past..future), a past point is back = k steps with one step of hours', () => {
+  const { m, d } = open([plug(HOURLY)], { catalogue: pastCatalogue() });
+  d.tap('fn', 'Value at');
+  assert.strictEqual(d.rowKeys().indexOf('start'), -1, 'no separate Start for Value at');
+  const sl = d.slider('window');
+  assert.strictEqual(sl.getAttribute('min'), '-30');
+  assert.strictEqual(sl.getAttribute('max'), '23');
+  d.slide('window', -2);
+  assert.strictEqual(d.numInput('window').value, '-2');
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-num-cap').textContent, '−2 h');
+  d.slide('window', 3);
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-num-cap').textContent, '+3 h');
+  d.slide('window', 0);
+  assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-num-cap').textContent, 'now');
+  d.typeNum('window', '-2');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.stat, { fn: 'nth', hours: 1, back: 2 });
+  assert.strictEqual(m.label(0), 'WEATHER nth Hourly temperature −2 h · Jyväskylä');
 });

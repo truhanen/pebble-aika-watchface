@@ -353,9 +353,9 @@ test('the preset row (a statistic without a plugin) opens its dialog without chi
   assert.strictEqual(m.label(0), 'STAT hi rain 12 h');
   const d = m.open(0);
   assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h'], 'the fixed preset entry is the marked one');
-  assert.deepStrictEqual(d.rowKeys(), ['refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop'], 'only the refresh, the number format, Shown as, Font and the Alarm condition');
+  assert.deepStrictEqual(d.allRowKeys(), ['font', 'ident', 'dp', 'header', 'aop', 'refresh', 'trim'], 'only Font, Beside value, the number format, Header, the Alarm condition, and MORE');
   assert.ok(!/not available/.test(d.note()));
-  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
   d.done().click();
   assert.strictEqual(m.value()[0].sel.stat.hours, 12);
 });
@@ -424,9 +424,11 @@ test('Cancel and Done are in a footer at the bottom of the sheet; the header hol
   const sheet = d.overlay.querySelector('.wd-sheet');
   const kids = Array.from(sheet.children).map((e) => e.className);
   assert.strictEqual(kids[kids.length - 1], 'wd-foot', 'the footer is the last child');
-  assert.deepStrictEqual(Array.from(sheet.querySelector('.wd-foot').children).map((e) => e.textContent), ['Cancel', 'Done']);
+  assert.deepStrictEqual(Array.from(sheet.querySelector('.wd-foot .wd-btns').children).map((e) => e.textContent), ['Cancel', 'Done']);
+  assert.ok(sheet.querySelector('.wd-foot > .wd-note'), 'the status note is in the footer, outside the scrolling pane');
+  assert.strictEqual(sheet.querySelector('.wd-detail .wd-note'), null);
   assert.strictEqual(sheet.querySelector('.wd-head button'), null);
-  assert.strictEqual(sheet.querySelector('.wd-head .wd-title').textContent, 'Widget');
+  assert.strictEqual(sheet.querySelector('.wd-head .wd-title').textContent, 'Center · 1');
   d.cancel();
 });
 

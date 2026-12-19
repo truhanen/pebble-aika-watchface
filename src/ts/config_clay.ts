@@ -214,48 +214,50 @@ const config = [
         '(for example the ISO date in a small font right below the digital time). On an ' +
         'edge, a widget’s value sits at the screen edge and its icon sits next to it, ' +
         'toward the centre.<br><br>' +
-        'Each widget is one slot of its column. <b>Edit</b> a widget to choose it: the picker lists the ' +
-        'built-in widgets and, when your Pebble app supports plugins, the readings of the ' +
-        'phone\'s plugins (for example “WEATHER Weather: location”, marked ›). Search ' +
-        'filters the list by any word. For a plugin entry the picker then offers its ' +
-        'instance (<b>Instance</b>, e.g. a location), the <b>Reading</b> and, for a value, an ' +
-        '<b>Icon</b> to show beside it. Also pick the <b>font</b> of the value ' +
-        '(Default = M Gothic at the edges, XL Bitham in the center column), reorder with ' +
+        'Each widget is one slot of its column. Tapping a widget opens its dialog, titled with where it sits (for example “Left · 3”). A new ' +
+        '(empty) widget starts at the <b>picker</b>: the built-in widgets and, when your Pebble app supports plugins, the readings of the ' +
+        'phone\'s plugins (for example “WEATHER Weather: location”, marked ›), with a search that ' +
+        'filters the list by any word. Picking an entry goes on to the <b>settings</b> of the widget; an existing widget opens straight on its ' +
+        'settings, with the source on top and <b>Change ›</b> to go back to the picker (picking another entry there replaces the widget; Cancel keeps it). ' +
+        'The settings are in sections: <b>WHAT</b> (the <b>Instance</b>, e.g. a location, the <b>Reading</b>, <b>Show as</b> and the details of a statistic or a time), ' +
+        '<b>LOOK</b> (the <b>Font</b>, <b>Beside value</b>, an <b>Icon</b> from the plugin and the <b>Decimals</b>; Default font = M Gothic at the edges, ' +
+        'XL Bitham in the center column), <b>HEADER</b>, <b>ALARM</b> and <b>MORE ▸</b> (collapsed unless it holds a changed value: <b>Refresh</b>, <b>Drop digits</b>, <b>Header shape</b>). ' +
+        'Choices that do not apply to a widget are not shown. Cancel and Done are at the bottom, with the reason when Done is disabled. Reorder widgets with ' +
         '▲ / ▼, remove with ✕, and add more with “+”. At most 32 different ' +
         'plugin readings can be used across the three lists.<br><br>' +
-        '<b>Refresh.</b> Each plugin widget has a <b>Refresh</b> choice in its dialog: the ' +
+        '<b>Refresh.</b> Each plugin widget has a <b>Refresh</b> choice (under MORE): the ' +
         '<b>plugin\'s own interval</b> (the default: plugins suggest how often their data is worth ' +
         'reading) or a <b>custom</b> number of minutes (1 to 240). The watch asks the phone as often as the ' +
         'most frequent of your plugin widgets needs, and the phone reads each plugin only when its widgets are due. ' +
         'Shorter = more up-to-date but more battery / Bluetooth use; data is sent to the watch only when it changed.<br><br>' +
-        'The <b>Shown as</b> choice in the widget dialog picks what is shown with the value: ' +
-        '<b>Value + icon</b> (battery, steps, heart rate, …), <b>Value + unit</b> ' +
-        '(%, °C, h, bpm, a coin code, …), <b>Value</b> alone (shorter, so more fits along ' +
-        'the edge) or the <b>Icon</b> alone. Each row shows it in short at its end: ' +
+        '<b>Beside value</b> picks what is shown with the value: its <b>Icon</b> (battery, steps, heart rate, …), its <b>Unit</b> ' +
+        '(%, °C, h, bpm, a coin code, …) or <b>Nothing</b> (shorter, so more fits along ' +
+        'the edge). <b>Show as</b> picks the form of the reading: for a plugin value Numeric, Short text, Long text, On/Off or Time where it offers several, and, for a widget with an icon, ' +
+        '<b>Icon only</b> (Value / Icon only). Each row shows it in short at its end: ' +
         '<b>VI</b>, <b>VU</b>, <b>V</b> or <b>I</b>. ' +
-        'A widget without an icon has no icon choices and starts with its unit.<br>' +
+        'A widget without an icon has no icon choice and starts with its unit.<br>' +
         '(Widgets with nothing to switch — Empty, the dates, Seconds and the widgets that ' +
-        'only show an icon, such as Bluetooth or an icon from a plugin — have no choice.)<br><br>' +
+        'only show an icon, such as an icon from a plugin — show no such row.)<br><br>' +
         'Plugin entries come from the plugins installed on the phone and need a Pebble app ' +
         'with plugin support; without it only the built-in widgets are listed, and a plugin ' +
         'widget already placed keeps its name and still works.<br><br>' +
         '<b>Alarms.</b> A widget that shows a number (battery, battery days, steps, distance, ' +
         'heart rate, sleep, a plugin number, statistic or On/Off reading, and Bluetooth) can ' +
-        'carry one alarm: in the widget dialog pick a <b>condition</b> (&lt; ≤ = ≥ &gt;) and a ' +
+        'carry one alarm: in the widget dialog pick a <b>When</b> condition (&lt; ≤ = ≥ &gt;) and a ' +
         'value, or On / Off for an On/Off reading. While the condition holds the alarm gives ' +
-        'the <b>signals</b> you chose, in up to two sets, <b>Signal 1</b> and <b>Signal 2</b> (Signal 2 starts empty), each with any of: <b>Show</b> (no effect of its own, but it counts as a signal: it keeps the alarm and its Placement active while its set is not cleared; Signal 1 starts with Show), a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
+        'the <b>alerts</b> you chose (tick as many as you like), in up to two sets, the <b>Alert</b> and a <b>Second alert</b> (added with “+ Second alert”), each with any of: <b>Show</b> (no effect of its own, but it counts as an alert: it keeps the alarm and its Placement active while its set is not cleared; the Alert starts with Show), a <b>Border</b> around the clock face, a <b>Vibrate</b> ' +
         'pulse when it starts (not in Quiet Time), and <b>Highlight</b> of the widget in the ' +
-        'alarm colours (set under Colors). <b>Placement</b> (a dropdown) chooses where the widget is shown: <b>Always</b>; ' +
+        'alarm colours (set under Colors). <b>Placement</b> chooses where the widget is shown: <b>Always</b>; ' +
         '<b>Blank until alarm</b> (it keeps its place and space, blank until the alarm is on, so nothing moves); ' +
         'or <b>Hidden until alarm</b> (no space until the alarm is on, then the column re-flows). The placement belongs to a plain widget and ' +
         'to the first member of a vertical or horizontal stack; to show another widget in the slot of one while its alarm is on, make a ' +
-        '<b>Show first</b> group of the two. Each signal set has its own <b>Clear after</b> (Never, or 1 to 240 minutes; ' +
-        'shown once the set has a signal): both sets start when the condition becomes true, and a set that has been active that long ' +
+        '<b>Show first</b> group of the two. Each alert has its own <b>Clear after</b> (Never, or 1 to 240 minutes; ' +
+        'shown once the set has an alert): both sets start when the condition becomes true, and a set that has been active that long ' +
         'clears, its signals going off while the other set carries on, and it stays cleared while the condition keeps holding. ' +
         'The placement (Blank / Hidden) counts the alarm as on while the condition holds and at least one set is not cleared; ' +
-        'e.g. Signal 1 = Show (Never) plus Signal 2 = Vibrate and Border clearing after 5 minutes keeps the widget shown after the vibration and border stop. ' +
+        'e.g. Alert = Show (Never) plus Second alert = Vibrate and Border clearing after 5 minutes keeps the widget shown after the vibration and border stop. ' +
         'Once the condition is false and becomes true again, both sets fire again, with their vibrations. A row with an alarm shows ⚠ and its condition at the ' +
-        'end of its label (⏱ and the clear times when set: 10m/— means Signal 1 clears after 10 minutes, Signal 2 never). The members of a group carry their own alarms (signals and clear time; a Show first group\'s members have no Placement); a group row itself has none.<br><br>' +
+        'end of its label (⏱ and the clear times when set: 10m/— means the Alert clears after 10 minutes, the Second alert never). The members of a group carry their own alarms (alerts and clear time; a Show first group\'s members have no Placement); a group row itself has none.<br><br>' +
         '<b>Groups.</b> Pick <b>▦ Group</b> in the widget list (or change the <b>Type</b> of an existing group row) to put several widgets in one slot: ' +
         '<b>Rotating</b> (one at a time, switching on the interval), <b>Vertical stack</b> (the members on separate lines, each with its own header), ' +
         '<b>Horizontal stack</b> (the values side by side with a delimiter you choose: <b>/</b>, space, <b>–</b>, <b>|</b>, <b>·</b>, <b>:</b>, <b>,</b> or <b>…</b>; the first member\'s icon and header; one shared unit when they all have the same) ' +
@@ -264,7 +266,7 @@ const config = [
         '<b>Header.</b> A widget or a group member (an hstack\'s first member only) can show a small line of text above its ' +
         'value: pick one dropdown item, <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Instance</b> ' +
         'or <b>Reading</b>, or one of the widget\'s readings (its live value, e.g. <b>Instance count</b>, ' +
-        'the number of notifications; a reading with several value shapes also offers a <b>Header shape</b>), ' +
+        'the number of notifications; a reading with several value shapes also offers a <b>Header shape</b> under MORE), ' +
         'and pick its <b>Header font</b> (default 3XS Gothic). The text is ' +
         'cut to 16 bytes; the row shows an H.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:

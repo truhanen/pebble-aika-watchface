@@ -123,13 +123,13 @@ test('a plugin entry can be picked from a search result', () => {
 
 // ------------------------------------------------------------------ detail chips
 
-test('native entries show only Font and Shown as; Empty only Font; Rotating none', () => {
+test('native entries show only Show as / Font / Beside value; Empty only Font; the Group entry its type', () => {
   const { d } = open([w(10)]);
-  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'ident', 'font', 'header', 'aop']);   // steps: alarmable (the Alarm block closes the dialog)
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'shape', 'font', 'ident', 'header', 'aop']);   // steps: alarmable (the Alarm block closes the dialog)
   d.pick('EMPTY');
   assert.deepStrictEqual(d.rowKeys(), ['font']);
   d.pick('MISC bluetooth');
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop']);   // a boolean: Value + icon / Value / Icon
+  assert.deepStrictEqual(d.rowKeys(), ['shape', 'font', 'ident', 'header', 'aop']);   // a boolean: Show as Value / Icon only, beside it Icon / Nothing
   d.pick('▦ Group');
   assert.deepStrictEqual(d.rowKeys(), ['gtype'], 'the Group entry: only its type');
   d.pick('DATE d.m.');
@@ -139,11 +139,12 @@ test('native entries show only Font and Shown as; Empty only Font; Rotating none
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'font', 'ident', 'icon', 'dp', 'header', 'aop']);
+  assert.deepStrictEqual(d.allRowKeys().slice(-2), ['refresh', 'trim'], 'Refresh and Drop digits live in MORE');
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.rowKeys(), ['reading', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['reading', 'font', 'ident', 'dp', 'header', 'aop']);
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }, { i: 'c', n: '' }];
   const o = open([w(0)], { catalogue: cat });
@@ -207,7 +208,7 @@ test('Font chips are width-sorted with a "default" chip first (31); Shown as is 
   assert.deepStrictEqual(chips.slice(1), dlg.FONT_PICKER_ORDER.map((i) => dlg.FONT_OPTIONS[i]));
   assert.deepStrictEqual(d.on('font'), ['default (M Gothic)']);
   d.tap('font', '2XL Leco 36');
-  d.tap('ident', 'Value + unit');
+  d.tap('ident', 'Unit');
   d.done().click();
   assert.deepStrictEqual(m.value(), [{ id: 10, ident: 'unit', font: 12 }]);
 });
@@ -216,37 +217,37 @@ test('Font chips are width-sorted with a "default" chip first (31); Shown as is 
 
 test('Shown as: native widgets offer what identModes says', () => {
   const { d } = open([w(10)]);
-  assert.deepStrictEqual(d.chips('ident'), ['Value + icon', 'Value + unit', 'Value', 'Icon']);
+  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Nothing']);
   d.pick('DATE week number');
-  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
-  assert.deepStrictEqual(d.on('ident'), ['Value + unit']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.on('ident'), ['Unit']);
 });
 
 test('Shown as: a plugin value without an icon offers VU / V', () => {
   const { d } = open();
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
-  assert.deepStrictEqual(d.on('ident'), ['Value + unit']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.on('ident'), ['Unit']);
 });
 
 test('Shown as: a plugin value with an icon property offers VI / VU / V / I', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
   d.tap('icon', 'Condition');
-  assert.deepStrictEqual(d.chips('ident'), ['Value + icon', 'Value + unit', 'Value', 'Icon']);
-  assert.deepStrictEqual(d.on('ident'), ['Value + icon']);
+  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Nothing']);
+  assert.deepStrictEqual(d.on('ident'), ['Icon']);
   d.tap('icon', 'None');
-  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
-  assert.deepStrictEqual(d.on('ident'), ['Value + unit']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.on('ident'), ['Unit']);
 });
 
 test('Shown as: a plugin icon property is I only, fixed', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
   d.tap('reading', 'Condition: Icon');
-  assert.deepStrictEqual(d.chips('ident'), ['Icon']);
-  assert.ok(d.chip('ident', 'Icon').hasAttribute('disabled'));
+  assert.strictEqual(d.rowKeys().indexOf('ident'), -1, 'an icon reading has no Beside value / Show as row (nothing to choose)');
+  assert.strictEqual(d.rowKeys().indexOf('shape'), -1);
   d.done().click();
   assert.strictEqual(m.root.querySelector('.wl-row .wl-idt').textContent, 'I');
   assert.strictEqual(m.value()[0].sel.shape, 'i');
@@ -256,10 +257,10 @@ test('Shown as: a plugin icon property is I only, fixed', () => {
 test('switching the reading to an icon and back keeps a valid identifier', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  d.tap('ident', 'Value');
+  d.tap('ident', 'Nothing');
   d.tap('reading', 'Condition: Icon');
   d.tap('reading', 'High');
-  assert.deepStrictEqual(d.on('ident'), ['Value + unit'], 'back on a value the invalid \u25C9 falls back to the first mode');
+  assert.deepStrictEqual(d.on('ident'), ['Unit'], 'back on a value the invalid \u25C9 falls back to the first mode');
 });
 
 // ------------------------------------------------------------------ 32-selection limit
@@ -276,8 +277,10 @@ function manySels(n) {
 test('limit: Done is disabled with a note when a new selection would be the 33rd', () => {
   const m = mount(manySels(32).concat([w(0)]), { catalogue: SAMPLE_CATALOGUE });
   const d = m.open(m.rows().length - 1);
-  assert.ok(!d.doneDisabled());
+  assert.strictEqual(d.step(), 1, 'an Empty slot opens the picker');
+  assert.ok(d.doneDisabled(), 'Done waits for a pick');
   d.pick('PHONE Phone: phone state');
+  assert.strictEqual(d.step(), 2);
   assert.ok(d.doneDisabled());
   assert.ok(/32/.test(d.note()));
   d.done().click();                                           // ignored
@@ -341,10 +344,10 @@ test('a saved plugin row without the catalogue: stored label, "plugin not availa
   const d = m.open(0);
   assert.deepStrictEqual(d.current(), []);
   assert.ok(/WEATHER Temperature · Jyväskylä: plugin not available/.test(d.note()));
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop'], 'no plugin chips without the catalogue');
-  assert.deepStrictEqual(d.chips('ident'), ['Value + unit', 'Value']);
+  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident', 'header', 'aop'], 'no plugin chips without the catalogue');
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
   assert.ok(!d.doneDisabled());
-  d.tap('font', 'L Leco'); d.tap('ident', 'Value');
+  d.tap('font', 'L Leco'); d.tap('ident', 'Nothing');
   d.done().click();
   const v = m.value()[0];
   assert.strictEqual(v.id, 'p');
@@ -420,13 +423,13 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
   d.tap('reading', 'Hourly temperature: Series');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'refresh', 'fn', 'window', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
-  assert.deepStrictEqual(d.chips('fn'), ['hi', 'lo', 'avg', 'sum', 'Nth value']);
-  assert.deepStrictEqual(d.on('fn'), ['hi']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'fn', 'window', 'font', 'ident', 'icon', 'dp', 'header', 'aop']);
+  assert.deepStrictEqual(d.chips('fn'), ['Highest', 'Lowest', 'Average', 'Total', 'Value at']);
+  assert.deepStrictEqual(d.on('fn'), ['Highest']);
   assert.deepStrictEqual(d.chips('window'), [], 'no chips: a number input');
   assert.strictEqual(d.numInput('window').value, '12');
   assert.strictEqual(d.numInput('window').parentNode.querySelector('.wd-unit').textContent, 'h (1..48)', 'unknown length: 48 h');
-  d.tap('fn', 'avg');
+  d.tap('fn', 'Average');
   d.typeNum('window', '30');
   d.done().click();
   const s = m.value()[0].sel;
@@ -495,8 +498,8 @@ test('Nth value: the Window row reads "Point" and the summary "nth Reading #N un
   const { m, d } = open([plug(HOURLY)], { catalogue: cat });
   d.tap('reading', 'Daily high: Series');
   assert.strictEqual(d.rowKeys().indexOf('window') !== -1, true);
-  d.tap('fn', 'Nth value');
-  assert.deepStrictEqual(d.on('fn'), ['Nth value']);
+  d.tap('fn', 'Value at');
+  assert.deepStrictEqual(d.on('fn'), ['Value at']);
   d.typeNum('window', '2');
   d.done().click();
   const r = m.value()[0];
@@ -531,7 +534,7 @@ test('leaving a series reading drops Function / Window and the statistic; an ico
 
 test('a series reading with an icon property keeps both and offers VI / VU / V / I', () => {
   const { m, d } = open([plug(Object.assign({}, HOURLY, { iconProperty: 'condition' }), 'icon')]);
-  assert.deepStrictEqual(d.chips('ident'), ['Value + icon', 'Value + unit', 'Value', 'Icon']);
+  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Nothing']);
   d.done().click();
   assert.strictEqual(m.value()[0].sel.iconProperty, 'condition');
 });
@@ -543,7 +546,8 @@ test('the preset entry "STAT hi rain 12 h" is the last list entry, always presen
   assert.ok(!/›/.test(d.item('STAT hi rain 12 h').textContent), 'no plugin detail marker');
   d.pick('STAT hi rain 12 h');
   assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h']);
-  assert.deepStrictEqual(d.rowKeys(), ['refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident', 'dp', 'header', 'aop']);
+  assert.deepStrictEqual(d.allRowKeys().slice(-2), ['refresh', 'trim']);
   d.done().click();
   const r = m.value()[0];
   assert.deepStrictEqual(r.sel, { category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
@@ -656,26 +660,26 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
 
 // ----------------------------------------------------------------------- groups and dropdowns
 
-test('groups: headings only for the groups present, in the order Reading, Statistic, Number, Style, Alarm', () => {
+test('groups: headings only for the groups present, in the order What, Look, Header, Alarm, More (collapsed)', () => {
   const { d } = open([plug(TEMP)]);
-  assert.deepStrictEqual(d.groups(), ['Reading', 'Number', 'Style', 'Alarm']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'More ▸']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'font', 'ident', 'icon', 'dp', 'header', 'aop']);
   d.tap('reading', 'Hourly temperature: Series');
-  assert.deepStrictEqual(d.groups(), ['Reading', 'Statistic', 'Number', 'Style', 'Alarm']);
+  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'More ▸']);
   d.tap('reading', 'Condition: Icon');
-  assert.deepStrictEqual(d.groups(), ['Reading', 'Style'], 'an icon reading: no statistic / number / alarm');
+  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'More ▸'], 'an icon reading: no alarm');
   d.pick('EMPTY');
-  assert.deepStrictEqual(d.groups(), ['Style']);
+  assert.deepStrictEqual(d.groups(), ['Look']);
   assert.deepStrictEqual(d.rowKeys(), ['font']);
 });
 
 test('groups: every row carries its group, and a heading precedes the first row of each group only', () => {
   const rows = dlg.detailRows(plug(Object.assign({}, TEMP, { shape: 's', property: 'hourly_temperature', stat: { fn: 'hi', hours: 12 } })), SAMPLE_CATALOGUE, 5, '');
-  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['reading:which', 'reading:reading', 'reading:icon', 'reading:refresh',
-    'statistic:fn', 'statistic:window', 'number:dp', 'number:trim', 'style:ident', 'style:font', 'style:header', 'alarm:aop']);
+  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['what:which', 'what:reading', 'what:fn', 'what:window',
+    'look:font', 'look:ident', 'look:icon', 'look:dp', 'header:header', 'alarm:aop', 'more:refresh', 'more:trim']);
   const { d } = open([plug(TEMP)]);
-  const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (e.className === 'wd-grp' ? '#' + e.textContent : e.getAttribute('data-row')));
-  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'icon', 'refresh', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
+  const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (/(^| )wd-grp( |$)/.test(e.className) ? '#' + e.textContent : e.getAttribute('data-row')));
+  assert.deepStrictEqual(kids, ['#What', 'which', 'reading', '#Look', 'font', 'ident', 'icon', 'dp', '#Header', 'header', '#Alarm', 'aop', '#More ▸']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {
@@ -841,7 +845,7 @@ test('Reading detail row of a native: the members, the current marked; absent fo
   const rd = rows.find((r) => r.key === 'nreading');
   assert.strictEqual(rd.kind, 'dropdown');
   assert.strictEqual(rd.label, 'Reading');
-  assert.strictEqual(rd.group, 'reading');
+  assert.strictEqual(rd.group, 'what');
   assert.strictEqual(rd.options.length, 19);
   assert.deepStrictEqual(rd.options.filter((o) => o.on).map((o) => o.label), ['wkday d']);
   assert.strictEqual(rd.options[0].value, '30');
@@ -881,7 +885,7 @@ test('applyDetail nreading: switches the member; font and header stay, ident res
   // the rest of the rows follows the new id
   const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
   const keys = (row) => dlg.detailRows(row, SAMPLE_CATALOGUE, 5, '', es).map((x) => x.key);
-  assert.deepStrictEqual(keys(dlg.applyDetail(nat(10), 'nreading', '6', SAMPLE_CATALOGUE)), ['nreading', 'ident', 'font', 'header']);
+  assert.deepStrictEqual(keys(dlg.applyDetail(nat(10), 'nreading', '6', SAMPLE_CATALOGUE)), ['nreading', 'font', 'ident', 'header']);
 });
 
 test('the dialog: picking a category and then a reading stores the concrete native id', () => {
@@ -941,7 +945,8 @@ test('Refresh: Custom starts at the plugin\'s interval; digits set the minutes (
 
 test('Refresh: the dialog shows the row, Custom reveals the minutes field and stores the plugin\'s interval as the start', () => {
   const { m, d } = open([plug(TEMP)]);
-  assert.ok(d.rowKeys().indexOf('refresh') !== -1);
+  assert.strictEqual(d.rowKeys().indexOf('refresh'), -1, 'Refresh is in MORE, collapsed');
+  assert.ok(d.allRowKeys().indexOf('refresh') !== -1);
   assert.deepStrictEqual(d.chips('refresh'), ["Default (5 min)", 'Custom']);
   d.tap('refresh', 'Custom');
   assert.ok(d.overlay.querySelector('[data-row="refresh"] .wd-num-val'));

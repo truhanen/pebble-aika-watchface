@@ -113,10 +113,12 @@ test('dialog: boolean readings are listed in Reading and are not offered Decimal
   assert.deepStrictEqual(rows[0].options.filter((c) => c.on).map((c) => c.value), ['dnd|b']);
 });
 
-test('dialog: Shown as offers V alone, or V / VI / I with an iconProperty', () => {
-  const modes = (sel) => dlg.identRow(prow(sel)).chips.map((c) => c.value);
+test('dialog: a boolean has V alone (no Beside value row), or V / VI / I with an iconProperty (Beside value Icon / Nothing, Show as Value / Icon only)', () => {
+  const modes = (sel) => dlg.identModesOf(prow(sel));
   assert.deepStrictEqual(modes(SEL), ['none']);
+  assert.strictEqual(dlg.identRow(prow(SEL)), null);
   assert.deepStrictEqual(modes(Object.assign({}, SEL, { iconProperty: 'ico' })), ['icon', 'none', 'iconly']);
+  assert.deepStrictEqual(dlg.identRow(prow(Object.assign({}, SEL, { iconProperty: 'ico' }))).chips.map((c) => c.label), ['Icon', 'Nothing']);
   assert.strictEqual(dlg.resolveIdentOf(prow(SEL), 'unit'), 'none');
   assert.strictEqual(dlg.resolveIdentOf(prow(Object.assign({}, SEL, { iconProperty: 'ico' })), 'unit'), 'icon');
 });

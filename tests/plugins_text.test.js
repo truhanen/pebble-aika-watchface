@@ -54,8 +54,9 @@ test('dialog: a text reading has no Decimals / Drop digits / alarm; Shown as is 
   const x = prow({ property: 'temp', shape: 'x' });
   assert.deepStrictEqual(dlg.pluginDetailRows(x, CAT).map((r) => r.key), ['reading', 'shape', 'icon', 'refresh']);
   assert.strictEqual(dlg.alarmKind(x), '');
-  assert.deepStrictEqual(dlg.identRow(x).chips.map((c) => c.value), ['none']);
-  assert.deepStrictEqual(dlg.identRow(prow({ property: 'temp', shape: 'l', iconProperty: 'ico' })).chips.map((c) => c.value), ['icon', 'none', 'iconly']);
+  assert.strictEqual(dlg.identRow(x), null, 'only Nothing: no row');
+  assert.deepStrictEqual(dlg.identRow(prow({ property: 'temp', shape: 'l', iconProperty: 'ico' })).chips.map((c) => c.value), ['icon', 'none']);
+  assert.deepStrictEqual(dlg.identModesOf(prow({ property: 'temp', shape: 'l', iconProperty: 'ico' })), ['icon', 'none', 'iconly']);
   assert.strictEqual(dlg.resolveIdentOf(x, 'unit'), 'none');
 });
 

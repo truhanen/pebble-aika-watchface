@@ -341,8 +341,9 @@ test('the dialog: Stack reading per icon property of a multi-instance item, and 
   const back = dlg.applyDetail(r2, 'reading', 'title|x', cat);
   assert.strictEqual(back.sel.stack, undefined);
   assert.strictEqual(back.sel.instanceId, 'a');
-  // an icon row is "icon only"
-  assert.strictEqual(dlg.identRow(r).chips[0].value, 'iconly');
+  // an icon row is "icon only": nothing to choose, no Beside value row
+  assert.strictEqual(dlg.identRow(r), null);
+  assert.deepStrictEqual(dlg.identModesOf(r), []);
 });
 
 test('the preview: the key equals the dialog key; a stored strip up to 92 px keeps; the face values draw the strip', () => {

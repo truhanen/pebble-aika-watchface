@@ -120,9 +120,9 @@ test('dialog: ONE Header dropdown (None, Category, Name for a native); the font 
   const { m, d } = open([w(2)]);
   assert.deepStrictEqual(d.chips('header'), ['None', 'Category', 'Name', 'Custom text']);
   assert.deepStrictEqual(d.on('header'), ['None']);
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop'], 'no font while None');
+  assert.deepStrictEqual(d.rowKeys(), ['shape', 'font', 'ident', 'header', 'aop'], 'no font while None');
   d.tap('header', 'Name');
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'hfont', 'aop'], 'no parts chips any more');
+  assert.deepStrictEqual(d.rowKeys(), ['shape', 'font', 'ident', 'header', 'hfont', 'aop'], 'no parts chips any more');
   assert.deepStrictEqual(d.on('header'), ['Name']);
   assert.deepStrictEqual(d.on('hfont'), ['3XS Gothic'], 'default 0');
   assert.deepStrictEqual(d.chips('hfont').length, 17);
@@ -136,7 +136,7 @@ test('dialog: ONE Header dropdown (None, Category, Name for a native); the font 
   assert.deepStrictEqual(d2.on('header'), ['Category']);
   assert.deepStrictEqual(d2.on('hfont'), ['M Gothic']);
   d2.tap('header', 'None');
-  assert.deepStrictEqual(d2.rowKeys(), ['ident', 'font', 'header', 'aop'], 'None: the font row goes');
+  assert.deepStrictEqual(d2.rowKeys(), ['shape', 'font', 'ident', 'header', 'aop'], 'None: the font row goes');
   d2.done().click();
   assert.strictEqual(m.value()[0].header, undefined);
   assert.strictEqual(m.root.querySelector('.wl-hdr').textContent, '');
@@ -190,7 +190,8 @@ test('dialog: Header shape for a reading with several value shapes (the Shape ro
   const m = mount([plug(TEMP)], { catalogue: cat });
   const d = m.open(0);
   d.tap('header', 'Note');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hshape', 'hfont']);
+  assert.deepStrictEqual(d.rowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hfont'], 'Header shape is in MORE');
+  assert.deepStrictEqual(d.allRowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hfont', 'hshape']);
   assert.deepStrictEqual(d.chips('hshape'), ['Numeric', 'Short text', 'Time']);
   assert.deepStrictEqual(d.on('hshape'), ['Numeric']);
   d.tap('hshape', 'Short text');
@@ -359,7 +360,7 @@ test('cleanHeader: the text form {text, font} for native and plugin rows; empty 
 test('dialog: Custom text shows a text row with a live byte counter and a glyph warning; stored as {text, font}', () => {
   const { m, d } = open([w(2)]);
   d.tap('header', 'Custom text');
-  assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'htext', 'hfont', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['shape', 'font', 'ident', 'header', 'htext', 'hfont', 'aop']);
   assert.deepStrictEqual(d.on('header'), ['Custom text']);
   assert.strictEqual(m.doc.querySelector('.wd-htext-count').textContent, '0/16');
   typeText(m, 'J\u00e4rvi');

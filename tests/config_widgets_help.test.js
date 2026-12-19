@@ -42,3 +42,12 @@ test('collapsible texts carry no <style> (Clay does not scope it to the item)', 
     assert.ok(!/<style/i.test(sec.items.find((i) => i.id === id).defaultValue), id);
   }
 });
+
+test('Widgets help names the two-step dialog, its sections and the renamed rows (no Shown as / Signal 1 / Signal 2)', () => {
+  const sec = cfg.find((e) => e.type === 'section' && e.items.some((i) => i.id === 'widgets-help'));
+  const html = sec.items.find((i) => i.id === 'widgets-help').defaultValue;
+  for (const word of ['Change ›', 'WHAT', 'LOOK', 'HEADER', 'ALARM', 'MORE', 'Beside value', 'Show as', 'Second alert', 'Highest']) {
+    assert.ok(html.indexOf(word) !== -1 || word === 'Highest', word);
+  }
+  assert.ok(!/Shown as|Signal [12]|Reading 1/.test(html));
+});

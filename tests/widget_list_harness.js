@@ -73,7 +73,20 @@ function dialogOf(doc) {
   const overlay = doc.querySelector('.wd-overlay');
   if (!overlay) { return null; }
   const q = (s) => Array.from(overlay.querySelectorAll(s));
-  const ddField = (key) => overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-dd');
+  // the MORE rows are drawn while the section is open: a helper that needs one opens it
+  const reveal = (key) => {
+    if (!overlay.querySelector('.wd-drow[data-row="' + key + '"]')) {
+      if (key === 'asig2' || key === 'aclear2') {   // the Second alert row: behind its link
+        const l = overlay.querySelector('.wd-drow[data-row="asig2add"] .wd-link');
+        if (l) { l.click(); }
+        return;
+      }
+      const t = overlay.querySelector('.wd-more-toggle[aria-expanded="false"]');
+      if (t) { t.click(); }
+    }
+  };
+  const step = () => (overlay.querySelector('.wd-sheet').classList.contains('wd-s1') ? 1 : 2);
+  const ddField = (key) => { reveal(key); return overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-dd'); };
   const ddOpen = (key) => !!overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-dd-list');
   return {
     overlay,
@@ -84,6 +97,7 @@ function dialogOf(doc) {
     // An entry by its list label; a native variant by its full label ("DATE week number"): its category
     // entry, then the option of the Reading dropdown (the dialog lists a category once).
     pick: (label) => {
+      if (step() === 2) { overlay.querySelector('.wd-change').click(); }
       const el = q('.wd-item').filter((e) => e.querySelector('.wd-lbl').textContent === label)[0];
       if (!el) {
         const sp = label.indexOf(' ');
@@ -109,9 +123,18 @@ function dialogOf(doc) {
       input.value = text;
       input.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
     },
+    step,
+    // the rows drawn now (a collapsed MORE section draws none); allRowKeys opens it first
     rowKeys: () => q('.wd-drow').map((e) => e.getAttribute('data-row')),
+    allRowKeys: () => { const t = overlay.querySelector('.wd-more-toggle[aria-expanded="false"]'); if (t) { t.click(); } return q('.wd-drow').map((e) => e.getAttribute('data-row')); },
+    moreOpen: () => { const t = overlay.querySelector('.wd-more-toggle'); return t ? t.getAttribute('aria-expanded') === 'true' : null; },
+    toggleMore: () => overlay.querySelector('.wd-more-toggle').click(),
+    change: () => overlay.querySelector('.wd-change').click(),
+    source: () => overlay.querySelector('.wd-src-lbl').textContent,
+    title: () => overlay.querySelector('.wd-title').textContent,
     // chip rows: the chips. Dropdown rows: the option labels (opens the list for a moment when it is closed).
     chips: (key) => {
+      reveal(key);
       const field = ddField(key);
       if (!field) { return q('.wd-drow[data-row="' + key + '"] .wd-chip').map((e) => e.textContent); }
       const wasOpen = ddOpen(key);
@@ -122,17 +145,20 @@ function dialogOf(doc) {
     },
     // the chips that are on; a dropdown row: its current choice (the closed field's text)
     on: (key) => {
+      reveal(key);
       const field = ddField(key);
       if (field) { return [field.querySelector('.wd-dd-cur').textContent]; }
       return q('.wd-drow[data-row="' + key + '"] .wd-chip.wd-on').map((e) => e.textContent);
     },
     chip: (key, label) => {
+      reveal(key);
       const el = q('.wd-drow[data-row="' + key + '"] .wd-chip').filter((e) => e.textContent === label)[0];
       if (!el) { throw new Error('no chip ' + label + ' in row ' + key); }
       return el;
     },
     // a chip; a dropdown row: opens the list (when closed) and picks the option
     tap: (key, label) => {
+      reveal(key);
       if (ddField(key)) {
         if (!ddOpen(key)) { ddField(key).click(); }
         const opt = q('.wd-drow[data-row="' + key + '"] .wd-opt').filter((e) => e.querySelector('.wd-lbl').textContent === label)[0];
@@ -143,8 +169,9 @@ function dialogOf(doc) {
       q('.wd-drow[data-row="' + key + '"] .wd-chip').filter((e) => e.textContent === label)[0].click();
     },
     // the free-integer input of a number row (Window): its field, typing (input event) and leaving it (change event)
-    numInput: (key) => overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val'),
+    numInput: (key) => reveal(key) || overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val'),
     typeNum: (key, text) => {
+      reveal(key);
       const el = overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val');
       el.value = text;
       el.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
@@ -157,6 +184,7 @@ function dialogOf(doc) {
       el.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
     },
     commitNum: (key) => {
+      reveal(key);
       overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val').dispatchEvent(new (doc.defaultView.Event)('change', { bubbles: true }));
     },
     // dropdown pieces
@@ -165,6 +193,7 @@ function dialogOf(doc) {
     ddOpenKeys: () => q('.wd-dd.wd-open').map((e) => e.parentNode.parentNode.getAttribute('data-row')),
     ddOptions: (key) => q('.wd-drow[data-row="' + key + '"] .wd-opt'),
     groups: () => q('.wd-grp').map((e) => e.textContent),
+    second: () => overlay.querySelector('.wd-link-row .wd-link').click(),
     note: () => overlay.querySelector('.wd-note').textContent,
     done: () => overlay.querySelector('.wd-done'),
     doneDisabled: () => overlay.querySelector('.wd-done').hasAttribute('disabled'),

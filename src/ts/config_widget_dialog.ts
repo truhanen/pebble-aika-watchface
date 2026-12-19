@@ -126,8 +126,9 @@ export const WEATHER_PLUGIN = '00000000-0000-0000-0001-000000000002';
 export const AIKA_PLUGIN = '55a7038e-c87b-432a-8816-50108f72670c';
 // Button labels: V = the value is shown, I = the icon symbol, U = the unit.
 export const IDENT_GLYPH: any = { icon: 'VI', unit: 'VU', none: 'V', iconly: 'I' };
-// The dialog's "Shown as" chips use words; the row summaries keep the compact glyphs above.
-export const IDENT_WORD: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value', iconly: 'Icon' };
+// The dialog's "Beside value" chips use words (Icon / Unit / Nothing); "Icon only" is a choice of the Show as row. The row
+// summaries keep the compact glyphs above.
+export const IDENT_WORD: any = { icon: 'Icon', unit: 'Unit', none: 'Nothing', iconly: 'Icon only' };
 export const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
 
 // ---- identifier modes
@@ -225,6 +226,8 @@ const WEEK_IDS: string[] = WEEK_FORMATS.map(function(f: any) { return f[0]; });
 const FAR_IDS: string[] = FAR_FORMATS.map(function(f: any) { return f[0]; });
 const DATE_FORMAT_IDS: number[] = DATE_FORMATS.map(function(f: any) { return f[0]; });
 const STAT_FNS: string[] = ['hi', 'lo', 'avg', 'sum', 'nth'];
+// The Function chips' words (the stored fn values stay hi / lo / avg / sum / nth).
+export const STAT_FN_LABEL: any = { hi: 'Highest', lo: 'Lowest', avg: 'Average', sum: 'Total', nth: 'Value at' };
 export const STAT_MAX_HOURS = 744;   // 31 days
 // A clean statistic {fn, hours, unit?} (hi/lo/avg/sum over the next 1/60..744 h; nth = the value
 // hours ahead), or null. `hours` is the window in hours whatever the unit, a decimal for a sub-hour series
@@ -239,10 +242,11 @@ export function cleanStat(raw: any): any {
   if (raw.unit === 'd' && hours % 24 === 0) { out.unit = 'd'; }
   return out;
 }
-// A plain decimal number (a number, or text of digits with a '.' or ',' point); NaN otherwise.
+// A plain decimal number (a number, or text of digits with a '.' or ',' point and an optional leading minus: the generic
+// numeric fields, e.g. a range, take negative numbers); NaN otherwise.
 export function parseNumber(raw: any): number {
   if (typeof raw === 'number') { return isFinite(raw) ? raw : NaN; }
-  if (typeof raw !== 'string' || !/^\s*[0-9]*[.,]?[0-9]+\s*$/.test(raw)) { return NaN; }
+  if (typeof raw !== 'string' || !/^\s*-?[0-9]*[.,]?[0-9]+\s*$/.test(raw)) { return NaN; }
   return parseFloat(raw.replace(',', '.'));
 }
 // A window number as text: at most 2 decimals, no trailing zeros ("12", "2.25", "0.33").
@@ -939,19 +943,29 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
   return r;
 }
 
-// ---- detail rows (below the list). Each: {key, label, group, kind?: 'chips' | 'dropdown', chips: [{value, label, on, off?}]}
-// (a dropdown row has the same list under `options`, `chips` empty). `group` is one of GROUP_ORDER; the dialog sorts the
-// rows by it (stable) and prints GROUP_LABEL as a small heading before the first row of each group present:
-//   reading (Instance, Reading, Icon), statistic (Function, Window), number (Decimals, Drop digits),
-//   style (Shown as, Font), alarm (the Alarm block, alarmRows: only an alarmable reading on a plain row).
+// ---- detail rows (the settings page). Each: {key, label, group, kind?: 'chips' | 'dropdown' | 'text' | 'link', multi?, chips: [{value, label, on, off?}]}
+// (a dropdown row has the same list under `options`, `chips` empty; `multi` = the chips toggle several on). `group` is one of
+// GROUP_ORDER; the dialog sorts the rows by it and, inside a group, by ROW_RANK, and prints GROUP_LABEL as a small heading
+// before the first row of each group present:
+//   what (Instance, Reading, Show as, the statistic / time / icon-stack details), look (Font, Beside value, Icon, Decimals),
+//   header (Header, its text and font), alarm (When, Alert, Clear after, Second alert, Placement; only an alarmable reading
+//   on a plain row), more (Refresh, Drop digits, Header shape: collapsed until opened or until one holds a non-default value).
 
-export const GROUP_ORDER: string[] = ['reading', 'statistic', 'number', 'style', 'alarm'];
-export const GROUP_LABEL: any = { reading: 'Reading', statistic: 'Statistic', number: 'Number', style: 'Style', alarm: 'Alarm' };
-// The rows stably ordered by group (rows keep their order inside a group).
+export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'more'];
+export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', more: 'More' };
+export const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'fn', 'window', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+  'font', 'ident', 'icon', 'dp', 'header', 'htext', 'hfont', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+  'refresh', 'trim', 'hshape'];
+// The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
 export function sortByGroup(rows: any[]): any[] {
   const out: any[] = [];
   for (let g = 0; g < GROUP_ORDER.length; g++) {
-    for (let i = 0; i < rows.length; i++) { if (rows[i].group === GROUP_ORDER[g]) { out.push(rows[i]); } }
+    const mine: any[] = [];
+    for (let i = 0; i < rows.length; i++) { if (rows[i].group === GROUP_ORDER[g]) { mine.push(rows[i]); } }
+    for (let k = 0; k < ROW_RANK.length; k++) {
+      for (let i = 0; i < mine.length; i++) { if (mine[i].key === ROW_RANK[k]) { out.push(mine[i]); } }
+    }
+    for (let i = 0; i < mine.length; i++) { if (ROW_RANK.indexOf(mine[i].key) === -1) { out.push(mine[i]); } }
   }
   return out;
 }
@@ -974,18 +988,21 @@ function fmtRows(sel: any): any[] {
   const f = sel.fmt || {};
   const dc: any[] = [chip('auto', 'auto', f.dp === undefined)];
   for (let d = 0; d <= 4; d++) { dc.push(chip(String(d), String(d), f.dp === d)); }
-  out.push(chipRow('dp', 'Decimals', 'number', dc));
+  out.push(chipRow('dp', 'Decimals', 'look', dc));
   const tc: any[] = [];
   for (let d = 0; d <= 3; d++) { tc.push(chip(String(d), String(d), (f.trim || 0) === d)); }
-  out.push(chipRow('trim', 'Drop digits', 'number', tc));
+  const tr = chipRow('trim', 'Drop digits', 'more', tc);
+  tr.nondefault = (f.trim || 0) !== 0;
+  out.push(tr);
   return out;
 }
 // The Refresh row of a plugin reading: the plugin's own interval (the default) or a custom number of minutes.
 function refreshRow(sel: any, it: any): any {
   const custom = sel.refresh !== undefined;
-  const r: any = chipRow('refresh', 'Refresh', 'reading', [
+  const r: any = chipRow('refresh', 'Refresh', 'more', [
     chip('plugin', 'Default (' + itemRefreshMin(it) + ' min)', !custom), chip('custom', 'Custom', custom)]);
   if (custom) { r.number = true; r.unit = 'min'; r.min = 1; r.max = REFRESH_MAX; r.text = String(sel.refresh); r.hint = 'Under 5 min uses more battery.'; }
+  r.nondefault = custom;
   return r;
 }
 // The longest value text a Reading option shows before the ellipsis.
@@ -1021,7 +1038,7 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
     const cur = instanceIndex(it, sel.instanceId);
     const chips: any[] = [];
     for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
-    out.push(chipRow('which', 'Instance', 'reading', chips));
+    out.push(chipRow('which', 'Instance', 'what', chips));
   }
   const props = readingProps(it);
   const rc: any[] = [];
@@ -1031,50 +1048,43 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
     rc.push(chip(p.property + '|' + p.shape, readingLabel(p, values),
       p.property === sel.property && (p.shape === cur || (p.shapes && isValueShape(cur)))));
   }
-  out.push(dropdownRow('reading', 'Reading 1', 'reading', rc));
+  out.push(dropdownRow('reading', 'Reading', 'what', rc));
   if (isStack) {   // the stack's own options: what makes an icon unique, how many, which way
     const st = cleanStack(sel.stack);
     const by: any[] = [chip('', 'Icon', st.by === undefined)];
     const bys = stackByProps(it);
     for (let i = 0; i < bys.length; i++) { by.push(chip(bys[i], propName(bys[i]), st.by === bys[i])); }
-    out.push(dropdownRow('stackby', 'Unique by', 'reading', by));
+    out.push(dropdownRow('stackby', 'Unique by', 'what', by));
     const mx: any[] = [];
     for (let n = 1; n <= STACK_MAX_LIMIT; n++) { mx.push(chip(String(n), String(n), (st.max || STACK_MAX_DEFAULT) === n)); }
-    out.push(chipRow('stackmax', 'Max icons', 'reading', mx));
-    out.push(chipRow('stackdir', 'Direction', 'reading', [chip('r', 'Row', st.dir !== 'c'), chip('c', 'Column', st.dir === 'c')]));
+    out.push(chipRow('stackmax', 'Max icons', 'what', mx));
+    out.push(chipRow('stackdir', 'Direction', 'what', [chip('r', 'Row', st.dir !== 'c'), chip('c', 'Column', st.dir === 'c')]));
   }
-  // the value shapes the chosen property offers (2 or more: a Shape row to pick between them)
-  for (let i = 0; i < props.length; i++) {
-    if (props[i].property === sel.property && props[i].shapes && props[i].shapes.length > 1 && isValueShape(normShape(sel.shape))) {
-      const shc: any[] = [];
-      for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
-        if (props[i].shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { shc.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], normShape(sel.shape) === SHAPE_CHIP_ORDER[k])); }
-      }
-      out.push(chipRow('shape', 'Shape', 'reading', shc));
-    }
-  }
+  // Show as: the value forms the chosen property offers (2 or more) and, where the widget has an icon, Icon only
+  const sa = showAsRow(row, props);
+  if (sa) { out.push(sa); }
   if (normShape(sel.shape) === 't') {
     const wopts: any[] = [], fopts: any[] = [];
     for (let i = 0; i < WEEK_FORMATS.length; i++) { wopts.push(chip(WEEK_FORMATS[i][0], WEEK_FORMATS[i][1], (sel.week || 'wd') === WEEK_FORMATS[i][0])); }
     for (let i = 0; i < FAR_FORMATS.length; i++) { fopts.push(chip(FAR_FORMATS[i][0], FAR_FORMATS[i][1], (sel.far || 'same') === FAR_FORMATS[i][0])); }
-    out.push(dropdownRow('week', 'This week', 'reading', wopts));
-    out.push(dropdownRow('far', 'Later', 'reading', fopts));
+    out.push(dropdownRow('week', 'This week', 'what', wopts));
+    out.push(dropdownRow('far', 'Later', 'what', fopts));
   }
   // The date format: for the dates of the tiers that show one ('dt' / 'd'), and of an all-day event (an item that has them).
   if (normShape(sel.shape) === 't' && (sel.week === 'dt' || sel.week === 'd' || sel.far === 'dt' || sel.far === 'd' || hasAllDay(it))) {
     const dopts: any[] = [];
     for (let i = 0; i < DATE_FORMATS.length; i++) { dopts.push(chip(String(DATE_FORMATS[i][0]), DATE_FORMATS[i][1], (sel.dfmt || DATE_FORMAT_DEFAULT) === DATE_FORMATS[i][0])); }
-    out.push(dropdownRow('dfmt', 'Date format', 'reading', dopts));
+    out.push(dropdownRow('dfmt', 'Date format', 'what', dopts));
   }
   if (normShape(sel.shape) === 's' && sel.stat) {
     const fc: any[] = [];
-    for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FNS[i] === 'nth' ? 'Nth value' : STAT_FNS[i], sel.stat.fn === STAT_FNS[i])); }
-    out.push(chipRow('fn', 'Function', 'statistic', fc));
+    for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FN_LABEL[STAT_FNS[i]], sel.stat.fn === STAT_FNS[i])); }
+    out.push(chipRow('fn', 'Function', 'what', fc));
     // the window: a slider (one position per series step) and a text field in the series' unit (days for a daily
     // series, else hours, with decimals for a sub-hour series); typing rounds to the closest step. Hours stay the stored form.
     const unit = windowUnit(it, sel.property);
     const steps = windowSteps(it, sel.property);
-    out.push({ key: 'window', label: sel.stat.fn === 'nth' ? 'Point' : 'Window', group: 'statistic', kind: 'chips', number: true,
+    out.push({ key: 'window', label: sel.stat.fn === 'nth' ? 'Point' : 'Window', group: 'what', kind: 'chips', number: true,
       unit: unit, min: windowHoursOf(it, sel.property, 1) / (unit === 'd' ? 24 : 1), max: windowMax(it, sel.property),
       text: windowFieldText(it, sel.property, sel.stat.hours), chips: [],
       slider: { min: 1, max: steps, value: windowPosition(it, sel.property, sel.stat.hours) } });
@@ -1086,10 +1096,37 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
     for (let i = 0; i < icons.length; i++) {
       ic.push(chip(icons[i].property, capital(humanize(icons[i].property)), sel.iconProperty === icons[i].property));
     }
-    out.push(chipRow('icon', 'Icon', 'reading', ic));
+    out.push(chipRow('icon', 'Icon', 'look', ic));
   }
   out.push(refreshRow(sel, it));
   return out.concat(fmtRows(sel));
+}
+// Is "Icon only" one of the row's forms (an icon beside the value exists and the modes keep the icon alone)?
+function iconOnlyOffered(row: any): boolean {
+  return identModesOf(row).indexOf('iconly') !== -1;
+}
+// The Show as row (key 'shape'): the value forms of the reading (numeric / short text / long text / On-Off / time; a property with
+// one form shows no choice) and, when the widget has an icon, "Icon only" (a native: Value / Icon only). Hidden when it offers
+// only one chip. Choosing a form keeps the stored sel.shape; Icon only is the ident mode 'iconly'.
+function showAsRow(row: any, props: any[]): any {
+  const sel = row.sel;
+  const io = iconOnlyOffered(row);
+  const iconlyOn = io && resolveIdentOf(row, row.ident) === 'iconly';
+  const cur = row.id === 'p' ? normShape(sel.shape) : '';
+  const chips: any[] = [];
+  if (row.id === 'p' && isValueShape(cur)) {
+    for (let i = 0; i < props.length; i++) {
+      if (props[i].property !== sel.property || !props[i].shapes || props[i].shapes.length < 2) { continue; }
+      for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
+        if (props[i].shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { chips.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k] && !iconlyOn)); }
+      }
+    }
+  }
+  if (io) {
+    if (chips.length === 0) { chips.push(chip('v', 'Value', !iconlyOn)); }
+    chips.push(chip('iconly', IDENT_WORD.iconly, iconlyOn));
+  }
+  return chips.length >= 2 ? chipRow('shape', 'Show as', 'what', chips) : null;
 }
 // The Reading dropdown of a native row whose id belongs to a group entry: one option per member.
 export function nativeReadingRow(row: any, entries: any): any {
@@ -1100,7 +1137,7 @@ export function nativeReadingRow(row: any, entries: any): any {
       for (let m = 0; m < entries[i].members.length; m++) {
         opts.push(chip(String(entries[i].members[m].id), entries[i].members[m].label, entries[i].members[m].id === row.id));
       }
-      return dropdownRow('nreading', 'Reading', 'reading', opts);
+      return dropdownRow('nreading', 'Reading', 'what', opts);
     }
   }
   return null;
@@ -1114,18 +1151,20 @@ export function fontRow(row: any, defaultFont: number): any {
     const i = FONT_PICKER_ORDER[k];
     chips.push(chip(String(i), FONT_OPTIONS[i], row.font === i));
   }
-  return dropdownRow('font', 'Font', 'style', chips);
+  return dropdownRow('font', 'Font', 'look', chips);
 }
+// The Beside value row (key 'ident'): what stands with the value, Icon / Unit / Nothing (only the modes the widget offers; Icon
+// only is a choice of the Show as row and hides this one). Hidden when there is just one choice.
 export function identRow(row: any): any {
-  if (row.id === 'p' && isBitmapShape(row.sel.shape)) {
-    return chipRow('ident', 'Shown as', 'style', [chip('iconly', IDENT_WORD.iconly, true, true)]);
-  }
-  const modes = identModesOf(row);
-  if (modes.length === 0) { return null; }
+  const all = identModesOf(row);
+  const modes: string[] = [];
+  for (let i = 0; i < all.length; i++) { if (all[i] !== 'iconly') { modes.push(all[i]); } }
+  if (modes.length < 2) { return null; }
   const cur = resolveIdentOf(row, row.ident);
+  if (cur === 'iconly') { return null; }
   const chips: any[] = [];
   for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur)); }
-  return chipRow('ident', 'Shown as', 'style', chips);
+  return chipRow('ident', 'Beside value', 'look', chips);
 }
 // ---- headers (one optional line of text above a plain row's value; sent as WidgetHeaders, widget_list_payload.ts)
 
@@ -1275,19 +1314,21 @@ export function headerRows(row: any, cat?: any, values?: any): any[] {
     }
     if (h && h.reading !== undefined && !have) { opts.push(chip(mode, propName(h.reading), true)); }
   }
-  out.push(dropdownRow('header', 'Header', 'style', opts));
+  out.push(dropdownRow('header', 'Header', 'header', opts));
   if (h && h.reading !== undefined && curProp && curProp.shapes && curProp.shapes.length > 1) {
     const cur = (h.shape && curProp.shapes.indexOf(h.shape) !== -1) ? h.shape : curProp.shapes[0];
     const shc: any[] = [];
     for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
       if (curProp.shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { shc.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k])); }
     }
-    out.push(chipRow('hshape', 'Header shape', 'style', shc));
+    const hs = chipRow('hshape', 'Header shape', 'more', shc);
+    hs.nondefault = cur !== curProp.shapes[0];
+    out.push(hs);
   }
   if (h && h.text !== undefined) {
     // the text field (typed text kept as typed, up to 16 bytes) with its byte counter and the glyph warning
     const txt = row.header && typeof row.header.text === 'string' ? cleanHeaderText(row.header.text, true) : h.text;
-    const r = dropdownRow('htext', 'Header text', 'style', []);
+    const r = dropdownRow('htext', 'Header text', 'header', []);
     r.kind = 'text';
     r.text = txt;
     r.max = HEADER_TEXT_MAX_BYTES;
@@ -1301,7 +1342,7 @@ export function headerRows(row: any, cat?: any, values?: any): any[] {
       const i = FONT_PICKER_ORDER[k];
       fopts.push(chip(String(i), FONT_OPTIONS[i], h.font === i));
     }
-    out.push(dropdownRow('hfont', 'Header font', 'style', fopts));
+    out.push(dropdownRow('hfont', 'Header font', 'header', fopts));
   }
   return out;
 }
@@ -1439,8 +1480,8 @@ export function alarmSummary(e: any): string {
 export function alarmInvalid(row: any): string {
   if (!row || !row.alarm) { return ''; }
   if (typeof row.alarm.value !== 'number' || isNaN(row.alarm.value)) { return 'Alarm: enter a number.'; }
-  if (!hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { return 'Alarm: choose at least one signal (Show, Border, Vibrate or Highlight).'; }
-  if (!cleanAlarm(row.alarm, alarmKind(row))) { return 'Alarm: choose at least one signal (Show, Border, Vibrate or Highlight).'; }
+  if (!hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { return 'Alarm: choose at least one alert (Show, Border, Vibrate or Highlight).'; }
+  if (!cleanAlarm(row.alarm, alarmKind(row))) { return 'Alarm: choose at least one alert (Show, Border, Vibrate or Highlight).'; }
   return '';
 }
 const PLACE_HINTS: any = {
@@ -1451,8 +1492,10 @@ const PLACE_HINTS: any = {
 // after dropdown (Never, or the minutes after which the set, continuously active, clears; a stored value outside
 // the presets is listed too, so the dropdown always shows the current choice).
 function alarmSignalRows(out: any[], set: any, sigKey: string, clearKey: string, label: string): void {
-  out.push(chipRow(sigKey, label, 'alarm', [chip('show', 'Show', !!set.show), chip('border', 'Border', !!set.border), chip('vibe', 'Vibrate', !!set.vibe),
-    chip('highlight', 'Highlight', !!set.highlight)]));
+  const sr = chipRow(sigKey, label, 'alarm', [chip('show', 'Show', !!set.show), chip('border', 'Border', !!set.border), chip('vibe', 'Vibrate', !!set.vibe),
+    chip('highlight', 'Highlight', !!set.highlight)]);
+  sr.multi = true;   // the alerts toggle several on
+  out.push(sr);
   if (!hasSignals(set)) { return; }
   const cur = (typeof set.clear === 'number' && set.clear >= 1) ? set.clear : 0;
   const choices = ALARM_CLEAR_CHOICES.slice();
@@ -1461,31 +1504,33 @@ function alarmSignalRows(out: any[], set: any, sigKey: string, clearKey: string,
   for (let i = 0; i < choices.length; i++) { co.push(chip(String(choices[i]), clearLabel(choices[i]).replace(/m$/, ' min').replace(/h$/, ' h'), cur === choices[i])); }
   out.push(dropdownRow(clearKey, 'Clear after', 'alarm', co));
 }
-// The Alarm block of the dialog (only for an alarmable reading on a plain row). `text` = the number field.
-export function alarmRows(row: any, text: string, placement?: boolean): any[] {
+// The Alarm block of the dialog (only for an alarmable reading on a plain row). `text` = the number field; `second` = the
+// Second alert is shown (it always is when one is stored, else the "+ Second alert" link is).
+export function alarmRows(row: any, text: string, placement?: boolean, second?: boolean): any[] {
   const out: any[] = [];
   const kind = alarmKind(row);
   if (kind === '') { return out; }
   const a = row.alarm;
   const oc: any[] = [chip('', 'None', !a)];
   for (let i = 0; i < ALARM_OPS.length; i++) { oc.push(chip(ALARM_OPS[i], ALARM_OP_GLYPH[ALARM_OPS[i]], !!a && a.op === ALARM_OPS[i])); }
-  out.push(chipRow('aop', 'Alarm', 'alarm', oc));
+  out.push(chipRow('aop', 'When', 'alarm', oc));
   if (!a) { return out; }
   if (kind === 'b') {
     out.push(chipRow('abool', 'State', 'alarm', [chip('0', 'Off', a.value === 0), chip('1', 'On', a.value === 1)]));
   } else {
     out.push({ key: 'aval', label: 'Value', group: 'alarm', kind: 'chips', input: true, unit: alarmUnit(row), text: text, chips: [] });
   }
+  alarmSignalRows(out, a, 'asig', 'aclear', 'Alert');
+  if (a.sig2 || second) { alarmSignalRows(out, a.sig2 || {}, 'asig2', 'aclear2', 'Second alert'); }
+  else { out.push({ key: 'asig2add', label: '', group: 'alarm', kind: 'link', text: '+ Second alert', chips: [] }); }
   if (placement !== false) {
     const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm']];
     const pl: any[] = [];
     for (let i = 0; i < placeChoices.length; i++) { pl.push(chip(placeChoices[i][0], placeChoices[i][1], (a.place || '') === placeChoices[i][0])); }
-    const rep = dropdownRow('arep', 'Placement', 'alarm', pl);
+    const rep = chipRow('arep', 'Placement', 'alarm', pl);
     rep.hint = PLACE_HINTS[a.place] || '';
     out.push(rep);
   }
-  alarmSignalRows(out, a, 'asig', 'aclear', 'Signal 1');
-  alarmSignalRows(out, a.sig2 || {}, 'asig2', 'aclear2', 'Signal 2');
   return out;
 }
 // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' / 'asig2'
@@ -1543,26 +1588,30 @@ export function groupRows(row: any): any[] {
   const cur = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate';
   const chips: any[] = [];
   for (let i = 0; i < GROUP_TYPES.length; i++) { chips.push(chip(GROUP_TYPES[i], GROUP_TYPES[i] === 'first' ? 'Show first, others on alarm' : GROUP_TYPE_LABEL[GROUP_TYPES[i]], cur === GROUP_TYPES[i])); }
-  const r = chipRow('gtype', 'Type', 'style', chips);
+  const r = chipRow('gtype', 'Type', 'what', chips);
   r.hint = GROUP_TYPE_HINT[cur];
   return [r];
 }
 // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
 // placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
 // hstack's members 1.. : only member 0's header is drawn).
-export interface DetailOpts { placement: boolean; header: boolean; }
+export interface DetailOpts { placement: boolean; header: boolean; second?: boolean; }
 export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
   if (row.id === ROTATING) { return groupRows(row); }
   let out = pluginDetailRows(row, cat, values);
   const nr = nativeReadingRow(row, entries);
   if (nr) { out.push(nr); }
+  if (row.id !== 'p') {   // a native widget with an icon: Value / Icon only
+    const sa = showAsRow(row, []);
+    if (sa) { out.push(sa); }
+  }
   const id = identRow(row);
   if (id) { out.push(id); }
   const f = fontRow(row, defaultFont);
   if (f) { out.push(f); }
   if (typeof alarmText === 'string') {   // plain rows and group members
     if (!opts || opts.header) { out = out.concat(headerRows(row, cat, values)); }
-    out = out.concat(alarmRows(row, alarmText, !opts || opts.placement));
+    out = out.concat(alarmRows(row, alarmText, !opts || opts.placement, !!(opts && opts.second)));
   }
   return sortByGroup(out);
 }
@@ -1572,6 +1621,11 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
   if (key === 'font') { r.font = normFont(value); return r; }
   if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
   if (key === 'ident') { r.ident = value; return r; }
+  if (key === 'shape' && (value === 'iconly' || value === 'v')) {   // Show as: Icon only / back to the value
+    if (value === 'iconly') { if (iconOnlyOffered(r)) { r.ident = 'iconly'; } }
+    else if (resolveIdentOf(r, r.ident) === 'iconly') { r.ident = identModesOf(r)[0]; }
+    return r;
+  }
   if (key === 'nreading') {   // another member of a native group: font and header stay, the rest follows the new id
     const id = parseInt(value, 10);
     if (r.id === 'p' || isNaN(id)) { return r; }
@@ -1593,6 +1647,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (key === 'shape') {   // another value shape of the same property
       if (!isValueShape(value) || !isValueShape(normShape(sel.shape))) { return r; }
       sel.shape = value;
+      if (resolveIdentOf(r, r.ident) === 'iconly') { r.ident = identModesOf(r)[0]; }   // a form chosen: the value is shown again
     } else {
       const k = value.lastIndexOf('|');
       sel.property = value.substring(0, k);
@@ -1638,7 +1693,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     // window: the window in the series' unit (hours or days, a decimal point allowed), rounded to the closest series step and
     // clamped to 1..series length; windowstep: a slider position (1..steps); not a number: unchanged
     const n = key === 'window' ? parseNumber(value) : (/^\s*[0-9]+\s*$/.test(String(value)) ? parseInt(value, 10) : NaN);
-    if (!isNaN(n)) {
+    if (!isNaN(n) && n >= 0) {   // a window is never negative
       const it = findItem(cat, sel.plugin, sel.category, sel.item);
       const days = windowUnit(it, sel.property) === 'd';
       const pos = key === 'window' ? windowPosition(it, sel.property, n * (days ? 24 : 1)) : windowPosition(it, sel.property, n * windowStepHours(it, sel.property));
@@ -1774,6 +1829,9 @@ export function lastValueText(row: any, cat: any, def: number, valueOf2: any): s
 // text of every reading of an item, done({instanceId: {property: text}}, instanceCount) -- at once or later, never when there is no
 // answer), onDone(row) }. Cancel / backdrop close without
 // calling onDone. Returns { close, overlay }.
+// Two steps: 1 = the picker (search + list, full height), 2 = the settings of the picked widget ("source" line with Change ›, the
+// rows in sections). An Empty row (a new widget) opens on step 1, every other row on step 2; picking an entry (the only way
+// to replace the widget) goes on to step 2. Cancel / Done sit in a fixed footer that also carries the status note.
 export function openWidgetDialog(doc: any, p: any): any {
   const cat = p.catalogue || null;
   const entries = buildEntries(p.natives, cat, !!p.top);
@@ -1793,16 +1851,21 @@ export function openWidgetDialog(doc: any, p: any): any {
   let alarmText = row.alarm ? String(row.alarm.value) : '';
   let query = '';
   let openDd = '';   // key of the open dropdown row ('' = none); at most one
+  let step = row.id === 0 ? 1 : 2;   // 1 = the picker, 2 = the settings
+  let moreOpen = false;              // the MORE section: opened by its toggle, or at first sight of a non-default value in it
+  let moreChecked = false;           // (re-armed by a pick)
+  let secondOpen = !!(row.alarm && row.alarm.sig2);   // the Second alert row
   const overlay = doc.createElement('div');
   overlay.className = 'wd-overlay';
   overlay.innerHTML =
-    '<div class="wd-sheet" role="dialog" aria-label="' + esc(p.title || 'Widget') + '">' +
+    '<div class="wd-sheet wd-s' + step + '" role="dialog" aria-label="' + esc(p.title || 'Widget') + '">' +
     '<div class="wd-head"><span class="wd-title">' + esc(p.title || 'Widget') + '</span></div>' +
     '<input type="text" class="wd-search" placeholder="search…" aria-label="Search widgets" autocomplete="off">' +
     '<div class="wd-list" role="listbox"></div>' +
-    '<div class="wd-detail"><div class="wd-note"></div><div class="wd-rows"></div></div>' +
-    '<div class="wd-foot"><button type="button" class="wd-cancel">Cancel</button>' +
-    '<button type="button" class="wd-done">Done</button></div>' +
+    '<div class="wd-src"><span class="wd-src-lbl"></span><button type="button" class="wd-change">Change ›</button></div>' +
+    '<div class="wd-detail"><div class="wd-rows"></div></div>' +
+    '<div class="wd-foot"><div class="wd-note"></div><div class="wd-btns"><button type="button" class="wd-cancel">Cancel</button>' +
+    '<button type="button" class="wd-done">Done</button></div></div>' +
     '</div>';
   doc.body.appendChild(overlay);
   const unlock = lockPageScroll(doc, overlay);
@@ -1810,6 +1873,8 @@ export function openWidgetDialog(doc: any, p: any): any {
   const noteEl = overlay.querySelector('.wd-note');
   const rowsEl = overlay.querySelector('.wd-rows');
   const doneEl = overlay.querySelector('.wd-done');
+  const sheetEl = overlay.querySelector('.wd-sheet');
+  const srcEl = overlay.querySelector('.wd-src-lbl');
 
   // ---- the Reading dropdown's values: one request per item shown (the phone answers for all its instances and readings)
   const readings: any = {};     // 'plugin|category|item' -> {instanceId: {property: text}}
@@ -1896,9 +1961,15 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (!row.alarm) { alarmText = ''; }
     else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
     ensureReadings();
+    detailOpts.second = secondOpen;
     const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues(), detailOpts);
     let html = '';
     let lastGroup = '';
+    if (!moreChecked) {
+      moreChecked = true;
+      for (let i = 0; i < rows.length; i++) { if (rows[i].group === 'more' && rows[i].nondefault) { moreOpen = true; } }
+    }
+    srcEl.textContent = sourceLabel();
     if (openDd !== '') {
       let still = false;
       for (let i = 0; i < rows.length; i++) { if (rows[i].key === openDd && rows[i].kind === 'dropdown') { still = true; } }
@@ -1907,7 +1978,17 @@ export function openWidgetDialog(doc: any, p: any): any {
     for (let i = 0; i < rows.length; i++) {
       if (rows[i].group !== lastGroup) {
         lastGroup = rows[i].group;
-        html += '<div class="wd-grp" data-group="' + lastGroup + '">' + esc(GROUP_LABEL[lastGroup] || lastGroup) + '</div>';
+        if (lastGroup === 'more') {   // a toggle: the rows below are drawn only while it is open
+          html += '<button type="button" class="wd-grp wd-more-toggle" data-group="more" aria-expanded="' + (moreOpen ? 'true' : 'false') + '">' +
+            esc(GROUP_LABEL.more) + (moreOpen ? ' ▾' : ' ▸') + '</button>';
+        } else {
+          html += '<div class="wd-grp" data-group="' + lastGroup + '">' + esc(GROUP_LABEL[lastGroup] || lastGroup) + '</div>';
+        }
+      }
+      if (rows[i].group === 'more' && !moreOpen) { continue; }
+      if (rows[i].kind === 'link') {
+        html += '<div class="wd-drow wd-link-row" data-row="' + rows[i].key + '"><button type="button" class="wd-link">' + esc(rows[i].text) + '</button></div>';
+        continue;
       }
       html += '<div class="wd-drow" data-row="' + rows[i].key + '"><span class="wd-dlbl">' + esc(rows[i].label) +
         '</span><div class="wd-chips">';
@@ -1949,11 +2030,11 @@ export function openWidgetDialog(doc: any, p: any): any {
       }
       for (let c = 0; c < rows[i].chips.length; c++) {
         const ch = rows[i].chips[c];
-        html += '<button type="button" class="wd-chip' + (ch.on ? ' wd-on' : '') + '" data-val="' + esc(ch.value) + '"' +
-          (ch.off ? ' disabled' : '') + (rows[i].key === 'ident' ? ' title="' + esc(IDENT_TITLE[ch.value] || '') + '"' : '') +
+        html += '<button type="button" class="wd-chip' + (rows[i].multi ? ' wd-multi' : '') + (ch.on ? ' wd-on' : '') + '" data-val="' + esc(ch.value) + '"' +
+          (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
           '>' + esc(ch.label) + '</button>';
       }
-      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
       html += '</div></div>';
     }
     rowsEl.innerHTML = html;
@@ -1967,6 +2048,12 @@ export function openWidgetDialog(doc: any, p: any): any {
   }
   // The note line and the Done button: the plugin / slot-limit notes, an incomplete alarm.
   function updateStatus(): void {
+    if (step === 1) {   // the picker: nothing to confirm until a widget is picked (which goes on to the settings)
+      noteEl.textContent = 'Pick a widget' + (row.id === 0 ? '.' : ' (Cancel keeps the current one).');
+      noteEl.className = 'wd-note wd-note-on';
+      doneEl.setAttribute('disabled', 'disabled');
+      return;
+    }
     let note = '';
     if (row.id === 'p' && !pluginAvailable(row.sel, cat)) { note = (row.sel.label || selLabel(row.sel, cat)) + ': plugin not available'; }
     const over = overLimit(row, others, p.defaultFont);
@@ -1977,10 +2064,29 @@ export function openWidgetDialog(doc: any, p: any): any {
     noteEl.className = 'wd-note' + (note !== '' ? ' wd-note-on' : '') + (over || incomplete !== '' ? ' wd-note-bad' : '');
     if (over || incomplete !== '') { doneEl.setAttribute('disabled', 'disabled'); } else { doneEl.removeAttribute('disabled'); }
   }
+  // The source line of step 2: the picker entry of the widget ("WEATHER Weather: Location"; a native category: its word).
+  function sourceLabel(): string {
+    for (let i = 0; i < entries.length; i++) {
+      if (entryMatches(entries[i], row)) { return entries[i].label; }
+    }
+    return row.id === 'p' ? (row.sel.label || selLabel(row.sel, cat)) : '';
+  }
+  function showStep(n: number): void {
+    step = n;
+    sheetEl.className = 'wd-sheet wd-s' + n;
+    openDd = '';
+    if (n === 1) {
+      renderList();
+      updateStatus();
+      const ce = listEl.querySelector('.wd-cur');
+      if (ce && ce.scrollIntoView) { ce.scrollIntoView({ block: 'center' }); }
+    } else { renderDetail(); }
+  }
   renderList();
   renderDetail();
+  updateStatus();
   const curEl = listEl.querySelector('.wd-cur');
-  if (curEl && curEl.scrollIntoView) { curEl.scrollIntoView({ block: 'center' }); }
+  if (step === 1 && curEl && curEl.scrollIntoView) { curEl.scrollIntoView({ block: 'center' }); }
 
   overlay.addEventListener('click', function(ev: any) {
     let t = ev.target;
@@ -2005,6 +2111,12 @@ export function openWidgetDialog(doc: any, p: any): any {
       return;
     }
     if (t.classList.contains('wd-cancel')) { close(); return; }
+    if (t.classList.contains('wd-change')) { showStep(1); return; }
+    if (t.classList.contains('wd-more-toggle')) { moreOpen = !moreOpen; renderDetail(); return; }
+    if (t.classList.contains('wd-link')) {
+      if (t.parentNode.getAttribute('data-row') === 'asig2add') { secondOpen = true; renderDetail(); }
+      return;
+    }
     if (t.classList.contains('wd-done')) {
       if (t.hasAttribute('disabled')) { return; }
       const result = copyRow(row);
@@ -2013,17 +2125,20 @@ export function openWidgetDialog(doc: any, p: any): any {
       return;
     }
     if (t.classList.contains('wd-item')) {
+      if (step !== 1) { return; }   // only the picker replaces the widget: a stray tap on the settings page does nothing
       const key = t.getAttribute('data-key');
       for (let i = 0; i < entries.length; i++) {
         if (entries[i].key === key) {
-          if (!entryMatches(entries[i], row)) { row = rowForEntry(entries[i], row, cat); }
+          if (!entryMatches(entries[i], row)) { row = rowForEntry(entries[i], row, cat); secondOpen = false; moreOpen = false; moreChecked = false; }
           break;
         }
       }
-      renderList(); renderDetail();
+      renderList();
+      showStep(2);
       return;
     }
     if (t.classList.contains('wd-chip') && !t.hasAttribute('disabled')) {
+      if (step !== 2) { return; }
       const drow = t.parentNode.parentNode;
       row = applyDetail(row, drow.getAttribute('data-row'), t.getAttribute('data-val'), cat);
       renderDetail();

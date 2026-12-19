@@ -68,19 +68,19 @@ test('dialog: a battery row: condition chips, number + unit, signals, Show; Done
   assert.deepStrictEqual(d.on('aop'), ['None']);
   assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop'], 'hidden while the condition is none');
   d.tap('aop', '≤');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'arep', 'asig', 'aclear', 'asig2']);
+  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'aclear', 'asig2add', 'arep']);
   assert.strictEqual(d.overlay.querySelector('.wd-unit').textContent, '%');
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val').getAttribute('inputmode'), 'decimal');
   assert.deepStrictEqual(d.chips('asig'), ['Show', 'Border', 'Vibrate', 'Highlight']);
-  assert.deepStrictEqual(d.on('asig'), ['Show'], 'a new alarm has Show selected in Signal 1');
-  assert.deepStrictEqual(d.on('asig2'), [], 'Signal 2 starts empty');
+  assert.deepStrictEqual(d.on('asig'), ['Show'], 'a new alarm has Show selected in the Alert');
+  assert.deepStrictEqual(d.on('asig2'), [], 'the Second alert starts empty');
   assert.deepStrictEqual(d.chips('arep'), ['Always', 'Blank until alarm', 'Hidden until alarm']);
   assert.deepStrictEqual(d.on('arep'), ['Always']);
   assert.ok(d.doneDisabled() && /number/.test(d.note()), 'no number yet');
   typeValue(d, '10');
   assert.ok(!d.doneDisabled(), 'a number and Show');
   d.tap('asig', 'Show');
-  assert.ok(d.doneDisabled() && /signal/.test(d.note()), 'a number but no signal');
+  assert.ok(d.doneDisabled() && /alert/.test(d.note()), 'a number but no alert');
   d.tap('asig', 'Vibrate');
   assert.ok(!d.doneDisabled());
   d.tap('arep', 'Blank until alarm');
@@ -131,7 +131,7 @@ test('dialog: units per native reading', () => {
 test('dialog: a boolean (Bluetooth 38) gets On / Off chips instead of the number', () => {
   const { m, d } = open([w(38)]);
   d.tap('aop', '=');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'abool', 'arep', 'asig', 'aclear', 'asig2']);
+  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'abool', 'asig', 'aclear', 'asig2add', 'arep']);
   assert.strictEqual(d.overlay.querySelector('.wd-alarm-val'), null);
   assert.deepStrictEqual(d.chips('abool'), ['Off', 'On']);
   assert.deepStrictEqual(d.on('abool'), ['Off'], 'Off (0) is the default');
@@ -369,12 +369,12 @@ test('payload: the placement is bits 2 and 4 of the signals byte (Always 0, Blan
   assert.strictEqual(sig({ replace: 'widget' }), 2 | 4, 'never bit 16 alone');
 });
 
-test('dialog: the Placement dropdown has three options and a hint per choice (none for Always); picking one stores place, Always clears it', () => {
+test('dialog: the Placement chips are three options and a hint per choice (none for Always); picking one stores place, Always clears it', () => {
   const hint = (place) => dlg.alarmRows(w(38, 31, Object.assign({ op: 'eq', value: 0, vibe: true }, place ? { place } : {})), '').filter((r) => r.key === 'arep')[0];
   const row = hint('blank');
   assert.strictEqual(row.label, 'Placement');
-  assert.strictEqual(row.kind, 'dropdown');
-  assert.deepStrictEqual(row.options.map((c) => c.label), ['Always', 'Blank until alarm', 'Hidden until alarm']);
+  assert.strictEqual(row.kind, 'chips');
+  assert.deepStrictEqual(row.chips.map((c) => c.label), ['Always', 'Blank until alarm', 'Hidden until alarm']);
   assert.strictEqual(hint('blank').hint, 'Keeps its place; blank until the alarm is on.');
   assert.strictEqual(hint('hidden').hint, 'Takes no space until the alarm is on; the column re-flows.');
   assert.strictEqual(hint('').hint, '');
@@ -423,23 +423,26 @@ test('alarmSummary with Signal 2: both clear times, - for Never', () => {
   assert.strictEqual(dlg.alarmSummary(w(2, 31, { ...al, sig2: { border: true } })), '⚠≤10 ⏱—/—');
 });
 
-test('dialog: order condition, Placement (dropdown), Signal 1 + Clear after, Signal 2 + Clear after (once it has a signal)', () => {
+test('dialog: order When, Alert + Clear after, + Second alert (+ its Clear after), Placement (chips)', () => {
   const { m, d } = open([w(2)]);
   d.tap('aop', '≤');
   typeValue(d, '10');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'arep', 'asig', 'aclear', 'asig2'], 'Show is on by default: Signal 1 Clear after is shown');
+  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'aclear', 'asig2add', 'arep'], 'Show is on by default: the Alert Clear after is shown; the Second alert is a link');
+  assert.strictEqual(d.overlay.querySelector('.wd-link').textContent, '+ Second alert');
   assert.deepStrictEqual(d.chips('asig'), ['Show', 'Border', 'Vibrate', 'Highlight']);
-  assert.deepStrictEqual(d.chips('asig2'), ['Show', 'Border', 'Vibrate', 'Highlight']);
-  assert.ok(d.overlay.querySelector('.wd-drow[data-row="arep"] .wd-dd'), 'Placement is a dropdown');
+  assert.ok(!d.overlay.querySelector('.wd-drow[data-row="arep"] .wd-dd') && d.overlay.querySelector('.wd-drow[data-row="arep"] .wd-chip'), 'Placement is chips');
+  assert.ok(d.overlay.querySelector('.wd-drow[data-row="asig"] .wd-chip').classList.contains('wd-multi'), 'the alert chips are multi-select');
+  assert.ok(!d.overlay.querySelector('.wd-drow[data-row="arep"] .wd-chip').classList.contains('wd-multi'), 'single-choice chips are not');
   assert.deepStrictEqual(d.chips('arep'), ['Always', 'Blank until alarm', 'Hidden until alarm']);
   assert.deepStrictEqual(d.on('arep'), ['Always']);
   d.tap('asig', 'Show');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'arep', 'asig', 'asig2'], 'no chip: no Clear after');
+  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'asig2add', 'arep'], 'no chip: no Clear after');
   d.tap('asig', 'Vibrate');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'arep', 'asig', 'aclear', 'asig2']);
+  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'aclear', 'asig2add', 'arep']);
   d.tap('aclear', '10 min');
   d.tap('asig2', 'Border');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'arep', 'asig', 'aclear', 'asig2', 'aclear2']);
+  assert.deepStrictEqual(d.chips('asig2'), ['Show', 'Border', 'Vibrate', 'Highlight']);
+  assert.deepStrictEqual(d.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'arep'], 'the link opened the Second alert');
   assert.deepStrictEqual(d.on('aclear2'), ['Never']);
   d.tap('aclear2', '2 h');
   d.tap('arep', 'Hidden until alarm');
@@ -451,10 +454,10 @@ test('dialog: order condition, Placement (dropdown), Signal 1 + Clear after, Sig
   assert.deepStrictEqual(d2.on('asig2'), ['Border']);
   assert.deepStrictEqual(d2.on('aclear2'), ['2 h']);
   d2.tap('asig2', 'Border');
-  assert.deepStrictEqual(d2.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'arep', 'asig', 'aclear', 'asig2']);
-  d2.tap('asig', 'Vibrate');   // no signal left in either set: Done is disabled until one is chosen
-  assert.ok(d2.doneDisabled() && /signal/.test(d2.note()));
-  assert.deepStrictEqual(d2.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'arep', 'asig', 'asig2'], 'an empty set has no Clear after');
+  assert.deepStrictEqual(d2.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'aclear', 'asig2', 'arep'], 'the Second alert stays shown once opened');
+  d2.tap('asig', 'Vibrate');   // no alert left in either set: Done is disabled until one is chosen
+  assert.ok(d2.doneDisabled() && /alert/.test(d2.note()));
+  assert.deepStrictEqual(d2.rowKeys().filter((k) => /^a/.test(k)), ['aop', 'aval', 'asig', 'asig2', 'arep'], 'an empty set has no Clear after');
   d2.tap('asig', 'Show');
   d2.done().click();
   assert.deepStrictEqual(m.value()[0].alarm, { op: 'le', value: 10, show: true, place: 'hidden' }, 'the emptied set lost its clear time');

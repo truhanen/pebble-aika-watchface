@@ -91,7 +91,7 @@ test('dialog: Count is the last Reading of a multi-instance item, "Count: N" fro
   await new Promise((r) => setTimeout(r, 5));
   assert.strictEqual(d.chips('reading').pop(), 'Instance count: 0', '0, not empty');
   d.tap('reading', 'Instance count: 0');
-  assert.deepStrictEqual(d.rowKeys(), ['reading', 'refresh', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['reading', 'font', 'ident', 'header', 'aop']);
   d.done().click();
   const v = m.value()[0].sel;
   assert.strictEqual(v.property, C);

@@ -19,7 +19,7 @@ import { FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLA
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
   flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
   flTextHasDescender, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flDelimText,
-  FL_GFX_BAR, flGfxResolveWidth, flGfxScalePx, flGaugeGeo } from './face_layout';
+  FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxScalePx, flGaugeGeo, flGfxGraphHeight } from './face_layout';
 import { FaceValue, FaceUnitToken, faceValue } from './face_values';
 
 // BEGIN face_render
@@ -30,6 +30,7 @@ export interface FrCtx {
   defaultFont: number;                               // the list's default font (resolves font 31)
   measure: (text: string, font: number) => number;   // the width in watch px of text in a watch font
   headerText: (e: any) => string;                    // the header text of a plain row ('' = none)
+  centre?: boolean;                                  // the list is the centre column (a graph defaults to 72 px wide there, 48 px at the edges)
   fuse?: (group: any) => any;                        // the plain plugin row an hstack of one source is fused into on the phone, or null (the widgetList's fuseHstackRow)
 }
 export interface FrBox { x: number; y: number; w: number; h: number; }
@@ -133,11 +134,12 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   o.defaultFont = ctx.defaultFont;
   let fv = faceValue(e, ctx.now, o, ctx.cat);
   const bar = bars !== false && frBarOf(e, fv);
-  if (bar) { fv = frBarValue(e, fv, font); }   // the bar replaces the number; a unit is not drawn for it
+  if (bar) { fv = frBarValue(e, fv, font); }
+  else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the bar replaces the number; a unit is not drawn for it
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
     unitDesc: false, headH: 0, headW: 0 };
   if (!fv.iconOnly) {
-    if (fv.value !== '' || fv.empty || fv.blank || fv.gauge) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+    if (fv.value !== '' || fv.empty || fv.blank || fv.gauge) { d.inkH = fv.gauge && fv.gauge.graph ? fv.gauge.h : FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
     if (fv.blank) { d.valueW = ctx.measure('--', font); }   // a plugin with nothing: the extent of "--", nothing drawn
     if (fv.gauge) {
       d.valueW = fv.gauge.w;   // widgets.c bar_size: the width, the digits' ink height
@@ -181,6 +183,23 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   return { dims: d, fv: fv, font: font, headText: d.headH > 0 ? headText : '', headFont: headFont };
 }
 
+// Does the row show a line graph: a graph record on a plugin series read as a graph (shape 'g'), with points to draw (not an icon
+// alone, not blank or empty).
+function frGraphOf(e: any, fv: FaceValue): boolean {
+  return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
+}
+// The value of a graph row: the graph box (the stored or the column's default width x the digits' ink height + the floor band) and its
+// points in place of the number (widgets.c graph_size); a unit identifier shows nothing.
+function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
+  const o = frCopyFv(fv);
+  const ink = FL_METRICS[frFontNo(font)].digitH;
+  const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, false, ink, ctx.centre === false ? 1 : 0);
+  const s = fv.series as { pts: number[]; nowP: number };
+  o.gauge = { w: w, h: flGfxGraphHeight(ink), horiz: true, battery: false, fillPx: 0, graph: { pts: s.pts, nowP: s.nowP } };
+  o.value = '';
+  if (o.mode === 'unit') { o.unit = ''; o.fraction = undefined; o.tokens = undefined; o.mode = 'none'; }
+  return o;
+}
 // The range a bar of a row uses when it stores none (gfxDefaultRange in config_widget_dialog.ts), in the displayed unit.
 function frGfxDefaultRange(e: any): number[] {
   const id = e && e.id;

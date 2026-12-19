@@ -650,7 +650,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // BEGIN face_values
   interface FaceFraction { num: string; den: string; }
   interface FaceUnitToken { top: string; bot: string; frac: boolean; }
-  interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; }
+  interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number }; }   // graph: a line graph's box (w x h) and points instead of a bar
   interface FaceValue {
     value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
     unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
@@ -665,7 +665,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
     numeric?: boolean;           // a numeric reading (a bar can show it): a native with an alarm value but Bluetooth, a plugin number / statistic
     reading?: number;            // its value in the widget's displayed unit (a sample for the native ones), absent = no value yet
-    gauge?: FaceGauge;           // set by face_render.ts when the row shows a bar instead of the number
+    gauge?: FaceGauge;           // set by face_render.ts when the row shows a bar (or, with .graph, a line graph) instead of the number
+    series?: { pts: number[]; nowP: number; sample: boolean };   // a graph row (shape 'g'): the last points the phone sent (cat.lg), else a sample wave
     blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
     empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
   }
@@ -1019,6 +1020,20 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return fvDate(FV_DATE_IDS[value.charCodeAt(3) - 97], day, lang);
   }
 
+  // The points of a graph row for the preview: the last ones the phone sent for the row's selection (cat.lg[key] = {p: [0..250 or 255], n: nowP},
+  // plugin_last_values.ts), else a plausible sample wave (a day of 48 half hours, now at the 12th).
+  function fvGraphSeries(cat: any, key: string): { pts: number[]; nowP: number; sample: boolean } {
+    const rec = (cat && cat.lg && typeof cat.lg === 'object') ? cat.lg[key] : undefined;
+    if (rec && Array.isArray(rec.p) && rec.p.length > 0 && rec.p.length <= 250 && typeof rec.n === 'number') {
+      const pts: number[] = [];
+      for (let i = 0; i < rec.p.length; i++) { const v = rec.p[i]; pts.push(typeof v === 'number' && v >= 0 && v <= 255 ? Math.round(v) : 255); }
+      return { pts: pts, nowP: rec.n, sample: false };
+    }
+    const sample: number[] = [];
+    for (let i = 0; i < 48; i++) { sample.push(Math.round(125 + 95 * Math.sin(i / 48 * 2 * Math.PI * 1.3 - 1.2) * (1 - i / 160))); }
+    return { pts: sample, nowP: 12, sample: true };
+  }
+
   function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     const sel = row.sel;
     const ident = row.ident || 'icon';
@@ -1057,6 +1072,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         if (value !== '--' && isFinite(num)) { out.reading = num; }
       }
     }
+    if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, key); }
     if (out.icon === 'plugin') {
       out.iconPx = px;
       const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;
@@ -1258,6 +1274,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     defaultFont: number;                               // the list's default font (resolves font 31)
     measure: (text: string, font: number) => number;   // the width in watch px of text in a watch font
     headerText: (e: any) => string;                    // the header text of a plain row ('' = none)
+    centre?: boolean;                                  // the list is the centre column (a graph defaults to 72 px wide there, 48 px at the edges)
     fuse?: (group: any) => any;                        // the plain plugin row an hstack of one source is fused into on the phone, or null (the widgetList's fuseHstackRow)
   }
   interface FrBox { x: number; y: number; w: number; h: number; }
@@ -1361,11 +1378,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     o.defaultFont = ctx.defaultFont;
     let fv = faceValue(e, ctx.now, o, ctx.cat);
     const bar = bars !== false && frBarOf(e, fv);
-    if (bar) { fv = frBarValue(e, fv, font); }   // the bar replaces the number; a unit is not drawn for it
+    if (bar) { fv = frBarValue(e, fv, font); }
+    else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the bar replaces the number; a unit is not drawn for it
     const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
       unitDesc: false, headH: 0, headW: 0 };
     if (!fv.iconOnly) {
-      if (fv.value !== '' || fv.empty || fv.blank || fv.gauge) { d.inkH = FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+      if (fv.value !== '' || fv.empty || fv.blank || fv.gauge) { d.inkH = fv.gauge && fv.gauge.graph ? fv.gauge.h : FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
       if (fv.blank) { d.valueW = ctx.measure('--', font); }   // a plugin with nothing: the extent of "--", nothing drawn
       if (fv.gauge) {
         d.valueW = fv.gauge.w;   // widgets.c bar_size: the width, the digits' ink height
@@ -1409,6 +1427,23 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { dims: d, fv: fv, font: font, headText: d.headH > 0 ? headText : '', headFont: headFont };
   }
 
+  // Does the row show a line graph: a graph record on a plugin series read as a graph (shape 'g'), with points to draw (not an icon
+  // alone, not blank or empty).
+  function frGraphOf(e: any, fv: FaceValue): boolean {
+    return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
+  }
+  // The value of a graph row: the graph box (the stored or the column's default width x the digits' ink height + the floor band) and its
+  // points in place of the number (widgets.c graph_size); a unit identifier shows nothing.
+  function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
+    const o = frCopyFv(fv);
+    const ink = FL_METRICS[frFontNo(font)].digitH;
+    const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, false, ink, ctx.centre === false ? 1 : 0);
+    const s = fv.series as { pts: number[]; nowP: number };
+    o.gauge = { w: w, h: flGfxGraphHeight(ink), horiz: true, battery: false, fillPx: 0, graph: { pts: s.pts, nowP: s.nowP } };
+    o.value = '';
+    if (o.mode === 'unit') { o.unit = ''; o.fraction = undefined; o.tokens = undefined; o.mode = 'none'; }
+    return o;
+  }
   // The range a bar of a row uses when it stores none (gfxDefaultRange in config_widget_dialog.ts), in the displayed unit.
   function frGfxDefaultRange(e: any): number[] {
     const id = e && e.id;
@@ -1916,8 +1951,30 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return '<g transform="translate(' + x + ',' + y + ')">' + g + '</g>';
   }
 
+  // A line graph at (x, y): widgets.c draw_graph (the area from the curve to the bottom column by column in fg; a gap or no points = an empty
+  // column, no points at all = the 1 px baseline) and the now tick, a 1 x 3 px notch in the background colour inside the floor band.
+  function graphSvg(gq: any, x: number, y: number, fg: string, bgc: string): string {
+    const w = gq.w, h = gq.h, pts = gq.graph.pts, n = pts.length;
+    const tops: number[] = [];
+    for (let c = 0; c < w; c++) { tops.push(n > 0 ? flGfxGraphTop(flGfxGraphLevel(pts, c, w), h) : h - 1); }
+    let s = '<g transform="translate(' + x + ',' + y + ')" shape-rendering="crispEdges" fill="' + fg + '">';
+    for (let c = 0; c < w; ) {   // runs of columns with the same top are one rect
+      let e = c + 1;
+      while (e < w && tops[e] === tops[c]) { e++; }
+      if (tops[c] < h) { s += '<rect x="' + c + '" y="' + tops[c] + '" width="' + (e - c) + '" height="' + (h - tops[c]) + '"/>'; }
+      c = e;
+    }
+    const tx = n > 0 ? flGfxGraphTickX(gq.graph.nowP, n, w) : -1;
+    if (tx >= 0 && tops[tx] < h) {
+      const t = flGfxGraphTickRect(tx, h);
+      s += '<rect x="' + t.x + '" y="' + t.y + '" width="' + t.w + '" height="' + t.h + '" fill="' + bgc + '"/>';
+    }
+    return s + '</g>';
+  }
+
   // A bar at (x, y): the shapes widgets.c draw_gauge fills (battery style: nub, rounded outlined body, gap, fill; plain: a 1 px outline and the fill).
   function gaugeSvg(gq: any, x: number, y: number, fg: string, bgc: string): string {
+    if (gq.graph) { return graphSvg(gq, x, y, fg, bgc); }
     const geo = flGaugeGeo(gq.horiz ? gq.w : gq.h, gq.horiz ? gq.h : gq.w, !gq.horiz, gq.battery);
     const f = flGaugeFillRect(geo, gq.fillPx);
     let s = '<g transform="translate(' + x + ',' + y + ')" shape-rendering="crispEdges">';
@@ -2020,7 +2077,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       const pos = POSITIONS[i];
       const api = registry(pos);
       const ctx: any = { now: now, opts: opts, cat: api.catalogue(), defaultFont: api.defaultFont, measure: measureText,
-        headerText: api.headerText, fuse: api.fuse };
+        headerText: api.headerText, fuse: api.fuse, centre: pos === 'center' };
       const slots = api.slots();
       out.cols[pos] = { api: api, slots: slots, ctx: ctx, col: frBuildColumn(slots, POS_NO[pos], ctx, !!state.simulate, minute) };
     }

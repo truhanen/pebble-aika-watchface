@@ -24,7 +24,7 @@ import { SERIES_META_KEY, recordSeriesMeta } from './plugin_series_meta';
 import { parseSelections, groupSelections, resultFor, noData, packPluginData,
   buildPluginMessage, allNoData, instanceName, seriesMetaOf, iconMessages, groupRequestPx, inkKey, learnInk, INK_FRAC_KEY, pruneIconKeys, PluginResult, SelectionGroup, PluginSelection } from './plugins_parse';
 import { seriesMessages, pruneSeriesKeys } from './plugin_series_graph';
-import { LAST_ICONS_KEY, updateLastIcons } from './plugin_last_values';
+import { LAST_ICONS_KEY, updateLastIcons, LAST_GRAPHS_KEY, updateLastGraphs } from './plugin_last_values';
 import { sourceIntervals, groupKey, watchPollMin, groupIntervalMin, stalenessFor, dueFlags, updatedCache, cachedResult, failureOutcome, CachedResult } from './plugin_refresh';
 
 const LAST_SENT_KEY = 'plugins_last_sent';    // last PluginData string we pushed
@@ -198,6 +198,10 @@ export function updatePlugins(forceUpdate?: boolean): void {
         window.localStorage.setItem(LAST_ICONS_KEY, updateLastIcons(window.localStorage.getItem(LAST_ICONS_KEY),
           results, window.localStorage.getItem('plugin_selections')));
       } catch (e) { console.log('plugins: storing icons failed ' + e); }
+      try {   // the last graph points for the preview
+        window.localStorage.setItem(LAST_GRAPHS_KEY, updateLastGraphs(window.localStorage.getItem(LAST_GRAPHS_KEY),
+          results, window.localStorage.getItem('plugin_selections')));
+      } catch (e) { console.log('plugins: storing graphs failed ' + e); }
       let sentIcons: Record<string, string> = {};
       try { sentIcons = JSON.parse(window.localStorage.getItem(ICONS_SENT_KEY) || '{}') || {}; } catch (e) { sentIcons = {}; }
       sentIcons = pruneIconKeys(sentIcons, results);

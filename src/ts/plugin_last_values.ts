@@ -183,3 +183,50 @@ export function bakeLastIcons(json: string | null, selectionsJson: string | null
     return n > 0 ? out : null;
   } catch (e) { return null; }
 }
+
+/* Last graph points for the config-page preview: the points the phone scaled for a graph slot (plugin_series_graph.ts seriesPoints: 0..250,
+   255 = a gap) and the index of now, keyed by selKey (which holds the window and the range, so a changed graph finds nothing and the
+   preview draws a sample wave). Kept in localStorage `plugins_last_graphs` as { selKey: { p: points, n: nowP } }, pruned to the current
+   selections: at most MAX_STORED_GRAPHS (the watch's 16 bars and graphs) of at most 96 points (seriesPoints' buckets), about 6 KB. */
+export const LAST_GRAPHS_KEY = 'plugins_last_graphs';
+export const MAX_STORED_GRAPHS = 16;
+const MAX_STORED_POINTS = 96;
+
+export interface StoredGraph { p: number[]; n: number; }
+
+function validGraph(v: any): boolean {
+  if (!v || typeof v !== 'object' || !Array.isArray(v.p) || v.p.length < 1 || v.p.length > MAX_STORED_POINTS || typeof v.n !== 'number') { return false; }
+  for (let i = 0; i < v.p.length; i++) { if (typeof v.p[i] !== 'number' || !(v.p[i] >= 0 && v.p[i] <= 255)) { return false; } }
+  return true;
+}
+
+// The graph store after a fetch: the previous one plus the points of `results` that carry a series, pruned to the current selections. Returns the JSON.
+export function updateLastGraphs(prevJson: string | null, results: PluginResult[], selectionsJson: string | null): string {
+  const keys = currentKeys(selectionsJson);
+  let prev: any = {};
+  try { prev = JSON.parse(prevJson || '{}') || {}; } catch (e) { prev = {}; }
+  const sels: (PluginSelection | null)[] = parseSelections(selectionsJson);
+  const out: { [key: string]: StoredGraph } = {};
+  Object.keys(prev).forEach((k) => { if (keys[k] && validGraph(prev[k])) { out[k] = prev[k]; } });
+  results.forEach((r) => {
+    if (!r.series || r.series.pts.length < 1 || r.series.pts.length > MAX_STORED_POINTS || r.slot < 0 || r.slot >= sels.length || !sels[r.slot]) { return; }
+    const row = cleanSel(sels[r.slot]);
+    if (row && keys[selKey(row)]) { out[selKey(row)] = { p: r.series.pts.slice(), n: r.series.nowP }; }
+  });
+  const ks = Object.keys(out);
+  for (let i = MAX_STORED_GRAPHS; i < ks.length; i++) { delete out[ks[i]]; }
+  return JSON.stringify(out);
+}
+
+// The catalogue's `lg`: the stored graphs restricted to the current selections, or null when none.
+export function bakeLastGraphs(json: string | null, selectionsJson: string | null): { [key: string]: StoredGraph } | null {
+  try {
+    if (typeof json !== 'string' || json === '') { return null; }
+    const keys = currentKeys(selectionsJson);
+    const src = JSON.parse(json) || {};
+    const out: { [key: string]: StoredGraph } = {};
+    let n = 0;
+    Object.keys(src).forEach((k) => { if (keys[k] && validGraph(src[k]) && n < MAX_STORED_GRAPHS) { out[k] = src[k]; n++; } });
+    return n > 0 ? out : null;
+  } catch (e) { return null; }
+}

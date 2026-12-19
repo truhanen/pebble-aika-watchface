@@ -235,8 +235,11 @@ const config = [
         'the edge). <b>Show as</b> picks the form of the reading: for a plugin value Numeric, Short text, Long text, On/Off or Time where it offers several, and, for a widget with an icon, ' +
         '<b>Icon only</b> (Number / Icon only). A numeric reading (battery, steps, distance, heart rate, sleep, a plugin number or statistic) can also be shown as a <b>Bar</b> ' +
         'in place of the number: <b>Range</b> (Min / Max, blank = the default; Min above Max fills from the top / right, Min = Max stays empty), <b>Orientation</b>, <b>Style</b> (Plain or Battery) and <b>Width</b>. ' +
-        'A bar has no unit (the icon may stay beside it), the battery bar shows the charging bolt, up to 16 bars fit, and a Side by side member always shows its number. Each row shows it in short at its end: ' +
-        '<b>VI</b>, <b>VU</b>, <b>V</b>, <b>I</b>, or <b>▮</b> / <b>▮I</b> for a bar. ' +
+        'A bar has no unit (the icon may stay beside it), the battery bar shows the charging bolt, up to 16 bars and graphs fit, and a Side by side member always shows its number. ' +
+        'A plugin <b>series</b> (an hourly or daily forecast) can be a <b>Statistic</b> (Highest, Lowest, Average, Total or Value at) or a line <b>Graph</b>: its <b>Window</b> is how far ahead it reaches, <b>Start</b> ' +
+        'how far back (with recorded past points), <b>Range</b> the Min / Max of the scale (blank = Auto, from the window) and <b>Width</b> its length (Auto = 72 px in the centre column, 48 at the edges); ' +
+        'a small notch in the floor marks now. Each row shows it in short at its end: ' +
+        '<b>VI</b>, <b>VU</b>, <b>V</b>, <b>I</b>, or <b>▮</b> / <b>▮I</b> for a bar, <b>∿</b> for a graph. ' +
         'A widget without an icon has no icon choice and starts with its unit.<br>' +
         '(Widgets with nothing to switch — Empty, the dates, Seconds and the widgets that ' +
         'only show an icon, such as an icon from a plugin — show no such row.)<br><br>' +

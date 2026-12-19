@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
+
+// Line graphs in the dialog and the face preview: Show as Statistic / Graph with its Window, Start, Range and Width rows, the draft kept
+// while switching, the shared 16-record cap, the list summary mark, the payload, the stored last points and the preview drawing.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const { mount, SAMPLE_CATALOGUE, WEATHER } = require('./widget_list_harness');
+const dlg = require('../src/pkjs/config_widget_dialog');
+const fr = require('../src/pkjs/face_render');
+const fl = require('../src/pkjs/face_layout');
+const lastValues = require('../src/pkjs/plugin_last_values');
+const { allocatePluginSlots } = require('../src/pkjs/plugin_slots_alloc');
+const { widgetGfxToPayload } = require('../src/pkjs/widget_list_payload');
+
+const w = (id, extra) => Object.assign({ id, ident: 'icon', font: 31 }, extra || {});
+const plug = (sel, extra) => Object.assign({ id: 'p', sel, ident: 'unit', font: 31 }, extra || {});
+const HOURLY = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'hi', hours: 12 } };
+const TEMP = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' };
+const GRAPH = Object.assign({}, HOURLY, { shape: 'g', stat: undefined, graph: { hours: 12 } });
+const graphRow = (extra, sel) => plug(sel || GRAPH, Object.assign({ ident: 'none', gfx: { kind: 'graph' } }, extra || {}));
+
+function catalogue(past) {
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.c[0].p[0].i[0].sm = { hourly_temperature: past ? [3600, 54, 30] : [3600, 36] };
+  return cat;
+}
+const open = (value, opts) => {
+  const m = mount(value, Object.assign({ catalogue: catalogue(false) }, opts || {}));
+  return { m, d: m.open(0) };
+};
+const field = (d, f) => d.overlay.querySelector('.wd-drow[data-row="gprange"] .wd-gfx-val[data-field="' + f + '"]');
+const type = (d, f, text) => {
+  const el = field(d, f);
+  el.value = text;
+  el.dispatchEvent(new (d.overlay.ownerDocument.defaultView.Event)('input', { bubbles: true }));
+};
+
+test('Show as: a series reading offers Statistic / Bar / Graph (no Icon only without an icon); a number keeps Number / Bar', () => {
+  const { d } = open([plug(HOURLY)]);
+  assert.deepStrictEqual(d.chips('shape'), ['Statistic', 'Bar', 'Graph']);
+  assert.deepStrictEqual(d.on('shape'), ['Statistic']);
+  const n = open([plug(TEMP)]);
+  assert.deepStrictEqual(n.d.chips('shape'), ['Number', 'Bar']);
+});
+
+test('Graph: Window, Start, Range, Width in that order; Function, Decimals, Drop digits and the Unit choice are gone', () => {
+  const { d } = open([plug(HOURLY)], { catalogue: catalogue(true) });
+  assert.ok(d.rowKeys().indexOf('fn') !== -1);
+  assert.ok(d.rowKeys().indexOf('dp') !== -1);
+  d.tap('shape', 'Graph');
+  assert.deepStrictEqual(d.on('shape'), ['Graph']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'window', 'start', 'gprange', 'gpwidth', 'font', 'header', 'aop']);
+  assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);
+  assert.strictEqual(d.allRowKeys().indexOf('fn'), -1);
+  assert.deepStrictEqual(d.on('reading'), ['Hourly temperature: Series']);
+});
+
+test('Graph without recorded past points has no Start row; the Window defaults to 24 h and stores hours', () => {
+  const { m, d } = open([plug(HOURLY)]);
+  d.tap('shape', 'Graph');
+  assert.strictEqual(d.rowKeys().indexOf('start'), -1);
+  assert.strictEqual(d.numInput('window').value, '24');
+  assert.strictEqual(d.slider('window').getAttribute('max'), '36');
+  d.typeNum('window', '99');
+  d.commitNum('window');
+  assert.strictEqual(d.numInput('window').value, '36', 'clamped to the series length');
+  d.typeNum('window', '6');
+  d.done().click();
+  const v = m.value()[0];
+  assert.strictEqual(v.sel.shape, 'g');
+  assert.deepStrictEqual(v.sel.graph, { hours: 6 });
+  assert.strictEqual(v.sel.stat, undefined);
+  assert.deepStrictEqual(v.gfx, { kind: 'graph' });
+});
+
+test('Window / Start limits come from series_meta: the future points for the Window, -past..0 for Start', () => {
+  const { m, d } = open([plug(HOURLY)], { catalogue: catalogue(true) });
+  d.tap('shape', 'Graph');
+  assert.strictEqual(d.slider('window').getAttribute('max'), '24');
+  const st = d.slider('start');
+  assert.strictEqual(st.getAttribute('min'), '-30');
+  assert.strictEqual(st.getAttribute('max'), '0');
+  d.slide('start', -6);
+  assert.strictEqual(d.numInput('start').value, '-6');
+  d.slide('window', 12);
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, back: 6 });
+  assert.strictEqual(m.label(0), 'WEATHER Hourly temperature graph · Jyväskylä');
+});
+
+test('Range: blank = Auto (placeholder), numbers (negative too) are stored in sel.graph, blank removes them, a non-number is ignored', () => {
+  const { m, d } = open([graphRow()]);
+  assert.strictEqual(field(d, 'min').getAttribute('placeholder'), 'Auto');
+  assert.strictEqual(field(d, 'max').getAttribute('placeholder'), 'Auto');
+  type(d, 'min', '-5,5');
+  type(d, 'max', '30');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, min: -5.5, max: 30 });
+  const d2 = m.open(0);
+  assert.strictEqual(field(d2, 'min').value, '-5.5');
+  type(d2, 'min', '');
+  type(d2, 'max', 'abc');
+  d2.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, max: 30 });
+});
+
+test('Width: Auto with the column default as placeholder (centre 72, edge 48), 16..120 clamped, Auto clears it', () => {
+  const edge = open([graphRow()], { config: { pos: 'left' } });
+  assert.strictEqual(edge.d.numInput('gpwidth').getAttribute('placeholder'), '48');
+  assert.deepStrictEqual(edge.d.on('gpwidth'), ['Auto']);
+  const { m, d } = open([graphRow()], { config: { pos: 'center' } });
+  assert.strictEqual(d.numInput('gpwidth').getAttribute('placeholder'), '72');
+  d.typeNum('gpwidth', '300');
+  d.commitNum('gpwidth');
+  assert.strictEqual(d.numInput('gpwidth').value, '120');
+  assert.deepStrictEqual(d.on('gpwidth'), []);
+  d.typeNum('gpwidth', '5');
+  d.commitNum('gpwidth');
+  assert.strictEqual(d.numInput('gpwidth').value, '16');
+  d.tap('gpwidth', 'Auto');
+  assert.strictEqual(d.numInput('gpwidth').value, '');
+  d.typeNum('gpwidth', '40');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'graph', w: 40 });
+});
+
+test('Statistic <-> Graph keeps the other mode in the draft until Done', () => {
+  const { m, d } = open([plug(HOURLY, { sel: undefined })].map((r) => Object.assign(r, { sel: Object.assign({}, HOURLY, { stat: { fn: 'avg', hours: 6 } }) })), { catalogue: catalogue(true) });
+  d.tap('shape', 'Graph');
+  d.typeNum('window', '20');
+  type(d, 'min', '1');
+  d.typeNum('gpwidth', '60');
+  d.tap('shape', 'Statistic');
+  assert.deepStrictEqual(d.on('fn'), ['Average'], 'the statistic as it was');
+  assert.strictEqual(d.numInput('window').value, '6');
+  d.tap('shape', 'Graph');
+  assert.strictEqual(d.numInput('window').value, '20');
+  assert.strictEqual(field(d, 'min').value, '1');
+  assert.strictEqual(d.numInput('gpwidth').value, '60');
+  d.tap('shape', 'Statistic');
+  d.done().click();
+  const v = m.value()[0];
+  assert.strictEqual(v.sel.shape, 's');
+  assert.deepStrictEqual(v.sel.stat, { fn: 'avg', hours: 6 });
+  assert.strictEqual(v.sel.graph, undefined);
+  assert.strictEqual(v.gfx, undefined);
+});
+
+test('Graph -> Bar and back: the bar settings and the graph settings are both kept; Icon only leaves the graph', () => {
+  const { d } = open([graphRow()]);
+  d.tap('shape', 'Bar');
+  assert.deepStrictEqual(d.on('shape'), ['Bar']);
+  assert.ok(d.rowKeys().indexOf('grange') !== -1);
+  d.tap('shape', 'Graph');
+  assert.deepStrictEqual(d.on('shape'), ['Graph']);
+  assert.ok(d.rowKeys().indexOf('gprange') !== -1);
+  // a graph has no icon property: switching a statistic that has one to Graph sets it aside, back restores it
+  const ic = open([plug(Object.assign({}, HOURLY, { iconProperty: 'condition' }), { ident: 'icon' })]);
+  assert.deepStrictEqual(ic.d.chips('shape'), ['Statistic', 'Icon only', 'Bar', 'Graph']);
+  ic.d.tap('shape', 'Graph');
+  assert.strictEqual(ic.d.rowKeys().indexOf('ident'), -1, 'no Icon / Unit choice: the graph is shown alone');
+  ic.d.tap('shape', 'Statistic');
+  assert.deepStrictEqual(ic.d.chips('ident'), ['Icon', 'Unit', 'Nothing']);
+  assert.deepStrictEqual(ic.d.on('ident'), ['Icon']);
+});
+
+test('Graph is not offered in a Side by side member nor on a number, a text or a statistic-less reading; a plain member of a Stacked group has it', () => {
+  const hs = mount([{ group: 'hstack', members: [plug(HOURLY), plug(TEMP)] }], { catalogue: catalogue(false) });
+  const md = hs.openMember(0, 0);
+  assert.strictEqual(md.chips('shape').indexOf('Graph'), -1);
+  const vs = mount([{ group: 'vstack', members: [plug(HOURLY), plug(TEMP)] }], { catalogue: catalogue(false) });
+  assert.ok(vs.openMember(0, 0).chips('shape').indexOf('Graph') !== -1);
+  const n = open([plug(TEMP)]);
+  assert.ok(n.d.chips('shape').indexOf('Graph') === -1);
+  const nat = open([w(2)]);
+  assert.ok(nat.d.chips('shape').indexOf('Graph') === -1);
+});
+
+test('the 16 records are shared with the bars: at 16 Graph is refused with the note, a row that is a bar can still become a graph', () => {
+  const bars = [];
+  for (let i = 0; i < 16; i++) { bars.push(w(2, { gfx: { kind: 'bar' } })); }
+  const full = { $element: [{}], get: () => bars };
+  const fifteen = { $element: [{}], get: () => bars.slice(1) };
+  const { d } = open([plug(HOURLY)], { items: [full] });
+  d.tap('shape', 'Graph');
+  assert.deepStrictEqual(d.on('shape'), ['Statistic']);
+  assert.ok(/At most 16 bars and graphs fit/.test(d.note()), d.note());
+  d.cancel();
+  const own = open([graphRow()], { items: [fifteen] });
+  assert.deepStrictEqual(own.d.on('shape'), ['Graph']);
+  own.d.tap('shape', 'Bar');
+  assert.deepStrictEqual(own.d.on('shape'), ['Bar']);
+});
+
+test('a graph survives an edit of another row, a move and undo of a removal', () => {
+  const m = mount([graphRow({ gfx: { kind: 'graph', w: 50 } }), w(2)], { catalogue: catalogue(false) });
+  const v = m.value();
+  assert.strictEqual(v[0].sel.shape, 'g');
+  assert.deepStrictEqual(v[0].gfx, { kind: 'graph', w: 50 });
+  assert.deepStrictEqual(v[0].sel.graph, { hours: 12 });
+  const d = m.open(0);
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'graph', w: 50 });
+});
+
+test('the list summary marks a graph with ∿', () => {
+  const m = mount([graphRow(), plug(TEMP)], { catalogue: catalogue(false) });
+  const idt = Array.from(m.root.querySelectorAll('.wl-row > .wl-main .wl-idt')).map((e) => e.textContent);
+  assert.deepStrictEqual(idt, ['∿', 'VU']);
+});
+
+test('payload: a graph sends its width and no range; the selection key holds the window and the range', () => {
+  const a = allocatePluginSlots([[], [graphRow({ gfx: { kind: 'graph', w: 60 } })], []], []);
+  const rec = widgetGfxToPayload(a.lists);
+  assert.strictEqual(rec.length, 13);
+  assert.strictEqual(rec[2], 2, 'kind graph');
+  assert.strictEqual(rec[4], 60, 'width');
+  assert.deepStrictEqual(rec.slice(5), [0, 0, 0, 0, 0, 0, 0, 0], 'no range stored: the phone scales the points');
+  const k = (g) => dlg.selKey(dlg.cleanSel(Object.assign({}, GRAPH, { graph: g })));
+  assert.notStrictEqual(k({ hours: 12 }), k({ hours: 12, min: 0 }));
+});
+
+test('the last points: updateLastGraphs keeps them per selection key, pruned to the selections; bakeLastGraphs hands them to the catalogue', () => {
+  const sels = JSON.stringify([Object.assign({}, GRAPH)]);
+  const key = dlg.selKey(dlg.cleanSel(GRAPH));
+  const pts = [10, 20, 255, 40];
+  const j = lastValues.updateLastGraphs(null, [{ slot: 0, value: '~', unit: '', series: { pts, nowP: 1 } }], sels);
+  assert.deepStrictEqual(JSON.parse(j)[key], { p: pts, n: 1 });
+  assert.deepStrictEqual(lastValues.bakeLastGraphs(j, sels)[key], { p: pts, n: 1 });
+  assert.strictEqual(lastValues.bakeLastGraphs(j, JSON.stringify([HOURLY])), null, 'not a selection any more');
+  const j2 = lastValues.updateLastGraphs(j, [], sels);
+  assert.deepStrictEqual(JSON.parse(j2)[key], { p: pts, n: 1 }, 'a fetch without points keeps the last ones');
+  const big = lastValues.updateLastGraphs(null, [{ slot: 0, value: '~', unit: '', series: { pts: new Array(200).fill(5), nowP: 1 } }], sels);
+  assert.strictEqual(JSON.parse(big)[key], undefined, 'bounded to 96 points');
+});
+
+test('face preview: a graph row measures its box (default width per column, ink height + 5) and draws the last points, else a sample', () => {
+  const key = dlg.selKey(dlg.cleanSel(GRAPH));
+  const ctx = (extra) => Object.assign({ now: new Date(2026, 6, 4, 14, 5, 9), opts: { hour12: false, lang: 0, decimalSeparator: '.' }, cat: null, defaultFont: 5,
+    measure: (t) => t.length * 8, headerText: () => '', centre: false }, extra || {});
+  const e = graphRow();
+  const r = fr.frMeasureRow(e, ctx(), -1, true);
+  assert.ok(r.fv.gauge && r.fv.gauge.graph);
+  assert.strictEqual(r.dims.valueW, 48);
+  assert.strictEqual(r.dims.inkH, 18 + 5);
+  assert.strictEqual(r.fv.series.sample, true);
+  assert.strictEqual(fr.frMeasureRow(e, ctx({ centre: true }), -1, true).dims.valueW, 72);
+  assert.strictEqual(fr.frMeasureRow(graphRow({ gfx: { kind: 'graph', w: 100 } }), ctx(), -1, true).dims.valueW, 100);
+  const cat = { lg: {} };
+  cat.lg[key] = { p: [0, 250, 125], n: 1 };
+  const real = fr.frMeasureRow(e, ctx({ cat }), -1, true);
+  assert.deepStrictEqual(real.fv.gauge.graph, { pts: [0, 250, 125], nowP: 1 });
+  assert.strictEqual(real.fv.series.sample, false);
+  const col = fr.frBuildColumn([{ group: 'hstack', members: [graphRow(), plug(TEMP)] }], 2, ctx(), false, 0);
+  assert.ok(col.items.every((it) => !it.fv.gauge), 'Side by side shows numbers');
+});
+
+test('face component: the graph is drawn as the watch does it (rows from the curve to the floor, the notch in the background colour)', () => {
+  const fh = require('./face_harness');
+  const key = dlg.selKey(dlg.cleanSel(GRAPH));
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  cat.lg = {}; cat.lg[key] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3 };
+  const f = fh.mount({ catalogue: cat, lists: { left: [graphRow({ gfx: { kind: 'graph', w: 24 } })], right: [], center: [] } });
+  const svg = f.svg().innerHTML;
+  const h = fl.flGfxGraphHeight(fl.FL_METRICS ? fl.FL_METRICS[5].digitH : 18);
+  assert.ok(/crispEdges/.test(svg));
+  const t = fl.flGfxGraphTickRect(fl.flGfxGraphTickX(3, 7, 24), h);
+  assert.ok(svg.indexOf('width="1" height="3" fill="#ffffff"') !== -1 || svg.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') !== -1, 'the 1 x 3 notch');
+  f.close();
+});

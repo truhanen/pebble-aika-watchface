@@ -865,7 +865,7 @@ export function selLabel(sel: any, cat: any): string {
   const base = catWord(sel.category) + ' ' +
     (sel.shape === 's' && sel.stat ? sel.stat.fn + ' ' + capital(humanize(sel.property)) + ' ' + statWindowText(sel.stat)
       : propName(sel.property) + (sel.property2 ? '/' + capital(humanize(sel.property2)) : '') +
-        (sel.shape === 'x' ? ' text' : (sel.shape === 'l' ? ' long text' : '')));
+        (sel.shape === 'x' ? ' text' : (sel.shape === 'l' ? ' long text' : (sel.shape === 'g' ? ' graph' : ''))));
   const it = cat ? findItem(cat, sel.plugin, sel.category, sel.item) : null;
   if (!it) { return sel.label ? sel.label : base; }
   if (!it.m || sel.property === COUNT_PROPERTY || stackBase(sel.property) !== '') { return base; }
@@ -1015,7 +1015,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 
 export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'more'];
 export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', more: 'More' };
-export const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+export const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
   'font', 'ident', 'icon', 'dp', 'header', 'htext', 'hfont', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
   'gwith', 'refresh', 'trim', 'hshape'];
 // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
@@ -1086,8 +1086,28 @@ export function readingLabel(p: any, values: any): string {
   const v = (values && typeof values === 'object') ? clipReadingValue(values[p.property]) : '';
   return v === '' ? name : name + ': ' + v;
 }
-export function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boolean): any[] {
+// The Window (and, with recorded past points, Start) rows of a series window `win` ({hours, back?}: a statistic's or a graph's): a slider
+// (one position per series step) and a text field in the series' unit (days for a daily series, else hours, with decimals for a sub-hour
+// series); typing rounds to the closest step. Hours stay the stored form.
+function windowRows(it: any, property: string, win: any): any[] {
   const out: any[] = [];
+  const unit = windowUnit(it, property);
+  const steps = windowSteps(it, property);
+  const past = seriesPast(it, property);
+  out.push({ key: 'window', label: 'Window', group: 'what', kind: 'chips', number: true,
+    unit: unit, min: windowHoursOf(it, property, 1) / (unit === 'd' ? 24 : 1), max: windowMax(it, property),
+    text: windowFieldText(it, property, win.hours), chips: [],
+    slider: { min: 1, max: steps, value: windowPosition(it, property, win.hours) } });
+  if (past > 0) {   // Start: how far back the window begins (-past..0 steps; 0 = now); hidden without a recorded past
+    const bs = statBackSteps(it, property, win, true);
+    out.push({ key: 'start', label: 'Start', group: 'what', kind: 'chips', number: true, unit: unit,
+      min: offsetText(it, property, -past), max: 'now', text: offsetText(it, property, -bs),
+      caption: offsetCaption(it, property, -bs), chips: [], slider: { min: -past, max: 0, value: -bs } });
+  }
+  return out;
+}
+export function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boolean): any[] {
+  let out: any[] = [];
   if (!row || row.id !== 'p') { return out; }
   const sel = row.sel;
   if (sel.shape === 's' && !sel.plugin) {   // the preset: the refresh and the number format
@@ -1109,7 +1129,7 @@ export function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boole
     const p = props[i];
     const cur = normShape(sel.shape);
     rc.push(chip(p.property + '|' + p.shape, readingLabel(p, values),
-      p.property === sel.property && (p.shape === cur || (p.shapes && isValueShape(cur)))));
+      p.property === sel.property && (p.shape === cur || (p.shapes && isValueShape(cur)) || (p.shape === 's' && cur === 'g'))));
   }
   out.push(dropdownRow('reading', 'Reading', 'what', rc));
   if (isStack) {   // the stack's own options: what makes an icon unique, how many, which way
@@ -1143,8 +1163,6 @@ export function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boole
     const fc: any[] = [];
     for (let i = 0; i < STAT_FNS.length; i++) { fc.push(chip(STAT_FNS[i], STAT_FN_LABEL[STAT_FNS[i]], sel.stat.fn === STAT_FNS[i])); }
     out.push(chipRow('fn', 'Function', 'what', fc));
-    // the window: a slider (one position per series step) and a text field in the series' unit (days for a daily
-    // series, else hours, with decimals for a sub-hour series); typing rounds to the closest step. Hours stay the stored form.
     const unit = windowUnit(it, sel.property);
     const steps = windowSteps(it, sel.property);
     const past = seriesPast(it, sel.property);
@@ -1156,21 +1174,14 @@ export function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boole
         text: offsetText(it, sel.property, off), caption: offsetCaption(it, sel.property, off), chips: [],
         slider: { min: -past, max: steps - 1, value: off } });
     } else {
-      out.push({ key: 'window', label: 'Window', group: 'what', kind: 'chips', number: true,
-        unit: unit, min: windowHoursOf(it, sel.property, 1) / (unit === 'd' ? 24 : 1), max: windowMax(it, sel.property),
-        text: windowFieldText(it, sel.property, sel.stat.hours), chips: [],
-        slider: { min: 1, max: steps, value: windowPosition(it, sel.property, sel.stat.hours) } });
-      if (past > 0) {   // Start: how far back the window begins (-past..0 steps; 0 = now); hidden without a recorded past
-        const bs = statBackSteps(it, sel.property, sel.stat, true);
-        out.push({ key: 'start', label: 'Start', group: 'what', kind: 'chips', number: true, unit: unit,
-          min: offsetText(it, sel.property, -past), max: 'now', text: offsetText(it, sel.property, -bs),
-          caption: offsetCaption(it, sel.property, -bs), chips: [], slider: { min: -past, max: 0, value: -bs } });
-      }
+      out = out.concat(windowRows(it, sel.property, sel.stat));
     }
+  } else if (normShape(sel.shape) === 'g' && sel.graph) {
+    out = out.concat(windowRows(it, sel.property, sel.graph));   // the graph's window and start: the statistic's
   }
   const icons: any[] = [];
   for (let i = 0; i < props.length; i++) { if (props[i].shape === 'i' && !props[i].stack) { icons.push(props[i]); } }
-  if (!isBitmapShape(sel.shape) && icons.length && !isCount) {
+  if (!isBitmapShape(sel.shape) && normShape(sel.shape) !== 'g' && icons.length && !isCount) {   // (a graph has no icon property)
     const ic: any[] = [chip('', 'None', !sel.iconProperty)];
     for (let i = 0; i < icons.length; i++) {
       ic.push(chip(icons[i].property, capital(humanize(icons[i].property)), sel.iconProperty === icons[i].property));
@@ -1190,9 +1201,11 @@ function iconOnlyOffered(row: any): boolean {
 function showAsRow(row: any, props: any[], barOk?: boolean): any {
   const sel = row.sel;
   const io = iconOnlyOffered(row);
-  const bo = !!barOk && gfxCapable(row);   // Bar is offered (a numeric reading outside a Side by side group)
-  const bar = bo && !!row.gfx;
-  const iconlyOn = io && !bar && resolveIdentOf(row, row.ident) === 'iconly';
+  const bo = !!barOk && (gfxCapable(row) || graphCapable(row));   // Bar is offered (a numeric reading or a series outside a Side by side group)
+  const go = !!barOk && graphCapable(row);   // Graph is offered: a plugin series reading outside a Side by side group
+  const graph = go && normShape(sel.shape) === 'g';
+  const bar = bo && !!row.gfx && row.gfx.kind === 'bar';
+  const iconlyOn = io && !bar && !graph && resolveIdentOf(row, row.ident) === 'iconly';
   const cur = row.id === 'p' ? normShape(sel.shape) : '';
   const chips: any[] = [];
   if (row.id === 'p' && isValueShape(cur)) {
@@ -1203,10 +1216,11 @@ function showAsRow(row: any, props: any[], barOk?: boolean): any {
       }
     }
   }
-  if (io || bo) {
-    if (chips.length === 0) { chips.push(chip('v', bo ? 'Number' : 'Value', !iconlyOn && !bar)); }
+  if (io || bo || go) {
+    if (chips.length === 0) { chips.push(chip('v', go ? 'Statistic' : (bo ? 'Number' : 'Value'), !iconlyOn && !bar && !graph)); }
     if (io) { chips.push(chip('iconly', IDENT_WORD.iconly, iconlyOn)); }
     if (bo) { chips.push(chip('bar', 'Bar', bar)); }
+    if (go) { chips.push(chip('graph', 'Graph', graph)); }
   }
   return chips.length >= 2 ? chipRow('shape', 'Show as', 'what', chips) : null;
 }
@@ -1221,6 +1235,27 @@ export function gfxCapable(row: any): boolean {
 // The row is a plugin series read as a line graph (sel.shape 'g'); its row `gfx` is {kind: 'graph', w?}.
 export function isGraphRow(row: any): boolean {
   return !!row && row.id === 'p' && !!row.sel && normShape(row.sel.shape) === 'g';
+}
+// The row's reading is a plugin series (a statistic or already its graph) that can be drawn as a line graph: not a fused two-reading row.
+export function graphCapable(row: any): boolean {
+  if (!row || row.id !== 'p' || !row.sel || !row.sel.plugin) { return false; }
+  const sh = normShape(row.sel.shape);
+  return (sh === 's' || sh === 'g') && !row.sel.property2 && !row.sel.more && stackBase(row.sel.property) === '';
+}
+// The graph's own rows (Show as Graph) after Window and Start: Range (Min / Max, blank = Auto from the window) and Width (Auto = the
+// column's default: 72 px in the centre column, 48 at the edges).
+export function graphRows(row: any, centre: boolean): any[] {
+  const sel = row.sel, g = (row.gfx && row.gfx.kind === 'graph') ? row.gfx : {}, gr = cleanGraph(sel.graph);
+  const w = typeof g.w === 'number' ? g.w : 0;
+  const range: any = { key: 'gprange', label: 'Range', group: 'what', kind: 'chips', chips: [], unit: '',
+    fields: [
+      { id: 'min', label: 'Min', text: gr.min !== undefined ? gfxNumText(gr.min) : '', placeholder: 'Auto' },
+      { id: 'max', label: 'Max', text: gr.max !== undefined ? gfxNumText(gr.max) : '', placeholder: 'Auto' }] };
+  range.nondefault = gr.min !== undefined || gr.max !== undefined;
+  const width: any = chipRow('gpwidth', 'Width', 'what', [chip('auto', 'Auto', w === 0)]);
+  width.number = true; width.unit = 'px'; width.min = GFX_GRAPH_W_MIN; width.max = GFX_GRAPH_W_MAX; width.text = w ? String(w) : '';
+  width.placeholder = String(centre ? GFX_GRAPH_W_CENTRE : GFX_GRAPH_W_EDGE);
+  return [range, width];
 }
 // How the unit of a bar's range reads: the widget's displayed unit ('' for a plugin reading: its own unit).
 function gfxUnitText(row: any): string { return alarmUnit(row); }
@@ -1271,7 +1306,7 @@ export function fontRow(row: any, defaultFont: number): any {
 // only is a choice of the Show as row and hides this one). Hidden when there is just one choice.
 export function identRow(row: any): any {
   const all = identModesOf(row);
-  const bar = !!row.gfx && gfxCapable(row);
+  const bar = !!row.gfx && (gfxCapable(row) || isGraphRow(row));
   const modes: string[] = [];
   for (let i = 0; i < all.length; i++) { if (all[i] !== 'iconly' && !(bar && all[i] === 'unit')) { modes.push(all[i]); } }   // a bar has no unit
   if (modes.length < 2) { return null; }
@@ -1287,6 +1322,11 @@ export function gfxBarIdent(row: any): string {
   if (!row || !row.gfx || row.gfx.kind !== 'bar' || !gfxCapable(row)) { return ''; }
   const m = resolveIdentOf(row, row.ident);
   return m === 'iconly' ? '' : (m === 'icon' ? 'icon' : 'none');
+}
+// The identifier a row shows beside its line graph: 'none' ('' = the row shows no graph).
+export function gfxGraphIdent(row: any): string {
+  if (!row || !row.gfx || row.gfx.kind !== 'graph' || !isGraphRow(row)) { return ''; }
+  return 'none';   // a graph has no icon property: the value alone
 }
 // Does the row draw a bar or a line graph (the two share the watch's 16 records)?
 function gfxShown(row: any): boolean {
@@ -1528,7 +1568,7 @@ function applyHeader(r: any, key: string, value: string, cat?: any): void {
 // ---- bars and line graphs (per row, `gfx`; sent as WidgetGfx, widget_list_payload.ts; src/c/gfx_list.c)
 
 export const GFX_MAX_BARS = 16;   // the watch's table (src/c/gfx_list.h GFX_MAX_RECORDS)
-export const GFX_BAR_W_MIN = 4, GFX_BAR_W_MAX = 144, GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120;   // px (src/c/widget_graphic_calc.c)
+export const GFX_BAR_W_MIN = 4, GFX_BAR_W_MAX = 144, GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120, GFX_GRAPH_W_EDGE = 48, GFX_GRAPH_W_CENTRE = 72;   // px (src/c/widget_graphic_calc.c)
 const GFX_MILLI_MAX = 2147483.647;   // int32 milli-units
 // The bar's range when the row stores none, in the widget's displayed unit (as the alarm thresholds): battery % 0..100,
 // steps 0..10000, heart rate 40..180 bpm, sleep 0..8 h, distance 0..10 (km or mi as shown), any plugin 0..100.
@@ -1823,7 +1863,7 @@ export function memberCopy(src: any, type: string, siblings: any[], cat: any): a
 // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
 // placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
 // hstack's members 1.. : only member 0's header is drawn).
-export interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; bar?: boolean; }
+export interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; bar?: boolean; centre?: boolean; }
 export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
   if (row.id === ROTATING) { return groupRows(row); }
   const barOk = !!(opts && opts.bar);   // Bar is offered: a plain row or a member of any group but Side by side
@@ -1835,6 +1875,7 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
     if (sa) { out.push(sa); }
   }
   if (barOk && gfxCapable(row)) { out = out.concat(gfxRows(row)); }
+  else if (barOk && isGraphRow(row)) { out = out.concat(graphRows(row, !!(opts && opts.centre))); }
   const id = identRow(row);
   if (id) { out.push(id); }
   const f = fontRow(row, defaultFont);
@@ -1874,6 +1915,25 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
   if (key === 'font') { r.font = normFont(value); return r; }
   if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
   if (key === 'ident') { r.ident = value; return r; }
+  if (key === 'shape' && value === 'graph') {   // Show as Graph: the series reading becomes a line graph (the icon, if any, stays beside it)
+    if (graphCapable(r)) {
+      r.sel.shape = 'g';
+      r.sel.graph = cleanGraph(r.sel.graph);
+      delete r.sel.stat;
+      delete r.sel.iconProperty;   // a graph has no icon property (cleanSel)
+      r.gfx = { kind: 'graph' };
+      const gid = resolveIdentOf(r, r.ident);
+      if (gid === 'iconly' || gid === 'unit') { r.ident = (gid === 'iconly' && identModesOf(r).indexOf('icon') !== -1) ? 'icon' : 'none'; }
+    }
+    return r;
+  }
+  if (key === 'shape' && r.id === 'p' && r.sel && normShape(r.sel.shape) === 'g') {   // any other form of a graph: back to the statistic
+    const sit = findItem(cat, r.sel.plugin, r.sel.category, r.sel.item);
+    r.sel.shape = 's';
+    r.sel.stat = defaultStat(sit, r.sel.property);
+    delete r.sel.graph;
+    delete r.gfx;
+  }
   if (key === 'shape' && value === 'bar') {   // Show as Bar: the reading becomes a bar (the icon, if any, stays beside it)
     if (gfxCapable(r)) {
       if (!r.gfx) { r.gfx = { kind: 'bar' }; }
@@ -1883,6 +1943,19 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     return r;
   }
   if (key === 'shape') { delete r.gfx; }   // any other form: back to a number (or the icon alone)
+  if ((key === 'gmin' || key === 'gmax' || key === 'gpwidth') && isGraphRow(r)) {   // the graph's Range (sel.graph) and Width (gfx.w)
+    if (key === 'gpwidth') {
+      const n = value === 'auto' ? 0 : parseNumber(value);
+      if (!isNaN(n) && r.gfx) { if (n >= 1) { r.gfx.w = Math.max(GFX_GRAPH_W_MIN, Math.min(GFX_GRAPH_W_MAX, Math.round(n))); } else { delete r.gfx.w; } }
+    } else {
+      const f = key === 'gmin' ? 'min' : 'max';
+      const gr = cleanGraph(r.sel.graph);
+      if (String(value).replace(/^\s+|\s+$/g, '') === '') { delete gr[f]; }
+      else { const n = parseAlarmValue(value); if (n !== null) { gr[f] = n; } }
+      r.sel.graph = gr;
+    }
+    return r;
+  }
   if (key === 'gmin' || key === 'gmax' || key === 'gorient' || key === 'gstyle' || key === 'gwidth') { applyGfx(r, key, value); return r; }
   if (key === 'shape' && (value === 'iconly' || value === 'v')) {   // Show as: Icon only / back to the value
     if (value === 'iconly') { if (iconOnlyOffered(r)) { r.ident = 'iconly'; } }
@@ -1925,6 +1998,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
       sel.stat = (prev && (prev.unit === 'd') === (dflt.unit === 'd')) ? prev : dflt;
       if (sel.stat.hours > windowMax(it, sel.property) * (dflt.unit === 'd' ? 24 : 1)) { sel.stat = dflt; }
     } else { delete sel.stat; }
+    if (sel.shape !== 'g') { delete sel.graph; }
     if (sel.shape !== 't') { delete sel.dfmt; delete sel.week; delete sel.far; }
     if (isBitmapShape(sel.shape) || sel.iconProperty === sel.property) { delete sel.iconProperty; }
     if (!isValueShape(sel.shape) || sel.property2 === sel.property) { delete sel.property2; delete sel.shape2; }
@@ -1969,7 +2043,8 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
       else { delete sel.stat.back; sel.stat.hours = Math.round((off + 1) * sh * 10000) / 10000; }
       if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; }
     }
-  } else if ((key === 'window' || key === 'windowstep') && sel.stat) {
+  } else if ((key === 'window' || key === 'windowstep') && (sel.stat || sel.graph)) {
+    const win = sel.stat || sel.graph;
     // window: the window in the series' unit (hours or days, a decimal point allowed), rounded to the closest series step and
     // clamped to 1..series length; windowstep: a slider position (1..steps); not a number: unchanged
     const n = key === 'window' ? parseNumber(value) : (/^\s*[0-9]+\s*$/.test(String(value)) ? parseInt(value, 10) : NaN);
@@ -1977,10 +2052,11 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
       const it = findItem(cat, sel.plugin, sel.category, sel.item);
       const days = windowUnit(it, sel.property) === 'd';
       const pos = key === 'window' ? windowPosition(it, sel.property, n * (days ? 24 : 1)) : windowPosition(it, sel.property, n * windowStepHours(it, sel.property));
-      sel.stat.hours = windowHoursOf(it, sel.property, pos);
-      if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; }
+      win.hours = windowHoursOf(it, sel.property, pos);
+      if (sel.stat) { if (days) { sel.stat.unit = 'd'; } else { delete sel.stat.unit; } }
     }
-  } else if ((key === 'start' || key === 'startstep') && sel.stat && sel.stat.fn !== 'nth') {
+  } else if ((key === 'start' || key === 'startstep') && ((sel.stat && sel.stat.fn !== 'nth') || (normShape(sel.shape) === 'g' && sel.graph))) {
+    const win = sel.stat || sel.graph;
     // Start: how far back the window begins, as a slider position (startstep: -past..0 steps) or a number in the series'
     // unit ("6" and "-6" both mean 6 back); clamped to the recorded past; 0 = now removes `back`
     const it = findItem(cat, sel.plugin, sel.category, sel.item);
@@ -1988,7 +2064,7 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     const n = key === 'start' ? parseNumber(value) : (/^\s*-?[0-9]+\s*$/.test(String(value)) ? parseInt(value, 10) : NaN);
     if (!isNaN(n)) {
       const steps = Math.min(seriesPast(it, sel.property), Math.round(Math.abs(n) * (key === 'start' ? (days ? 24 : 1) / sh : 1)));
-      if (steps > 0) { sel.stat.back = Math.round(steps * sh * 10000) / 10000; } else { delete sel.stat.back; }
+      if (steps > 0) { win.back = Math.round(steps * sh * 10000) / 10000; } else { delete win.back; }
     }
   } else if ((key === 'stackby' || key === 'stackmax' || key === 'stackdir') && stackBase(sel.property) !== '') {
     const st = cleanStack(sel.stack);
@@ -2136,6 +2212,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     groupWith: false,
     placement: !!p.top || ((gt === 'vstack' || gt === 'hstack') && mi === 0),   // rotate / first members and an hstack's / vstack's members 1.. have none
     header: !!p.top || !(gt === 'hstack' && mi > 0),                             // only member 0's header is drawn in an hstack
+    centre: p.column === 'center',                                              // the centre column's graphs default to 72 px, the edges' to 48
     bar: gt !== 'hstack'                                                         // a Side by side member always shows its number
   };
   if (!plain || alarmKind(row) === '') { delete row.alarm; }
@@ -2148,6 +2225,10 @@ export function openWidgetDialog(doc: any, p: any): any {
   let replaced = false;                  // another entry was picked in the picker over a widget that existed
   const heldAlarms: any = {};            // alarm kind -> the alarm a switch to a reading of another kind set aside
   let heldHeader: any = null;            // a header the new reading cannot show
+  let heldIdent = 'icon';                // ...and its Beside value
+  let heldIcon = '';                     // the icon property of a statistic switched to Graph (a graph has none)
+  let heldStat: any = null;              // the statistic of a series row switched to Graph: Statistic restores it
+  let heldGraph: any = null;             // {graph, w}: the graph settings of a row switched back to the statistic (or bar): Graph restores them
   let heldGfx: any = null;               // the bar settings of a row switched back to a number (or to a reading with no bar): Bar restores them
   let alarmText = row.alarm ? String(row.alarm.value) : '';
   let query = '';
@@ -2271,9 +2352,27 @@ export function openWidgetDialog(doc: any, p: any): any {
       return;
     }
     row = applyDetail(row, key, value, cat);
-    if (prev.gfx && !row.gfx) { heldGfx = prev.gfx; }
-    if (key === 'reading' || key === 'nreading') { if (heldGfx) { delete heldGfx.min; delete heldGfx.max; } }
-    if (key === 'shape' && value === 'bar' && row.gfx && heldGfx && !prev.gfx) { row.gfx = heldGfx; heldGfx = null; }
+    if (prev.gfx && prev.gfx.kind === 'bar' && (!row.gfx || row.gfx.kind !== 'bar')) { heldGfx = prev.gfx; }
+    if (key === 'reading' || key === 'nreading') {
+      if (heldGfx) { delete heldGfx.min; delete heldGfx.max; }
+      heldStat = null;
+      if (heldGraph) { delete heldGraph.graph.min; delete heldGraph.graph.max; }
+    }
+    if (key === 'shape' && value === 'bar' && row.gfx && heldGfx && (!prev.gfx || prev.gfx.kind === 'graph')) { row.gfx = heldGfx; heldGfx = null; }
+    // Statistic <-> Graph: the settings of the mode left stay in the drafts until Done
+    if (key === 'shape' && row.id === 'p' && prev.id === 'p') {
+      const was = normShape(prev.sel.shape), now = normShape(row.sel.shape);
+      if (was === 's' && now === 'g' && prev.sel.stat) { heldStat = prev.sel.stat; heldIcon = prev.sel.iconProperty || ''; heldIdent = prev.ident; }
+      if (now === 'g' && was !== 'g' && heldGraph) {
+        row.sel.graph = heldGraph.graph;
+        if (heldGraph.w && row.gfx) { row.gfx.w = heldGraph.w; }
+        heldGraph = null;
+      }
+      if (was === 'g' && now !== 'g') {
+        heldGraph = { graph: prev.sel.graph, w: prev.gfx && prev.gfx.w };
+        if (heldStat && now === 's') { row.sel.stat = heldStat; heldStat = null; if (heldIcon) { row.sel.iconProperty = heldIcon; row.ident = heldIdent; } heldIcon = ''; }
+      }
+    }
     if (key === 'reading' || key === 'shape' || key === 'nreading') { keepDrafts(prev); }
   }
   // The footer note about what Done will drop ('' = nothing).
@@ -2389,7 +2488,7 @@ export function openWidgetDialog(doc: any, p: any): any {
             '" min="' + rows[i].slider.min + '" max="' + rows[i].slider.max + '" step="1" value="' + rows[i].slider.value + '">';
         }
         html += '<input type="text" class="wd-num-val" inputmode="' + (rows[i].slider ? 'decimal' : 'numeric') + '" autocomplete="off" aria-label="' + esc(rows[i].label) +
-          '" data-row="' + esc(rows[i].key) + '" value="' + esc(rows[i].text) + '"><span class="wd-unit">' + esc(rows[i].unit) +
+          '" data-row="' + esc(rows[i].key) + '"' + (rows[i].placeholder !== undefined ? ' placeholder="' + esc(rows[i].placeholder) + '"' : '') + ' value="' + esc(rows[i].text) + '"><span class="wd-unit">' + esc(rows[i].unit) +
           (rows[i].caption !== undefined ? '' : ' (' + (rows[i].min !== undefined ? rows[i].min : 1) + '..' + rows[i].max + ')') + '</span>';
         // a signed row (Start / Point): the position in words ("now", "-2 h") with the range under the slider, not beside the field
         if (rows[i].caption !== undefined) {
@@ -2526,7 +2625,7 @@ export function openWidgetDialog(doc: any, p: any): any {
               replaced = false;
             }
             for (const k in heldAlarms) { if (Object.prototype.hasOwnProperty.call(heldAlarms, k)) { delete heldAlarms[k]; } }
-            heldHeader = null; heldGfx = null;
+            heldHeader = null; heldGfx = null; heldStat = null; heldGraph = null; heldIcon = ''; heldIcon = '';
             secondOpen = !!(row.alarm && row.alarm.sig2); moreOpen = false; moreChecked = false;
           }
           break;

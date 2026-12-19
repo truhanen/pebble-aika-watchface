@@ -28,7 +28,7 @@
 // BEGIN face_values
 export interface FaceFraction { num: string; den: string; }
 export interface FaceUnitToken { top: string; bot: string; frac: boolean; }
-export interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; }
+export interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number }; }   // graph: a line graph's box (w x h) and points instead of a bar
 export interface FaceValue {
   value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
   unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
@@ -43,7 +43,8 @@ export interface FaceValue {
   bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
   numeric?: boolean;           // a numeric reading (a bar can show it): a native with an alarm value but Bluetooth, a plugin number / statistic
   reading?: number;            // its value in the widget's displayed unit (a sample for the native ones), absent = no value yet
-  gauge?: FaceGauge;           // set by face_render.ts when the row shows a bar instead of the number
+  gauge?: FaceGauge;           // set by face_render.ts when the row shows a bar (or, with .graph, a line graph) instead of the number
+  series?: { pts: number[]; nowP: number; sample: boolean };   // a graph row (shape 'g'): the last points the phone sent (cat.lg), else a sample wave
   blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
   empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
 }
@@ -397,6 +398,20 @@ function fvPluginAllDay(value: string, now: Date, opts: any): string | null {
   return fvDate(FV_DATE_IDS[value.charCodeAt(3) - 97], day, lang);
 }
 
+// The points of a graph row for the preview: the last ones the phone sent for the row's selection (cat.lg[key] = {p: [0..250 or 255], n: nowP},
+// plugin_last_values.ts), else a plausible sample wave (a day of 48 half hours, now at the 12th).
+function fvGraphSeries(cat: any, key: string): { pts: number[]; nowP: number; sample: boolean } {
+  const rec = (cat && cat.lg && typeof cat.lg === 'object') ? cat.lg[key] : undefined;
+  if (rec && Array.isArray(rec.p) && rec.p.length > 0 && rec.p.length <= 250 && typeof rec.n === 'number') {
+    const pts: number[] = [];
+    for (let i = 0; i < rec.p.length; i++) { const v = rec.p[i]; pts.push(typeof v === 'number' && v >= 0 && v <= 255 ? Math.round(v) : 255); }
+    return { pts: pts, nowP: rec.n, sample: false };
+  }
+  const sample: number[] = [];
+  for (let i = 0; i < 48; i++) { sample.push(Math.round(125 + 95 * Math.sin(i / 48 * 2 * Math.PI * 1.3 - 1.2) * (1 - i / 160))); }
+  return { pts: sample, nowP: 12, sample: true };
+}
+
 function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
   const sel = row.sel;
   const ident = row.ident || 'icon';
@@ -435,6 +450,7 @@ function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
       if (value !== '--' && isFinite(num)) { out.reading = num; }
     }
   }
+  if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, key); }
   if (out.icon === 'plugin') {
     out.iconPx = px;
     const bm = (cat && cat.li && typeof cat.li === 'object') ? cat.li[key] : undefined;

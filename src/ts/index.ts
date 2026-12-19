@@ -3,7 +3,7 @@
 
 import * as plugins from './plugins';
 import { parseSelections } from './plugins_parse';
-import { bakeLastValues, bakeLastIcons, LAST_ICONS_KEY } from './plugin_last_values';
+import { bakeLastValues, bakeLastIcons, LAST_ICONS_KEY, bakeLastGraphs, LAST_GRAPHS_KEY } from './plugin_last_values';
 import { bakeSeriesMeta, recordSeriesMeta, SERIES_META_KEY } from './plugin_series_meta';
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
 import { migrateClaySettings, migrateBluetoothRune } from './plugin_slots_alloc';
@@ -202,6 +202,8 @@ function seedPluginCatalog(done: () => void) {
       if (lastValues) { withLegacy.lv = lastValues; }   // (`v` is the catalogue version) the config-page preview's plugin values (face_values.ts)
       const lastIcons = bakeLastIcons(window.localStorage.getItem(LAST_ICONS_KEY), window.localStorage.getItem('plugin_selections'));
       if (lastIcons) { withLegacy.li = lastIcons; }   // the last bitmaps per reading (face_values.ts faceIconPaths)
+      const lastGraphs = bakeLastGraphs(window.localStorage.getItem(LAST_GRAPHS_KEY), window.localStorage.getItem('plugin_selections'));
+      if (lastGraphs) { withLegacy.lg = lastGraphs; }   // the last graph points per reading (face_values.ts fvGraphSeries)
       stored.PluginCatalog = JSON.stringify(withLegacy);
       window.localStorage.setItem('clay-settings', JSON.stringify(stored));
     } catch (e) { console.log('plugins: seeding catalogue failed ' + e); }

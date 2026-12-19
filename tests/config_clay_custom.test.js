@@ -370,15 +370,18 @@ test('Widgets section: three widgetLists in order (centre first), with the expec
   assert.strictEqual(lists[2].defaultFont, 5);
   const ids = (l) => l.defaultValue.map((e) => e.id);
   assert.deepStrictEqual(ids(lists[0]), [45, 0]);   // date at the top, Empty below it
-  assert.deepStrictEqual(ids(lists[1]), ['p', 'p', 0, 0, 0, 0, 0, 'p', 38]);   // ... and Bluetooth, whose alarm is the old disconnect icon   // the Weather plugin's condition icon + temperature
+  assert.deepStrictEqual(ids(lists[1]), ['p', 'p', 0, 0, 0, 0, 0, undefined]);   // the Weather plugin's condition icon + temperature, ... and the last slot is a "first" group of the calendar event and Bluetooth (whose alarm is the old disconnect icon)
+  assert.deepStrictEqual(lists[1].defaultValue[7].members.map((e) => e.id), ['p', 38]);
+  assert.strictEqual(lists[1].defaultValue[7].group, 'first');
   assert.deepStrictEqual(ids(lists[2]), [2, 2, 'p', 0, 0, 0, 0, 'p']);   // battery, phone battery, 4 Empty, notification stack
   lists.forEach((l) => l.defaultValue.forEach((e, i) => {
+    if (e.group) { return; }
     const corner = (l === lists[1] || l === lists[2]) && i === 0;   // the weather condition / battery icon: 2XL Leco 36
     assert.strictEqual(e.font, corner ? 12 : 31, 'defaults use the position default font, the corner icons 2XL Leco 36');
   }));
   // the weather icon (the Weather plugin's condition, icon only) over the temperature, which shows its value only (no identifier); battery shows icon and the % unit
   assert.deepStrictEqual(lists[1].defaultValue.map((e) => e.ident),
-    ['iconly', 'none', 'icon', 'icon', 'icon', 'icon', 'icon', 'none', 'icon']);
+    ['iconly', 'none', 'icon', 'icon', 'icon', 'icon', 'icon', undefined]);   // (the group has no identifier of its own: its members' are 'none' and 'icon')
   assert.deepStrictEqual(lists[2].defaultValue.map((e) => e.ident),
     ['iconly', 'unit', 'unit', 'icon', 'icon', 'icon', 'icon', 'iconly']);
   // the lists render no rows: the face preview before them edits them (face: true + pos)

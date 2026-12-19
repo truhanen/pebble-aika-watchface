@@ -53,12 +53,15 @@ export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[]
     center: [{ id: 45, ident: 'icon', font: 31 }, empty()],
     left: [Object.assign(weatherRow('condition', 'i', 'iconly'), { font: 12 }), weatherRow('temperature', 'n', 'none'),
       empty(), empty(), empty(), empty(), empty(),
-      // Which = the live event name; the label snapshot is its text until the first poll
-      pluginRow(CALENDAR_PLUGIN_UUID, 'calendar', 'event', 'starts_at', 't', 'none',
-        { header: { parts: ['which'], font: 0 } }, 'CALENDAR Starts at \u00b7 Event'),
-      // Bluetooth replaces the calendar row above while it is off; Signal 1 Show + Highlight, never clears
-      { id: 38, ident: 'icon', font: 31,
-        alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }],
+      // The calendar row and Bluetooth are ONE slot, a "first" group (1 min): the calendar event (member 0; Which = the live
+      // event name, the label snapshot its text until the first poll), and, while Bluetooth is off, the Bluetooth row (member 1;
+      // Signal 1 Show + Highlight, never clears) shown in its place. A group keeps the slot of its widgets, so no other
+      // widget moves (the user's rule: widget positions are stable); `rotating: true` is the marker the older config page
+      // code keys on (widget_groups_migrate.ts).
+      { rotating: true, group: 'first', interval: 3, members: [
+        pluginRow(CALENDAR_PLUGIN_UUID, 'calendar', 'event', 'starts_at', 't', 'none',
+          { header: { parts: ['which'], font: 0 } }, 'CALENDAR Starts at \u00b7 Event'),
+        { id: 38, ident: 'icon', font: 31, alarm: { op: 'eq', value: 0, show: true, highlight: true } }] }],
     right: [{ id: 2, ident: 'iconly', font: 12 }, { id: 2, ident: 'unit', font: 31, alarm: { op: 'lt', value: 10, highlight: true } },
       pluginRow(PHONE_PLUGIN_UUID, 'phone', 'phone_state', 'battery_level', 'n', 'unit',
         { header: { parts: ['cat'], font: 0 }, alarm: { op: 'lt', value: 20, highlight: true } }),

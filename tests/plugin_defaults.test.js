@@ -41,11 +41,12 @@ test('default lists as the watch gets them = settings.c LEFT / RIGHT / CENTER', 
   assert.deepStrictEqual(widgetListToPayload(r.lists[2]),
     [2, 0x80 | 12, 2, 0x40 | 31, 147, 0x40 | 31, 0, 31, 0, 31, 0, 31, 0, 31, 148, 0x80 | 31]);
   assert.deepStrictEqual(widgetListToPayload(r.lists[1]).slice(0, 4), [144, 0x80 | 12, 145, 0x20 | 31]);
-  assert.deepStrictEqual(widgetListToPayload(r.lists[1]).slice(-4), [146, 0x20 | 31, 38, 31]);
+  assert.deepStrictEqual(widgetListToPayload(r.lists[1]).slice(-7), [255, 2, 3 | (3 << 3), 146, 0x20 | 31, 38, 31]);   // a "first" group (1 min) of the calendar start and Bluetooth
   assert.deepStrictEqual(widgetListToPayload(r.lists[0]).slice(0, 2), [45, 31]);
   assert.ok(/RIGHT\[\] = \{ BATTERY_METER, ICON_FONT \| WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,\s*WL_PLUGIN_WID_BASE \+ 3, WITH_UNIT, FOUR_EMPTY,\s*WL_PLUGIN_WID_BASE \+ 4, D \| WL_FLAG_ICONONLY \};/.test(settingsC));
   assert.ok(/CENTER\[\] = \{ DATE_WKDAY_D, /.test(settingsC));
   assert.ok(/#define ICON_FONT 12\b/.test(settingsC), 'the corner icons: 2XL Leco 36');
+  assert.ok(/WIDGET_ROTATING_MARKER, 2, 3 \| \(WL_GROUP_FIRST << 3\),\s*WL_PLUGIN_WID_BASE \+ 2, VALUE_ONLY, BLUETOOTH_ICON, D \};/.test(settingsC));
   assert.ok(/LEFT\[\] = \{\s*WL_PLUGIN_WID_BASE,\s*ICON_FONT \| WL_FLAG_ICONONLY,\s*WL_PLUGIN_WID_BASE \+ 1,\s*VALUE_ONLY,/.test(settingsC));
   assert.ok(!/HEARTRATE|STEP_COUNTER/.test(settingsC.slice(settingsC.indexOf('LEFT[]'), settingsC.indexOf('Settings_setWidgetList(WIDGET_POS_LEFT'))));
 });
@@ -54,11 +55,11 @@ test('default headers: phone battery = Category ("Phone"), calendar = Which (the
   const d = defaultWidgetLists();
   const r = allocatePluginSlots([d.center, d.left, d.right], []);
   const recs = widgetHeaderRecords(r.lists);
-  assert.deepStrictEqual(recs.map((h) => [h.list, h.slot, h.font, h.text]), [[1, 7, 0, 'Event'], [2, 2, 0, 'Phone']]);
+  assert.deepStrictEqual(recs.map((h) => [h.list, h.slot, h.font, h.text]), [[1, 7, 0, 'Event'], [2, 2, 0, 'Phone']]);   // the calendar is member 0 of the group in slot 7: key 7 | 0 << 4
   assert.ok(recs[0].dyn, 'Which follows the live instance name');
-  assert.strictEqual(d.left[7].sel.instanceId, undefined, 'the first instance');
+  assert.strictEqual(d.left[7].members[0].sel.instanceId, undefined, 'the first instance');
   assert.strictEqual(d.right[7].header, undefined);
-  assert.strictEqual(d.left[8].alarm.place, 'replace');
+  assert.strictEqual(d.left[7].members[1].alarm.place, undefined, 'Bluetooth is member 1 of a first group: no placement of its own');
 });
 
 test('the default notification row is the app-icon stack with default options', () => {

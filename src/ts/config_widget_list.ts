@@ -1404,9 +1404,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (kind === 'b' && v !== 0 && v !== 1) { return null; }
     const out: any = { op: raw.op, value: v };
     Object.assign(out, cleanSignalSet(raw));
-    // place: 'blank' | 'hidden' | 'replace' (absent = Always). Migration: the earlier show: 'alarm' and the retired
+    // place: 'blank' | 'hidden' (absent = Always; the retired 'replace' reads as 'hidden', as on the watch). Migration: the earlier show: 'alarm' and the retired
     // replace: 'empty' | 'widget' read as place 'blank' (the old fields are dropped); idempotent.
-    if (raw.place === 'blank' || raw.place === 'hidden' || raw.place === 'replace') { out.place = raw.place; }
+    if (raw.place === 'blank' || raw.place === 'hidden') { out.place = raw.place; }
+    else if (raw.place === 'replace') { out.place = 'hidden'; }
     else if (raw.show === 'alarm' || raw.replace === 'widget' || raw.replace === 'empty') { out.place = 'blank'; }
     const s2 = cleanSignalSet(raw.sig2);
     if (hasSignals(s2)) { out.sig2 = s2; }
@@ -1438,8 +1439,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   const PLACE_HINTS: any = {
     blank: 'Keeps its place; blank until the alarm is on.',
-    hidden: 'Takes no space until the alarm is on; the column re-flows.',
-    replace: 'Shown in the slot of the widget above while the alarm is on; several rotate each minute.'
+    hidden: 'Takes no space until the alarm is on; the column re-flows.'
   };
   // One signal set of the Alarm block: its chips (Border, Vibrate, Highlight) and, once it has a signal, its Clear
   // after dropdown (Never, or the minutes after which the set, continuously active, clears; a stored value outside
@@ -1470,7 +1470,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     } else {
       out.push({ key: 'aval', label: 'Value', group: 'alarm', kind: 'chips', input: true, unit: alarmUnit(row), text: text, chips: [] });
     }
-    const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm'], ['replace', 'Replaces above on alarm']];
+    const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm']];
     const pl: any[] = [];
     for (let i = 0; i < placeChoices.length; i++) { pl.push(chip(placeChoices[i][0], placeChoices[i][1], (a.place || '') === placeChoices[i][0])); }
     const rep = dropdownRow('arep', 'Placement', 'alarm', pl);
@@ -1482,7 +1482,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' / 'asig2'
   // (toggles show / border / vibe / highlight of Signal 1 / Signal 2), 'aclear' / 'aclear2' (that set's minutes as text; '0' =
-  // Never), 'arep' (the placement: 'blank' | 'hidden' | 'replace'; '' = always shown). A set that loses its last signal
+  // Never), 'arep' (the placement: 'blank' | 'hidden'; '' = always shown). A set that loses its last signal
   // loses its clear time; an emptied Signal 2 disappears.
   function applyAlarm(r: any, key: string, value: string): void {
     const kind = alarmKind(r);
@@ -1510,7 +1510,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     else if (key === 'arep') {
       if (r.alarm.show !== true) { delete r.alarm.show; }   // the legacy show: 'alarm' string (true is the Show signal)
       delete r.alarm.replace;
-      if (value === 'blank' || value === 'hidden' || value === 'replace') { r.alarm.place = value; } else { delete r.alarm.place; }
+      if (value === 'blank' || value === 'hidden') { r.alarm.place = value; } else { delete r.alarm.place; }
     }
     else if (key === 'aclear') {
       const m = parseInt(value, 10);
@@ -2928,11 +2928,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         const arr = Array.isArray(s.members) ? s.members : [];
         for (let m = 0; m < arr.length && mems.length < MAX_MEMBERS; m++) {
           const e = normEntry(arr[m]);
-          if (e.id !== 0 && e.id !== ROTATING) { const o = outEntry(e); delete o.alarm; delete o.header; mems.push(o); }   // members have no alarm or header
+          if (e.id !== 0 && e.id !== ROTATING) { const o = outEntry(e); if (!s.group) { delete o.alarm; delete o.header; } mems.push(o); }   // members of a rotate group have no alarm or header; of the other group types (written by the migration to groups) they keep them
         }
         const iv = (s.interval >= 0 && s.interval <= 5) ? s.interval : DEFAULT_INTERVAL;
         if (mems.length >= 2) {
-          out.push({ rotating: true, interval: iv, members: mems });
+          const g: any = { rotating: true, interval: iv, members: mems };
+          if (s.group) { g.group = s.group; if (s.delim) { g.delim = s.delim; } }   // the group type survives (the dialog of this build edits a group as a rotate one)
+          out.push(g);
         } else if (mems.length === 1) {
           out.push(mems[0]);
         }
@@ -2958,12 +2960,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           const src = Array.isArray(el.members) ? el.members : [];
           for (let m = 0; m < src.length && m < MAX_MEMBERS; m++) {
             const e = normEntry(src[m]);
-            delete e.alarm; delete e.header;   // members have no alarm or header
+            if (!el.group) { delete e.alarm; delete e.header; }   // members of a rotate group have no alarm or header (the other group types keep them)
             if (e.id !== 1 && e.id !== 4) { members.push(e); }
           }
           const iv = parseInt(el.interval, 10);
-          result.push({ rotating: true,
-            interval: (iv >= 0 && iv <= 5) ? iv : DEFAULT_INTERVAL, members: members });
+          const grp: any = { rotating: true,
+            interval: (iv >= 0 && iv <= 5) ? iv : DEFAULT_INTERVAL, members: members };
+          if (el.group) { grp.group = el.group; if (el.delim) { grp.delim = el.delim; } }
+          result.push(grp);
         } else {
           const e = normEntry(el);
           if (e.id !== 1 && e.id !== 4) { result.push(e); }

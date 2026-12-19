@@ -200,7 +200,7 @@ function frBoxOf(p: FlPlacedItem, pos: number, outline: boolean): FrBox {
 }
 
 // Build one column. slots = the list's slots (api.slots()); pos = FL_LEFT / FL_RIGHT / FL_CENTER; simulate = every
-// alarm counts as active; minute = the minute of the day (the rotation between several replacers).
+// alarm counts as active; minute = the minute of the day (unused since the replacers became groups).
 export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: boolean, minute: number): FrColumn {
   const n = slots.length;
   const col: FlItemIn[] = [];
@@ -226,11 +226,7 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
       ins.push({ place: has ? frPlaceOf(s) : FL_PLACE_ALWAYS, active: simulate && has, highlight: !!(has && (s.alarm.highlight || (s.alarm.sig2 && s.alarm.sig2.highlight))) });
     }
   }
-  const act = flApplyAlarms(col, ins, minute, function(target: number, from: number): FlDims {
-    let e = slots[from];
-    if (e && e.rotating && e.members && e.members.length) { e = e.members[0]; }
-    return frMeasureRow(e, ctx, meas[target].font, true).dims;
-  });
+  const act = flApplyAlarms(col, ins);
   const placed = flLayoutColumn(act.map(function(a) { return { dims: a.dims, slotH: a.slotH }; }), pos);
   const items: FrItem[] = [];
   const state: FrState[] = [];

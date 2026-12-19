@@ -20,7 +20,7 @@ typedef enum { ALARM_OP_LT = 0, ALARM_OP_LE = 1, ALARM_OP_EQ = 2, ALARM_OP_GE = 
 #define ALARM_PLACE_ALWAYS  0x00   // drawn always
 #define ALARM_PLACE_BLANK   0x04   // keeps its slot, blank until the alarm is active
 #define ALARM_PLACE_HIDDEN  0x10   // takes no space until the alarm is active
-#define ALARM_PLACE_REPLACE 0x14   // no space until active; then drawn in the slot of the widget above
+#define ALARM_PLACE_REPLACE 0x14   // retired ("Replaces above"): read as Hidden; the phone migrates it to a "first" group
 #define ALARM_SIG_MASK      0x1F
 // Show: counts as a signal (keeps the placement active while its set is not cleared) and does nothing else. It has
 // no bit in the wire byte 2 (bits 0..4 are signals / placement, 5..7 the op); on the wire it lives in byte 8 of the

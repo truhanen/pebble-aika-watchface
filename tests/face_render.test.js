@@ -167,26 +167,16 @@ test('alarms off: Blank keeps its slot as an outline, Hidden and Replace are not
   assert.strictEqual(col.items[1].placed.slotTop, direct[1].slotTop);
 });
 
-test('alarms simulated: Blank / Hidden show, a Replace shows in the slot above, highlight follows the alarm', () => {
+test('alarms simulated: Blank / Hidden show, the retired replace acts as Hidden, highlight follows the alarm', () => {
   const slots = [row(35, 'none'), row(2, 'none', 31, { alarm: al('blank') }), row(10, 'none', 31, { alarm: al('hidden') }),
     row(12, 'none', 31, { alarm: al('replace') })];
   const col = fr.frBuildColumn(slots, fl.FL_LEFT, ctx(), true, 0);
-  // slot 3 replaces slot 2 (the nearest slot above that is not itself a replacer or a hidden-while-off one)
-  assert.deepStrictEqual(col.items.map((i) => [i.src, i.from]), [[0, -1], [1, -1], [2, 3]]);
+  assert.deepStrictEqual(col.items.map((i) => [i.src, i.from]), [[0, -1], [1, -1], [2, -1], [3, -1]]);
   assert.strictEqual(col.items[1].hidden, false);
   assert.strictEqual(col.items[1].highlight, true);
-  assert.strictEqual(col.items[2].fv.value, '72');            // the replacer's own value
-  assert.strictEqual(col.items[2].font, 5);                   // in the target's font
-  assert.deepStrictEqual(col.state.map((s) => s.kind + ':' + s.by), ['drawn:-1', 'drawn:-1', 'covered:3', 'drawn:-1']);
+  assert.strictEqual(col.items[3].fv.value, '72');
+  assert.deepStrictEqual(col.state.map((s) => s.kind + ':' + s.by), ['drawn:-1', 'drawn:-1', 'drawn:-1', 'drawn:-1']);
   assert.strictEqual(col.items[0].highlight, false, 'no alarm, no highlight');
-});
-
-test('several replacers of one slot rotate by the minute', () => {
-  const slots = [row(35, 'none'), row(10, 'none', 31, { alarm: al('replace') }), row(12, 'none', 31, { alarm: al('replace') })];
-  const at = (min) => fr.frBuildColumn(slots, fl.FL_LEFT, ctx(), true, min).items[0].from;
-  assert.strictEqual(at(0), 1);
-  assert.strictEqual(at(1), 2);
-  assert.strictEqual(at(2), 1);
 });
 
 test('items beyond the column are all drawn: space-between, overlapping, first at the top, last at the bottom', () => {
@@ -224,27 +214,17 @@ test('selection stepping and the selection after a removal', () => {
 const alm = (extra) => Object.assign({ op: 'lt', value: 20 }, extra || {});
 const colOf = (slots, simulate, pos) => fr.frBuildColumn(slots, pos === undefined ? fl.FL_LEFT : pos, ctx(), simulate, 14 * 60);
 
-test('simulation: every alarm row counts as active (Blank / Hidden shown in place, a replacer takes its target slot)', () => {
+test('simulation: every alarm row counts as active (Blank / Hidden shown in place; the retired replace is Hidden)', () => {
   const slots = [row(2, 'icon'), row(3, 'icon', 31, { alarm: alm({ place: 'blank', highlight: true }) }),
     row(10, 'icon', 31, { alarm: alm({ place: 'hidden', border: true }) }), row(12, 'icon', 31, { alarm: alm({ place: 'replace', vibe: true }) })];
   const off = colOf(slots, false);
   assert.deepStrictEqual(off.items.map((i) => [i.src, i.hidden, i.highlight]), [[0, false, false], [1, true, false]]);
   assert.deepStrictEqual(off.state.map((s) => s.kind), ['drawn', 'drawn', 'off', 'off']);
   const on = colOf(slots, true);
-  const kinds = on.items.map((i) => [i.src, i.from, i.hidden, i.highlight]);
-  assert.strictEqual(on.items.length, 3);           // slot 2 shown, slot 3 replaces slot 2 (the slot above)
-  assert.deepStrictEqual(kinds[0], [0, -1, false, false]);
-  assert.deepStrictEqual(kinds[1], [1, -1, false, true]);   // Blank shown, highlighted
-  assert.strictEqual(on.items[2].src, 2);
-  assert.strictEqual(on.state[3].kind === 'drawn' || on.state[3].kind === 'covered', true);
-});
-
-test('simulation: a replacer is drawn in the slot above; highlight follows the replacer', () => {
-  const slots = [row(2, 'icon'), row(12, 'icon', 31, { alarm: alm({ place: 'replace', highlight: true }) })];
-  const on = colOf(slots, true);
-  assert.strictEqual(on.items.length, 1);
-  assert.strictEqual(on.items[0].src, 0); assert.strictEqual(on.items[0].from, 1); assert.strictEqual(on.items[0].highlight, true);
-  assert.strictEqual(on.state[0].kind, 'covered');
+  assert.strictEqual(on.items.length, 4);
+  assert.deepStrictEqual(on.items[1].hidden, false);
+  assert.deepStrictEqual(on.items[1].highlight, true);   // Blank shown, highlighted
+  assert.deepStrictEqual(on.state.map((s) => s.kind), ['drawn', 'drawn', 'drawn', 'drawn']);
 });
 
 test('frHighlightBox: the value box padded by 3, icon box for an icon-only widget, clamped to the face', () => {

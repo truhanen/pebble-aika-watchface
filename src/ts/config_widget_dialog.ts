@@ -18,7 +18,7 @@
                                iconProperty?, label? }, ident, font }
    A plain row (not a rotating group or member) of an alarmable reading may also carry
      alarm { op: 'lt'|'le'|'eq'|'ge'|'gt', value: number, show?: true, border?: true, vibe?: true, highlight?: true, clear?: 1..240,
-             place?: 'blank'|'hidden'|'replace', sig2?: { show?: true, border?: true, vibe?: true, highlight?: true, clear?: 1..240 } }   (border / vibe / highlight / clear = Signal 1, sig2 = Signal 2)   (place: absent = Always; 'blank' = keeps its slot, blank until the alarm is on; 'hidden' = no space until the alarm is on; 'replace' = drawn in the slot of the widget above while the alarm is on; value in the reading's displayed unit; booleans 1 = On / 0 = Off)
+             place?: 'blank'|'hidden', sig2?: { show?: true, border?: true, vibe?: true, highlight?: true, clear?: 1..240 } }   (border / vibe / highlight / clear = Signal 1, sig2 = Signal 2)   (place: absent = Always; 'blank' = keeps its slot, blank until the alarm is on; 'hidden' = no space until the alarm is on; the retired 'replace' reads as 'hidden' (widget_groups_migrate.ts migrates such rows into a 'first' group); value in the reading's displayed unit; booleans 1 = On / 0 = Off)
    `sel.label` is a snapshot of the row summary ("WEATHER Temperature · Jyväskylä") so a row
    renders without the plugin catalogue. Catalogue = plugins_catalog.ts v2. */
 
@@ -1385,9 +1385,10 @@ export function cleanAlarm(raw: any, kind: string): any {
   if (kind === 'b' && v !== 0 && v !== 1) { return null; }
   const out: any = { op: raw.op, value: v };
   Object.assign(out, cleanSignalSet(raw));
-  // place: 'blank' | 'hidden' | 'replace' (absent = Always). Migration: the earlier show: 'alarm' and the retired
+  // place: 'blank' | 'hidden' (absent = Always; the retired 'replace' reads as 'hidden', as on the watch). Migration: the earlier show: 'alarm' and the retired
   // replace: 'empty' | 'widget' read as place 'blank' (the old fields are dropped); idempotent.
-  if (raw.place === 'blank' || raw.place === 'hidden' || raw.place === 'replace') { out.place = raw.place; }
+  if (raw.place === 'blank' || raw.place === 'hidden') { out.place = raw.place; }
+  else if (raw.place === 'replace') { out.place = 'hidden'; }
   else if (raw.show === 'alarm' || raw.replace === 'widget' || raw.replace === 'empty') { out.place = 'blank'; }
   const s2 = cleanSignalSet(raw.sig2);
   if (hasSignals(s2)) { out.sig2 = s2; }
@@ -1419,8 +1420,7 @@ export function alarmInvalid(row: any): string {
 }
 const PLACE_HINTS: any = {
   blank: 'Keeps its place; blank until the alarm is on.',
-  hidden: 'Takes no space until the alarm is on; the column re-flows.',
-  replace: 'Shown in the slot of the widget above while the alarm is on; several rotate each minute.'
+  hidden: 'Takes no space until the alarm is on; the column re-flows.'
 };
 // One signal set of the Alarm block: its chips (Border, Vibrate, Highlight) and, once it has a signal, its Clear
 // after dropdown (Never, or the minutes after which the set, continuously active, clears; a stored value outside
@@ -1451,7 +1451,7 @@ export function alarmRows(row: any, text: string): any[] {
   } else {
     out.push({ key: 'aval', label: 'Value', group: 'alarm', kind: 'chips', input: true, unit: alarmUnit(row), text: text, chips: [] });
   }
-  const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm'], ['replace', 'Replaces above on alarm']];
+  const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm']];
   const pl: any[] = [];
   for (let i = 0; i < placeChoices.length; i++) { pl.push(chip(placeChoices[i][0], placeChoices[i][1], (a.place || '') === placeChoices[i][0])); }
   const rep = dropdownRow('arep', 'Placement', 'alarm', pl);
@@ -1463,7 +1463,7 @@ export function alarmRows(row: any, text: string): any[] {
 }
 // The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' / 'asig2'
 // (toggles show / border / vibe / highlight of Signal 1 / Signal 2), 'aclear' / 'aclear2' (that set's minutes as text; '0' =
-// Never), 'arep' (the placement: 'blank' | 'hidden' | 'replace'; '' = always shown). A set that loses its last signal
+// Never), 'arep' (the placement: 'blank' | 'hidden'; '' = always shown). A set that loses its last signal
 // loses its clear time; an emptied Signal 2 disappears.
 function applyAlarm(r: any, key: string, value: string): void {
   const kind = alarmKind(r);
@@ -1491,7 +1491,7 @@ function applyAlarm(r: any, key: string, value: string): void {
   else if (key === 'arep') {
     if (r.alarm.show !== true) { delete r.alarm.show; }   // the legacy show: 'alarm' string (true is the Show signal)
     delete r.alarm.replace;
-    if (value === 'blank' || value === 'hidden' || value === 'replace') { r.alarm.place = value; } else { delete r.alarm.place; }
+    if (value === 'blank' || value === 'hidden') { r.alarm.place = value; } else { delete r.alarm.place; }
   }
   else if (key === 'aclear') {
     const m = parseInt(value, 10);

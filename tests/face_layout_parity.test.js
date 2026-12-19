@@ -199,7 +199,7 @@ test('alarm placement matches AlarmPlace_resolve on random columns', { skip: !HA
   }
   const out = runC(input);
   out.forEach((o, i) => {
-    assert.deepStrictEqual(o.out, fl.flAlarmPlaceResolve(cases[i][0], cases[i][1]), JSON.stringify(cases[i]));
+    assert.deepStrictEqual(o.out, fl.flAlarmPlaceResolve(cases[i][0]), JSON.stringify(cases[i]));
   });
 });
 

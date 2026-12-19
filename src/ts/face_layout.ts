@@ -37,7 +37,6 @@ export const FL_PLACE_REPLACE = 0x14;
 export const FL_AP_NONE = 0;
 export const FL_AP_BLANK = 1;
 export const FL_AP_OWN = 2;
-export const FL_AP_REPLACER = 3;
 
 // Copy of WIDGET_FONT_METRICS in src/c/widget_font_metrics.h (without the glyph coverage strings); synced by
 // tests/face_layout_metrics.test.js. Index = widget font number.
@@ -74,7 +73,7 @@ export interface FlPlacedItem {
   hasHead: boolean; headX: number; headY: number; headW: number; headH: number;
 }
 export interface FlAlarmIn { place: number; active: boolean; highlight?: boolean; }
-export interface FlAlarmOut { kind: number; from: number; }
+export interface FlAlarmOut { kind: number; }
 export interface FlActive { dims: FlDims; slotH: number; hidden: boolean; highlight: boolean; src: number; from: number; }
 
 // C integer division (truncates towards zero).
@@ -352,78 +351,37 @@ export function flLayoutColumn(items: FlItemIn[], pos: number, screenW?: number,
   return out;
 }
 
-// AlarmPlace_resolve: the kind of each slot of a column and, for a replacer, the slot it draws. minuteOfDay
-// drives the rotation between several active replacers of one target.
-export function flAlarmPlaceResolve(ins: FlAlarmIn[], minuteOfDay: number): FlAlarmOut[] {
+// AlarmPlace_resolve: the kind of each slot of a column. The retired "Replaces above" (FL_PLACE_REPLACE, 0x14) reads as Hidden.
+export function flAlarmPlaceResolve(ins: FlAlarmIn[]): FlAlarmOut[] {
   const n = ins.length > 16 ? 16 : ins.length;
   const out: FlAlarmOut[] = [];
-  const target: number[] = [];
   for (let i = 0; i < n; i++) {
-    let kind = FL_AP_OWN;
-    let tg = -1;
     const p = ins[i].place, act = ins[i].active;
+    let kind = FL_AP_OWN;
     if (p === FL_PLACE_BLANK) {
       kind = act ? FL_AP_OWN : FL_AP_BLANK;
-    } else if (p === FL_PLACE_HIDDEN) {
+    } else if (p === FL_PLACE_HIDDEN || p === FL_PLACE_REPLACE) {
       kind = act ? FL_AP_OWN : FL_AP_NONE;
-    } else if (p === FL_PLACE_REPLACE) {
-      if (!act) {
-        kind = FL_AP_NONE;
-      } else {
-        for (let j = i - 1; j >= 0; j--) {
-          if (ins[j].place === FL_PLACE_REPLACE) { continue; }
-          if (ins[j].place === FL_PLACE_HIDDEN && !ins[j].active) { continue; }
-          tg = j;
-          break;
-        }
-        kind = tg < 0 ? FL_AP_OWN : FL_AP_NONE;
-      }
     }
-    target.push(tg);
-    out.push({ kind: kind, from: -1 });
-  }
-  const m = minuteOfDay < 0 ? 0 : minuteOfDay;
-  for (let t = 0; t < n; t++) {
-    let cnt = 0;
-    for (let i = t + 1; i < n; i++) { if (target[i] === t) { cnt++; } }
-    if (cnt === 0) { continue; }
-    let pick = m % cnt;
-    for (let i = t + 1; i < n; i++) {
-      if (target[i] !== t) { continue; }
-      if (pick-- === 0) { out[t].kind = FL_AP_REPLACER; out[t].from = i; break; }
-    }
+    out.push({ kind: kind });
   }
   return out;
 }
 
 // apply_alarms of widget_layer.c: resolve the placements and compact the column. col[i] = slot i's
 // { dims, slotH } (its widget as measured in its own right); ins[i] = its placement + whether its alarm is
-// active (+ highlight: the alarm has the highlight signal). Hidden-while-off, Replace-while-off and a shown
-// replacer's own slot are dropped; a Blank-while-off slot stays with hidden = true; a replaced slot holds its
-// replacer: remeasure(targetIdx, fromIdx) must return the replacer's dims measured in the TARGET's font (with
-// the replacer's own ident and header), and the slot is at least as high as the target was. Returns the
-// compacted column; src = the original slot index, from = the replacer's slot (or -1).
-export function flApplyAlarms(col: FlItemIn[], ins: FlAlarmIn[], minuteOfDay: number,
-                              remeasure: (target: number, from: number) => FlDims): FlActive[] {
-  const res = flAlarmPlaceResolve(ins, minuteOfDay);
+// active (+ highlight: the alarm has the highlight signal). Hidden-while-off slots are dropped; a Blank-while-off
+// slot stays with hidden = true. Returns the compacted column; src = the original slot index, from = -1 (the
+// field stays for the callers that read it: nothing replaces a slot any more, groups do that).
+export function flApplyAlarms(col: FlItemIn[], ins: FlAlarmIn[]): FlActive[] {
+  const res = flAlarmPlaceResolve(ins);
   const out: FlActive[] = [];
   for (let i = 0; i < res.length; i++) {
     const r = res[i];
     if (r.kind === FL_AP_NONE) { continue; }
-    let dims = col[i].dims;
-    let slotH = col[i].slotH === undefined ? flItemHeight(dims) : (col[i].slotH as number);
-    let hidden = false, highlight = false;
-    if (r.kind === FL_AP_BLANK) {
-      hidden = true;
-    } else if (r.kind === FL_AP_OWN) {
-      highlight = !!ins[i].active && !!ins[i].highlight;
-    } else {
-      dims = remeasure(i, r.from);
-      const h = flItemHeight(dims);
-      if (h > slotH) { slotH = h; }
-      highlight = !!ins[r.from].highlight;
-    }
-    out.push({ dims: dims, slotH: slotH, hidden: hidden, highlight: highlight, src: i, from: r.from });
+    const dims = col[i].dims;
+    const slotH = col[i].slotH === undefined ? flItemHeight(dims) : (col[i].slotH as number);
+    out.push({ dims: dims, slotH: slotH, hidden: r.kind === FL_AP_BLANK, highlight: r.kind === FL_AP_OWN && !!ins[i].active && !!ins[i].highlight, src: i, from: -1 });
   }
   return out;
 }

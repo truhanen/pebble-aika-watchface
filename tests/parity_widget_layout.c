@@ -103,7 +103,7 @@ static void cmd_nicon(void) {
 }
 
 static void cmd_alarm(void) {
-  int n, minute;
+  int n, minute;   // minute: the old rotation input, still in the input format
   if (scanf("%d %d", &n, &minute) != 2 || n > AP_MAX_SLOTS) { return; }
   ApIn in[AP_MAX_SLOTS];
   ApOut out[AP_MAX_SLOTS];
@@ -113,9 +113,9 @@ static void cmd_alarm(void) {
     in[i].place = (uint8_t)p;
     in[i].active = a != 0;
   }
-  AlarmPlace_resolve(in, n, minute, out);
+  AlarmPlace_resolve(in, n, out);
   printf("{\"cmd\":\"alarm\",\"out\":[");
-  for (int i = 0; i < n; i++) { printf("%s{\"kind\":%d,\"from\":%d}", i ? "," : "", out[i].kind, out[i].from); }
+  for (int i = 0; i < n; i++) { printf("%s{\"kind\":%d}", i ? "," : "", out[i].kind); }
   printf("]}\n");
 }
 

@@ -49,7 +49,7 @@ static void set_defaults(void) {
   // A fresh install, every widget in its position's default font (src/ts/plugin_defaults.ts lists them with the
   // plugin slots: they read "--" / blank until the phone sends data, and it sends their headers). Left: the Weather
   // plugin's condition icon + temperature (slots 0 / 1 = ids 144 / 145), Empty rows, the calendar event's start
-  // (slot 2) and Bluetooth below it, which replaces the calendar row while it is off (the default alarm, alarms.c).
+  // (slot 2) with Bluetooth as the second member of its "first" group, shown instead of it while Bluetooth is off (the default alarm, alarms.c).
   // Right: battery icon + percent, the phone battery (slot 3), Empty rows and the notification app-icon stack (slot 4).
 #define D WL_FONT_POS_DEFAULT
 #define ICON_FONT 12   // 2XL Leco 36: the corner icons (weather condition, battery) look best at its scale
@@ -58,8 +58,10 @@ static void set_defaults(void) {
 #define FOUR_EMPTY EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D
   static const uint8_t LEFT[] = { WL_PLUGIN_WID_BASE, ICON_FONT | WL_FLAG_ICONONLY, WL_PLUGIN_WID_BASE + 1, VALUE_ONLY,
                                   EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D, EMPTY, D,   // five: the Bluetooth row keeps a slot of its own
-                                  WL_PLUGIN_WID_BASE + 2, VALUE_ONLY,   // the calendar event's start (slot 2)
-                                  BLUETOOTH_ICON, D };   // the last row, value + icon ("Off" and the rune): the Bluetooth alarm, replacing the calendar row (default alarms: alarms.c)
+                                  // the last slot: a "first" group (1 min) of the calendar event's start (slot 2; member 0) and, value + icon
+                                  // ("Off" and the rune), Bluetooth (member 1): the Bluetooth alarm shows it in the calendar row's place (alarms.c)
+                                  WIDGET_ROTATING_MARKER, 2, 3 | (WL_GROUP_FIRST << 3),
+                                  WL_PLUGIN_WID_BASE + 2, VALUE_ONLY, BLUETOOTH_ICON, D };
   static const uint8_t RIGHT[] = { BATTERY_METER, ICON_FONT | WL_FLAG_ICONONLY, BATTERY_METER, WITH_UNIT,
                                    WL_PLUGIN_WID_BASE + 3, WITH_UNIT, FOUR_EMPTY,
                                    WL_PLUGIN_WID_BASE + 4, D | WL_FLAG_ICONONLY };

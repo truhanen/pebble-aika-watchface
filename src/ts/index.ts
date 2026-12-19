@@ -24,6 +24,7 @@ import { createLiveConfig } from './live_config';
 import { sendConfigDict } from './config_send';
 import { READINGS_MESSAGE_TYPE, handleReadingsRequest } from './plugin_readings';
 import { migrateAlarmSettings } from './alarm_migrate';
+import { migrateWidgetGroups } from './widget_groups_migrate';
 import { defaultWidgetLists } from './plugin_defaults';
 
 const clay = new Clay(clayConfig, clayConfigCustom, { autoHandleEvents: false });
@@ -134,6 +135,11 @@ function migrateStoredConfig(): any {
       }
       window.localStorage.setItem('alarms_migrated', '1');
       changed = true;
+    }
+    // "Replaces above" alarms become "first" groups and second readings (Value #2) hstack groups, once (widget_groups_migrate.ts).
+    if (window.localStorage.getItem('groups_migrated') !== '1') {
+      if (migrateWidgetGroups(stored)) { changed = true; }
+      window.localStorage.setItem('groups_migrated', '1');
     }
     // The alarm placement moved to bits 2 + 4 of the signals byte (bit 16 used to mean Blank): push the lists
     // + alarms once more, so any old bit-16 records on the watch are overwritten. Only for a saved config.

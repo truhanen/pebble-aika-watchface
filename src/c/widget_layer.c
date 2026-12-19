@@ -141,9 +141,6 @@ static void make_member(int pos, const WidgetSlot *slot, int idx, int m, bool wi
   out->highlight = false;
 }
 
-// The member whose placement alarm and font stand for the slot.
-static const Member *lead_member(const Active *a) { return a->kind == A_SINGLE ? &a->m : &a->list[0]; }
-
 // An hstack: member 0's icon in front (a graphical one; the other members' icons are not drawn), the values with the
 // delimiter between them, each unit after its value, or the shared unit once at the end (gl_hstack_unit_once). The
 // header is member 0's. Every member gets member 0's header room so the values share a baseline.
@@ -239,36 +236,24 @@ static void column_heights(const Active *col, int n, int16_t *h) {
   for (int i = 0; i < n; i++) { h[i] = col[i].slot_h; }
 }
 
-// The minute of the day the placement rotation runs on (TestTime in a TEST_HOOKS build).
-static int minute_of_day(void) {
-  time_t t = time(NULL);
-  struct tm lt = *localtime(&t);
-  TestHooks_applyTime(&lt);
-  return lt.tm_hour * 60 + lt.tm_min;
-}
-
 // The alarm state and placement of one column (alarm_place.h): the slots are compacted in place, so
-// Hidden-while-off and Replace-while-off slots (and a shown replacer's own slot) take no space, a
-// Blank slot keeps its measured size (hidden = draws nothing), and the slot of a replaced widget now
-// holds its replacer, measured in the TARGET's font with the replacer's own ident and its OWN header (re-measured:
-// the target's header is not shown over it; a replacer without one has none). Such a slot is as high
-// as the taller of the target and the replacer (so a rotation never shrinks it below the target's height).
+// Hidden-while-off slots take no space and a Blank slot keeps its measured size (hidden = draws nothing).
+// A group's placement comes from the member that stands for it (the shown one; member 0 of a stack).
 // Returns the new slot count.
-static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, int minute) {
+static int apply_alarms(int pos, Active *col, int n) {
   ApIn in[MAX_WIDGET_SLOTS];
   uint8_t sig[MAX_WIDGET_SLOTS];
-  uint8_t lead[MAX_WIDGET_SLOTS];   // the member whose alarm places the slot: the shown one, member 0 of a stack
   ApOut out[MAX_WIDGET_SLOTS];
   uint8_t list = (uint8_t)alarm_list_of(pos);
   for (int i = 0; i < n; i++) {
     bool act = false;
     sig[i] = 0;
-    lead[i] = col[i].kind == A_SINGLE ? col[i].shown : 0;
-    if (!Alarms_info(list, (uint8_t)i, lead[i], &sig[i], &act)) { sig[i] = 0; act = false; }
+    uint8_t lead = col[i].kind == A_SINGLE ? col[i].shown : 0;   // the member whose alarm places the slot
+    if (!Alarms_info(list, (uint8_t)i, lead, &sig[i], &act)) { sig[i] = 0; act = false; }
     in[i].place = AlarmCalc_place(sig[i]);
     in[i].active = act;
   }
-  AlarmPlace_resolve(in, n, minute, out);
+  AlarmPlace_resolve(in, n, out);
   int m = 0;   // m <= i always: writing col[m] never clobbers a slot still to be read
   for (int i = 0; i < n; i++) {
     if (out[i].kind == AP_NONE) { continue; }
@@ -285,17 +270,6 @@ static int apply_alarms(int pos, const WidgetSlot *slots, Active *col, int n, in
           a.list[k].highlight = Alarms_info(list, (uint8_t)i, (uint8_t)k, &ms, &mact) && mact && (ms & ALARM_SIG_HIGHLIGHT);
         }
       }
-    } else {   // AP_REPLACER (shown as one member; a stack replacer shows its member 0)
-      int r = out[i].from;
-      int font = lead_member(&a)->ctx.font;
-      a.kind = A_SINGLE;
-      a.shown = lead[r];
-      measure_member(pos, &slots[r], lead[r], font, &a.m.ctx, &a.m.size);
-      a.m.head = head_of(pos, r, lead[r]);
-      a.m.dims = dims_of(&a.m.ctx, &a.m.size, a.m.head);
-      int h = wl_item_height(&a.m.dims);
-      if (h > a.slot_h) { a.slot_h = (int16_t)h; }
-      a.m.highlight = (sig[r] & ALARM_SIG_HIGHLIGHT) != 0;   // a replacer is only shown while active
     }
     col[m++] = a;
   }
@@ -446,8 +420,7 @@ void WidgetLayer_prepare(GRect bounds) {
     n[c] = s_slot_count[c];
     for (int i = 0; i < n[c]; i++) { resolve_slot(c, i, &s_slots[c][i], sod, &col[c][i]); }
   }
-  int minute = minute_of_day();
-  for (int c = 0; c < WIDGET_POS_COUNT; c++) { n[c] = apply_alarms(c, s_slots[c], col[c], n[c], minute); }
+  for (int c = 0; c < WIDGET_POS_COUNT; c++) { n[c] = apply_alarms(c, col[c], n[c]); }
   place_column(col[0], n[0], WIDGET_POS_LEFT, bounds);
   place_column(col[1], n[1], WIDGET_POS_RIGHT, bounds);
 

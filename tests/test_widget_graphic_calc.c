@@ -53,7 +53,7 @@ int main(void) {
   assert(gfx_default_width(GFXC_BAR, true, 60, 0) == 144);                  // clamped
   assert(gfx_default_width(GFXC_BAR, true, 1, 0) == 4);
   assert(gfx_default_width(GFXC_GRAPH, false, 23, 0) == 72);
-  assert(gfx_default_width(GFXC_GRAPH, true, 23, 1) == 48 && gfx_default_width(GFXC_GRAPH, false, 23, 2) == 48);
+  assert(gfx_default_width(GFXC_GRAPH, true, 23, 1) == 30 && gfx_default_width(GFXC_GRAPH, false, 23, 2) == 30);
   assert(gfx_default_width(0, false, 23, 0) == 0 && gfx_default_width(3, false, 23, 0) == 0);
   assert(gfx_resolve_width(GFXC_BAR, 0, false, 23, 1) == 14);
   assert(gfx_resolve_width(GFXC_BAR, 1, false, 23, 1) == 4 && gfx_resolve_width(GFXC_BAR, 255, false, 23, 1) == 144);

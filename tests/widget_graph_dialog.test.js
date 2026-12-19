@@ -105,9 +105,9 @@ test('Range: blank = Auto (placeholder), numbers (negative too) are stored in se
   assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, max: 30 });
 });
 
-test('Width: Auto with the column default as placeholder (centre 72, edge 48), 16..120 clamped, Auto clears it', () => {
+test('Width: Auto with the column default as placeholder (centre 72, edge 30), 16..120 clamped, Auto clears it', () => {
   const edge = open([graphRow()], { config: { pos: 'left' } });
-  assert.strictEqual(edge.d.numInput('gpwidth').getAttribute('placeholder'), '48');
+  assert.strictEqual(edge.d.numInput('gpwidth').getAttribute('placeholder'), '30');
   assert.deepStrictEqual(edge.d.on('gpwidth'), ['Auto']);
   const { m, d } = open([graphRow()], { config: { pos: 'center' } });
   assert.strictEqual(d.numInput('gpwidth').getAttribute('placeholder'), '72');
@@ -242,7 +242,7 @@ test('face preview: a graph row measures its box (default width per column, ink 
   const e = graphRow();
   const r = fr.frMeasureRow(e, ctx(), -1, true);
   assert.ok(r.fv.gauge && r.fv.gauge.graph);
-  assert.strictEqual(r.dims.valueW, 48);
+  assert.strictEqual(r.dims.valueW, 30);
   assert.strictEqual(r.dims.inkH, 18 + 5);
   assert.strictEqual(r.fv.series.sample, true);
   assert.strictEqual(fr.frMeasureRow(e, ctx({ centre: true }), -1, true).dims.valueW, 72);

@@ -12,7 +12,7 @@
 #define GFX_BAR_W_MAX    144
 #define GFX_GRAPH_W_MIN  16
 #define GFX_GRAPH_W_MAX  120
-#define GFX_GRAPH_W_EDGE 48      // default graph width in a left / right edge column
+#define GFX_GRAPH_W_EDGE 30      // default graph width in a left / right edge column
 #define GFX_GRAPH_W_CENTRE 72    // ... in the centre column
 #define GFX_GRAPH_EXTRA_H 5      // a graph is the digit ink height plus this high
 #define GFX_BAR_LENGTH_FACTOR 3  // a horizontal bar defaults to this many digit ink heights long

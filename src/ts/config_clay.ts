@@ -250,7 +250,7 @@ const config = [
         'in place of the number: <b>Range</b> (Min / Max, blank = the default; Min above Max fills from the top / right, Min = Max stays empty), <b>Orientation</b>, <b>Style</b> (Plain or Battery) and <b>Width</b>. ' +
         'A bar has no unit (the icon may stay beside it), the battery bar shows the charging bolt, up to 16 bars and graphs fit, and a Side by side member always shows its number. ' +
         'A plugin <b>series</b> (an hourly or daily forecast) can be a <b>Statistic</b> (Highest, Lowest, Average, Total or Value at) or a line <b>Graph</b>: its <b>Window</b> is how far ahead it reaches, <b>Start</b> ' +
-        'how far back (with recorded past points), <b>Range</b> the Min / Max of the scale (blank = Auto, from the window) and <b>Width</b> its length (Auto = 72 px in the centre column, 48 at the edges); ' +
+        'how far back (with recorded past points), <b>Range</b> the Min / Max of the scale (blank = Auto, from the window) and <b>Width</b> its length (Auto = 72 px in the centre column, 30 at the edges); ' +
         'a small notch in the floor marks now. Each row shows it in short at its end: ' +
         '<b>VI</b>, <b>VU</b>, <b>V</b>, <b>I</b>, or <b>▮</b> / <b>▮I</b> for a bar, <b>∿</b> for a graph. ' +
         'A widget without an icon has no icon choice and starts with its unit. With <b>Shake to show units &amp; headers</b> on (under Clock), a unit beside the value (and a header) can be set to <b>Only on shake</b>: it is drawn only for a few seconds after a shake of the wrist, together with every other unit and header, on top of the hands (its room stays, nothing moves); ' +

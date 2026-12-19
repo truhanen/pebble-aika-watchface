@@ -514,7 +514,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const FL_GFX_BAR_W_MAX = 144;
   const FL_GFX_GRAPH_W_MIN = 16;
   const FL_GFX_GRAPH_W_MAX = 120;
-  const FL_GFX_GRAPH_W_EDGE = 48;
+  const FL_GFX_GRAPH_W_EDGE = 30;
   const FL_GFX_GRAPH_W_CENTRE = 72;
   const FL_GFX_GRAPH_EXTRA_H = 5;
   const FL_GFX_BAR_LENGTH_FACTOR = 3;

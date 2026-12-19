@@ -1243,7 +1243,7 @@ export function graphCapable(row: any): boolean {
   return (sh === 's' || sh === 'g') && !row.sel.property2 && !row.sel.more && stackBase(row.sel.property) === '';
 }
 // The graph's own rows (Show as Graph) after Window and Start: Range (Min / Max, blank = Auto from the window) and Width (Auto = the
-// column's default: 72 px in the centre column, 48 at the edges).
+// column's default: 72 px in the centre column, 30 at the edges).
 export function graphRows(row: any, centre: boolean): any[] {
   const sel = row.sel, g = (row.gfx && row.gfx.kind === 'graph') ? row.gfx : {}, gr = cleanGraph(sel.graph);
   const w = typeof g.w === 'number' ? g.w : 0;
@@ -1607,7 +1607,7 @@ function applyReveal(r: any, key: string): void {
 // ---- bars and line graphs (per row, `gfx`; sent as WidgetGfx, widget_list_payload.ts; src/c/gfx_list.c)
 
 export const GFX_MAX_BARS = 16;   // the watch's table (src/c/gfx_list.h GFX_MAX_RECORDS)
-export const GFX_BAR_W_MIN = 4, GFX_BAR_W_MAX = 144, GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120, GFX_GRAPH_W_EDGE = 48, GFX_GRAPH_W_CENTRE = 72;   // px (src/c/widget_graphic_calc.c)
+export const GFX_BAR_W_MIN = 4, GFX_BAR_W_MAX = 144, GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120, GFX_GRAPH_W_EDGE = 30, GFX_GRAPH_W_CENTRE = 72;   // px (src/c/widget_graphic_calc.c)
 const GFX_MILLI_MAX = 2147483.647;   // int32 milli-units
 // The bar's range when the row stores none, in the widget's displayed unit (as the alarm thresholds): battery % 0..100,
 // steps 0..10000, heart rate 40..180 bpm, sleep 0..8 h, distance 0..10 (km or mi as shown), any plugin 0..100.
@@ -2261,7 +2261,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     groupWith: false,
     placement: !!p.top || ((gt === 'vstack' || gt === 'hstack') && mi === 0),   // rotate / first members and an hstack's / vstack's members 1.. have none
     header: !!p.top || !(gt === 'hstack' && mi > 0),                             // only member 0's header is drawn in an hstack
-    centre: p.column === 'center',                                              // the centre column's graphs default to 72 px, the edges' to 48
+    centre: p.column === 'center',                                              // the centre column's graphs default to 72 px, the edges' to 30
     bar: gt !== 'hstack',                                                        // a Side by side member always shows its number
     reveal: !!p.revealOn                                                         // the global "Shake to show units & headers" setting (the "only on shake" rows hint when it is off)
   };

@@ -127,7 +127,7 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   const inst = isCount ? undefined : ((typeof raw.instanceId === 'number') ? String(raw.instanceId) : str(raw.instanceId));
   if (inst) { sel.instanceId = inst; }
   const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
-  if (inst && idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }
+  if ((inst || !isCount) && idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }   // without an instance id: BY POSITION (the Nth instance now listed)
   if (rawShape === 'icon' || rawShape === 'i') { sel.shape = 'icon'; }
   else if (rawShape === 'image' || rawShape === 'm') { sel.shape = 'image'; }
   else if (rawShape === 't') {
@@ -274,14 +274,18 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
 }
 
 // The instance a selection reads: the one whose instanceId matches, else (for a bare number stored without a position:
-// the earlier form) the 1-based n-th, else the instance at the position it was chosen at (instanceIdx, clamped to the last
+// the earlier form) the 1-based n-th, else (no instanceId, a position: BY POSITION) the instance at that position or none, else the instance at the position it was chosen at (instanceIdx, clamped to the last
 // one: the notifications' ids are per notification, so a dismissed one leaves the position to follow), else -- only when no
 // instanceId was chosen -- the first. null only for an empty list.
 export function pickInstance(envelope: any, instanceId?: string, instanceIdx?: number): PebblePluginInstance | null {
   const list: PebblePluginInstance[] =
     (envelope && Array.isArray(envelope.instances)) ? envelope.instances : [];
   if (list.length === 0) { return null; }
-  if (!instanceId) { return list[0]; }
+  if (!instanceId) {
+    // by position (no instance id chosen, a position): the Nth instance the plugin lists now, none when it lists fewer
+    if (typeof instanceIdx === 'number') { return list[Math.floor(instanceIdx)] || null; }
+    return list[0];
+  }
   for (let i = 0; i < list.length; i++) {
     if (list[i] && list[i].instanceId === instanceId) { return list[i]; }
   }

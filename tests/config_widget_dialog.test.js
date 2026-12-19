@@ -139,7 +139,7 @@ test('native entries show only Show as / Font / Beside value; Empty only Font; t
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   assert.deepStrictEqual(d.allRowKeys().slice(-2), ['refresh', 'trim'], 'Refresh and Drop leading digits live in OTHER');
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
@@ -423,7 +423,7 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
   d.tap('reading', 'Hourly temperature: Series');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'fn', 'window', 'wspan', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'fn', 'window', 'wspan', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   assert.deepStrictEqual(d.chips('fn'), ['Highest', 'Lowest', 'Average', 'Total', 'Value at']);
   assert.deepStrictEqual(d.on('fn'), ['Highest']);
   assert.deepStrictEqual(d.chips('window'), [], 'no chips: a number input');
@@ -663,7 +663,7 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
 test('groups: headings only for the groups present, in the order What, Look, Header, Alarm, Group, Other', () => {
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'Other']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   d.tap('reading', 'Hourly temperature: Series');
   assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'Other']);
   d.tap('reading', 'Condition: Icon');
@@ -675,11 +675,11 @@ test('groups: headings only for the groups present, in the order What, Look, Hea
 
 test('groups: every row carries its group, and a heading precedes the first row of each group only', () => {
   const rows = dlg.detailRows(plug(Object.assign({}, TEMP, { shape: 's', property: 'hourly_temperature', stat: { fn: 'hi', hours: 12 } })), SAMPLE_CATALOGUE, 5, '');
-  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['what:which', 'what:reading', 'what:fn', 'what:window', 'what:wspan',
+  assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['what:wmode', 'what:which', 'what:reading', 'what:fn', 'what:window', 'what:wspan',
     'look:font', 'look:ident', 'look:unit', 'look:rvunit', 'look:icon', 'look:dp', 'header:header', 'alarm:aop', 'other:refresh', 'other:trim']);
   const { d } = open([plug(TEMP)]);
   const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (/(^| )wd-grp( |$)/.test(e.className) ? '#' + e.textContent : e.getAttribute('data-row')));
-  assert.deepStrictEqual(kids, ['#What', 'which', 'reading', 'shape', '#Look', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', '#Header', 'header', '#Alarm', 'aop', '#Group', 'gwith', '#Other', 'refresh', 'trim']);
+  assert.deepStrictEqual(kids, ['#What', 'wmode', 'which', 'reading', 'shape', '#Look', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', '#Header', 'header', '#Alarm', 'aop', '#Group', 'gwith', '#Other', 'refresh', 'trim']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {
@@ -1142,7 +1142,7 @@ test('the dialog stores the position of the chosen instance (default row, Which 
   assert.strictEqual(o.m.value()[0].sel.instanceIdx, 1);
   assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: 2 }).instanceIdx, 2);
   assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: -1 }).instanceIdx, undefined);
-  assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceIdx: 2 }).instanceIdx, undefined);
+  assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceIdx: 2 }).instanceIdx, 2, 'no instanceId: by position');
   const a = dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: 0 });
   const b = dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: 3 });
   assert.strictEqual(dlg.selKey(a), dlg.selKey(b), 'the position is not part of the slot identity');

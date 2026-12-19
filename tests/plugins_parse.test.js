@@ -68,7 +68,7 @@ test('normalizeSelection keeps instanceIdx (an integer >= 0) next to an instance
   assert.strictEqual(P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: 0 }, base)).instanceIdx, 0);
   assert.strictEqual(P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: '3' }, base)).instanceIdx, 3);
   ['x', -1, 1.5, null, undefined].forEach((v) => assert.strictEqual(P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: v }, base)).instanceIdx, undefined));
-  assert.strictEqual(P.normalizeSelection(Object.assign({ instanceIdx: 2 }, base)).instanceIdx, undefined, 'no instanceId: no position');
+  assert.strictEqual(P.normalizeSelection(Object.assign({ instanceIdx: 2 }, base)).instanceIdx, 2, 'no instanceId: by position');
   const R = require('../src/pkjs/plugin_refresh.js');
   const a = P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: 0 }, base));
   const b = P.normalizeSelection(Object.assign({ instanceId: 'a', instanceIdx: 3 }, base));

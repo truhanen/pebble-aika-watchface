@@ -992,7 +992,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const sel = row.sel;
     const px = fvPluginPx(row, opts);
     const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'g' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
-    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
+    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || (typeof sel.instanceIdx === 'number' ? '#' + sel.instanceIdx : ''), sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') : '') : ''),
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',

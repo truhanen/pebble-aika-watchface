@@ -50,7 +50,7 @@ test('Graph: Window, Start, Y-axis, Width in that order; Function, Decimals and 
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'font', 'ident', 'header', 'aop', 'refresh']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'font', 'ident', 'header', 'aop', 'refresh']);
   assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Nothing'], 'a new graph starts without a unit');
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);

@@ -360,6 +360,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.instanceId = inst;
       const idx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
       if (idx >= 0 && idx <= 999 && Math.floor(idx) === idx) { sel.instanceIdx = idx; }   // the position it was chosen at (plugins_parse.ts pickInstance)
+    } else if (!isCount && !isStack && raw.instanceIdx !== undefined && raw.instanceIdx !== null && raw.instanceIdx !== '') {
+      // By position: no instance id, only the position (1st, 2nd, 3rd ... the plugin lists now): it follows the list as it changes
+      const pidx = (typeof raw.instanceIdx === 'number') ? raw.instanceIdx : parseInt(raw.instanceIdx, 10);
+      if (pidx >= 0 && pidx <= 999 && Math.floor(pidx) === pidx) { sel.instanceIdx = pidx; }
     }
     const ip = nonEmpty(raw.iconProperty);
     if (!isCount && !isStack && ip !== '' && (sel.shape === 'n' || sel.shape === 't' || sel.shape === 's' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && ip !== property) { sel.iconProperty = ip; }
@@ -421,7 +425,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // Identity of a selection (the label is not part of it).
   function selKey(sel: any): string {
-    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
+    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || (typeof sel.instanceIdx === 'number' ? '#' + sel.instanceIdx : ''), sel.property, sel.property2 || '',
       normShape(sel.shape), sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (normShape(sel.shape) === 'g' ? 'g:' + graphKeyText(sel.graph) : ''),
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
@@ -497,7 +501,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const r = rows[i];
       const c = r && typeof r === 'object' && r.id === 'p' ? cleanSel(r.sel) : null;
       if (!c || ['n', 't', 'b', 'x', 'l'].indexOf(c.shape) === -1 || c.property2 || c.more || stackBase(c.property) !== '' || c.property === COUNT_PROPERTY) { return null; }
-      if ((c.plugin || '') !== (sels.length ? (sels[0].plugin || '') : (c.plugin || '')) || (sels.length && (c.category !== sels[0].category || c.item !== sels[0].item || (c.instanceId || '') !== (sels[0].instanceId || '')))) { return null; }
+      if ((c.plugin || '') !== (sels.length ? (sels[0].plugin || '') : (c.plugin || '')) || (sels.length && (c.category !== sels[0].category || c.item !== sels[0].item || (c.instanceId || '') !== (sels[0].instanceId || '') || (c.instanceId ? 0 : (c.instanceIdx === undefined ? -1 : c.instanceIdx)) !== (sels[0].instanceId ? 0 : (sels[0].instanceIdx === undefined ? -1 : sels[0].instanceIdx))))) { return null; }
       if (i > 0 && r.alarm) { return null; }
       sels.push(c);
     }
@@ -898,6 +902,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     for (let i = 0; i < list.length; i++) { if (list[i].i === String(instanceId)) { return i; } }
     return -1;
   }
+  // By position: the selection has no instance id, only the position (instanceIdx) the plugin lists now.
+  function byPosition(sel: any): boolean {
+    return !!sel && !sel.instanceId && typeof sel.instanceIdx === 'number';
+  }
+  // The position a selection reads: its position when by position, else where its instance id stands in the catalogue's list (0 when unknown).
+  function instancePos(it: any, sel: any): number {
+    if (byPosition(sel)) { return sel.instanceIdx; }
+    const i = instanceIndex(it, sel.instanceId);
+    return i < 0 ? 0 : i;
+  }
   // The fixed statistic preset "STAT hi rain 12 h": no plugin uuid, so the preferred source answers
   // (and 1.x widget 44 migrates to it).
   // Weather plugins send `hourly_precipitation` = probability (%) and `hourly_precipitation_amount`
@@ -921,6 +935,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!it) { return sel.label ? sel.label : base; }
     if (!it.m || sel.property === COUNT_PROPERTY || stackBase(sel.property) !== '') { return base; }
     if (!(it.n && it.n.length)) { return sel.label ? sel.label : base; }
+    if (byPosition(sel)) { return base + ' · ' + ordinal(sel.instanceIdx + 1) + ' next'; }
     const idx = instanceIndex(it, sel.instanceId);
     return idx === -1 ? base : base + ' · ' + instanceLabel(it, idx);
   }
@@ -1068,7 +1083,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
   const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
-  const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+  const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
     'font', 'ident', 'unit', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
@@ -1170,9 +1185,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const isStack = stackBase(sel.property) !== '';
     const isCount = sel.property === COUNT_PROPERTY || isStack;
     if (it.m && it.n && it.n.length && !isCount) {   // Count and Stack do not depend on one instance: no Which row
-      const cur = instanceIndex(it, sel.instanceId);
       const chips: any[] = [];
-      for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
+      const pos = byPosition(sel);
+      out.push(chipRow('wmode', 'Instance by', 'what', [chip('name', 'Name', !pos), chip('pos', 'Position', pos)]));
+      if (pos) {   // the 1st, 2nd, 3rd ... the plugin lists now (it follows the list as the instances come and go)
+        const cnt = Math.max(it.n.length, 5);
+        for (let i = 0; i < cnt; i++) { chips.push(chip('#' + i, ordinal(i + 1), i === sel.instanceIdx)); }
+      } else {
+        const cur = instanceIndex(it, sel.instanceId);
+        for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
+      }
       out.push(chipRow('which', 'Instance', 'what', chips));
     }
     const props = readingProps(it);
@@ -2015,6 +2037,21 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function memberCopy(src: any, type: string, siblings: any[], cat: any): any {
     const c = copyRow(src);
     delete c.alarm; delete c.header; delete c.reveal;
+    if (type === 'vstack' && c.id === 'p' && c.sel) {   // Stacked readings of a multi-instance source: the 1st, 2nd, 3rd ... next, by position
+      const it = findItem(cat, c.sel.plugin, c.sel.category, c.sel.item);
+      if (it && it.m && it.n && it.n.length && c.sel.property !== COUNT_PROPERTY && stackBase(c.sel.property) === '') {
+        let top = instancePos(it, c.sel);
+        for (let i = 0; i < siblings.length; i++) {
+          const o = siblings[i];
+          if (!o || o.id !== 'p' || !o.sel || o.sel.plugin !== c.sel.plugin || o.sel.category !== c.sel.category || o.sel.item !== c.sel.item) { continue; }
+          const op = instancePos(it, o.sel);
+          delete o.sel.instanceId; o.sel.instanceIdx = op;   // the members it follows read by position too
+          if (op > top) { top = op; }
+        }
+        delete c.sel.instanceId; c.sel.instanceIdx = Math.min(top + 1, 999);
+        return c;
+      }
+    }
     return (type === 'hstack' && c.id === 'p') ? nextUnusedReading(c, siblings, cat) : c;
   }
   // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
@@ -2144,7 +2181,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep' || key === 'aclear' || key === 'asig2' || key === 'aclear2') { applyAlarm(r, key, value); return r; }
     const sel = r.sel;
     if (!sel) { return r; }
-    if (key === 'which') {
+    if (key === 'wmode') {   // Instance by Name (pinned to the chosen instance) / Position (the Nth the plugin lists now)
+      const mit = findItem(cat, sel.plugin, sel.category, sel.item);
+      if (!mit || !mit.n || !mit.n.length) { return r; }
+      const at = instancePos(mit, sel);
+      if (value === 'pos') { delete sel.instanceId; sel.instanceIdx = at; }
+      else if (mit.n[at] || mit.n[0]) { const li = mit.n[at] || mit.n[0]; sel.instanceId = li.i; sel.instanceIdx = mit.n[at] ? at : 0; }
+    } else if (key === 'which' && value.charAt(0) === '#') {   // by position: the Nth instance
+      const n = parseInt(value.substring(1), 10);
+      if (n >= 0 && n <= 999) { delete sel.instanceId; sel.instanceIdx = n; }
+    } else if (key === 'which') {
       sel.instanceId = value;
       const wit = findItem(cat, sel.plugin, sel.category, sel.item);
       const wi = wit ? instanceIndex(wit, value) : -1;
@@ -3197,7 +3243,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const sel = row.sel;
     const px = fvPluginPx(row, opts);
     const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'g' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
-    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || '', sel.property, sel.property2 || '',
+    return [sel.plugin || '', sel.category, sel.item, sel.instanceId || (typeof sel.instanceIdx === 'number' ? '#' + sel.instanceIdx : ''), sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') : '') : ''),
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',

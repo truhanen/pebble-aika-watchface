@@ -97,7 +97,7 @@ test('footer: the validation note and Done live in the footer, outside the scrol
 test('sections: What, Look, Header, Alarm, Group, Other in order; Other is always open with Refresh / Drop leading digits / Header shape', () => {
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'Other']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
 });
 
 test('rows that do not apply are hidden, not disabled: no Show as / Beside value for an icon reading, nothing disabled anywhere', () => {

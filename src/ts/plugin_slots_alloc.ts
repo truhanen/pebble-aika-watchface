@@ -30,6 +30,7 @@ export function toStoredSelection(sel: any): PluginSelection {
   if (sel.unitText) { out.unitText = sel.unitText; }
   if (sel.plugin) { out.plugin = sel.plugin; }
   if (sel.instanceId) { out.instanceId = sel.instanceId; if (typeof sel.instanceIdx === 'number') { out.instanceIdx = sel.instanceIdx; } }
+  else if (typeof sel.instanceIdx === 'number') { out.instanceIdx = sel.instanceIdx; }   // by position: the Nth instance the plugin lists now
   if (sel.shape === 'i') { out.shape = 'icon'; }
   else if (sel.shape === 'm') { out.shape = 'image'; }
   else if (sel.shape === 't') { out.shape = 't'; if (sel.dfmt) { out.dfmt = sel.dfmt; } if (sel.week) { out.week = sel.week; } if (sel.far) { out.far = sel.far; } }

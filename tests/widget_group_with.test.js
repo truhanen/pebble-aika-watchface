@@ -143,8 +143,10 @@ test('the plugin limit: a Side by side partner reading that would be the 33rd is
   d.tap('gwith', 'Side by side');   // high: a 33rd
   assert.ok(m.doc.querySelector('.wd-overlay'));
   assert.ok(/At most 32/.test(d.note()), d.note());
-  d.tap('gwith', 'Stacked');        // a copy of the same reading: fine
-  assert.strictEqual(m.value()[0].group, 'vstack');
+  d.tap('gwith', 'Stacked');        // the NEXT position of the instances: another reading, also the 33rd
+  assert.ok(/At most 32/.test(d.note()), d.note());
+  d.tap('gwith', 'Take turns');     // a copy of the same reading: fine
+  assert.strictEqual(m.value()[0].group, 'rotate');
 });
 
 test('Swap on alarm rows: "Normally shown", "On alarm ⚠ …", and a warning for a member without an alarm that opens its dialog', () => {

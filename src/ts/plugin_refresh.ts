@@ -130,11 +130,11 @@ export function stalenessFor(intervalMin: number, force: boolean): number {
 // selection never reuses it.
 export interface CachedResult { k: string; r: PluginResult; }
 
-// The refresh fields and the instance position (a fallback, never a different reading) are left out: changing only those keeps the kept result.
+// The refresh fields and the instance position of an instance id (a fallback, never a different reading) are left out; a position without an id IS the selection: changing only those keeps the kept result.
 export function selSig(sel: PluginSelection | null): string {
   if (!sel) { return JSON.stringify(sel); }
   const c: any = {};
-  Object.keys(sel).forEach((key) => { if (key !== 'refresh' && key !== 'refreshDef' && key !== 'instanceIdx') { c[key] = (sel as any)[key]; } });
+  Object.keys(sel).forEach((key) => { if (key !== 'refresh' && key !== 'refreshDef' && (key !== 'instanceIdx' || !sel.instanceId)) { c[key] = (sel as any)[key]; } });
   return JSON.stringify(c);
 }
 

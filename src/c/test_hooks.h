@@ -11,6 +11,7 @@
 // The SDK peek calls are redirected by the macros below, so drawing code keeps
 // calling the plain SDK names. In a normal build everything here is a no-op.
 
+// TestReveal (1) shows the units and headers as a shake does (the global setting still decides what is drawn), 0 ends it.
 // TestPoll (any value) makes the watch send its cold data-poll request to the phone at once.
 // Applies any Test* keys in `iter` (TestCenterWidget sets the centre list
 // to one widget id in the position's default font, -1 clears it; 0 is the Empty widget. For

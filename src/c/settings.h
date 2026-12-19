@@ -105,6 +105,12 @@ typedef struct {
   uint8_t hourLengthPct;
   uint8_t minuteWidthPct;
   uint8_t minuteLengthPct;
+
+  // Show units and headers on a shake: the global switch (0 = off, the default; it only enables the per-widget "only on
+  // shake" options, reveal.h) and how long a reveal lasts (3, 4 or 6 s, reveal_calc.h; default 4). Appended: a shorter
+  // stored blob keeps these defaults.
+  uint8_t revealOnShake;
+  uint8_t revealSeconds;
 } Settings;
 
 // Dynamic settings (calculated at runtime based on currently-selected widgets)

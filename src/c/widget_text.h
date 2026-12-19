@@ -21,6 +21,9 @@ void WidgetText_draw(GContext *ctx, const char *text, int font, int x, int ink_t
 // follows each run's font), then the text in `fg`.
 void WidgetText_drawValue(GContext *ctx, const char *text, int font, int x, int ink_top,
                           GColor fg, GColor bg);
+// The same with its baseline on row `baseline` (a header, which is placed by its baseline).
+void WidgetText_drawShadowedAtBaseline(GContext *ctx, const char *text, int font, int x, int baseline,
+                                       GColor fg, GColor bg);
 
 // Frame context for skipping shadows that cannot change a pixel: the hands and the widget
 // boxes, and the item whose widget is drawn next. NULL = every shadow is drawn.
@@ -36,3 +39,6 @@ bool WidgetUnit_isInline(const char *label);
 void WidgetUnit_measure(const char *label, int *w, int *h);
 // Draw the unit in `fg` (no shadow) into box (the size WidgetUnit_measure returned).
 void WidgetUnit_draw(GContext *ctx, const char *label, GRect box, GColor fg);
+// The same above the hands with a shadow in `bg` (the thin ring of a value in the unit font; skipped when it cannot
+// change a pixel, see WidgetText_setShadowScene).
+void WidgetUnit_drawShadowed(GContext *ctx, const char *label, GRect box, GColor fg, GColor bg);

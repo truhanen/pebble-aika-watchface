@@ -114,11 +114,10 @@ bool WidgetShadow_needed(GRect ink, int reach, bool check_own_icon) {
 // Measured once; the shadow passes and the value only move the boxes. A run's ink box is
 // its advance wide (+1 px for bearings) and runs from its box top to below the descenders
 // (+3 px for glyphs below the measured "g").
-void WidgetText_drawValue(GContext *ctx, const char *text, int font, int x, int ink_top,
-                          GColor fg, GColor bg) {
-  const WidgetFontMetrics *m = wl_metrics(font);
+void WidgetText_drawShadowedAtBaseline(GContext *ctx, const char *text, int font, int x, int baseline,
+                                       GColor fg, GColor bg) {
   PreparedText pt;
-  prepare(&pt, text, font, ink_top - m->digit_top + m->base);
+  prepare(&pt, text, font, baseline);
   graphics_context_set_text_color(ctx, bg);
   int rx = x;
   for (int i = 0; i < pt.n; i++) {
@@ -137,6 +136,12 @@ void WidgetText_drawValue(GContext *ctx, const char *text, int font, int x, int 
   }
   graphics_context_set_text_color(ctx, fg);
   draw_prepared(ctx, &pt, x, 0);
+}
+
+void WidgetText_drawValue(GContext *ctx, const char *text, int font, int x, int ink_top,
+                          GColor fg, GColor bg) {
+  const WidgetFontMetrics *m = wl_metrics(font);
+  WidgetText_drawShadowedAtBaseline(ctx, text, font, x, ink_top - m->digit_top + m->base, fg, bg);
 }
 
 // A unit is up to WL_UNIT_MAX_TOKENS tokens (widget_layout_calc.h): each a stacked fraction or plain
@@ -223,4 +228,18 @@ void WidgetUnit_draw(GContext *ctx, const char *label, GRect box, GColor fg) {
     int lw = WidgetText_width(line, WIDGET_FONT_UNIT);
     WidgetText_draw(ctx, line, WIDGET_FONT_UNIT, box.origin.x + (box.size.w - lw) / 2, box.origin.y);
   }
+}
+
+// The unit above the hands (a reveal): its shape in `bg` at the 8 neighbouring offsets (the unit font is the thin one:
+// the same 1 px ring as a thin value's shadow), then the unit in `fg`. The shadow is skipped when nothing is under it.
+void WidgetUnit_drawShadowed(GContext *ctx, const char *label, GRect box, GColor fg, GColor bg) {
+  if (WidgetShadow_needed(box, 1, false)) {
+    for (size_t k = 0; k < sizeof(SHADOW_THIN) / sizeof(SHADOW_THIN[0]); k++) {
+      GRect b = box;
+      b.origin.x += SHADOW_THIN[k][0];
+      b.origin.y += SHADOW_THIN[k][1];
+      WidgetUnit_draw(ctx, label, b, bg);
+    }
+  }
+  WidgetUnit_draw(ctx, label, box, fg);
 }

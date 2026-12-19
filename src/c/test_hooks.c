@@ -9,6 +9,7 @@
 #include "widget_list.h"
 #include "widgets.h"
 #include "messaging.h"
+#include "reveal.h"
 
 static int32_t s_time = -1;         // HHMM
 static int32_t s_battery = -1;      // percent, +1000 = charging
@@ -49,6 +50,9 @@ bool TestHooks_handleMessage(DictionaryIterator *iter) {
   // TestTime-frozen watch makes no polls of its own.
   int32_t poll;
   if (read_key(iter, MESSAGE_KEY_TestPoll, &poll)) { messaging_requestData(true); any = true; }
+  // TestReveal: 1 starts a reveal as a shake would (the global switch still decides what is drawn), 0 ends it.
+  int32_t rv;
+  if (read_key(iter, MESSAGE_KEY_TestReveal, &rv)) { if (rv) { Reveal_trigger(); } else { Reveal_deinit(); } any = true; }
   int32_t id;
   if (read_key(iter, MESSAGE_KEY_TestCenterWidget, &id)) {
     const uint8_t slot[2] = { (uint8_t)id, WL_FONT_POS_DEFAULT };

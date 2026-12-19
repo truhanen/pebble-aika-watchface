@@ -11,6 +11,8 @@
 #include "alarms.h"
 #include "headers.h"
 #include "gfx.h"
+#include "reveal.h"
+#include "reveal_calc.h"
 
 void (*message_processed_callback)(void);
 
@@ -126,6 +128,9 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *alarms_tuple = dict_find(iterator, MESSAGE_KEY_WidgetAlarms);
   Tuple *headers_tuple = dict_find(iterator, MESSAGE_KEY_WidgetHeaders);
   Tuple *gfx_tuple = dict_find(iterator, MESSAGE_KEY_WidgetGfx);
+  Tuple *reveal_tuple = dict_find(iterator, MESSAGE_KEY_WidgetReveal);
+  Tuple *revealOn_tuple = dict_find(iterator, MESSAGE_KEY_SettingRevealOnShake);
+  Tuple *revealSec_tuple = dict_find(iterator, MESSAGE_KEY_SettingRevealSeconds);
 
   if(timeColor_tuple != NULL) {
     settings.timeColor = GColorFromHEX(timeColor_tuple->value->int32);
@@ -263,6 +268,15 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     if (gfx_tuple->length >= GFX_RECORD_BYTES) { Gfx_set(gfx_tuple->value->data, gfx_tuple->length); }
     else { Gfx_set(NULL, 0); }
   }
+
+  // The reveal records (WidgetReveal, the "only on shake" units and headers per row) likewise: lists without the key keep
+  // them, the phone follows the lists with it (the records, or a payload shorter than one record = none).
+  if (reveal_tuple != NULL && reveal_tuple->type == TUPLE_BYTE_ARRAY) {
+    if (reveal_tuple->length >= REVEAL_RECORD_BYTES) { Reveal_set(reveal_tuple->value->data, reveal_tuple->length); }
+    else { Reveal_set(NULL, 0); }
+  }
+  if (revealOn_tuple != NULL) { settings.revealOnShake = revealOn_tuple->value->int32 ? 1 : 0; }
+  if (revealSec_tuple != NULL) { settings.revealSeconds = (uint8_t)rv_clamp_seconds(revealSec_tuple->value->int32); }
 
   if(altclockName_tuple != NULL) {
     strncpy(settings.altclockName, altclockName_tuple->value->cstring, sizeof(settings.altclockName));

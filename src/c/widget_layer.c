@@ -15,6 +15,8 @@
 #include "alarm_place.h"
 #include "headers.h"
 #include "gfx.h"
+#include "reveal.h"
+#include "reveal_calc.h"
 #include "theme.h"
 #include "group_layout_calc.h"
 
@@ -25,6 +27,7 @@ typedef struct {
   WlItemDims dims;
   const HeaderRec *head;   // the header above the value (headers.h), NULL = none; its size is in dims
   bool highlight;          // its alarm is active with the highlight signal
+  uint8_t rv;              // REVEAL_UNIT / REVEAL_HEADER: that part shows only on a shake (reveal.h)
 } Member;
 
 typedef enum { A_SINGLE, A_VSTACK, A_HSTACK } ActiveKind;
@@ -56,6 +59,8 @@ typedef struct {
   const HeaderRec *head;   // drawn at head_box (below the hands, in the foreground colour)
   GRect head_box;
   const char *delim;       // an hstack delimiter: this text drawn at value_box in ctx.font (no widget)
+  bool is_unit;            // the icon box holds a unit label (not an icon): the shake reveal decides where it is drawn
+  uint8_t rv;              // REVEAL_UNIT / REVEAL_HEADER: that part shows only on a shake
 } Placed;
 
 _Static_assert(MAX_WIDGET_SLOTS <= AP_MAX_SLOTS, "alarm_place.h holds one column");
@@ -101,6 +106,7 @@ void WidgetLayer_reload(void) {
   Alarms_sanitize(lists, counts);
   Headers_sanitize(lists, counts);   // same list numbering
   Gfx_sanitize(lists, counts);
+  Reveal_sanitize(lists, counts);
 }
 
 // head = the widget's header (NULL = none): its height and width in its own font go into the dims.
@@ -144,6 +150,7 @@ static void make_member(int pos, const WidgetSlot *slot, int idx, int m, bool wi
   out->head = with_head ? head_of(pos, idx, m) : NULL;
   out->dims = dims_of(&out->ctx, &out->size, out->head);
   out->highlight = false;
+  out->rv = Reveal_mask((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)m);
 }
 
 // An hstack: member 0's icon in front (a graphical one; the other members' icons are not drawn), the values with the
@@ -319,6 +326,11 @@ static void place_member(const Member *mem, bool hidden, int pos, int screen_w, 
   p.hidden = hidden;
   p.has_value = mem->size.value_w > 0;
   p.has_icon = mem->size.icon_w > 0;
+  p.rv = mem->rv;
+  {
+    char unit[24];
+    p.is_unit = p.has_icon && !Widgets_iconOnTop(&mem->ctx) && Widgets_unitText(&mem->ctx, unit, sizeof(unit));
+  }
   p.value_box = GRect(hp.value_x, slot_top + vp.ink_top, mem->size.value_w, mem->size.ink_h);
   p.icon_box = GRect(hp.icon_x, slot_top + vp.icon_top, mem->size.icon_w, mem->size.icon_h);
   p.head = mem->dims.head_h > 0 ? mem->head : NULL;
@@ -344,12 +356,14 @@ static void place_hstack(const Active *a, int pos, int screen_w, int slot_top, i
     p.highlight = mem->highlight && !a->hidden;
     p.hidden = a->hidden;
     p.has_value = mem->size.value_w > 0;
+    p.rv = mem->rv;
     p.value_box = GRect(x0 + hl->value_x[i], slot_top + vp.ink_top, mem->size.value_w, mem->size.ink_h);
     int ix = -1;   // member 0's front icon, or the member's own unit after its value (not when the unit is shared)
     if (i == 0 && a->front_icon) { ix = hl->icon_x; }
     else if (!hl->unit_once && mem->size.icon_w > 0) { ix = hl->unit_x[i]; }
     if (ix >= 0 && mem->size.icon_w > 0) {
       p.has_icon = true;
+      p.is_unit = !(i == 0 && a->front_icon);   // member 0's front icon is graphical; every other icon here is a unit
       p.icon_box = GRect(x0 + ix, slot_top + vp.icon_top, mem->size.icon_w, mem->size.icon_h);
     }
     if (i == 0 && mem->dims.head_h > 0 && mem->head) {
@@ -378,6 +392,8 @@ static void place_hstack(const Active *a, int pos, int screen_w, int slot_top, i
     u.ctx = mem->ctx;
     u.hidden = a->hidden;
     u.has_icon = true;
+    u.is_unit = true;
+    u.rv = mem->rv;
     u.icon_box = GRect(x0 + hl->once_x, slot_top + vp.icon_top, mem->size.icon_w, mem->size.icon_h);
     push(&u, slot_top, slot_h);
   }
@@ -432,12 +448,21 @@ void WidgetLayer_prepare(GRect bounds) {
   place_column(col[2], n[2], WIDGET_POS_CENTER, bounds);
 }
 
+// Where the unit / header of a placed item is drawn this frame (the shake reveal, reveal_calc.h).
+static RvDraw head_draw(const Placed *p) {
+  return rv_decide(settings.revealOnShake != 0, (p->rv & REVEAL_HEADER) != 0, Reveal_active());
+}
+static RvDraw unit_draw(const Placed *p) {
+  return p->is_unit ? rv_decide(settings.revealOnShake != 0, (p->rv & REVEAL_UNIT) != 0, Reveal_active()) : RV_BELOW;
+}
+
 void WidgetLayer_drawIcons(GContext *ctx) {
-  // the headers, in the foreground colour and unshadowed (the alarm colours are for the value only)
+  // the headers, in the foreground colour and unshadowed (the alarm colours are for the value only); a header or unit
+  // that shows only on a shake, or is revealed (drawn above the hands by WidgetLayer_drawValues), is not drawn here
   graphics_context_set_text_color(ctx, theme.timeColor);
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
-    if (!p->hidden && p->head) {
+    if (!p->hidden && p->head && head_draw(p) == RV_BELOW) {
       WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
                                 p->head_box.origin.y + wl_header_baseline(p->head->font));
     }
@@ -445,7 +470,7 @@ void WidgetLayer_drawIcons(GContext *ctx) {
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];
     // the highlight covers only the value, so an icon / unit beside it stays below the hands as usual
-    if (!p->hidden && p->has_icon && !Widgets_iconOnTop(&p->ctx)) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
+    if (!p->hidden && p->has_icon && !Widgets_iconOnTop(&p->ctx) && unit_draw(p) == RV_BELOW) { Widgets_get(p->ctx.id)->draw_icon(ctx, &p->ctx, p->icon_box); }
   }
 }
 
@@ -498,5 +523,23 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
     }
   }
   Widgets_setAlarmColors(false);
+  // The reveal: every unit and header (the "only on shake" ones and the always-on ones) above the hands and the values,
+  // in the face colours with the theme-background shadow of a value.
+  for (int i = 0; i < s_placed_count; i++) {
+    const Placed *p = &s_placed[i];
+    if (p->hidden) { continue; }
+    WidgetText_setShadowScene(&s_scene, i);
+    if (p->head && head_draw(p) == RV_ABOVE) {
+      WidgetText_drawShadowedAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
+                                        p->head_box.origin.y + wl_header_baseline(p->head->font),
+                                        theme.timeColor, theme.timeBgColor);
+    }
+    if (p->has_icon && p->is_unit && unit_draw(p) == RV_ABOVE) {
+      char unit[24];
+      if (Widgets_unitText(&p->ctx, unit, sizeof(unit))) {
+        WidgetUnit_drawShadowed(ctx, unit, p->icon_box, theme.timeColor, theme.timeBgColor);
+      }
+    }
+  }
   WidgetText_setShadowScene(NULL, 0);
 }

@@ -13,6 +13,7 @@
 #include "alarms.h"
 #include "headers.h"
 #include "gfx.h"
+#include "reveal.h"
 #include "test_hooks.h"
 
 // windows and layers
@@ -163,6 +164,23 @@ static void schedule_rotation_timer(void) {
   rotationTimer = app_timer_register(delayMs, rotation_timer_cb, NULL);
 }
 
+// The accelerometer tap (a shake) starts or extends the reveal of units and headers. Subscribed only while the global
+// switch is on, so the accelerometer costs nothing otherwise; re-checked after every settings change (redrawScreen).
+static bool tapSubscribed = false;
+
+static void tap_handler(AccelAxisType axis, int32_t direction) {
+  (void)axis; (void)direction;
+  Reveal_trigger();
+}
+
+static void update_tap_subscription(void) {
+  bool want = settings.revealOnShake != 0;
+  if (want == tapSubscribed) { return; }
+  if (want) { accel_tap_service_subscribe(tap_handler); }
+  else { accel_tap_service_unsubscribe(); }
+  tapSubscribed = want;
+}
+
 /* forces everything on screen to be redrawn -- perfect for keeping track of settings! */
 void redrawScreen() {
 
@@ -179,6 +197,8 @@ void redrawScreen() {
       updatingEverySecond = false;
     }
   }
+
+  update_tap_subscription();
 
   // Resolve the palette before anything paints with it.
   Theme_update(night_colors_now());
@@ -403,6 +423,7 @@ static void init() {
   Alarms_init();   // the persisted alarm records; seeded silently at the first draw
   Headers_init();  // the persisted widget header records
   Gfx_init();      // the persisted bar / graph records
+  Reveal_init();   // the persisted "only on shake" unit / header records
 
   // Resolve the palette so the very first paint (before redrawScreen ever runs) is
   // already correct.
@@ -478,6 +499,8 @@ static void deinit() {
 
   Plugin_deinit();
   Settings_deinit();
+  Reveal_deinit();
+  if (tapSubscribed) { accel_tap_service_unsubscribe(); tapSubscribed = false; }
 
   tick_timer_service_unsubscribe();
   if (rotationTimer) { app_timer_cancel(rotationTimer); rotationTimer = NULL; }

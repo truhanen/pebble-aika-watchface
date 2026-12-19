@@ -234,14 +234,15 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   assert.strictEqual(r.dims.inkH, 18);
   assert.strictEqual(r.dims.valueW, 11, 'the vertical default: the battery icon width at font 5');
   assert.ok(r.fv.gauge && r.fv.gauge.fillPx > 0);
-  const geo = require('../src/pkjs/face_layout').flGaugeGeo(18, 11, true, true);
+  const fl2 = require('../src/pkjs/face_layout');
+  const geo = fl2.flGaugeGeo(18, 11, true, 1);
   assert.strictEqual(r.fv.gauge.fillPx, Math.round(80 / 100 * geo.fill.h));
   const h = fr.frMeasureRow(w(10, { ident: 'unit', gfx: { kind: 'bar', horiz: true } }), ctx, -1, true);
   assert.strictEqual(h.dims.valueW, 54);
   assert.strictEqual(h.dims.iconW, 0, 'no unit beside a bar');
-  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * (54 - 2)));
+  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(54, 18, false, 2).fill.w));
   const rev = fr.frMeasureRow(w(12, { ident: 'none', gfx: { kind: 'bar', min: 180, max: 40 } }), ctx, -1, true);
-  assert.strictEqual(rev.fv.gauge.fillPx, Math.round((72 - 180) / (40 - 180) * (18 - 2)));
+  assert.strictEqual(rev.fv.gauge.fillPx, Math.round((72 - 180) / (40 - 180) * fl2.flGaugeGeo(18, 11, true, 2).fill.h));
   const empty = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', min: 5, max: 5 } }), ctx, -1, true);
   assert.strictEqual(empty.fv.gauge.fillPx, 0);
   const col = fr.frBuildColumn([{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }], 2, ctx, false, 0);

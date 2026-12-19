@@ -225,7 +225,7 @@ static void print_rect(const char *name, GfxRect r) {
 static void cmd_gauge(void) {
   int len, thick, vert, batt, fill;
   if (scanf("%d %d %d %d %d", &len, &thick, &vert, &batt, &fill) != 5) { return; }
-  GaugeGeo g = gauge_geo(len, thick, vert != 0, batt != 0);
+  GaugeGeo g = gauge_geo(len, thick, vert != 0, (GaugeStyle)batt);
   printf("{\"cmd\":\"gauge\",\"w\":%d,\"h\":%d,\"border\":%d,\"inset\":%d,", g.w, g.h, g.border, g.inset);
   print_rect("body", g.body); printf(","); print_rect("nub", g.nub); printf(","); print_rect("fill", g.fill); printf(",");
   print_rect("fillRect", gauge_fill_rect(&g, fill));

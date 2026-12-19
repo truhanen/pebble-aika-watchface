@@ -40,12 +40,16 @@ int gfx_graph_height(int digit_h);
 
 typedef struct { int x, y, w, h; } GfxRect;
 
+// The look of a gauge: OUTLINE = a 1 px outline, no gap (the sleep bar); BATTERY = nub + rounded body + gap (the battery icon, a
+// Battery-style bar); BAR = the battery's body without the nub: its outline width and gap, rounded corners (the Plain bar).
+typedef enum { GAUGE_OUTLINE = 0, GAUGE_BATTERY = 1, GAUGE_BAR = 2 } GaugeStyle;
+
 /* The geometry of a gauge (a bar), relative to its top-left corner, generalising the battery icon: `len` px along the
    fill axis (the height of a vertical gauge, the width of a horizontal one) and `thick` across it.
    Battery style: a nub of the body's one end (the top of a vertical gauge, the right end of a horizontal one), a rounded
-   body below / left of it, a `border` px outline and an equal gap before the fill. Plain style: the whole box is the body,
-   a 1 px outline and no gap, no nub. The fill grows from the end away from the nub (up from the bottom, right from the
-   left); a reversed range is the caller's (gfx_scale_px). At len = wl_native_icon_h(h) and thick = wl_native_icon_w(14, h)
+   body below / left of it, a `border` px outline and an equal gap before the fill. Outline style: the whole box is the body,
+   a 1 px outline and no gap, no nub; bar style: the whole box is the body with the battery's border and gap, no nub. The fill
+   grows from the end away from the nub (up from the bottom, right from the left); a reversed range is the caller's (gfx_scale_px). At len = wl_native_icon_h(h) and thick = wl_native_icon_w(14, h)
    a vertical battery-style gauge is exactly the icon of widgets.c (the nub and the border scale with the long axis:
    `len` when vertical, the length a battery of that thickness would have when horizontal). */
 typedef struct {
@@ -57,7 +61,7 @@ typedef struct {
   GfxRect fill;           // the area the fill grows in
   bool vertical;
 } GaugeGeo;
-GaugeGeo gauge_geo(int len, int thick, bool vertical, bool battery_style);
+GaugeGeo gauge_geo(int len, int thick, bool vertical, GaugeStyle style);
 // The rect of a fill of fill_px (clamped to the fill area) inside `g`.
 GfxRect gauge_fill_rect(const GaugeGeo *g, int fill_px);
 

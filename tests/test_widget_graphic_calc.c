@@ -99,6 +99,21 @@ int main(void) {
     GfxRect pr = gauge_fill_rect(&p, 30);
     assert(pr.x == 1 && pr.w == 30 && pr.y == 1 && pr.h == 12);
   }
+  // the bar style is the battery body without its nub: the same border and gap at every native height
+  for (int h = WL_NATIVE_ICON_MIN_H; h <= WL_NATIVE_ICON_MAX_H; h++) {
+    BatteryGeo b = battery_geo(h);
+    GaugeGeo g = gauge_geo(h, b.w, true, GAUGE_BAR);
+    assert(g.nub.w == 0 && g.nub.h == 0 && g.body.x == 0 && g.body.y == 0 && g.body.w == b.w && g.body.h == h);
+    assert(g.border == b.border && g.inset == b.border + b.gap);
+    assert(g.fill.x == g.inset && g.fill.y == g.inset && g.fill.w == b.w - 2 * g.inset && g.fill.h == h - 2 * g.inset);
+  }
+  {
+    GaugeGeo g = gauge_geo(69, 23, false, GAUGE_BAR);   // horizontal: the border of a battery of this thickness, the whole length the body
+    GaugeGeo bt = gauge_geo(69, 23, false, GAUGE_BATTERY);
+    assert(g.body.w == 69 && g.border == bt.border && g.inset == bt.inset);
+    GaugeGeo tiny = gauge_geo(40, 4, false, GAUGE_BAR);  // a thin bar keeps a fill row
+    assert(tiny.fill.h >= 1 && tiny.fill.w >= 1);
+  }
   // degenerate boxes never go negative
   {
     GaugeGeo g = gauge_geo(3, 3, true, true);

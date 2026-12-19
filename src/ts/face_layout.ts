@@ -621,15 +621,25 @@ export function flGfxGraphTickRect(tickX: number, boxH: number): FlRect {
 export interface FlRect { x: number; y: number; w: number; h: number; }
 export interface FlGaugeGeo { w: number; h: number; body: FlRect; nub: FlRect; border: number; inset: number; fill: FlRect; vertical: boolean; }
 
-// gauge_geo: a bar (battery style = nub + rounded body + gap, plain = 1 px outline) of len px along the fill axis and thick across.
-export function flGaugeGeo(len: number, thick: number, vertical: boolean, batteryStyle: boolean): FlGaugeGeo {
+export const FL_GAUGE_OUTLINE = 0;   // GaugeStyle (widget_graphic_calc.h): a 1 px outline, no gap (the sleep bar)
+export const FL_GAUGE_BATTERY = 1;   // nub + rounded body + gap (the battery icon, a Battery-style bar)
+export const FL_GAUGE_BAR = 2;       // the battery's body without the nub: its border and gap (the Plain bar)
+// gauge_geo: a bar of len px along the fill axis and thick across.
+export function flGaugeGeo(len: number, thick: number, vertical: boolean, style: number): FlGaugeGeo {
   const w = vertical ? thick : len;
   const h = vertical ? len : thick;
   let nub: FlRect = { x: 0, y: 0, w: 0, h: 0 };
   let body: FlRect = { x: 0, y: 0, w: w, h: h };
   let border = 1;
   let inset = 1;
-  if (batteryStyle) {
+  if (style === FL_GAUGE_BAR) {
+    const bref = vertical ? len : flDiv(thick * FL_ICON_H + 7, 14);
+    border = flDiv(bref + 6, 12);
+    if (border < 1) { border = 1; }
+    while (border > 1 && (w - 4 * border < 1 || h - 4 * border < 1)) { border--; }
+    inset = 2 * border;
+    if (w - 2 * inset < 1 || h - 2 * inset < 1) { inset = 1; }
+  } else if (style === FL_GAUGE_BATTERY) {
     const ref = vertical ? len : flDiv(thick * FL_ICON_H + 7, 14);
     let nubCross = flNativeIconW(6, ref);
     let nubLen = flNativeIconW(3, ref) < 2 ? 2 : flNativeIconW(3, ref);

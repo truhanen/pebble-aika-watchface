@@ -459,7 +459,7 @@ static int native_h(const WidgetCtx *c) { return wl_native_icon_h(WidgetText_ink
 
 // The battery icon is a vertical battery-style gauge (gauge_geo), designed 14 x 23: 14 wide at the native height h.
 static int battery_w(int h) { return wl_native_icon_w(14, h); }
-static GaugeGeo battery_geo(int h) { return gauge_geo(h, battery_w(h), true, true); }
+static GaugeGeo battery_geo(int h) { return gauge_geo(h, battery_w(h), true, GAUGE_BATTERY); }
 
 // The Bluetooth rune (2 px strokes; the Bluetooth widget 38 and the disconnect fallback),
 // same box connected or not. Designed on 14 x 23.
@@ -519,19 +519,19 @@ static GColor icon_fill(void) { return s_alarm_colors ? theme.alarmBgColor : the
 
 void Widgets_setAlarmColors(bool on) { s_alarm_colors = on; }
 
-// A gauge (bar) in `box` (its size is the gauge's: the long side along the fill axis): battery style = nub, rounded outlined
-// body, a gap, the fill; plain style = a 1 px outline (drawn even when empty, so a dataless gauge reads as an empty bar)
-// and the fill. The fill grows up from the bottom of a vertical gauge, right from the left of a horizontal one. `fill` is
+// A gauge (bar) in `box` (its size is the gauge's: the long side along the fill axis): GAUGE_BATTERY = nub, rounded outlined
+// body, a gap, the fill; GAUGE_BAR = the same body without the nub (the Plain bar); GAUGE_OUTLINE = a 1 px outline (the sleep
+// bar; drawn even when empty, so a dataless gauge reads as an empty bar) and the fill. The fill grows up from the bottom of a vertical gauge, right from the left of a horizontal one. `fill` is
 // its colour (fg unless the caller has a reason, the battery's red); `charging` (battery style, vertical) fills the whole
 // area and cuts a bolt in it in bg. Used by the battery icon and the sleep bar; the bars and graphs of the later widgets.
-static void draw_gauge(GContext *g, GRect box, bool vertical, bool battery_style, int fill_px, bool charging,
+static void draw_gauge(GContext *g, GRect box, bool vertical, GaugeStyle style, int fill_px, bool charging,
                        GColor fg, GColor bg, GColor fill) {
   int len = vertical ? box.size.h : box.size.w, thick = vertical ? box.size.w : box.size.h;
-  GaugeGeo b = gauge_geo(len, thick, vertical, battery_style);
+  GaugeGeo b = gauge_geo(len, thick, vertical, style);
   int x = box.origin.x, y = box.origin.y;
-  if (battery_style) {
+  if (style != GAUGE_OUTLINE) {
     graphics_context_set_fill_color(g, fg);
-    graphics_fill_rect(g, GRect(x + b.nub.x, y + b.nub.y, b.nub.w, b.nub.h), 0, GCornerNone);
+    if (b.nub.w > 0 && b.nub.h > 0) { graphics_fill_rect(g, GRect(x + b.nub.x, y + b.nub.y, b.nub.w, b.nub.h), 0, GCornerNone); }
     graphics_fill_rect(g, GRect(x + b.body.x, y + b.body.y, b.body.w, b.body.h), 2, GCornersAll);
     graphics_context_set_fill_color(g, bg);
     graphics_fill_rect(g, GRect(x + b.body.x + b.border, y + b.body.y + b.border, b.body.w - 2 * b.border, b.body.h - 2 * b.border), 1, GCornersAll);
@@ -572,7 +572,7 @@ static void draw_battery(GContext *g, GRect box, int h, GColor fg, GColor bg) {
 #else
   GColor fill = fg;
 #endif
-  draw_gauge(g, GRect(box.origin.x, box.origin.y, b.w, b.h), true, true, fill_px, st.is_charging, fg, bg, fill);
+  draw_gauge(g, GRect(box.origin.x, box.origin.y, b.w, b.h), true, GAUGE_BATTERY, fill_px, st.is_charging, fg, bg, fill);
 }
 
 // The rune is drawn with 2 px strokes. graphics_context_set_stroke_width only honours odd
@@ -631,7 +631,7 @@ static void draw_sleep_bar(GContext *g, GRect box, int h, GColor fg) {
   sleep_seconds(&total, &deep);
   int w = sleep_bar_w(h);
   int fill = sleep_bar_fill_px(total, deep, h - 2);
-  draw_gauge(g, GRect(box.origin.x, box.origin.y, w, h), true, false, fill, false, fg, fg, fg);
+  draw_gauge(g, GRect(box.origin.x, box.origin.y, w, h), true, GAUGE_OUTLINE, fill, false, fg, fg, fg);
 }
 
 /********** the Widget functions **********/
@@ -840,36 +840,35 @@ static void draw_icon(GContext *g, const WidgetCtx *c, GRect box) {
 }
 
 // A bar's shape in one colour: the body (and nub) filled, the shadow of the bar.
-static void draw_bar_silhouette(GContext *g, GRect box, bool vertical, bool battery_style, GColor color) {
-  GaugeGeo b = gauge_geo(vertical ? box.size.h : box.size.w, vertical ? box.size.w : box.size.h, vertical, battery_style);
+static void draw_bar_silhouette(GContext *g, GRect box, bool vertical, GaugeStyle style, GColor color) {
+  GaugeGeo b = gauge_geo(vertical ? box.size.h : box.size.w, vertical ? box.size.w : box.size.h, vertical, style);
   graphics_context_set_fill_color(g, color);
-  if (battery_style) {
+  if (b.nub.w > 0 && b.nub.h > 0) {
     graphics_fill_rect(g, GRect(box.origin.x + b.nub.x, box.origin.y + b.nub.y, b.nub.w, b.nub.h), 0, GCornerNone);
-    graphics_fill_rect(g, GRect(box.origin.x + b.body.x, box.origin.y + b.body.y, b.body.w, b.body.h), 2, GCornersAll);
-  } else {
-    graphics_fill_rect(g, box, 0, GCornerNone);
   }
+  graphics_fill_rect(g, GRect(box.origin.x + b.body.x, box.origin.y + b.body.y, b.body.w, b.body.h), 2, GCornersAll);
 }
 
 // The bar of a row: the gauge filled to the reading's place in the record's range (no reading = the empty outline);
 // the battery widget's bar shows the charging bolt (vertical, battery style). Shadowed like a value.
 static void draw_bar(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
   bool vertical = !(r->flags & GFX_FLAG_HORIZONTAL), battery_style = (r->flags & GFX_FLAG_BATTERY) != 0;
+  GaugeStyle style = battery_style ? GAUGE_BATTERY : GAUGE_BAR;
   GColor fg = text_fg(), bg = text_bg();
   if (WidgetShadow_needed(box, CF_SHADOW_R, false)) {
     for (int i = 0; i < CF_SHADOW_OFFSET_COUNT; i++) {
       GRect b = box;
       b.origin.x += CF_SHADOW_OFFSETS[i][0];
       b.origin.y += CF_SHADOW_OFFSETS[i][1];
-      draw_bar_silhouette(g, b, vertical, battery_style, bg);
+      draw_bar_silhouette(g, b, vertical, style, bg);
     }
   }
-  GaugeGeo geo = gauge_geo(vertical ? box.size.h : box.size.w, vertical ? box.size.w : box.size.h, vertical, battery_style);
+  GaugeGeo geo = gauge_geo(vertical ? box.size.h : box.size.w, vertical ? box.size.w : box.size.h, vertical, style);
   int span = vertical ? geo.fill.h : geo.fill.w;
   int32_t v;
   int fill_px = Widgets_alarmValue(c->id, &v) ? gfx_scale_px(v, r->min_milli, r->max_milli, span) : 0;
   bool charging = c->id == BATTERY_METER && vertical && battery_style && battery_state_service_peek().is_charging;
-  draw_gauge(g, box, vertical, battery_style, fill_px, charging, fg, bg, fg);
+  draw_gauge(g, box, vertical, style, fill_px, charging, fg, bg, fg);
 }
 
 // The fill of a graph, column by column in `color`: the area from the curve down to the bottom of the box. tops[x] = the first row of

@@ -19,7 +19,7 @@ import { FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLA
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
   flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
   flTextHasDescender, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flHStackInkTops, flDelimText,
-  FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxScalePx, flGaugeGeo, flGfxGraphHeight } from './face_layout';
+  FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxScalePx, flGaugeGeo, flGfxGraphHeight, FL_GAUGE_BATTERY, FL_GAUGE_BAR } from './face_layout';
 import { FaceValue, FaceUnitToken, faceValue, faceUnitValue } from './face_values';
 
 // BEGIN face_render
@@ -237,7 +237,7 @@ function frBarValue(e: any, fv: FaceValue, font: number): FaceValue {
   const horiz = g.horiz === true, battery = g.battery === true;
   const ink = FL_METRICS[frFontNo(font)].digitH;
   const w = flGfxResolveWidth(FL_GFX_BAR, typeof g.w === 'number' ? g.w : 0, horiz, ink, 0);
-  const geo = flGaugeGeo(horiz ? w : ink, horiz ? ink : w, !horiz, battery);
+  const geo = flGaugeGeo(horiz ? w : ink, horiz ? ink : w, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
   const def = frGfxDefaultRange(e);
   const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];
   const span = horiz ? geo.fill.w : geo.fill.h;

@@ -635,15 +635,25 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   interface FlRect { x: number; y: number; w: number; h: number; }
   interface FlGaugeGeo { w: number; h: number; body: FlRect; nub: FlRect; border: number; inset: number; fill: FlRect; vertical: boolean; }
 
-  // gauge_geo: a bar (battery style = nub + rounded body + gap, plain = 1 px outline) of len px along the fill axis and thick across.
-  function flGaugeGeo(len: number, thick: number, vertical: boolean, batteryStyle: boolean): FlGaugeGeo {
+  const FL_GAUGE_OUTLINE = 0;   // GaugeStyle (widget_graphic_calc.h): a 1 px outline, no gap (the sleep bar)
+  const FL_GAUGE_BATTERY = 1;   // nub + rounded body + gap (the battery icon, a Battery-style bar)
+  const FL_GAUGE_BAR = 2;       // the battery's body without the nub: its border and gap (the Plain bar)
+  // gauge_geo: a bar of len px along the fill axis and thick across.
+  function flGaugeGeo(len: number, thick: number, vertical: boolean, style: number): FlGaugeGeo {
     const w = vertical ? thick : len;
     const h = vertical ? len : thick;
     let nub: FlRect = { x: 0, y: 0, w: 0, h: 0 };
     let body: FlRect = { x: 0, y: 0, w: w, h: h };
     let border = 1;
     let inset = 1;
-    if (batteryStyle) {
+    if (style === FL_GAUGE_BAR) {
+      const bref = vertical ? len : flDiv(thick * FL_ICON_H + 7, 14);
+      border = flDiv(bref + 6, 12);
+      if (border < 1) { border = 1; }
+      while (border > 1 && (w - 4 * border < 1 || h - 4 * border < 1)) { border--; }
+      inset = 2 * border;
+      if (w - 2 * inset < 1 || h - 2 * inset < 1) { inset = 1; }
+    } else if (style === FL_GAUGE_BATTERY) {
       const ref = vertical ? len : flDiv(thick * FL_ICON_H + 7, 14);
       let nubCross = flNativeIconW(6, ref);
       let nubLen = flNativeIconW(3, ref) < 2 ? 2 : flNativeIconW(3, ref);
@@ -1524,7 +1534,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const horiz = g.horiz === true, battery = g.battery === true;
     const ink = FL_METRICS[frFontNo(font)].digitH;
     const w = flGfxResolveWidth(FL_GFX_BAR, typeof g.w === 'number' ? g.w : 0, horiz, ink, 0);
-    const geo = flGaugeGeo(horiz ? w : ink, horiz ? ink : w, !horiz, battery);
+    const geo = flGaugeGeo(horiz ? w : ink, horiz ? ink : w, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
     const def = frGfxDefaultRange(e);
     const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];
     const span = horiz ? geo.fill.w : geo.fill.h;
@@ -2048,20 +2058,16 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return s + '</g>';
   }
 
-  // A bar at (x, y): the shapes widgets.c draw_gauge fills (battery style: nub, rounded outlined body, gap, fill; plain: a 1 px outline and the fill).
+  // A bar at (x, y): the shapes widgets.c draw_gauge fills (rounded outlined body, gap, fill; the battery style adds the nub).
   function gaugeSvg(gq: any, x: number, y: number, fg: string, bgc: string): string {
     if (gq.graph) { return graphSvg(gq, x, y, fg, bgc); }
-    const geo = flGaugeGeo(gq.horiz ? gq.w : gq.h, gq.horiz ? gq.h : gq.w, !gq.horiz, gq.battery);
+    const geo = flGaugeGeo(gq.horiz ? gq.w : gq.h, gq.horiz ? gq.h : gq.w, !gq.horiz, gq.battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
     const f = flGaugeFillRect(geo, gq.fillPx);
     let s = '<g transform="translate(' + x + ',' + y + ')" shape-rendering="crispEdges">';
-    if (gq.battery) {
-      s += '<rect x="' + geo.nub.x + '" y="' + geo.nub.y + '" width="' + geo.nub.w + '" height="' + geo.nub.h + '" fill="' + fg + '"/>' +
+    s += (geo.nub.w > 0 ? '<rect x="' + geo.nub.x + '" y="' + geo.nub.y + '" width="' + geo.nub.w + '" height="' + geo.nub.h + '" fill="' + fg + '"/>' : '') +
         '<rect x="' + geo.body.x + '" y="' + geo.body.y + '" width="' + geo.body.w + '" height="' + geo.body.h + '" rx="2" fill="' + fg + '"/>' +
         '<rect x="' + (geo.body.x + geo.border) + '" y="' + (geo.body.y + geo.border) + '" width="' + (geo.body.w - 2 * geo.border) + '" height="' +
         (geo.body.h - 2 * geo.border) + '" rx="1" fill="' + bgc + '"/>';
-    } else {
-      s += '<rect x=".5" y=".5" width="' + (geo.w - 1) + '" height="' + (geo.h - 1) + '" fill="none" stroke="' + fg + '"/>';
-    }
     if (f.w > 0 && f.h > 0) { s += '<rect x="' + f.x + '" y="' + f.y + '" width="' + f.w + '" height="' + f.h + '" fill="' + fg + '"/>'; }
     return s + '</g>';
   }

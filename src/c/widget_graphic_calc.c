@@ -36,16 +36,28 @@ int gfx_graph_height(int digit_h) { return (digit_h < 0 ? 0 : digit_h) + GFX_GRA
 
 static GfxRect rect(int x, int y, int w, int h) { GfxRect r = { x, y, w, h }; return r; }
 
-GaugeGeo gauge_geo(int len, int thick, bool vertical, bool battery_style) {
+GaugeGeo gauge_geo(int len, int thick, bool vertical, GaugeStyle style) {
   GaugeGeo g;
   g.vertical = vertical;
   g.w = vertical ? thick : len;
   g.h = vertical ? len : thick;
-  if (!battery_style) {
+  if (style == GAUGE_OUTLINE) {
     g.nub = rect(0, 0, 0, 0);
     g.body = rect(0, 0, g.w, g.h);
     g.border = 1;
     g.inset = 1;
+  } else if (style == GAUGE_BAR) {
+    // The battery body without its nub: the same outline and the same gap at the size the battery of this thickness has
+    // (the border follows the design height ref), the whole box is the body. A box too small for the gap keeps a fill: the
+    // border and the gap shrink until the fill area has a pixel (at the smallest the outline of the plain style).
+    int ref = vertical ? len : (thick * WL_ICON_H + 7) / 14;
+    g.nub = rect(0, 0, 0, 0);
+    g.body = rect(0, 0, g.w, g.h);
+    g.border = (ref + 6) / 12;
+    if (g.border < 1) { g.border = 1; }
+    while (g.border > 1 && (g.w - 4 * g.border < 1 || g.h - 4 * g.border < 1)) { g.border--; }
+    g.inset = 2 * g.border;
+    if (g.w - 2 * g.inset < 1 || g.h - 2 * g.inset < 1) { g.inset = 1; }
   } else {
     // The battery icon was designed 14 x 23 (a 3 px nub, 6 wide, on a 20 px body, 2 px border and gap at 23): the
     // nub and border scale with the design height ref.

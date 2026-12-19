@@ -50,7 +50,7 @@ test('dialog: the Reading dropdown lists a property once; a Shape row appears fo
   assert.deepStrictEqual(rows({ property: 'temp', shape: 'l' })[0].options.filter((o) => o.on).map((o) => o.value), ['temp|n']);
 });
 
-test('dialog: a text reading has no Decimals / Drop digits / alarm; Shown as is V or V / VI / I', () => {
+test('dialog: a text reading has no Decimals / Drop leading digits / alarm; Shown as is V or V / VI / I', () => {
   const x = prow({ property: 'temp', shape: 'x' });
   assert.deepStrictEqual(dlg.pluginDetailRows(x, CAT).map((r) => r.key), ['reading', 'shape', 'icon', 'refresh']);
   assert.strictEqual(dlg.alarmKind(x), '');

@@ -35,7 +35,7 @@ test('Show as: Number / Icon only / Bar on a native with an icon; Bar adds Range
   assert.deepStrictEqual(d.on('gwidth'), ['Auto']);
 });
 
-test('Bar: no Unit under Beside value (Nothing stands for it), no Decimals / Drop digits on a plugin number', () => {
+test('Bar: no Unit under Beside value (Nothing stands for it), no Decimals / Drop leading digits on a plugin number', () => {
   const { d } = open([plug(TEMP)]);
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
   assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);

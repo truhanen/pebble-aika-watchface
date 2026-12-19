@@ -73,7 +73,7 @@ function dialogOf(doc) {
   const overlay = doc.querySelector('.wd-overlay');
   if (!overlay) { return null; }
   const q = (s) => Array.from(overlay.querySelectorAll(s));
-  // the MORE rows are drawn while the section is open: a helper that needs one opens it
+  // a helper that needs the Second alert row (behind its link) opens it
   const reveal = (key) => {
     if (!overlay.querySelector('.wd-drow[data-row="' + key + '"]')) {
       if (key === 'asig2' || key === 'aclear2') {   // the Second alert row: behind its link
@@ -81,8 +81,6 @@ function dialogOf(doc) {
         if (l) { l.click(); }
         return;
       }
-      const t = overlay.querySelector('.wd-more-toggle[aria-expanded="false"]');
-      if (t) { t.click(); }
     }
   };
   const step = () => (overlay.querySelector('.wd-sheet').classList.contains('wd-s1') ? 1 : 2);
@@ -124,12 +122,10 @@ function dialogOf(doc) {
       input.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
     },
     step,
-    // the rows drawn now (a collapsed MORE section draws none); allRowKeys opens it first
+    // the rows drawn now
     // (the Group with… row is left out: it is on every top-level widget; groupWithChips() has it)
     rowKeys: () => q('.wd-drow').map((e) => e.getAttribute('data-row')).filter((k) => k !== 'gwith'),
-    allRowKeys: () => { const t = overlay.querySelector('.wd-more-toggle[aria-expanded="false"]'); if (t) { t.click(); } return q('.wd-drow').map((e) => e.getAttribute('data-row')).filter((k) => k !== 'gwith'); },
-    moreOpen: () => { const t = overlay.querySelector('.wd-more-toggle'); return t ? t.getAttribute('aria-expanded') === 'true' : null; },
-    toggleMore: () => overlay.querySelector('.wd-more-toggle').click(),
+    allRowKeys: () => q('.wd-drow').map((e) => e.getAttribute('data-row')).filter((k) => k !== 'gwith'),
     change: () => overlay.querySelector('.wd-change').click(),
     source: () => overlay.querySelector('.wd-src-lbl').textContent,
     title: () => overlay.querySelector('.wd-title').textContent,

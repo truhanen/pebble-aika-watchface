@@ -1013,10 +1013,10 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 // before the first row of each group present:
 //   what (Instance, Reading, Show as, the statistic / time / icon-stack details), look (Font, Beside value, Icon, Decimals),
 //   header (Header, its text and font), alarm (When, Alert, Clear after, Second alert, Placement; only an alarmable reading
-//   on a plain row), more (Refresh, Drop digits, Header shape: collapsed until opened or until one holds a non-default value).
+//   on a plain row), other (Refresh, Drop leading digits, Header shape).
 
-export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'more'];
-export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', more: 'More' };
+export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
+export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
 export const ROW_RANK: string[] = ['which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
   'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
   'gwith', 'refresh', 'trim', 'hshape'];
@@ -1044,7 +1044,7 @@ function dropdownRow(key: string, label: string, group: string, options: any[]):
 function chip(value: string, label: string, on: boolean, off?: boolean): any {
   return { value: value, label: label, on: on, off: !!off };
 }
-// Decimals / Drop digits chips of a numeric or series reading (the per-widget number format).
+// Decimals / Drop leading digits chips of a numeric or series reading (the per-widget number format).
 function fmtRows(sel: any, bar?: boolean): any[] {
   const out: any[] = [];
   if (bar) { return out; }   // a bar shows no digits
@@ -1056,18 +1056,16 @@ function fmtRows(sel: any, bar?: boolean): any[] {
   out.push(chipRow('dp', 'Decimals', 'look', dc));
   const tc: any[] = [];
   for (let d = 0; d <= 3; d++) { tc.push(chip(String(d), String(d), (f.trim || 0) === d)); }
-  const tr = chipRow('trim', 'Drop digits', 'more', tc);
-  tr.nondefault = (f.trim || 0) !== 0;
+  const tr = chipRow('trim', 'Drop leading digits', 'other', tc);
   out.push(tr);
   return out;
 }
 // The Refresh row of a plugin reading: the plugin's own interval (the default) or a custom number of minutes.
 function refreshRow(sel: any, it: any): any {
   const custom = sel.refresh !== undefined;
-  const r: any = chipRow('refresh', 'Refresh', 'more', [
+  const r: any = chipRow('refresh', 'Refresh', 'other', [
     chip('plugin', 'Default (' + itemRefreshMin(it) + ' min)', !custom), chip('custom', 'Custom', custom)]);
   if (custom) { r.number = true; r.unit = 'min'; r.min = 1; r.max = REFRESH_MAX; r.text = String(sel.refresh); r.hint = 'Under 5 min uses more battery.'; }
-  r.nondefault = custom;
   return r;
 }
 // The longest value text a Reading option shows before the ellipsis.
@@ -1253,7 +1251,6 @@ export function graphRows(row: any, centre: boolean): any[] {
     fields: [
       { id: 'min', label: 'Min', text: gr.min !== undefined ? gfxNumText(gr.min) : '', placeholder: 'Auto' },
       { id: 'max', label: 'Max', text: gr.max !== undefined ? gfxNumText(gr.max) : '', placeholder: 'Auto' }] };
-  range.nondefault = gr.min !== undefined || gr.max !== undefined;
   const width: any = chipRow('gpwidth', 'Width', 'what', [chip('auto', 'Auto', w === 0)]);
   width.number = true; width.unit = 'px'; width.min = GFX_GRAPH_W_MIN; width.max = GFX_GRAPH_W_MAX; width.text = w ? String(w) : '';
   width.placeholder = String(centre ? GFX_GRAPH_W_CENTRE : GFX_GRAPH_W_EDGE);
@@ -1271,7 +1268,6 @@ export function gfxRows(row: any): any[] {
     fields: [
       { id: 'min', label: 'Min', text: g.min !== undefined ? gfxNumText(g.min) : '', placeholder: gfxNumText(def[0]) + ' (default)' },
       { id: 'max', label: 'Max', text: g.max !== undefined ? gfxNumText(g.max) : '', placeholder: gfxNumText(def[1]) + ' (default)' }] };
-  range.nondefault = g.min !== undefined || g.max !== undefined;
   const width: any = chipRow('gwidth', 'Width', 'what', [chip('auto', 'Auto', w === 0)]);
   width.number = true; width.unit = 'px'; width.min = GFX_BAR_W_MIN; width.max = GFX_BAR_W_MAX; width.text = w ? String(w) : '';
   return [range,
@@ -1504,8 +1500,7 @@ export function headerRows(row: any, cat?: any, values?: any): any[] {
     for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
       if (curProp.shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { shc.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k])); }
     }
-    const hs = chipRow('hshape', 'Header shape', 'more', shc);
-    hs.nondefault = cur !== curProp.shapes[0];
+    const hs = chipRow('hshape', 'Header shape', 'other', shc);
     out.push(hs);
   }
   if (h && h.text !== undefined) {
@@ -2289,8 +2284,6 @@ export function openWidgetDialog(doc: any, p: any): any {
   let query = '';
   let openDd = '';   // key of the open dropdown row ('' = none); at most one
   let step = row.id === 0 ? 1 : 2;   // 1 = the picker, 2 = the settings
-  let moreOpen = false;              // the MORE section: opened by its toggle, or at first sight of a non-default value in it
-  let moreChecked = false;           // (re-armed by a pick)
   let secondOpen = !!(row.alarm && row.alarm.sig2);   // the Second alert row
   let groupMsg = '';                 // why Group with… was refused ('' = nothing to say)
   const overlay = doc.createElement('div');
@@ -2475,10 +2468,6 @@ export function openWidgetDialog(doc: any, p: any): any {
     const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues(), detailOpts);
     let html = '';
     let lastGroup = '';
-    if (!moreChecked) {
-      moreChecked = true;
-      for (let i = 0; i < rows.length; i++) { if (rows[i].group === 'more' && rows[i].nondefault) { moreOpen = true; } }
-    }
     srcEl.textContent = sourceLabel();
     if (openDd !== '') {
       let still = false;
@@ -2488,14 +2477,8 @@ export function openWidgetDialog(doc: any, p: any): any {
     for (let i = 0; i < rows.length; i++) {
       if (rows[i].group !== lastGroup) {
         lastGroup = rows[i].group;
-        if (lastGroup === 'more') {   // a toggle: the rows below are drawn only while it is open
-          html += '<button type="button" class="wd-grp wd-more-toggle" data-group="more" aria-expanded="' + (moreOpen ? 'true' : 'false') + '">' +
-            esc(GROUP_LABEL.more) + (moreOpen ? ' ▾' : ' ▸') + '</button>';
-        } else {
-          html += '<div class="wd-grp" data-group="' + lastGroup + '">' + esc(GROUP_LABEL[lastGroup] || lastGroup) + '</div>';
-        }
+        html += '<div class="wd-grp" data-group="' + lastGroup + '">' + esc(GROUP_LABEL[lastGroup] || lastGroup) + '</div>';
       }
-      if (rows[i].group === 'more' && !moreOpen) { continue; }
       if (rows[i].kind === 'link') {
         html += '<div class="wd-drow wd-link-row" data-row="' + rows[i].key + '"><button type="button" class="wd-link">' + esc(rows[i].text) + '</button></div>';
         continue;
@@ -2655,7 +2638,6 @@ export function openWidgetDialog(doc: any, p: any): any {
     }
     if (t.classList.contains('wd-cancel')) { close(); return; }
     if (t.classList.contains('wd-change')) { showStep(1); return; }
-    if (t.classList.contains('wd-more-toggle')) { moreOpen = !moreOpen; renderDetail(); return; }
     if (t.classList.contains('wd-link')) {
       if (t.parentNode.getAttribute('data-row') === 'asig2add') { secondOpen = true; renderDetail(); }
       return;
@@ -2683,7 +2665,7 @@ export function openWidgetDialog(doc: any, p: any): any {
             }
             for (const k in heldAlarms) { if (Object.prototype.hasOwnProperty.call(heldAlarms, k)) { delete heldAlarms[k]; } }
             heldHeader = null; heldGfx = null; heldStat = null; heldGraph = null; heldIcon = ''; heldIcon = '';
-            secondOpen = !!(row.alarm && row.alarm.sig2); moreOpen = false; moreChecked = false;
+            secondOpen = !!(row.alarm && row.alarm.sig2);
           }
           break;
         }

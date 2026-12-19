@@ -234,11 +234,11 @@ const config = [
         'settings, with the source on top and <b>Change ›</b> to go back to the picker (picking another entry there replaces the widget; Cancel keeps it). ' +
         'The settings are in sections: <b>WHAT</b> (the <b>Instance</b>, e.g. a location, the <b>Reading</b>, <b>Show as</b> and the details of a statistic or a time), ' +
         '<b>LOOK</b> (the <b>Font</b>, <b>Beside value</b>, an <b>Icon</b> from the plugin and the <b>Decimals</b>; Default font = M Gothic at the edges, ' +
-        'XL Bitham in the center column), <b>HEADER</b>, <b>ALARM</b> and <b>MORE ▸</b> (collapsed unless it holds a changed value: <b>Refresh</b>, <b>Drop digits</b>, <b>Header shape</b>). ' +
+        'XL Bitham in the center column), <b>HEADER</b>, <b>ALARM</b> and <b>OTHER</b> (<b>Refresh</b>, <b>Drop leading digits</b>, <b>Header shape</b>). ' +
         'Choices that do not apply to a widget are not shown. Cancel and Done are at the bottom, with the reason when Done is disabled. Reorder widgets with ' +
         '▲ / ▼ (◀ / ▶ move one to another column; a column that is full refuses it, with a note), remove with ✕, and add more with “+”. At most 32 different ' +
         'plugin readings can be used across the three lists.<br><br>' +
-        '<b>Refresh.</b> Each plugin widget has a <b>Refresh</b> choice (under MORE): the ' +
+        '<b>Refresh.</b> Each plugin widget has a <b>Refresh</b> choice (under OTHER): the ' +
         '<b>plugin\'s own interval</b> (the default: plugins suggest how often their data is worth ' +
         'reading) or a <b>custom</b> number of minutes (1 to 240). The watch asks the phone as often as the ' +
         'most frequent of your plugin widgets needs, and the phone reads each plugin only when its widgets are due. ' +
@@ -288,7 +288,7 @@ const config = [
         '<b>Header.</b> A widget or a group member (an hstack\'s first member only) can show a small line of text above its ' +
         'value: pick one dropdown item, <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Instance</b> ' +
         'or <b>Reading</b>, or one of the widget\'s readings (its live value, e.g. <b>Instance count</b>, ' +
-        'the number of notifications; a reading with several value shapes also offers a <b>Header shape</b> under MORE), ' +
+        'the number of notifications; a reading with several value shapes also offers a <b>Header shape</b> under OTHER), ' +
         'and pick its <b>Header font</b> (default 3XS Gothic). The text is ' +
         'cut to 16 bytes; the row shows an H.</details>' },
       { type: 'text', id: 'widgets-power-warning', defaultValue:

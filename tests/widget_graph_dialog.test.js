@@ -44,13 +44,13 @@ test('Show as: a series reading offers Statistic / Bar / Graph (no Icon only wit
   assert.deepStrictEqual(n.d.chips('shape'), ['Number', 'Bar']);
 });
 
-test('Graph: Window, Start, Range, Width in that order; Function, Decimals, Drop digits and the Unit choice are gone', () => {
+test('Graph: Window, Start, Range, Width in that order; Function, Decimals, Drop leading digits and the Unit choice are gone', () => {
   const { d } = open([plug(HOURLY)], { catalogue: catalogue(true) });
   assert.ok(d.rowKeys().indexOf('fn') !== -1);
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'window', 'start', 'gprange', 'gpwidth', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'window', 'start', 'gprange', 'gpwidth', 'font', 'header', 'aop', 'refresh']);
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);
   assert.strictEqual(d.allRowKeys().indexOf('fn'), -1);
   assert.deepStrictEqual(d.on('reading'), ['Hourly temperature: Series']);

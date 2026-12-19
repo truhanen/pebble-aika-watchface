@@ -190,7 +190,7 @@ test('dialog: Header shape for a reading with several value shapes (the Shape ro
   const m = mount([plug(TEMP)], { catalogue: cat });
   const d = m.open(0);
   d.tap('header', 'Note');
-  assert.deepStrictEqual(d.rowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hfont'], 'Header shape is in MORE');
+  assert.deepStrictEqual(d.rowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hfont', 'hshape'], 'Header shape is in OTHER');
   assert.deepStrictEqual(d.allRowKeys().filter((k) => k.charAt(0) === 'h'), ['header', 'hfont', 'hshape']);
   assert.deepStrictEqual(d.chips('hshape'), ['Numeric', 'Short text', 'Time']);
   assert.deepStrictEqual(d.on('hshape'), ['Numeric']);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuukka Ruhanen
 
-// The widget dialog's two steps (picker, settings), its footer status, sections, MORE, the renamed rows and the
+// The widget dialog's two steps (picker, settings), its footer status, sections, the renamed rows and the
 // multi-select chips. Driven through the widgetList component in jsdom.
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -94,32 +94,10 @@ test('footer: the validation note and Done live in the footer, outside the scrol
   assert.ok(foot.querySelector('.wd-note').classList.contains('wd-note-on'));
 });
 
-test('sections: What, Look, Header, Alarm in order; More last and collapsed; Refresh / Drop digits / Header shape live in it', () => {
+test('sections: What, Look, Header, Alarm, Group, Other in order; Other is always open with Refresh / Drop leading digits / Header shape', () => {
   const { d } = open([plug(TEMP)]);
-  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'More ▸']);
-  assert.strictEqual(d.moreOpen(), false);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'aop']);
-  d.toggleMore();
-  assert.strictEqual(d.moreOpen(), true);
-  assert.deepStrictEqual(d.groups().slice(-1), ['More ▾']);
-  assert.deepStrictEqual(d.rowKeys().slice(-2), ['refresh', 'trim']);
-  d.toggleMore();
-  assert.strictEqual(d.moreOpen(), false);
-});
-
-test('sections: More opens by itself when it holds a non-default value (custom refresh, dropped digits)', () => {
-  const a = open([plug(Object.assign({}, TEMP, { refresh: 7 }))]);
-  assert.strictEqual(a.d.moreOpen(), true);
-  assert.ok(a.d.rowKeys().indexOf('refresh') !== -1);
-  const b = open([plug(Object.assign({}, TEMP, { fmt: { trim: 1 } }))]);
-  assert.strictEqual(b.d.moreOpen(), true);
-  assert.deepStrictEqual(b.d.on('trim'), ['1']);
-  const c = open([plug(TEMP)]);
-  assert.strictEqual(c.d.moreOpen(), false);
-  // the user's own collapse sticks while the value stays non-default
-  a.d.toggleMore();
-  a.d.tap('ident', 'Nothing');
-  assert.strictEqual(a.d.moreOpen(), false);
+  assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'Other']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'shape', 'font', 'ident', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
 });
 
 test('rows that do not apply are hidden, not disabled: no Show as / Beside value for an icon reading, nothing disabled anywhere', () => {

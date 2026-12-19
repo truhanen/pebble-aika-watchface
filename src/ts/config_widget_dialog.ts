@@ -1544,7 +1544,7 @@ function carryHeader(r: any, prev: any, cat?: any): void {
     if (!found) { return; }
   }
   r.header = h;
-  if (prev && prev.reveal && prev.reveal.header) { r.reveal = { header: true }; }   // the header's "only on shake" goes with it
+  if (prev && prev.reveal && prev.reveal.header) { r.reveal = { header: true }; }   // the header's "Only when awake" goes with it
 }
 // The compact marker of a row summary: "H" with a header ("h" when it shows only on a shake), else ''.
 export function headerSummary(e: any): string {
@@ -1695,7 +1695,7 @@ function applyUnit(r: any, key: string, value: string): void {
 
 // ---- units and headers that show only on a shake (per row, `reveal`; sent as WidgetReveal, widget_list_payload.ts; src/c/reveal.c)
 
-// Is a unit shown beside this row's value (identifier Unit; a bar has none, a line graph does)? Only then "Unit only on shake" means anything.
+// Is a unit shown beside this row's value (identifier Unit; a bar has none, a line graph does)? Only then "Unit only when awake" means anything.
 export function revealUnitOffered(row: any): boolean {
   return !!row && row.id !== 0 && row.id !== ROTATING && (!row.gfx || row.gfx.kind === 'graph') && row.ident === 'unit';
 }
@@ -1713,19 +1713,19 @@ export function cleanReveal(raw: any, row: any): any {
   if (raw.header === true && revealHeaderOffered(row)) { out.header = true; }
   return (out.unit || out.header) ? out : null;
 }
-// The "only on shake" rows: key 'rvunit' (LOOK, under Beside value) and 'rvhead' (HEADER). Each is one checkbox chip; while the global
-// "Shake to show units & headers" setting is off (`on` false) the row stays editable and says so in its hint.
-const REVEAL_OFF_HINT = 'Needs "Shake to show units & headers" in the settings.';
+// The "Only when awake" rows: key 'rvunit' (LOOK, under Beside value) and 'rvhead' (HEADER). Each is one checkbox chip; while the global
+// "Show units & headers when you wake the watch" setting is off (`on` false) the row stays editable and says so in its hint.
+const REVEAL_OFF_HINT = 'Needs "Show units & headers when you wake the watch" in the settings.';
 export function revealRow(row: any, which: string, on: boolean): any {
   const unit = which === 'unit';
   if (!(unit ? revealUnitOffered(row) : revealHeaderOffered(row))) { return null; }
   const set = !!(row.reveal && row.reveal[unit ? 'unit' : 'header']);
-  const r = chipRow(unit ? 'rvunit' : 'rvhead', unit ? 'Show unit' : 'Show header', unit ? 'look' : 'header', [chip('1', 'Only on shake', set)]);
+  const r = chipRow(unit ? 'rvunit' : 'rvhead', unit ? 'Show unit' : 'Show header', unit ? 'look' : 'header', [chip('1', 'Only when awake', set)]);
   r.multi = true;
   r.hint = on ? '' : REVEAL_OFF_HINT;
   return r;
 }
-// The row after toggling its "only on shake" choice (key 'rvunit' / 'rvhead').
+// The row after toggling its "Only when awake" choice (key 'rvunit' / 'rvhead').
 function applyReveal(r: any, key: string): void {
   const f = key === 'rvunit' ? 'unit' : 'header';
   const cur: any = r.reveal ? r.reveal : {};
@@ -2418,7 +2418,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     header: !!p.top || !(gt === 'hstack' && mi > 0),                             // only member 0's header is drawn in an hstack
     centre: p.column === 'center',                                              // the centre column's graphs default to 72 px, the edges' to 30
     bar: gt !== 'hstack',                                                        // a Side by side member always shows its number
-    reveal: !!p.revealOn                                                         // the global "Shake to show units & headers" setting (the "only on shake" rows hint when it is off)
+    reveal: !!p.revealOn                                                         // the global "Show units & headers when you wake the watch" setting (the "Only when awake" rows hint when it is off)
   };
   if (!plain || alarmKind(row) === '') { delete row.alarm; }
   if (row.alarm && row.alarm.place && !hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { row.alarm.show = true; }   // a placement-only alarm = Signal 1 Show

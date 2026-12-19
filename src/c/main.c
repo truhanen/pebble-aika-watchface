@@ -14,6 +14,7 @@
 #include "headers.h"
 #include "gfx.h"
 #include "reveal.h"
+#include "reveal_calc.h"
 #include "units.h"
 #include "test_hooks.h"
 
@@ -165,21 +166,51 @@ static void schedule_rotation_timer(void) {
   rotationTimer = app_timer_register(delayMs, rotation_timer_cb, NULL);
 }
 
-// The accelerometer tap (a shake) starts or extends the reveal of units and headers. Subscribed only while the global
-// switch is on, so the accelerometer costs nothing otherwise; re-checked after every settings change (redrawScreen).
+// The reveal of units and headers while the watch is awake: the backlight turning on reveals until it is fully off
+// (backlight_service, SDK rev 101); the accelerometer tap (a shake) is the fallback for a light that stays off (reveals for
+// RV_TAP_MS). Both are subscribed only while the global switch is on, so neither costs anything otherwise; re-checked after every
+// settings change (redrawScreen).
+//
+// backlight_service_subscribe / light_is_on are newer than the oldest firmware this watchface runs on. The SDK has no run-time
+// capability check (PBL_API_EXISTS is compile-time, from the SDK's version), and a call the firmware's jump table does not have
+// is undefined, so the service is used only on a firmware known to have it (BACKLIGHT_SERVICE_FW_*: the firmware the SDK
+// this is built with ships); older firmware keeps the tap fallback alone.
+#define BACKLIGHT_SERVICE_FW_MAJOR 4
+#define BACKLIGHT_SERVICE_FW_MINOR 44
+#define BACKLIGHT_SERVICE_FW_PATCH 0
 static bool tapSubscribed = false;
+static bool lightSubscribed = false;
+
+static bool backlight_service_usable(void) {
+  WatchInfoVersion v = watch_info_get_firmware_version();
+  return rv_firmware_at_least(v.major, v.minor, v.patch, BACKLIGHT_SERVICE_FW_MAJOR, BACKLIGHT_SERVICE_FW_MINOR, BACKLIGHT_SERVICE_FW_PATCH);
+}
 
 static void tap_handler(AccelAxisType axis, int32_t direction) {
   (void)axis; (void)direction;
   Reveal_trigger();
 }
 
+static void backlight_handler(bool on) {
+  Reveal_backlight(on);
+}
+
 static void update_tap_subscription(void) {
   bool want = settings.revealOnShake != 0;
-  if (want == tapSubscribed) { return; }
-  if (want) { accel_tap_service_subscribe(tap_handler); }
-  else { accel_tap_service_unsubscribe(); }
-  tapSubscribed = want;
+  if (want != tapSubscribed) {
+    if (want) { accel_tap_service_subscribe(tap_handler); }
+    else { accel_tap_service_unsubscribe(); }
+    tapSubscribed = want;
+  }
+  if (want && !lightSubscribed) {
+    WatchInfoVersion v = watch_info_get_firmware_version();
+    APP_LOG(APP_LOG_LEVEL_INFO, "reveal: firmware %d.%d.%d, backlight service %s", v.major, v.minor, v.patch, backlight_service_usable() ? "used" : "not used (taps only)");
+  }
+  if (want != lightSubscribed && (!want || backlight_service_usable())) {
+    if (want) { backlight_service_subscribe(backlight_handler); Reveal_setLit(light_is_on()); }
+    else { backlight_service_unsubscribe(); Reveal_setLit(false); }
+    lightSubscribed = want;
+  }
 }
 
 /* forces everything on screen to be redrawn -- perfect for keeping track of settings! */
@@ -503,6 +534,7 @@ static void deinit() {
   Settings_deinit();
   Reveal_deinit();
   if (tapSubscribed) { accel_tap_service_unsubscribe(); tapSubscribed = false; }
+  if (lightSubscribed) { backlight_service_unsubscribe(); lightSubscribed = false; }
 
   tick_timer_service_unsubscribe();
   if (rotationTimer) { app_timer_cancel(rotationTimer); rotationTimer = NULL; }

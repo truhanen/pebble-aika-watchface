@@ -11,12 +11,13 @@ static int s_raw_len;
 static RevealRec s_rec[REVEAL_MAX_RECORDS];
 static int s_count;
 static AppTimer *s_timer;
-static bool s_active;
+static RvState s_state;
 
 void Reveal_init(void) {
   s_raw_len = 0;
   s_count = 0;
-  s_active = false;
+  s_state.lit = false;
+  s_state.tap_active = false;
   s_timer = NULL;
   if (!persist_exists(REVEAL_PERSIST_KEY)) { return; }
   int n = persist_get_size(REVEAL_PERSIST_KEY);
@@ -48,21 +49,31 @@ uint8_t Reveal_mask(uint8_t list, uint8_t slot, uint8_t member) {
 static void timer_cb(void *data) {
   (void)data;
   s_timer = NULL;
-  s_active = false;
+  rv_on_tap_timeout(&s_state);
   ClockFace_redraw();
 }
 
 void Reveal_trigger(void) {
-  uint32_t ms = (uint32_t)rv_clamp_seconds(settings.revealSeconds) * 1000;
-  // a second shake extends the reveal: the timer starts over (it never toggles it off)
-  if (!(s_timer && app_timer_reschedule(s_timer, ms))) { s_timer = app_timer_register(ms, timer_cb, NULL); }
-  s_active = true;
-  ClockFace_redraw();
+  bool was = rv_revealed(&s_state);
+  if (!rv_on_tap(&s_state)) { return; }   // lit: nothing to do
+  // another tap extends the tap reveal: the timer starts over (it never toggles it off)
+  if (!(s_timer && app_timer_reschedule(s_timer, RV_TAP_MS))) { s_timer = app_timer_register(RV_TAP_MS, timer_cb, NULL); }
+  if (!was) { ClockFace_redraw(); }
 }
 
-bool Reveal_active(void) { return s_active; }
+void Reveal_backlight(bool on) {
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "reveal: backlight %s", on ? "on" : "off");
+  bool was = rv_revealed(&s_state);
+  if (rv_on_backlight(&s_state, on) && s_timer) { app_timer_cancel(s_timer); s_timer = NULL; }
+  if (rv_revealed(&s_state) != was) { ClockFace_redraw(); }
+}
+
+void Reveal_setLit(bool lit) { s_state.lit = lit; }
+
+bool Reveal_active(void) { return rv_revealed(&s_state); }
 
 void Reveal_deinit(void) {
   if (s_timer) { app_timer_cancel(s_timer); s_timer = NULL; }
-  s_active = false;
+  s_state.lit = false;
+  s_state.tap_active = false;
 }

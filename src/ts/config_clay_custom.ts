@@ -167,7 +167,6 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     const gi: { [k: string]: boolean } = {};
     gk.SettingAltClockName = altClock;
     gk.SettingAltClockOffset = altClock;
-    gk.SettingRevealSeconds = key('SettingRevealOnShake').get() === true;   // the duration matters only while the switch is on
     gk.SettingNightRotationStart = nightCustom;
     gk.SettingNightRotationEnd = nightCustom;
     gk.SettingNightSlowRotation = nightOn;

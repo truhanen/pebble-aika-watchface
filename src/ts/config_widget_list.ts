@@ -1566,7 +1566,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (!found) { return; }
     }
     r.header = h;
-    if (prev && prev.reveal && prev.reveal.header) { r.reveal = { header: true }; }   // the header's "only on shake" goes with it
+    if (prev && prev.reveal && prev.reveal.header) { r.reveal = { header: true }; }   // the header's "Only when awake" goes with it
   }
   // The compact marker of a row summary: "H" with a header ("h" when it shows only on a shake), else ''.
   function headerSummary(e: any): string {
@@ -1717,7 +1717,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // ---- units and headers that show only on a shake (per row, `reveal`; sent as WidgetReveal, widget_list_payload.ts; src/c/reveal.c)
 
-  // Is a unit shown beside this row's value (identifier Unit; a bar has none, a line graph does)? Only then "Unit only on shake" means anything.
+  // Is a unit shown beside this row's value (identifier Unit; a bar has none, a line graph does)? Only then "Unit only when awake" means anything.
   function revealUnitOffered(row: any): boolean {
     return !!row && row.id !== 0 && row.id !== ROTATING && (!row.gfx || row.gfx.kind === 'graph') && row.ident === 'unit';
   }
@@ -1735,19 +1735,19 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (raw.header === true && revealHeaderOffered(row)) { out.header = true; }
     return (out.unit || out.header) ? out : null;
   }
-  // The "only on shake" rows: key 'rvunit' (LOOK, under Beside value) and 'rvhead' (HEADER). Each is one checkbox chip; while the global
-  // "Shake to show units & headers" setting is off (`on` false) the row stays editable and says so in its hint.
-  const REVEAL_OFF_HINT = 'Needs "Shake to show units & headers" in the settings.';
+  // The "Only when awake" rows: key 'rvunit' (LOOK, under Beside value) and 'rvhead' (HEADER). Each is one checkbox chip; while the global
+  // "Show units & headers when you wake the watch" setting is off (`on` false) the row stays editable and says so in its hint.
+  const REVEAL_OFF_HINT = 'Needs "Show units & headers when you wake the watch" in the settings.';
   function revealRow(row: any, which: string, on: boolean): any {
     const unit = which === 'unit';
     if (!(unit ? revealUnitOffered(row) : revealHeaderOffered(row))) { return null; }
     const set = !!(row.reveal && row.reveal[unit ? 'unit' : 'header']);
-    const r = chipRow(unit ? 'rvunit' : 'rvhead', unit ? 'Show unit' : 'Show header', unit ? 'look' : 'header', [chip('1', 'Only on shake', set)]);
+    const r = chipRow(unit ? 'rvunit' : 'rvhead', unit ? 'Show unit' : 'Show header', unit ? 'look' : 'header', [chip('1', 'Only when awake', set)]);
     r.multi = true;
     r.hint = on ? '' : REVEAL_OFF_HINT;
     return r;
   }
-  // The row after toggling its "only on shake" choice (key 'rvunit' / 'rvhead').
+  // The row after toggling its "Only when awake" choice (key 'rvunit' / 'rvhead').
   function applyReveal(r: any, key: string): void {
     const f = key === 'rvunit' ? 'unit' : 'header';
     const cur: any = r.reveal ? r.reveal : {};
@@ -2440,7 +2440,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       header: !!p.top || !(gt === 'hstack' && mi > 0),                             // only member 0's header is drawn in an hstack
       centre: p.column === 'center',                                              // the centre column's graphs default to 72 px, the edges' to 30
       bar: gt !== 'hstack',                                                        // a Side by side member always shows its number
-      reveal: !!p.revealOn                                                         // the global "Shake to show units & headers" setting (the "only on shake" rows hint when it is off)
+      reveal: !!p.revealOn                                                         // the global "Show units & headers when you wake the watch" setting (the "Only when awake" rows hint when it is off)
     };
     if (!plain || alarmKind(row) === '') { delete row.alarm; }
     if (row.alarm && row.alarm.place && !hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { row.alarm.show = true; }   // a placement-only alarm = Signal 1 Show
@@ -3795,7 +3795,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return { hour12: h12, lang: parseInt(st('SettingLanguageID', 0), 10) || 0, decimalSeparator: st('SettingDecimalSep', '.'),
       altTzOffset: parseInt(st('SettingAltClockOffset', 0), 10) || 0, altName: String(st('SettingAltClockName', 'ALT')) };
   }
-  // The global "Shake to show units & headers" setting: the dialog's "only on shake" rows hint while it is off.
+  // The global "Show units & headers when you wake the watch" setting: the dialog's "only on shake" rows hint while it is off.
   function revealSwitchOn(): boolean {
     try {
       const it = clayConfig.getItemByMessageKey('SettingRevealOnShake');
@@ -4016,11 +4016,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const m = identShown(e);
       const shk = m === 'unit' && revealUnitOffered(e) && !!(e.reveal && e.reveal.unit);   // the unit shows only on a shake: "Vu"
       idt = '<span class="wl-idt' + (m === 'none' ? ' wl-hidden' : '') + '" data-ident="' + m + '" title="' +
-        IDENT_TITLE[m] + (shk ? ' (unit only on shake)' : '') + '">' + (shk ? 'Vu' : IDENT_GLYPH[m]) + '</span>';
+        IDENT_TITLE[m] + (shk ? ' (unit only when awake)' : '') + '">' + (shk ? 'Vu' : IDENT_GLYPH[m]) + '</span>';
     }
     const alm = (e && !hideAlarm) ? alarmSummary(e) : '';
     const hdr = e ? headerSummary(e) : '';
-    fnt = '<span class="wl-hdr"' + (hdr !== '' ? ' title="Header' + (hdr === 'h' ? ' (only on shake)' : '') + '">' + hdr : '>') + '</span>' + fnt;
+    fnt = '<span class="wl-hdr"' + (hdr !== '' ? ' title="Header' + (hdr === 'h' ? ' (only when awake)' : '') + '">' + hdr : '>') + '</span>' + fnt;
     return '<div class="wl-sum" role="button" tabindex="0" title="Change widget"><span class="wl-lbl">' +
       esc(label) + (alm !== '' ? ' <span class="wl-alm" title="Alarm">' + esc(alm) + '</span>' : '') + '</span>' + fnt + idt + '</div>';
   }

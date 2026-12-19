@@ -27,7 +27,7 @@ test('dialog: a graph offers Beside value Unit / Nothing (no Icon: a graph has n
   assert.deepStrictEqual(keys.slice(keys.indexOf('ident'), keys.indexOf('ident') + 3), ['ident', 'unit', 'rvunit']);
   d.tap('unit', 'Custom');
   assert.ok(d.rowKeys().indexOf('utext') !== -1);
-  d.tap('rvunit', 'Only on shake');
+  d.tap('rvunit', 'Only when awake');
   d.done().click();
   const v = m.value()[0];
   assert.deepStrictEqual([v.ident, v.reveal], ['unit', { unit: true }]);

@@ -149,18 +149,11 @@ const config = [
         defaultValue: 100, min: 20, max: 150, step: 5 },
       { type: 'slider', messageKey: 'SettingMinuteLengthPct', label: 'Minute hand length (%)',
         defaultValue: 100, min: 20, max: 150, step: 5 },
-      // Off by default (src/c/settings.c). It only ENABLES the per-widget "only on shake" options (the widget dialog): a unit
-      // or header set to show only on a shake is drawn as always while this is off.
-      { type: 'toggle', messageKey: 'SettingRevealOnShake', label: 'Shake to show units & headers',
+      // Off by default (src/c/settings.c). It only ENABLES the per-widget "Only when awake" options (the widget dialog): a unit
+      // or header set to show only when awake is drawn as always while this is off.
+      { type: 'toggle', messageKey: 'SettingRevealOnShake', label: 'Show units & headers when you wake the watch',
         defaultValue: false, description:
-        'Shake your wrist to show units and headers on top of the hands for a few seconds. Mark a widget\'s unit or header ' +
-        '<b>Only on shake</b> to show it only then.' },
-      { type: 'radiogroup', messageKey: 'SettingRevealSeconds', label: 'Show for',
-        defaultValue: '4', options: [
-          { label: '3 seconds', value: '3' },
-          { label: '4 seconds', value: '4' },
-          { label: '6 seconds', value: '6' },
-        ] },
+        'Units and headers marked <b>Only when awake</b> appear on top of the hands while the backlight is on.' },
     ],
   },
 
@@ -252,7 +245,7 @@ const config = [
         'how far back it begins (with recorded past points; one line under them shows the resulting window, such as −6 h … +18 h), <b>Y-axis</b> the Min / Max of the scale (blank = Auto, from the window) and <b>Width</b> its length (Auto = 72 px in the centre column, 30 at the edges); ' +
         'a small notch in the floor marks now. Each row shows it in short at its end: ' +
         '<b>VI</b>, <b>VU</b>, <b>V</b>, <b>I</b>, or <b>▮</b> / <b>▮I</b> for a bar, <b>∿</b> for a graph. ' +
-        'A widget without an icon has no icon choice and starts with its unit. With <b>Shake to show units &amp; headers</b> on (under Clock), a unit beside the value or a header can be set to <b>Only on shake</b> (the list marks them <b>Vu</b> and <b>h</b>; the preview has a <b>Preview shake</b> toggle).<br>' +
+        'A widget without an icon has no icon choice and starts with its unit. With <b>Show units &amp; headers when you wake the watch</b> on (under Clock), a unit beside the value or a header can be set to <b>Only when awake</b> (the list marks them <b>Vu</b> and <b>h</b>; the preview has a <b>Preview awake</b> toggle).<br>' +
         '(Widgets with nothing to switch — Empty, the dates, Seconds and the widgets that ' +
         'only show an icon, such as an icon from a plugin — show no such row.)<br><br>' +
         'Plugin entries come from the plugins installed on the phone and need a Pebble app ' +

@@ -59,48 +59,48 @@ test('plugin rows carry the flags through the slot allocation; a stored config w
   });
 });
 
-test('the settings keys: toggle and duration are sent straight through (off / 4 s by default on the watch)', () => {
+test('the settings key: the toggle (reveal on wake) is sent straight through (off by default on the watch); the duration setting is gone', () => {
   assert.ok(STRAIGHT_THROUGH_KEYS.indexOf('SettingRevealOnShake') !== -1);
-  assert.ok(STRAIGHT_THROUGH_KEYS.indexOf('SettingRevealSeconds') !== -1);
+  assert.ok(STRAIGHT_THROUGH_KEYS.indexOf('SettingRevealSeconds') === -1, 'no duration any more');
   const store = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); } };
-  const d = buildConfigDict({ SettingRevealOnShake: true, SettingRevealSeconds: '6', WidgetList: [w(10, { reveal: { unit: true } })], WidgetListCenter: [], WidgetListRight: [] }, store, () => 30, () => {});
+  const d = buildConfigDict({ SettingRevealOnShake: true, WidgetList: [w(10, { reveal: { unit: true } })], WidgetListCenter: [], WidgetListRight: [] }, store, () => 30, () => {});
   assert.strictEqual(d.SettingRevealOnShake, 1);
-  assert.strictEqual(d.SettingRevealSeconds, 6);
+  assert.strictEqual(d.SettingRevealSeconds, undefined);
   assert.deepStrictEqual(d.WidgetReveal, [1, 0, 1]);
   assert.strictEqual(splitConfigDict(d).length, 1, 'packed with the lists');
   const off = buildConfigDict({ SettingRevealOnShake: false, WidgetList: [], WidgetListCenter: [], WidgetListRight: [] }, store, () => 30, () => {});
   assert.strictEqual(off.SettingRevealOnShake, 0);
 });
 
-test('the Clay page has the toggle (off) and the duration (3 / 4 / 6 s, default 4)', () => {
+test('the Clay page has the toggle (off, "Show units & headers when you wake the watch") and no duration', () => {
   const clay = require('../src/pkjs/config_clay');
   const items = [];
   const walk = (a) => a.forEach((i) => { items.push(i); if (i.items) { walk(i.items); } });
   walk(clay.default || clay);
   const t = items.find((i) => i.messageKey === 'SettingRevealOnShake');
-  const s = items.find((i) => i.messageKey === 'SettingRevealSeconds');
+  assert.strictEqual(items.find((i) => i.messageKey === 'SettingRevealSeconds'), undefined, 'the duration is gone');
+  assert.strictEqual(t.label, 'Show units & headers when you wake the watch');
+  assert.ok(!/shake/i.test(t.label + t.description), 'no shake in the UI');
   assert.strictEqual(t.type, 'toggle');
   assert.strictEqual(t.defaultValue, false);
-  assert.deepStrictEqual(s.options.map((o) => o.value), ['3', '4', '6']);
-  assert.strictEqual(s.defaultValue, '4');
 });
 
-test('dialog: "Show unit - Only on shake" under Beside value for a unit, "Show header" under the header; each toggles and survives Done', () => {
+test('dialog: "Show unit - Only when awake" under Beside value for a unit, "Show header" under the header; each toggles and survives Done', () => {
   const { m, d } = open([plug(TEMP, { header: hdr })]);
   const keys = d.rowKeys();
   assert.strictEqual(keys[keys.indexOf('ident') + 2], 'rvunit');
   assert.strictEqual(keys[keys.indexOf('hfont') + 1], 'rvhead');
-  assert.deepStrictEqual(d.chips('rvunit'), ['Only on shake']);
+  assert.deepStrictEqual(d.chips('rvunit'), ['Only when awake']);
   assert.deepStrictEqual(d.on('rvunit'), []);
-  d.tap('rvunit', 'Only on shake');
-  d.tap('rvhead', 'Only on shake');
-  assert.deepStrictEqual(d.on('rvunit'), ['Only on shake']);
-  assert.deepStrictEqual(d.on('rvhead'), ['Only on shake']);
+  d.tap('rvunit', 'Only when awake');
+  d.tap('rvhead', 'Only when awake');
+  assert.deepStrictEqual(d.on('rvunit'), ['Only when awake']);
+  assert.deepStrictEqual(d.on('rvhead'), ['Only when awake']);
   d.done().click();
   assert.deepStrictEqual(m.value()[0].reveal, { unit: true, header: true });
   const d2 = m.open(0);
-  assert.deepStrictEqual(d2.on('rvunit'), ['Only on shake']);
-  d2.tap('rvunit', 'Only on shake');   // off again
+  assert.deepStrictEqual(d2.on('rvunit'), ['Only when awake']);
+  d2.tap('rvunit', 'Only when awake');   // off again
   d2.done().click();
   assert.deepStrictEqual(m.value()[0].reveal, { header: true });
 });
@@ -132,25 +132,25 @@ test('dialog: the flag of a part that goes away leaves with Done (the unit switc
   assert.strictEqual(m.value()[0].reveal, undefined);
 });
 
-test('dialog: while "Shake to show units & headers" is off the rows stay editable and carry the hint; on, no hint', () => {
+test('dialog: while "Show units & headers when you wake the watch" is off the rows stay editable and carry the hint; on, no hint', () => {
   const rows = dlg.detailRows(plug(TEMP, { header: hdr }), SAMPLE_CATALOGUE, 5, '', undefined, undefined, { placement: true, header: true, reveal: false });
   const rv = rows.filter((r) => r.key === 'rvunit' || r.key === 'rvhead');
   assert.strictEqual(rv.length, 2);
-  rv.forEach((r) => { assert.ok(/Shake to show units & headers/.test(r.hint), r.key); assert.strictEqual(r.multi, true); });
+  rv.forEach((r) => { assert.ok(/Show units & headers when you wake the watch/.test(r.hint), r.key); assert.strictEqual(r.multi, true); });
   const on = dlg.detailRows(plug(TEMP, { header: hdr }), SAMPLE_CATALOGUE, 5, '', undefined, undefined, { placement: true, header: true, reveal: true });
   on.filter((r) => r.key === 'rvunit' || r.key === 'rvhead').forEach((r) => assert.strictEqual(r.hint, ''));
   // the dialog prints the hint
   const { d } = open([plug(TEMP, { header: hdr })]);
-  assert.ok(/Shake to show units & headers/.test(d.overlay.querySelector('.wd-drow[data-row="rvunit"]').textContent));
+  assert.ok(/Show units & headers when you wake the watch/.test(d.overlay.querySelector('.wd-drow[data-row="rvunit"]').textContent));
 });
 
-test('the list summary: "Vu" for a unit only on a shake, "h" for a header only on a shake ("VU" / "H" as always)', () => {
+test('the list summary: "Vu" for a unit only when awake, "h" for a header only when awake ("VU" / "H" as always)', () => {
   const m = mount([plug(TEMP, { header: hdr }), plug(TEMP, { header: hdr, reveal: { unit: true, header: true } })], { catalogue: SAMPLE_CATALOGUE });
   const idt = Array.from(m.root.querySelectorAll('.wl-row > .wl-main .wl-idt')).map((e) => e.textContent);
   const h = Array.from(m.root.querySelectorAll('.wl-row > .wl-main .wl-hdr')).map((e) => e.textContent);
   assert.deepStrictEqual(idt, ['VU', 'Vu']);
   assert.deepStrictEqual(h, ['H', 'h']);
-  assert.ok(/only on shake/.test(m.root.querySelectorAll('.wl-hdr')[1].getAttribute('title')));
+  assert.ok(/only when awake/.test(m.root.querySelectorAll('.wl-hdr')[1].getAttribute('title')));
 });
 
 test('contract sync: record size, limit, persist key 366 and message keys agree across reveal_list.h, widget_list_payload.ts, package.json and the contract', () => {
@@ -168,6 +168,18 @@ test('contract sync: record size, limit, persist key 366 and message keys agree 
   assert.ok(!new RegExp('\\b' + key + '\\b').test(used.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'key ' + key + ' is free');
   const pkg = JSON.parse(read('package.json'));
   ['WidgetReveal', 'SettingRevealOnShake', 'SettingRevealSeconds', 'TestReveal'].forEach((k) => assert.ok(pkg.pebble.messageKeys.indexOf(k) !== -1, k));
-  const seconds = read('src/c/reveal_calc.h').match(/RV_SECONDS_DEFAULT\s+(\d+)/)[1];
-  assert.strictEqual(seconds, '4');
+  assert.strictEqual(read('src/c/reveal_calc.h').match(/RV_TAP_MS\s+(\d+)/)[1], '4000', 'a tap reveals for 4 s');
+});
+
+test('wording: no shake in the page, the dialog or the list marks; the help is one short sentence', () => {
+  const clay = require('../src/pkjs/config_clay');
+  const items = [];
+  const walk = (a) => a.forEach((i) => { items.push(i); if (i.items) { walk(i.items); } });
+  walk(clay.default || clay);
+  const t = items.find((i) => i.messageKey === 'SettingRevealOnShake');
+  assert.strictEqual(t.description, 'Units and headers marked <b>Only when awake</b> appear on top of the hands while the backlight is on.');
+  const faceStyle = require('../src/pkjs/config_widget_face').template;
+  assert.ok(/Preview awake/.test(faceStyle) && !/Preview shake/.test(faceStyle));
+  const ui = items.map((i) => (i.description || '') + (i.label || '')).join(' ');
+  assert.ok(!/Only on shake|Shake to show/.test(ui));
 });

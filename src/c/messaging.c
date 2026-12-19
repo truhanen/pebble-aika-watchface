@@ -132,7 +132,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *reveal_tuple = dict_find(iterator, MESSAGE_KEY_WidgetReveal);
   Tuple *units_tuple = dict_find(iterator, MESSAGE_KEY_WidgetUnits);
   Tuple *revealOn_tuple = dict_find(iterator, MESSAGE_KEY_SettingRevealOnShake);
-  Tuple *revealSec_tuple = dict_find(iterator, MESSAGE_KEY_SettingRevealSeconds);
 
   if(timeColor_tuple != NULL) {
     settings.timeColor = GColorFromHEX(timeColor_tuple->value->int32);
@@ -284,7 +283,6 @@ void inbox_received_callback(DictionaryIterator *iterator, void *context) {
     else { Units_set(NULL, 0); }
   }
   if (revealOn_tuple != NULL) { settings.revealOnShake = revealOn_tuple->value->int32 ? 1 : 0; }
-  if (revealSec_tuple != NULL) { settings.revealSeconds = (uint8_t)rv_clamp_seconds(revealSec_tuple->value->int32); }
 
   if(altclockName_tuple != NULL) {
     strncpy(settings.altclockName, altclockName_tuple->value->cstring, sizeof(settings.altclockName));

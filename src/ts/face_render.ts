@@ -193,8 +193,8 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     rvU: !!(e && e.reveal && e.reveal.unit), rvH: !!(e && e.reveal && e.reveal.header) };
 }
 
-// Is a unit or header with the "only on shake" option drawn in the preview? reveal_calc.c rv_decide: the global "Shake to show units &
-// headers" switch off draws everything as always; on, an "only on shake" part shows only while the shake is previewed. The layout
+// Is a unit or header with the "Only when awake" option drawn in the preview? reveal_calc.c rv_decide: the global "Shake to show units &
+// headers" switch off draws everything as always; on, an "Only when awake" part shows only while the shake is previewed. The layout
 // reserves the room either way, so no widget moves.
 export function frRevealShows(switchOn: boolean, onlyOnShake: boolean, shake: boolean): boolean {
   return !switchOn || !onlyOnShake || shake;

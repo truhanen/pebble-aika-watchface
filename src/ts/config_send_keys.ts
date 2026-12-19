@@ -16,7 +16,7 @@ export const STRAIGHT_THROUGH_KEYS: string[] = [
   'SettingDecimalSep',
   'SettingNightRotationMode', 'SettingNightRotationStart', 'SettingNightRotationEnd',
   'SettingNightSlowRotation', 'SettingNightColors',
-  'SettingMovingCentre', 'SettingMinuteOffscreen', 'SettingRevealOnShake', 'SettingRevealSeconds',
+  'SettingMovingCentre', 'SettingMinuteOffscreen', 'SettingRevealOnShake',
   'SettingHourWidthPct', 'SettingHourLengthPct', 'SettingMinuteWidthPct', 'SettingMinuteLengthPct',
 ];
 

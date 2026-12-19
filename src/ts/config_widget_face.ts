@@ -1490,8 +1490,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       rvU: !!(e && e.reveal && e.reveal.unit), rvH: !!(e && e.reveal && e.reveal.header) };
   }
 
-  // Is a unit or header with the "only on shake" option drawn in the preview? reveal_calc.c rv_decide: the global "Shake to show units &
-  // headers" switch off draws everything as always; on, an "only on shake" part shows only while the shake is previewed. The layout
+  // Is a unit or header with the "Only when awake" option drawn in the preview? reveal_calc.c rv_decide: the global "Shake to show units &
+  // headers" switch off draws everything as always; on, an "Only when awake" part shows only while the shake is previewed. The layout
   // reserves the room either way, so no widget moves.
   function frRevealShows(switchOn: boolean, onlyOnShake: boolean, shake: boolean): boolean {
     return !switchOn || !onlyOnShake || shake;
@@ -2089,7 +2089,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     let g = '';
     const fv = it.fv;
     const hl = !!it.highlight;
-    // "only on shake": the room stays, the part is drawn only while the shake is previewed (the global switch on)
+    // "Only when awake": the room stays, the part is drawn only while the shake is previewed (the global switch on)
     const showUnit = frRevealShows(!!state.revealOn, !!it.rvUnit, !!state.shake);
     const showHead = frRevealShows(!!state.revealOn, !!it.rvHead, !!state.shake);
     if (p.hasHead && it.headText !== '' && showHead) {   // above the highlight boxes (drawn first), in the foreground colour
@@ -2279,7 +2279,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!started || !allRegistered()) { return; }
     const w = root.clientWidth;
     if (w > 0) { scale = Math.max(1, Math.min(MAX_SCALE, Math.floor(w / FL_SCREEN_W * 100) / 100)); }
-    state.revealOn = setting('SettingRevealOnShake', false) === true;   // the global switch: the "only on shake" parts hide until the shake is previewed
+    state.revealOn = setting('SettingRevealOnShake', false) === true;   // the global switch: the "Only when awake" parts hide until the shake is previewed
     const m = buildAll();
     if (!validSel(m)) { selPos = ''; selIdx = -1; }
     (root.querySelector('.wf-shake') as HTMLElement).style.display = state.revealOn ? '' : 'none';
@@ -2405,8 +2405,8 @@ const widgetFaceComponent = {
     '<div class="component component-toggle wf-sim"><label class="tap-highlight"><span class="label">Show as if alarms are on</span>' +
     '<span class="input"><input type="checkbox"><span class="graphic"><span class="slide"></span><span class="marker"></span></span></span>' +
     '</label></div>' +
-    // Preview shake: draws the units and headers that show only on a shake (shown while "Shake to show units & headers" is on)
-    '<div class="component component-toggle wf-shake" style="display:none"><label class="tap-highlight"><span class="label">Preview shake (show units &amp; headers)</span>' +
+    // Preview shake: draws the units and headers that show only on a shake (shown while "Show units & headers when you wake the watch" is on)
+    '<div class="component component-toggle wf-shake" style="display:none"><label class="tap-highlight"><span class="label">Preview awake (show units &amp; headers)</span>' +
     '<span class="input"><input type="checkbox"><span class="graphic"><span class="slide"></span><span class="marker"></span></span></span>' +
     '</label></div><div class="wf-panel"></div></div>',
   // Clay's base theme styles `button { min-width: 12rem; margin: 0 auto }`: the panel buttons override it.

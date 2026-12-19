@@ -47,7 +47,7 @@ static void set_defaults(void) {
   settings.minuteWidthPct = CF_HAND_PCT_DEFAULT;
   settings.minuteLengthPct = CF_HAND_PCT_DEFAULT;
   settings.revealOnShake = 0;
-  settings.revealSeconds = RV_SECONDS_DEFAULT;
+  settings.revealSeconds = 4;   // reserved, unused
 
   // A fresh install, every widget in its position's default font (src/ts/plugin_defaults.ts lists them with the
   // plugin slots: they read "--" / blank until the phone sends data, and it sends their headers). Left: the Weather
@@ -111,7 +111,6 @@ void Settings_loadFromStorage() {
   if (settings.fixedCentre > 1) { settings.fixedCentre = 0; }
   if (settings.minuteFinite > 1) { settings.minuteFinite = 0; }
   if (settings.revealOnShake > 1) { settings.revealOnShake = 0; }
-  settings.revealSeconds = (uint8_t)rv_clamp_seconds(settings.revealSeconds);
   if (settings.hourWidthPct < CF_HAND_WIDTH_PCT_MIN || settings.hourWidthPct > CF_HAND_WIDTH_PCT_MAX) {
     settings.hourWidthPct = CF_HAND_PCT_DEFAULT;
   }

@@ -125,3 +125,117 @@ test('dialog: the second reading\'s Shape row (shape2) appears for 2+ value shap
   assert.strictEqual(dlg.applyDetail(r, 'shape2', 'l', cat).sel.shape2, 'x', 'a shape the property does not have is ignored');
   assert.strictEqual(dlg.selLabel(r.sel, cat), 'WEATHER Temp/Mix');
 });
+
+// ---- Fused hstack: N readings of one source joined into one slot (sel.more / fuseHstacks) ----
+const { fuseHstacks } = require('../src/pkjs/plugin_slots_alloc');
+const prow = (property, extra, row) => Object.assign({ id: 'p', sel: Object.assign({ plugin: 'W', category: 'weather', item: 'location', property, shape: 'n' }, extra || {}), ident: 'unit', font: 31 }, row || {});
+const hs = (members, delim) => ({ group: 'hstack', delim: delim || 0, members });
+
+test('fuseHstacks: same source -> ONE plain plugin row; member 0 gives font, header, alarm; refresh = the shortest', () => {
+  const alarm = { op: 'lt', value: 5 };
+  const header = { parts: ['name'], font: 3 };
+  const g = hs([prow('low', { refresh: 10 }, { font: 7, alarm, header }), prow('high', { refresh: 5 }, { font: 9 }), prow('wind', { fmt: { dp: 1 } })], 3);
+  const out = fuseHstacks([[g]])[0][0];
+  assert.strictEqual(out.id, 'p');
+  assert.strictEqual(out.group, undefined);
+  assert.strictEqual(out.font, 7);
+  assert.deepStrictEqual(out.alarm, alarm);
+  assert.deepStrictEqual(out.header, header);
+  assert.strictEqual(out.ident, 'unit');
+  const s = out.sel;
+  assert.strictEqual(s.property, 'low');
+  assert.deepStrictEqual(s.more, [{ property: 'high', shape: 'n' }, { property: 'wind', shape: 'n', fmt: { dp: 1 } }]);
+  assert.strictEqual(s.delim, 3);
+  assert.strictEqual(s.units, true);
+  assert.strictEqual(s.refresh, 5);
+});
+
+test('fuseHstacks leaves other hstacks alone: other item / instance / plugin, native member, icon reading, member alarm, other types', () => {
+  const same = (g) => assert.strictEqual(fuseHstacks([[g]])[0][0], g);
+  same(hs([prow('low'), Object.assign(prow('high'), { sel: Object.assign({}, prow('high').sel, { item: 'other' }) })]));
+  same(hs([prow('low'), Object.assign(prow('high'), { sel: Object.assign({}, prow('high').sel, { instanceId: 'b' }) })]));
+  same(hs([prow('low'), Object.assign(prow('high'), { sel: Object.assign({}, prow('high').sel, { plugin: 'X' }) })]));
+  same(hs([prow('low'), { id: 5, ident: 'unit', font: 31 }]));
+  same(hs([prow('low'), prow('condition', { shape: 'i' })]));
+  same(hs([prow('low'), prow('high', {}, { alarm: { op: 'lt', value: 1 } })]));
+  same(hs([prow('low', { property2: 'wind' }), prow('high')]));
+  same({ group: 'vstack', members: [prow('low'), prow('high')] });
+  same({ group: 'rotate', members: [prow('low'), prow('high')] });
+});
+
+test('a fused group is one slot of N readings: the watch payload is a plain slot, no group header', () => {
+  const { widgetListToPayload } = require('../src/pkjs/widget_list_payload');
+  const r = allocatePluginSlots([[hs([prow('low'), prow('high')], 2), prow('low')]], []);
+  assert.deepStrictEqual(widgetListToPayload(r.lists[0]), [144, 0x5f, 145, 0x5f]);   // the fused slot and the plain "low" slot differ
+  assert.strictEqual(r.selections.length, 2);
+  assert.deepStrictEqual(r.selections[0].more, [{ property: 'high', shape: 'n' }]);
+  assert.strictEqual(r.selections[0].delim, 2);
+  // the same fused group twice shares one slot
+  const r2 = allocatePluginSlots([[hs([prow('low'), prow('high')]), hs([prow('low'), prow('high')])]], []);
+  assert.deepStrictEqual(r2.lists[0].map((e) => e.id), [144, 144]);
+});
+
+test('the stored form of a fused selection survives parse / serialize and is subscribed in the group', () => {
+  const out = fuseHstacks([[hs([prow('low'), prow('high', { shape: 't' })], 4)]])[0][0];
+  const stored = toStoredSelection(out.sel);
+  const re = P.parseSelections(P.serializeSelections([stored]))[0];
+  assert.deepStrictEqual(re.more, [{ property: 'high', shape: 't' }]);
+  assert.strictEqual(re.delim, 4);
+  assert.strictEqual(re.units, true);
+  assert.deepStrictEqual(P.groupSelections([re])[0].properties.slice(0, 2), ['low', 'high']);
+  assert.ok(P.groupSelections([re])[0].properties.indexOf('allDay') !== -1 || P.groupSelections([re])[0].properties.length >= 3, 'a time reading asks for the all-day flag');
+});
+
+const fused = (props, more, extra) => P.normalizeSelection(Object.assign({ plugin: 'W', category: 'weather', item: 'location', property: props, more: more, units: true }, extra || {}));
+
+test('fused value: delimiter text with the ASCII fallbacks, raw = the first reading\'s, unit once when all equal', () => {
+  const env = envOf({ low: nv(3), high: nv(8), wind: nv(5, 'm/s') });
+  const two = fused('low', [{ property: 'high', shape: 'n' }]);
+  assert.deepStrictEqual(P.resultFor(1, two, env), { slot: 1, value: '3/8', unit: '°C', raw: '3' });
+  const delims = ['3/8', '3 8', '3-8', '3|8', '3.8', '3:8', '3,8', '3...8'];
+  delims.forEach((v, i) => {
+    const s = fused('low', [{ property: 'high', shape: 'n' }], { delim: i });
+    assert.strictEqual(P.resultFor(1, s, env).value, v, 'delim ' + i);
+  });
+});
+
+test('fused value: different units -> each value followed by its own unit; no units flag -> values only', () => {
+  const env = envOf({ low: nv(3), wind: nv(5, 'm/s') });
+  const s = fused('low', [{ property: 'wind', shape: 'n' }], { delim: 1 });
+  assert.deepStrictEqual(P.resultFor(0, s, env), { slot: 0, value: '3 °C 5 m/s', unit: '', raw: '3' });   // 10 bytes
+  const noUnits = fused('low', [{ property: 'wind', shape: 'n' }], { units: false });
+  assert.deepStrictEqual(P.resultFor(0, noUnits, env), { slot: 0, value: '3/5', unit: '', raw: '3' });
+});
+
+test('fused value: three readings, a missing part is "--", nothing at all is EMPTY, all unusable is "--"', () => {
+  const s = fused('a', [{ property: 'b', shape: 'n' }, { property: 'c', shape: 'n' }], { units: false });
+  assert.strictEqual(P.resultFor(0, s, envOf({ a: nv(1), b: nv(2), c: nv(3) })).value, '1/2/3');
+  assert.strictEqual(P.resultFor(0, s, envOf({ a: nv(1), c: nv(3) })).value, '1/--/3');
+  assert.deepStrictEqual(P.resultFor(0, s, envOf({})), P.emptyResult(0));
+  assert.deepStrictEqual(P.resultFor(0, s, envOf({ a: {}, b: {}, c: {} })), P.noData(0));
+});
+
+test('fused value: a value over 11 bytes loses its LAST readings whole, never half a number; the first alone too long -> "--"', () => {
+  const s = fused('a', [{ property: 'b', shape: 'n' }, { property: 'c', shape: 'n' }, { property: 'd', shape: 'n' }], { units: false });
+  const env = envOf({ a: nv(1234), b: nv(5678), c: nv(9012), d: nv(3456) });
+  assert.strictEqual(P.resultFor(0, s, env).value, '1234/5678', '"1234/5678/9012" is 14 bytes: only the first two stay');   // 9 bytes
+  const e2 = envOf({ a: nv(12), b: nv(34), c: nv(56), d: nv(78) });
+  assert.strictEqual(P.resultFor(0, s, e2).value, '12/34/56/78');   // 11 bytes: fits
+  const wide = fused('a', [{ property: 'b', shape: 'n', fmt: { dp: 4 } }], { fmt: { dp: 4 }, units: false });
+  const e3 = envOf({ a: nv(-12.34567), b: nv(-1) });
+  assert.strictEqual(P.resultFor(0, wide, e3).value, '-12.3457', 'the second reading would not fit: left out whole');
+  const unit = fused('a', [{ property: 'b', shape: 'n' }, { property: 'c', shape: 'n' }]);
+  const e4 = envOf({ a: nv(1, '°C'), b: nv(2, '%'), c: nv(3, 'km') });
+  // "1 °C/2 %/3 km" is over 11 bytes: the third goes; "1 °C/2 %" has the unit of each (different units) = 9 bytes
+  assert.deepStrictEqual(P.resultFor(0, unit, e4), { slot: 0, value: '1 °C/2 %', unit: '', raw: '1' });
+});
+
+test('fused value: a text / On-Off / time reading joins as plain text; a single kept reading uses the unit field', () => {
+  const s = fused('a', [{ property: 'b', shape: 'x' }], { delim: 2 });
+  const env = envOf({ a: nv(7, 'kg'), b: { shortText: { text: 'ok' } } });
+  assert.deepStrictEqual(P.resultFor(0, s, env), { slot: 0, value: '7 kg-ok', unit: '', raw: '7' });
+  const onoff = fused('a', [{ property: 'b', shape: 'b' }], { shape: 'b' });
+  assert.strictEqual(P.resultFor(0, onoff, envOf({ a: { boolean: { value: true } }, b: { boolean: { value: false } } })).value, 'On/Off');
+  const cut = fused('a', [{ property: 'b', shape: 'x' }], { delim: 0 });
+  assert.deepStrictEqual(P.resultFor(0, cut, envOf({ a: nv(7, 'kg'), b: { shortText: { text: 'abcdefgh' } } })), { slot: 0, value: '7', unit: 'kg', raw: '7' });
+});

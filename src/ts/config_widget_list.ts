@@ -321,6 +321,27 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.property2 = p2;
       if (typeof raw.shape2 === 'string' && isValueShape(raw.shape2)) { sel.shape2 = raw.shape2; }   // absent = the property's first value shape
     }
+    // A fused hstack (plugin_slots_alloc.ts fuseHstacks): further readings of the same item joined into this one slot
+    // after the delimiter preset `delim` (0..7); `units` = write each value's unit into the text. Not for the user's rows.
+    if (!isCount && !isStack && Array.isArray(raw.more) && isValueShape(sel.shape)) {
+      const more: any[] = [];
+      for (let k = 0; k < raw.more.length && k < 5; k++) {
+        const m = raw.more[k];
+        const mp = m && typeof m === 'object' ? nonEmpty(m.property) : '';
+        const ms = m && typeof m === 'object' && typeof m.shape === 'string' && isValueShape(m.shape) ? m.shape : 'n';
+        if (mp === '') { continue; }
+        const e: any = { property: mp, shape: ms };
+        const mf = ms === 'n' ? cleanFmt(m.fmt) : null;
+        if (mf) { e.fmt = mf; }
+        more.push(e);
+      }
+      if (more.length > 0) {
+        sel.more = more;
+        const dl = parseInt(raw.delim, 10);
+        if (dl >= 1 && dl <= 7) { sel.delim = dl; }
+        if (raw.units === true) { sel.units = true; }
+      }
+    }
     if (!isCount && (sel.shape === 'n' || sel.shape === 's')) {
       const fmt = cleanFmt(raw.fmt);
       if (fmt) { sel.fmt = fmt; }
@@ -354,6 +375,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.dfmt ? 'd' + sel.dfmt : '',
       (normShape(sel.shape) === 't' && sel.week) ? 'w' + sel.week : '',
       (normShape(sel.shape) === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
+      + (sel.more && sel.more.length ? '|m' + (sel.delim || 0) + (sel.units ? 'u' : '') + sel.more.map((m: any) => ':' + m.property + ':' + m.shape + ':' + (m.fmt ? (m.fmt.dp === undefined ? '' : m.fmt.dp) + ',' + (m.fmt.trim || '') : '')).join('') : '')
       + (stackBase(sel.property) !== '' ? '|k' + stackKeyText(sel.stack) : '');
   }
   // The selection of a plugin row as placed: cleaned, with the bitmap size (px, when not 23) its font gives
@@ -397,7 +419,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       def = (defaults && typeof defaults[a] === 'number') ? defaults[a] : -1;
       for (let i = 0; i < list.length; i++) {
         const slot = list[i];
-        if (slot && slot.rotating) {
+        if (slot && (slot.rotating || typeof slot.group === 'string')) {
           const mems = Array.isArray(slot.members) ? slot.members : [];
           for (let m = 0; m < mems.length; m++) { add(mems[m]); }
         } else { add(slot); }
@@ -557,7 +579,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     let changed = false;
     for (let i = 0; i < arr.length; i++) {
       const s = arr[i];
-      if (s && typeof s === 'object' && s.rotating) {
+      if (s && typeof s === 'object' && (s.rotating || typeof s.group === 'string')) {
         const mems: any[] = [];
         const src: any[] = Array.isArray(s.members) ? s.members : [];
         for (let m = 0; m < src.length; m++) {

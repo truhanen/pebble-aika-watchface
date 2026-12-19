@@ -17,6 +17,7 @@
 import { cleanRefresh } from './plugin_refresh';
 import { COUNT_PROPERTY, stackBase, cleanStack, STACK_LEN_MAX } from './config_widget_dialog';
 import { timestampText } from './plugin_readings';
+import { flDelimText } from './face_layout';
 
 export { COUNT_PROPERTY, stackBase };   // the reserved instance-count pseudo-property and the icon stack's '#stack:<property>' (config_widget_dialog.ts)
 
@@ -34,6 +35,7 @@ export const ICON_PIXEL_SIZE = 23;   // = WL_ICON_H: the iconPixelSize of an ico
 export const ICON_PIXEL_SIZE_LARGE = 46;   // the large icon beside a value (XL and bigger fonts); the most an icon / image reading asks for (= MAX_ICON_DIM)
 export const MAX_ICON_DIM = 46;      // matches PLUGIN_ICON_MAX_DIM in src/c/plugin_slots.h
 const MAX_VALUE_BYTES = 11;          // watch buffers are 12 incl. NUL
+const MAX_MORE = 5;                 // readings joined to the first in a fused hstack (a group holds at most 6 members)
 const MAX_UNIT_BYTES = 11;         // = PLUGIN_UNIT_LEN - 1 in src/c/plugin_slots.h: the slot struct is persisted in 32-byte records (static assert in plugin.c)
 export const UNIT_SEP = '\x1e';       // joins the tokens of a multi-token unit (statUnit); = WL_UNIT_SEP in src/c/widget_layout_calc.h. Plugin units are stripped of it (control chars)
 const DELIM = '\x1f';
@@ -68,6 +70,9 @@ export interface PluginSelection {
   week?: 'w' | 'dt' | 'd' | 'plus';   // timestamps: what a time 1..6 days ahead shows: 'w' (the weekday), 'dt' (date + time), 'd' (the date), 'plus' ("9:30+"); absent = weekday + time
   far?: 'dt' | 'd';       // timestamps: what a time 7 or more days ahead shows: 'dt' (date + time), 'd' (the date); absent = same as `week`
   dfmt?: number;          // timestamps: the date widget id (27..34, 45..53; absent = 26, d.m.) the date of an all-day event and of a tier that shows a date (week / far 'dt' / 'd') is shown in
+  more?: { property: string; shape: 'n' | 't' | 'b' | 'x' | 'l'; fmt?: { dp?: number; trim?: number } }[];   // a fused hstack (plugin_slots_alloc.ts fuseHstacks): further readings of the same item joined to this one's value after the delimiter `delim` (resultFor / fusedResult); never set by the picker
+  delim?: number;         // with `more`: the delimiter preset 1..7 (absent = 0, "/"; src/c/widget_list.h)
+  units?: boolean;        // with `more`: the unit of each reading is part of the value text (or one shared unit at the end)
   fmt?: { dp?: number; trim?: number };   // numeric / statistic selections: decimals (0..4; absent = auto) and leading digits dropped (1..3)
   px?: number;            // slots with a bitmap: an icon / image reading: its requested height in px (24..46, the font's digit ink height; the watch scales to it); an iconProperty: 46 = the large icon; absent = 23
   iconProperty?: string;  // numeric / boolean / timestamp / statistic selections: an icon property of the same item, shown beside the value
@@ -144,6 +149,25 @@ export function normalizeSelection(raw: any): PluginSelection | null {
   if (p2 && (sel.shape === undefined || sel.shape === 't' || sel.shape === 'b' || sel.shape === 'x' || sel.shape === 'l') && p2 !== property) {
     sel.property2 = p2;
     if (raw.shape2 === 'n' || raw.shape2 === 't' || raw.shape2 === 'b' || raw.shape2 === 'x' || raw.shape2 === 'l') { sel.shape2 = raw.shape2; }
+  }
+  if (!isCount && Array.isArray(raw.more) && hasSecond(sel)) {
+    const more: NonNullable<PluginSelection['more']> = [];
+    for (let k = 0; k < raw.more.length && k < MAX_MORE; k++) {
+      const m = raw.more[k];
+      const mp = m && typeof m === 'object' ? str(m.property) : undefined;
+      if (!mp) { continue; }
+      const ms = (m.shape === 'n' || m.shape === 't' || m.shape === 'b' || m.shape === 'x' || m.shape === 'l') ? m.shape : 'n';
+      const e: NonNullable<PluginSelection['more']>[number] = { property: mp, shape: ms };
+      const mf = ms === 'n' ? normalizeFmt(m.fmt) : null;
+      if (mf) { e.fmt = mf; }
+      more.push(e);
+    }
+    if (more.length > 0) {
+      sel.more = more;
+      const dl = parseInt(raw.delim, 10);
+      if (dl >= 1 && dl <= 7) { sel.delim = dl; }
+      if (raw.units === true) { sel.units = true; }
+    }
   }
   if (!isCount && (sel.shape === undefined || sel.shape === 's')) {
     const fmt = normalizeFmt(raw.fmt);
@@ -223,6 +247,10 @@ export function groupSelections(sels: (PluginSelection | null)[]): SelectionGrou
     if (stackProp !== '' && s.stack && s.stack.by && g.properties.indexOf(s.stack.by) === -1) { g.properties.push(s.stack.by); }
     if (s.shape === 't' && g.properties.indexOf(ALL_DAY) === -1) { g.properties.push(ALL_DAY); }   // an all-day event's timestamp is shown as its date
     if (s.property2 && g.properties.indexOf(s.property2) === -1) { g.properties.push(s.property2); }
+    (s.more || []).forEach((m) => {
+      if (g.properties.indexOf(m.property) === -1) { g.properties.push(m.property); }
+      if (m.shape === 't' && g.properties.indexOf(ALL_DAY) === -1) { g.properties.push(ALL_DAY); }
+    });
     if (s.iconProperty && g.properties.indexOf(s.iconProperty) === -1) { g.properties.push(s.iconProperty); }
     g.slots.push(i);
     if (s.shape === 'icon' || s.shape === 'image' || s.iconProperty) { g.icons = true; }
@@ -1048,6 +1076,49 @@ function partText(prop: any, shape: string | undefined, fmt: any, allDay: boolea
   return tv ? textValue(tv.text) : NO_DATA;
 }
 
+// A fused hstack (sel.more): the readings (the selection's own, then each of `more`) joined into ONE value, as the watch
+// draws an hstack row (docs/widget_contract.md "Fused hstack"): the values separated by the delimiter text (flDelimText: "/", " ",
+// "-", "|", ".", ":", ",", "..."); with `sel.units` the unit of each numeric reading follows its value after a space
+// ("21 C/8 %"), except that when every reading has the same non-empty unit it is sent once, as the slot's unit (the
+// watch draws it at the end). A missing part reads "--"; no property at all: EMPTY; every part unusable: "--". The value is
+// at most MAX_VALUE_BYTES: when the joined text is longer the LAST readings are left out one by one (whole readings, never
+// half a number) until it fits; the first reading alone too long: "--". `raw` and the icon are the first reading's.
+function fusedResult(slot: number, sel: PluginSelection, inst: PebblePluginInstance | null, nowS?: number): PluginResult {
+  const props: any = inst && inst.properties ? inst.properties : {};
+  const parts: { prop: any; shape: string; fmt: any }[] = [{ prop: props[sel.property], shape: sel.shape === undefined ? 'n' : sel.shape, fmt: sel.fmt }];
+  (sel.more || []).forEach((m) => { parts.push({ prop: props[m.property], shape: m.shape, fmt: m.fmt }); });
+  if (!parts.some((x) => !!x.prop)) { return emptyResult(slot); }
+  const ad = props[ALL_DAY];
+  const allDay = !!ad && !!ad.boolean && ad.boolean.value === true;
+  const nowMs = (nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) * 1000;
+  const texts = parts.map((x) => partText(x.prop, x.shape, x.fmt, allDay, nowMs));
+  if (texts.every((t) => t === NO_DATA)) { return noData(slot); }
+  const units = parts.map((x, i) => {
+    const nv = (x.shape === 'n' && x.prop) ? x.prop.numericValue : undefined;
+    return (texts[i] !== NO_DATA && nv && typeof nv.unit === 'string') ? truncateUtf8(nv.unit.replace(/[ -]/g, ''), MAX_UNIT_BYTES) : '';
+  });
+  const delim = flDelimText(sel.delim || 0, 0);
+  let value = '', unit = '';
+  for (let k = parts.length; k >= 1; k--) {
+    const u = units.slice(0, k);
+    const once = !!sel.units && k >= 2 && u[0] !== '' && u.every((x) => x === u[0]);
+    const own = !!sel.units && k >= 2 && !once;       // each value followed by its own unit (a single reading uses the unit field)
+    let v = '';
+    for (let i = 0; i < k; i++) {
+      v += (i > 0 ? delim : '') + texts[i] + ((own && u[i] !== '') ? ' ' + u[i].split(UNIT_SEP).join('/') : '');
+    }
+    if (utf8Len(v) <= MAX_VALUE_BYTES) { value = v; unit = (sel.units && (once || k === 1)) ? u[0] : ''; break; }
+  }
+  if (value === '') { return noData(slot); }
+  const res: PluginResult = { slot: slot, value: value, unit: unit, raw: '' };
+  const p0 = parts[0].prop;
+  if (parts[0].shape === 'n') { res.raw = (p0 && p0.numericValue && typeof p0.numericValue.value === 'number') ? rawText(p0.numericValue.value) : ''; }
+  else if (parts[0].shape === 'b') { res.raw = (p0 && p0.boolean && typeof p0.boolean.value === 'boolean') ? (p0.boolean.value ? '1' : '0') : ''; }
+  const icon = iconOf(inst, sel);
+  if (icon) { res.icon = icon; }
+  return res;
+}
+
 // The slot's result for a selection, read from the fetched envelope: formatted value
 // + unit; EMPTY (emptyResult) when the plugin answered without the selected instance or
 // property; "--" when the property is there but unusable (wrong shape, unformattable). A timestamp selection
@@ -1060,6 +1131,7 @@ export function resultFor(slot: number, sel: PluginSelection, envelope: any, now
   }
   if (stackBase(sel.property) !== '') { return stackResult(slot, sel, envelope); }
   const inst = pickInstance(envelope, sel.instanceId, sel.instanceIdx);
+  if (sel.more && sel.more.length > 0 && hasSecond(sel)) { return fusedResult(slot, sel, inst, nowS); }
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   if (!prop) {
     // "first/second" still shows the second reading when only the first is absent

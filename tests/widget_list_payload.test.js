@@ -372,3 +372,13 @@ test('header records of group members carry the member in the high nibble of byt
   assert.deepStrictEqual(b, [1, 1, 5, 1, 65, 1, 1 | (1 << 4), 5, 1, 66, 1, 1 | (2 << 4), 5, 1, 67]);
   assert.deepStrictEqual(widgetHeadersToPayload([[], [{ ...w(10), header: h('X') }], []]), [1, 0, 5, 1, 88], 'plain row: old bytes');
 });
+
+test('a fused hstack row (one plugin slot) is a plain slot in the payload, not a group', () => {
+  const { fuseHstacks } = require('../src/pkjs/plugin_slots_alloc');
+  const row = (property) => ({ id: 'p', sel: { plugin: 'W', category: 'weather', item: 'location', property, shape: 'n' }, ident: 'icon', font: 5 });
+  const fused = fuseHstacks([[{ group: 'hstack', delim: 0, members: [row('low'), row('high')] }]])[0];
+  assert.strictEqual(fused.length, 1);
+  assert.strictEqual(fused[0].group, undefined);
+  assert.strictEqual(fused[0].ident, 'icon');   // not every member in unit mode: no units in the text
+  assert.strictEqual(fused[0].sel.units, undefined);
+});

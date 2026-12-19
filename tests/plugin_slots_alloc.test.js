@@ -178,3 +178,10 @@ test('changing only a refresh keeps the slot', () => {
   assert.deepStrictEqual(again.selections.map((s) => s.property), ['b', 'a']);
   assert.strictEqual(again.selections[1].refresh, 9);
 });
+
+test('an hstack of readings of two different items is not fused: two slots, the group stays for the watch', () => {
+  const row = (item, property) => ({ id: 'p', sel: { plugin: 'W', category: 'weather', item, property, shape: 'n' }, ident: 'unit', font: 31 });
+  const r = allocatePluginSlots([[{ group: 'hstack', delim: 1, members: [row('location', 'low'), row('other', 'high')] }]], []);
+  assert.strictEqual(r.selections.length, 2);
+  assert.deepStrictEqual(widgetListToPayload(r.lists[0]), [255, 2, (1 << 5) | (2 << 3) | 3, 144, 0x5f, 145, 0x5f]);
+});

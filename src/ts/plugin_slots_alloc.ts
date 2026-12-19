@@ -13,7 +13,7 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE } from './config_widget_dialog';
+import { cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 
@@ -21,6 +21,11 @@ import { PluginSelection, normalizeFmt } from './plugins_parse';
 export function toStoredSelection(sel: any): PluginSelection {
   const out: PluginSelection = { category: sel.category, item: sel.item, property: sel.property };
   if (sel.property2 && ['n', 't', 'b', 'x', 'l'].indexOf(sel.shape) !== -1) { out.property2 = sel.property2; if (sel.shape2) { out.shape2 = sel.shape2; } }
+  if (sel.more && sel.more.length && ['n', 't', 'b', 'x', 'l'].indexOf(sel.shape) !== -1) {   // a fused hstack (fuseHstacks)
+    out.more = sel.more.map((m: any) => { const e: any = { property: m.property, shape: m.shape }; if (m.fmt) { e.fmt = m.fmt; } return e; });
+    if (sel.delim) { out.delim = sel.delim; }
+    if (sel.units) { out.units = true; }
+  }
   if (sel.plugin) { out.plugin = sel.plugin; }
   if (sel.instanceId) { out.instanceId = sel.instanceId; if (typeof sel.instanceIdx === 'number') { out.instanceIdx = sel.instanceIdx; } }
   if (sel.shape === 'i') { out.shape = 'icon'; }
@@ -41,6 +46,8 @@ export function toStoredSelection(sel: any): PluginSelection {
   if (sel.refreshDef && sel.refresh) { out.refreshDef = true; }
   return out;
 }
+
+const MAX_FUSED_MEMBERS = 6;
 
 export interface Allocation {
   lists: any[][];                          // the lists with plugin rows rewritten to ids 144+slot
@@ -87,7 +94,55 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   return out;
 }
 
-export function allocatePluginSlots(lists: any[], prev: (PluginSelection | null)[]): Allocation {
+function isGroup(slot: any): boolean {
+  return !!slot && typeof slot === 'object' && (slot.rotating === true || typeof slot.group === 'string');
+}
+
+/* An hstack whose members are ALL plugin value readings of one source (same plugin, category, item and instance) is
+   compiled here into ONE plugin row: member 0's row with `sel.more` = the other readings and `sel.delim` = the group's
+   delimiter (resultFor / fusedResult in plugins_parse.ts joins them into one value); for the watch it is a plain slot with
+   no group header. What is taken from member 0: the font, the header, the alarm (so the raw value the alarm compares is
+   member 0's), the icon (an iconProperty and its size); the other members' icon, header and font are not used (the watch's
+   hstack draws only member 0's icon and header either). The identifier shows units (`sel.units`) only when every member is
+   in unit mode, else member 0's identifier is kept and no unit is written. The refresh is the shortest custom one.
+   Not fused (stays a watch-side hstack): a member that is not a plugin row, another source, an icon / image / statistic /
+   stack / count reading, a row with property2, or a member 1.. with an alarm of its own (the fused slot has no member
+   to hold it). The delimiter / unit-once rules and the cut of a too long value: fusedResult. */
+export function fuseHstacks(lists: any[]): any[] {
+  const fuse = (slot: any): any => {
+    if (!isGroup(slot) || slot.group !== 'hstack' || !Array.isArray(slot.members) || slot.members.length < 2) { return slot; }
+    const rows: any[] = slot.members;
+    if (rows.length > MAX_FUSED_MEMBERS) { return slot; }
+    const sels: any[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const c = r && typeof r === 'object' && r.id === 'p' ? cleanSel(r.sel) : null;
+      if (!c || ['n', 't', 'b', 'x', 'l'].indexOf(c.shape) === -1 || c.property2 || c.more || stackBase(c.property) !== '' || c.property === COUNT_PROPERTY) { return slot; }
+      if ((c.plugin || '') !== (sels.length ? (sels[0].plugin || '') : (c.plugin || '')) || (sels.length && (c.category !== sels[0].category || c.item !== sels[0].item || (c.instanceId || '') !== (sels[0].instanceId || '')))) { return slot; }
+      if (i > 0 && r.alarm) { return slot; }
+      sels.push(c);
+    }
+    const sel: any = sels[0];
+    sel.more = [];
+    let refresh: number | undefined;
+    for (let i = 0; i < sels.length; i++) {
+      if (i > 0) { const e: any = { property: sels[i].property, shape: sels[i].shape }; if (sels[i].fmt) { e.fmt = sels[i].fmt; } sel.more.push(e); }
+      if (sels[i].refresh !== undefined && (refresh === undefined || sels[i].refresh < refresh)) { refresh = sels[i].refresh; }
+    }
+    if (refresh !== undefined) { sel.refresh = refresh; }
+    const d = parseInt(slot.delim, 10);
+    if (d >= 1 && d <= 7) { sel.delim = d; }
+    if (rows.every((r: any) => r.ident === 'unit')) { sel.units = true; }
+    const out: any = { id: 'p', sel: sel, ident: rows[0].ident, font: rows[0].font };
+    if (rows[0].alarm) { out.alarm = rows[0].alarm; }
+    if (rows[0].header) { out.header = rows[0].header; }
+    return out;
+  };
+  return lists.map((list: any) => (Array.isArray(list) ? list.map(fuse) : list));
+}
+
+export function allocatePluginSlots(lists0: any[], prev: (PluginSelection | null)[]): Allocation {
+  const lists = fuseHstacks(lists0);
   const distinct = collectSels(lists, LIST_DEFAULT_FONTS);
   const used: boolean[] = [];
   const slotOf: Record<string, number> = {};
@@ -125,7 +180,7 @@ export function allocatePluginSlots(lists: any[], prev: (PluginSelection | null)
   for (let a = 0; a < lists.length; a++) {
     const list: any[] = Array.isArray(lists[a]) ? lists[a] : [];
     out.push(list.map((slot: any) => {
-      if (slot && typeof slot === 'object' && slot.rotating) {
+      if (isGroup(slot)) {
         const g: any = {};
         Object.keys(slot).forEach((key) => { g[key] = slot[key]; });
         g.members = (Array.isArray(slot.members) ? slot.members : []).map((m: any) => rewriteEntry(m, slotOf, LIST_DEFAULT_FONTS[a]));

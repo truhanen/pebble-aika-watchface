@@ -17,7 +17,7 @@ export interface WidgetOption { id: number; label: string; }
 // currency ids 14, 15..19, 200..222 (they migrate to Empty) are deliberately not listed.
 export const STATIC_WIDGETS: WidgetOption[] = [
   { id: 0, label: 'EMPTY' },
-  { id: 255, label: '🔁 Rotating' },
+  { id: 255, label: '▦ Group' },
   { id: 35, label: 'TIME digital' },
   { id: 3, label: 'TIME alt time zone' },
   { id: 5, label: 'TIME seconds' },

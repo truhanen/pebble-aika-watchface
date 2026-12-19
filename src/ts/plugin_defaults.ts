@@ -56,9 +56,8 @@ export function defaultWidgetLists(): { center: any[]; left: any[]; right: any[]
       // The calendar row and Bluetooth are ONE slot, a "first" group (1 min): the calendar event (member 0; Which = the live
       // event name, the label snapshot its text until the first poll), and, while Bluetooth is off, the Bluetooth row (member 1;
       // Signal 1 Show + Highlight, never clears) shown in its place. A group keeps the slot of its widgets, so no other
-      // widget moves (the user's rule: widget positions are stable); `rotating: true` is the marker the older config page
-      // code keys on (widget_groups_migrate.ts).
-      { rotating: true, group: 'first', interval: 3, members: [
+      // widget moves (the user's rule: widget positions are stable).
+      { group: 'first', interval: 3, members: [
         pluginRow(CALENDAR_PLUGIN_UUID, 'calendar', 'event', 'starts_at', 't', 'none',
           { header: { parts: ['which'], font: 0 } }, 'CALENDAR Starts at \u00b7 Event'),
         { id: 38, ident: 'icon', font: 31, alarm: { op: 'eq', value: 0, show: true, highlight: true } }] }],

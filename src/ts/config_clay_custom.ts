@@ -58,12 +58,13 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
 
   // Plain widget ids placed in any of the three lists (centre column, left / right
   // edge). A list value is an array of slot objects ({id,hide,font} or
-  // {rotating,interval,members:[...]}); an older flat int array (255, count,
+  // {group,interval,members:[...]}; a stored {rotating} marker also counts); an older flat int array (255, count,
   // interval, members...; hide flag 0x20 in the id) is still understood.
   function widgetIds(): number[] {
     const ids: number[] = [];
     function addEntry(raw: any): void {
       if (raw && typeof raw === 'object') {
+        if (Array.isArray(raw.members)) { for (let q = 0; q < raw.members.length; q++) { addEntry(raw.members[q]); } return; }   // a fused hstack inside a group
         const id = parseInt(raw.id, 10) || 0;
         // A widget in icon-only mode is listed as id + 1000: it shows no value, so the settings
         // that only shape a value do not apply to it.
@@ -80,7 +81,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
       while (i < v.length) {
         const el = v[i];
         if (el && typeof el === 'object') {
-          if (el.rotating) {
+          if (el.rotating || typeof el.group === 'string') {
             const mems = Array.isArray(el.members) ? el.members : [];
             for (let m = 0; m < mems.length; m++) { addEntry(mems[m]); }
           } else {

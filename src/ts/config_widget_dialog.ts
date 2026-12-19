@@ -16,7 +16,7 @@
      plugin  { id: 'p', sel: { plugin?, category, item, instanceId?, property, shape: 'n'|'i'|'m'|'t'|'s'|'b'|'x'|'l',
                                stat?: {fn, hours} (shape 's'), fmt?: {dp?, trim?} (shape 'n' / 's'), instanceIdx? (position of instanceId),
                                iconProperty?, label? }, ident, font }
-   A plain row (not a rotating group or member) of an alarmable reading may also carry
+   A plain row or a group member (a Placement only on a plain row and member 0 of a vstack / hstack) of an alarmable reading may also carry
      alarm { op: 'lt'|'le'|'eq'|'ge'|'gt', value: number, show?: true, border?: true, vibe?: true, highlight?: true, clear?: 1..240,
              place?: 'blank'|'hidden', sig2?: { show?: true, border?: true, vibe?: true, highlight?: true, clear?: 1..240 } }   (border / vibe / highlight / clear = Signal 1, sig2 = Signal 2)   (place: absent = Always; 'blank' = keeps its slot, blank until the alarm is on; 'hidden' = no space until the alarm is on; the retired 'replace' reads as 'hidden' (widget_groups_migrate.ts migrates such rows into a 'first' group); value in the reading's displayed unit; booleans 1 = On / 0 = Off)
    `sel.label` is a snapshot of the row summary ("WEATHER Temperature · Jyväskylä") so a row
@@ -24,6 +24,17 @@
 
 // BEGIN dialog
 export const ROTATING = 255;
+// Widget groups. A group slot is { group: 'rotate'|'vstack'|'hstack'|'first', interval?, delim?, members: [...] }; a stored
+// { rotating: true } (the older marker, no `group`) reads as a rotate group.
+export const GROUP_TYPES: string[] = ['rotate', 'vstack', 'hstack', 'first'];
+export const GROUP_MAX_MEMBERS = 6;
+// The type of a group slot ('rotate' | 'vstack' | 'hstack' | 'first'), '' for anything that is not a group.
+export function groupTypeOf(e: any): string {
+  if (!e || typeof e !== 'object') { return ''; }
+  if (typeof e.group === 'string') { return GROUP_TYPES.indexOf(e.group) !== -1 ? e.group : 'rotate'; }
+  return e.rotating === true ? 'rotate' : '';
+}
+export function isGroupSlot(e: any): boolean { return groupTypeOf(e) !== ''; }
 export const FONT_DEFAULT = 31;          // "position default" (the watch picks per list)
 export const MAX_FONT = 16;
 export const PLUGIN_BASE = 144;          // legacy (1.x) plugin widget ids 144..175 = slot n
@@ -380,6 +391,11 @@ export function collectSels(lists: any[], defaults?: number[]): any[] {
   const seen: any = {};
   let def = -1;
   function add(e: any): void {
+    if (e && typeof e === 'object' && groupTypeOf(e) !== '') {   // a fused hstack inside a group: its readings
+      const inner = Array.isArray(e.members) ? e.members : [];
+      for (let m = 0; m < inner.length; m++) { add(inner[m]); }
+      return;
+    }
     if (!e || typeof e !== 'object' || e.id !== 'p') { return; }
     const s = placedSel(e, def);
     if (!s) { return; }
@@ -400,12 +416,40 @@ export function collectSels(lists: any[], defaults?: number[]): any[] {
     def = (defaults && typeof defaults[a] === 'number') ? defaults[a] : -1;
     for (let i = 0; i < list.length; i++) {
       const slot = list[i];
-      if (slot && (slot.rotating || typeof slot.group === 'string')) {
-        const mems = Array.isArray(slot.members) ? slot.members : [];
-        for (let m = 0; m < mems.length; m++) { add(mems[m]); }
-      } else { add(slot); }
+      add(slot);
     }
   }
+  return out;
+}
+// The plain plugin row an hstack group is fused into on the phone (plugin_slots_alloc.ts fuseHstacks documents what it takes from
+// member 0), or null when the hstack cannot be fused. Also what the config-page preview draws such an hstack as.
+export function fuseHstackRow(slot: any): any {
+  if (!isGroupSlot(slot) || slot.group !== 'hstack' || !Array.isArray(slot.members) || slot.members.length < 2) { return null; }
+  const rows: any[] = slot.members;
+  if (rows.length > GROUP_MAX_MEMBERS) { return null; }
+  const sels: any[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const c = r && typeof r === 'object' && r.id === 'p' ? cleanSel(r.sel) : null;
+    if (!c || ['n', 't', 'b', 'x', 'l'].indexOf(c.shape) === -1 || c.property2 || c.more || stackBase(c.property) !== '' || c.property === COUNT_PROPERTY) { return null; }
+    if ((c.plugin || '') !== (sels.length ? (sels[0].plugin || '') : (c.plugin || '')) || (sels.length && (c.category !== sels[0].category || c.item !== sels[0].item || (c.instanceId || '') !== (sels[0].instanceId || '')))) { return null; }
+    if (i > 0 && r.alarm) { return null; }
+    sels.push(c);
+  }
+  const sel: any = sels[0];
+  sel.more = [];
+  let refresh: number | undefined;
+  for (let i = 0; i < sels.length; i++) {
+    if (i > 0) { const e: any = { property: sels[i].property, shape: sels[i].shape }; if (sels[i].fmt) { e.fmt = sels[i].fmt; } sel.more.push(e); }
+    if (sels[i].refresh !== undefined && (refresh === undefined || sels[i].refresh < refresh)) { refresh = sels[i].refresh; }
+  }
+  if (refresh !== undefined) { sel.refresh = refresh; }
+  const d = parseInt(slot.delim, 10);
+  if (d >= 1 && d <= 7) { sel.delim = d; }
+  if (rows.every((r: any) => r.ident === 'unit')) { sel.units = true; }
+  const out: any = { id: 'p', sel: sel, ident: rows[0].ident, font: rows[0].font };
+  if (rows[0].alarm) { out.alarm = rows[0].alarm; }
+  if (rows[0].header) { out.header = rows[0].header; }
   return out;
 }
 // A legacy (1.x) PluginList / plugin_selections entry -> a row selection.
@@ -560,7 +604,7 @@ export function migrateLegacyList(list: any, legacy: any): { list: any[]; change
   let changed = false;
   for (let i = 0; i < arr.length; i++) {
     const s = arr[i];
-    if (s && typeof s === 'object' && (s.rotating || typeof s.group === 'string')) {
+    if (s && typeof s === 'object' && groupTypeOf(s) !== '') {
       const mems: any[] = [];
       const src: any[] = Array.isArray(s.members) ? s.members : [];
       for (let m = 0; m < src.length; m++) {
@@ -858,6 +902,7 @@ function copyRow(row: any): any {
   if (row.id === 'p') { out.sel = JSON.parse(JSON.stringify(row.sel)); }
   if (row.alarm) { out.alarm = JSON.parse(JSON.stringify(row.alarm)); }
   if (row.header) { out.header = JSON.parse(JSON.stringify(row.header)); }
+  if (row.id === ROTATING) { out.group = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate'; }   // the Group entry: the type to make
   return out;
 }
 // The row after picking an entry: a plugin entry starts on its first instance and first
@@ -865,6 +910,7 @@ function copyRow(row: any): any {
 export function rowForEntry(entry: any, prev: any, cat: any): any {
   if (entry.kind === 'native') {
     const r: any = { id: entry.id, ident: 'icon', font: normFont(prev.font) };
+    if (entry.id === ROTATING) { r.group = GROUP_TYPES.indexOf(prev.group) !== -1 ? prev.group : 'rotate'; }
     r.ident = defaultIdentOf(r);
     carryHeader(r, prev, cat);
     return r;
@@ -896,7 +942,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 // ---- detail rows (below the list). Each: {key, label, group, kind?: 'chips' | 'dropdown', chips: [{value, label, on, off?}]}
 // (a dropdown row has the same list under `options`, `chips` empty). `group` is one of GROUP_ORDER; the dialog sorts the
 // rows by it (stable) and prints GROUP_LABEL as a small heading before the first row of each group present:
-//   reading (Instance, Reading, Second, Icon), statistic (Function, Window), number (Decimals, Drop digits),
+//   reading (Instance, Reading, Icon), statistic (Function, Window), number (Decimals, Drop digits),
 //   style (Shown as, Font), alarm (the Alarm block, alarmRows: only an alarmable reading on a plain row).
 
 export const GROUP_ORDER: string[] = ['reading', 'statistic', 'number', 'style', 'alarm'];
@@ -1005,27 +1051,6 @@ export function pluginDetailRows(row: any, cat: any, values?: any): any[] {
         if (props[i].shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { shc.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], normShape(sel.shape) === SHAPE_CHIP_ORDER[k])); }
       }
       out.push(chipRow('shape', 'Shape', 'reading', shc));
-    }
-  }
-  if (isValueShape(normShape(sel.shape)) && !isCount) {   // Reading 2: any other value reading, shown "first/second"
-    const others: any[] = [];
-    for (let i = 0; i < props.length; i++) { if (isValueShape(props[i].shape) && !props[i].count && props[i].property !== sel.property) { others.push(props[i]); } }
-    if (others.length) {
-      const sc: any[] = [chip('', 'None', !sel.property2)];
-      let cur2: any = null;
-      for (let i = 0; i < others.length; i++) {
-        if (sel.property2 === others[i].property) { cur2 = others[i]; }
-        sc.push(chip(others[i].property, readingLabel(others[i], values), sel.property2 === others[i].property));
-      }
-      out.push(dropdownRow('reading2', 'Reading 2', 'reading', sc));
-      if (cur2 && cur2.shapes && cur2.shapes.length > 1) {
-        const cur = (sel.shape2 && cur2.shapes.indexOf(sel.shape2) !== -1) ? sel.shape2 : cur2.shapes[0];
-        const sh2: any[] = [];
-        for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
-          if (cur2.shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { sh2.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k])); }
-        }
-        out.push(chipRow('shape2', 'Shape', 'reading', sh2));
-      }
     }
   }
   if (normShape(sel.shape) === 't') {
@@ -1437,7 +1462,7 @@ function alarmSignalRows(out: any[], set: any, sigKey: string, clearKey: string,
   out.push(dropdownRow(clearKey, 'Clear after', 'alarm', co));
 }
 // The Alarm block of the dialog (only for an alarmable reading on a plain row). `text` = the number field.
-export function alarmRows(row: any, text: string): any[] {
+export function alarmRows(row: any, text: string, placement?: boolean): any[] {
   const out: any[] = [];
   const kind = alarmKind(row);
   if (kind === '') { return out; }
@@ -1451,12 +1476,14 @@ export function alarmRows(row: any, text: string): any[] {
   } else {
     out.push({ key: 'aval', label: 'Value', group: 'alarm', kind: 'chips', input: true, unit: alarmUnit(row), text: text, chips: [] });
   }
-  const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm']];
-  const pl: any[] = [];
-  for (let i = 0; i < placeChoices.length; i++) { pl.push(chip(placeChoices[i][0], placeChoices[i][1], (a.place || '') === placeChoices[i][0])); }
-  const rep = dropdownRow('arep', 'Placement', 'alarm', pl);
-  rep.hint = PLACE_HINTS[a.place] || '';
-  out.push(rep);
+  if (placement !== false) {
+    const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm']];
+    const pl: any[] = [];
+    for (let i = 0; i < placeChoices.length; i++) { pl.push(chip(placeChoices[i][0], placeChoices[i][1], (a.place || '') === placeChoices[i][0])); }
+    const rep = dropdownRow('arep', 'Placement', 'alarm', pl);
+    rep.hint = PLACE_HINTS[a.place] || '';
+    out.push(rep);
+  }
   alarmSignalRows(out, a, 'asig', 'aclear', 'Signal 1');
   alarmSignalRows(out, a.sig2 || {}, 'asig2', 'aclear2', 'Signal 2');
   return out;
@@ -1504,7 +1531,28 @@ export function applyAlarmText(row: any, text: string): any {
   if (r.alarm) { r.alarm.value = parseAlarmValue(text); }
   return r;
 }
-export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any): any[] {
+export const GROUP_TYPE_LABEL: any = { rotate: 'Rotating', vstack: 'Vertical stack', hstack: 'Horizontal stack', first: 'Show first' };
+const GROUP_TYPE_HINT: any = {
+  rotate: 'One member at a time, switching on the interval.',
+  vstack: 'The members on separate lines in one slot, each with its own header.',
+  hstack: 'The values side by side with a delimiter between them: the first member\'s icon and header, one shared unit when they all have the same.',
+  first: 'The first member; while another member\'s alarm is on, that member shows in its place.'
+};
+// The Type row of the Group entry (no other detail rows: the members are edited from the list).
+export function groupRows(row: any): any[] {
+  const cur = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate';
+  const chips: any[] = [];
+  for (let i = 0; i < GROUP_TYPES.length; i++) { chips.push(chip(GROUP_TYPES[i], GROUP_TYPES[i] === 'first' ? 'Show first, others on alarm' : GROUP_TYPE_LABEL[GROUP_TYPES[i]], cur === GROUP_TYPES[i])); }
+  const r = chipRow('gtype', 'Type', 'style', chips);
+  r.hint = GROUP_TYPE_HINT[cur];
+  return [r];
+}
+// What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
+// placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
+// hstack's members 1.. : only member 0's header is drawn).
+export interface DetailOpts { placement: boolean; header: boolean; }
+export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
+  if (row.id === ROTATING) { return groupRows(row); }
   let out = pluginDetailRows(row, cat, values);
   const nr = nativeReadingRow(row, entries);
   if (nr) { out.push(nr); }
@@ -1512,13 +1560,17 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
   if (id) { out.push(id); }
   const f = fontRow(row, defaultFont);
   if (f) { out.push(f); }
-  if (typeof alarmText === 'string') { out = out.concat(headerRows(row, cat, values)).concat(alarmRows(row, alarmText)); }   // plain rows only
+  if (typeof alarmText === 'string') {   // plain rows and group members
+    if (!opts || opts.header) { out = out.concat(headerRows(row, cat, values)); }
+    out = out.concat(alarmRows(row, alarmText, !opts || opts.placement));
+  }
   return sortByGroup(out);
 }
 // The row after tapping a chip of a detail row.
 export function applyDetail(row: any, key: string, value: string, cat: any): any {
   const r = copyRow(row);
   if (key === 'font') { r.font = normFont(value); return r; }
+  if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
   if (key === 'ident') { r.ident = value; return r; }
   if (key === 'nreading') {   // another member of a native group: font and header stay, the rest follows the new id
     const id = parseInt(value, 10);
@@ -1580,18 +1632,6 @@ export function applyDetail(row: any, key: string, value: string, cat: any): any
     if (normShape(sel.shape) === 't' && value !== 'wd' && WEEK_IDS.indexOf(value) !== -1) { sel.week = value; } else { delete sel.week; }
   } else if (key === 'far') {
     if (normShape(sel.shape) === 't' && value !== 'same' && FAR_IDS.indexOf(value) !== -1) { sel.far = value; } else { delete sel.far; }
-  } else if (key === 'reading2') {
-    delete sel.shape2;
-    if (value === '' || value === sel.property || !isValueShape(normShape(sel.shape))) { delete sel.property2; } else { sel.property2 = value; }
-  } else if (key === 'shape2') {
-    // another value shape of the second reading; its first shape is the default and is not stored
-    const sit = findItem(cat, sel.plugin, sel.category, sel.item);
-    const sps = sit ? readingProps(sit) : [];
-    for (let i = 0; i < sps.length; i++) {
-      if (sps[i].property === sel.property2 && sps[i].shapes && sps[i].shapes.indexOf(value) !== -1) {
-        if (sps[i].shapes[0] === value) { delete sel.shape2; } else { sel.shape2 = value; }
-      }
-    }
   } else if (key === 'fn' && sel.stat) {
     sel.stat.fn = value;
   } else if ((key === 'window' || key === 'windowstep') && sel.stat) {
@@ -1740,10 +1780,16 @@ export function openWidgetDialog(doc: any, p: any): any {
   const others: any[] = Array.isArray(p.othersSels) ? p.othersSels : [];
   let row: any = copyRow(p.current);
   if (row.id === 'p') { row.sel.label = row.sel.label || selLabel(row.sel, cat); }
-  const plain = !!p.top;   // alarms: plain rows only (not the members of a rotating group)
+  const gt: string = typeof p.groupType === 'string' ? p.groupType : '';   // the type of the group this row is a member of ('' = none)
+  const mi: number = typeof p.memberIndex === 'number' ? p.memberIndex : -1;
+  const plain = !!p.top || gt !== '';   // alarms and headers: plain rows and the members of a group
+  const detailOpts: DetailOpts = {
+    placement: !!p.top || ((gt === 'vstack' || gt === 'hstack') && mi === 0),   // rotate / first members and an hstack's / vstack's members 1.. have none
+    header: !!p.top || !(gt === 'hstack' && mi > 0)                              // only member 0's header is drawn in an hstack
+  };
   if (!plain || alarmKind(row) === '') { delete row.alarm; }
   if (row.alarm && row.alarm.place && !hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { row.alarm.show = true; }   // a placement-only alarm = Signal 1 Show
-  if (!plain || row.id === 0) { delete row.header; }
+  if (!plain || row.id === 0 || !detailOpts.header) { delete row.header; }   // (a placement the type cannot show stays as stored: a migrated "first" member may carry one)
   let alarmText = row.alarm ? String(row.alarm.value) : '';
   let query = '';
   let openDd = '';   // key of the open dropdown row ('' = none); at most one
@@ -1850,7 +1896,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (!row.alarm) { alarmText = ''; }
     else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
     ensureReadings();
-    const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues());
+    const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues(), detailOpts);
     let html = '';
     let lastGroup = '';
     if (openDd !== '') {
@@ -1907,7 +1953,7 @@ export function openWidgetDialog(doc: any, p: any): any {
           (ch.off ? ' disabled' : '') + (rows[i].key === 'ident' ? ' title="' + esc(IDENT_TITLE[ch.value] || '') + '"' : '') +
           '>' + esc(ch.label) + '</button>';
       }
-      if (rows[i].key === 'refresh' && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
       html += '</div></div>';
     }
     rowsEl.innerHTML = html;
@@ -1996,7 +2042,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) {
       // the slider moves the window by whole series steps; the text field follows (not rebuilt while dragging)
       row = applyDetail(row, 'windowstep', ev.target.value, cat);
-      const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries);
+      const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, undefined, detailOpts);
       for (let i = 0; i < rr.length; i++) {
         if (rr[i].key === 'window' && rr[i].number) {
           const tf = rowsEl.querySelector('.wd-num-val[data-row="window"]');
@@ -2010,7 +2056,7 @@ export function openWidgetDialog(doc: any, p: any): any {
       row = applyDetail(row, ev.target.getAttribute('data-row'), ev.target.value, cat);   // clamped; not rebuilt while typing
       const sl = rowsEl.querySelector('.wd-num-slider');   // the slider follows the typed number
       if (sl && ev.target.getAttribute('data-row') === 'window') {
-        const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries);
+        const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, undefined, detailOpts);
         for (let i = 0; i < rr.length; i++) { if (rr[i].key === 'window' && rr[i].slider) { sl.value = String(rr[i].slider.value); } }
       }
       updateStatus();

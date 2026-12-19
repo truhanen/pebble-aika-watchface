@@ -817,7 +817,17 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
-      + fvStackKey(sel, opts);
+      + fvMoreKey(sel) + fvStackKey(sel, opts);
+  }
+  // The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
+  function fvMoreKey(sel: any): string {
+    if (!sel.more || !sel.more.length) { return ''; }
+    let t = '|m' + (sel.delim || 0) + (sel.units ? 'u' : '');
+    for (let i = 0; i < sel.more.length; i++) {
+      const m = sel.more[i];
+      t += ':' + m.property + ':' + m.shape + ':' + (m.fmt ? (m.fmt.dp === undefined ? '' : m.fmt.dp) + ',' + (m.fmt.trim || '') : '');
+    }
+    return t;
   }
   // The identity tail of an icon stack selection (= config_widget_dialog.ts stackKeyText of the placed selection, stackLenFor included):
   // '|k' + by : max : dir : len; '' for any other selection.
@@ -1013,7 +1023,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // What the row shows on the face; see the header comment. `now` is the phone's clock.
   function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     const o = opts || {};
-    if (row && row.rotating) {
+    if (row && Array.isArray(row.members)) {
       const m = (row.members && row.members.length) ? row.members[0] : null;
       if (!m) { return { value: '', unit: '', icon: null, sample: false, iconOnly: false, mode: 'none', empty: true }; }
       return faceValue(m, now, o, cat);
@@ -1095,6 +1105,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     defaultFont: number;                               // the list's default font (resolves font 31)
     measure: (text: string, font: number) => number;   // the width in watch px of text in a watch font
     headerText: (e: any) => string;                    // the header text of a plain row ('' = none)
+    fuse?: (group: any) => any;                        // the plain plugin row an hstack of one source is fused into on the phone, or null (the widgetList's fuseHstackRow)
   }
   interface FrBox { x: number; y: number; w: number; h: number; }
   interface FrItem {
@@ -1102,7 +1113,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     from: number;         // the slot of the row drawn there when it is a replacer, else -1
     hidden: boolean;      // a Blank slot while its alarm is off: an outline only
     highlight: boolean;   // the alarm highlight is on (simulation)
-    rotating: boolean;    // a rotating group (its first member is drawn)
+    group: string;        // the group type of the slot ('' = a plain slot): rotate, vstack, hstack, first
+    part: boolean;        // one drawn piece of a vstack / hstack slot: no tap area of its own (the slot's frame item has it)
+    hitOnly: boolean;     // the frame of a vstack / hstack slot: it draws nothing itself (its parts do), it is the tap area and the group badge
     empty: boolean;       // draws nothing: an outline only
     fv: FaceValue;
     font: number;         // the value font (31 resolved)
@@ -1114,7 +1127,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // kind: 'drawn' | 'off' (Hidden / Replace while the alarm is off) | 'covered' (its
   // slot shows the replacer `by`).
   interface FrState { kind: string; by: number; }
-  interface FrColumn { items: FrItem[]; state: FrState[]; }
+  interface FrWide { src: number; w: number; room: number; }   // an hstack wider than its column
+  interface FrColumn { items: FrItem[]; state: FrState[]; wide: FrWide[]; }
 
   const FR_DEFAULT_FONT = 5;
   const FR_HL_PAD = 3;               // HIGHLIGHT_PAD / HIGHLIGHT_RADIUS (widget_layer.c)
@@ -1186,6 +1200,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // replacer in the slot of the widget above); withHeader false = no header (members of a rotating group).
   function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean):
       { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number } {
+    if (e && Array.isArray(e.members)) { e = (ctx.fuse ? ctx.fuse(e) : null) || (e.members.length ? e.members[0] : null); }   // a fused hstack as a member: one plugin row
     const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx);
     const o: any = {};
     for (const k in ctx.opts) { if (Object.prototype.hasOwnProperty.call(ctx.opts, k)) { o[k] = ctx.opts[k]; } }
@@ -1266,61 +1281,232 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { x: x0, y: p.slotTop, w: w, h: p.slotH };
   }
 
+  // The type of a group slot ('rotate' | 'vstack' | 'hstack' | 'first'), '' for a plain slot (a stored { rotating: true } is a rotate group).
+  function frGroupType(s: any): string {
+    if (!s || typeof s !== 'object') { return ''; }
+    if (typeof s.group === 'string') { return (s.group === 'vstack' || s.group === 'hstack' || s.group === 'first') ? s.group : 'rotate'; }
+    return s.rotating === true ? 'rotate' : '';
+  }
+
+  // The unit label of a drawn value ('' = no unit shown): a plain unit, a fraction or the multi-token label (gl_hstack_unit_once compares these).
+  function frUnitLabel(fv: FaceValue): string {
+    if (fv.mode !== 'unit') { return ''; }
+    if (fv.tokens) { return fv.tokens.map(function(t) { return t.frac ? t.top + '/' + t.bot : t.top; }).join('\x1e'); }
+    if (fv.fraction) { return fv.fraction.num + '/' + fv.fraction.den; }
+    return fv.unit;
+  }
+
+  function frCopyFv(fv: FaceValue): FaceValue {
+    const o: any = {};
+    for (const k in fv) { if (Object.prototype.hasOwnProperty.call(fv, k)) { o[k] = (fv as any)[k]; } }
+    return o;
+  }
+  // What a piece of a measured value draws: only its value text, or only its unit / icon.
+  function frValueOnly(fv: FaceValue): FaceValue {
+    const o = frCopyFv(fv);
+    o.unit = ''; o.icon = null; o.fraction = undefined; o.tokens = undefined; o.iconOnly = false; o.mode = 'none'; o.bmp = undefined;
+    return o;
+  }
+  function frIconOnly(fv: FaceValue): FaceValue {
+    const o = frCopyFv(fv);
+    o.value = '';
+    return o;
+  }
+  function frPlainFv(text: string): FaceValue {
+    return { value: text, unit: '', icon: null, sample: false, iconOnly: false, mode: 'none' };
+  }
+
+  function frNoBox(): FlPlacedItem {
+    return { slotTop: 0, slotH: 0, valueX: 0, valueY: 0, valueW: 0, valueH: 0, iconX: 0, iconY: 0, iconW: 0, iconH: 0,
+      hasHead: false, headX: 0, headY: 0, headW: 0, headH: 0 };
+  }
+
+  // place_member of widget_layer.c: one measured row in the slot rectangle (slotTop, h) of a vstack.
+  function frPlaceMember(d: FlDims, pos: number, slotTop: number, h: number): FlPlacedItem {
+    const hp = flPlaceH(pos, FL_SCREEN_W, FL_STRIP_W, d.valueW, d.iconW);
+    const vp = flPlaceV(d, h);
+    const hasHead = d.headH > 0;
+    return { slotTop: slotTop, slotH: h, valueX: hp.valueX, valueY: slotTop + vp.inkTop, valueW: d.valueW, valueH: d.inkH,
+      iconX: hp.iconX, iconY: slotTop + vp.iconTop, iconW: d.iconW, iconH: d.iconH,
+      hasHead: hasHead, headX: hasHead ? flHeaderX(pos, FL_SCREEN_W, FL_STRIP_W, d.headW, d.valueW, d.iconW, hp) : 0,
+      headY: slotTop + vp.headTop, headW: d.headW, headH: d.headH };
+  }
+
+  interface FrHStackB { rs: any[]; dims: FlDims[]; hl: FlHStack; delim: string; delimW: number; front: boolean; }
+  // resolve_hstack of widget_layer.c: member 0's icon in front (a graphical one), the units after their values or once at the end,
+  // every member in member 0's header room.
+  function frResolveHStack(s: any, mem: any[], ctx: FrCtx): FrHStackB {
+    const rs: any[] = [];
+    const gm: FlHMember[] = [];
+    for (let k = 0; k < mem.length; k++) {
+      const r = frMeasureRow(mem[k], ctx, -1, k === 0);
+      const d = r.dims;
+      const label = d.iconW > 0 ? frUnitLabel(r.fv) : '';
+      const isUnit = label !== '';
+      gm.push({ valueW: d.valueW, unit: label, unitW: isUnit ? d.iconW : 0, iconW: (k === 0 && !isUnit) ? d.iconW : 0 });
+      if (k > 0 && !isUnit) { d.iconW = 0; d.iconH = 0; d.unitInline = false; d.unitDesc = false; }   // only member 0 has an icon in the row
+      if (k > 0) { d.headH = rs[0].dims.headH; d.headW = 0; }
+      rs.push(r);
+    }
+    const f0 = rs[0].font;
+    const delim = flDelimText(parseInt(s.delim, 10) || 0, f0);
+    const delimW = delim === '' ? 0 : ctx.measure(delim, f0);
+    const dims: FlDims[] = [];
+    for (let k = 0; k < rs.length; k++) { dims.push(rs[k].dims); }
+    return { rs: rs, dims: dims, hl: flHStackLayout(gm, delimW), delim: delim, delimW: delimW, front: gm[0].iconW > 0 };
+  }
+
+  // The x extent of the pieces of a stack slot -> the slot's tap rectangle.
+  function frUnionBox(ps: FlPlacedItem[], slotTop: number, slotH: number): FrBox {
+    let x0 = 10000, x1 = -10000;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (p.valueW > 0) { x0 = Math.min(x0, p.valueX); x1 = Math.max(x1, p.valueX + p.valueW); }
+      if (p.iconW > 0) { x0 = Math.min(x0, p.iconX); x1 = Math.max(x1, p.iconX + p.iconW); }
+      if (p.hasHead) { x0 = Math.min(x0, p.headX); x1 = Math.max(x1, p.headX + p.headW); }
+    }
+    if (x1 < x0) { x0 = FL_SCREEN_W / 2 - FR_MIN_OUTLINE_W / 2; x1 = x0 + FR_MIN_OUTLINE_W; }
+    return { x: x0, y: slotTop, w: x1 - x0, h: slotH };
+  }
+
+  function frAlarmHl(m: any): boolean { return !!(m && m.alarm && (m.alarm.highlight || (m.alarm.sig2 && m.alarm.sig2.highlight))); }
+
+  // The room an hstack has in a column of the preview: the centre column the width between the strips, a side column up to the
+  // middle of the screen (what the hands and the neighbouring column leave).
+  function frColumnRoom(pos: number): number {
+    const edge = FL_STRIP_W + FL_EDGE_INSET;
+    return pos === FL_CENTER ? FL_SCREEN_W - 2 * edge : Math.floor(FL_SCREEN_W / 2) - edge;
+  }
+
   // Build one column. slots = the list's slots (api.slots()); pos = FL_LEFT / FL_RIGHT / FL_CENTER; simulate = every
-  // alarm counts as active; minute = the minute of the day (unused since the replacers became groups).
+  // alarm counts as active; minute = the minute of the day (unused). A group draws as on the watch: rotate its first member,
+  // first its first member (while simulating, the first member with an alarm of the others), vstack the rows with their own
+  // headers, hstack the row of values (an hstack of one source: the one fused plugin row the phone makes of it).
   function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: boolean, minute: number): FrColumn {
     const n = slots.length;
     const col: FlItemIn[] = [];
     const ins: FlAlarmIn[] = [];
-    const meas: any[] = [];
+    const bs: any[] = [];
     for (let i = 0; i < n; i++) {
-      const s = slots[i];
-      if (s && s.rotating && s.members && s.members.length) {
-        const ms: any[] = [];
-        const dims: FlDims[] = [];
-        for (let m = 0; m < s.members.length; m++) {
-          const r = frMeasureRow(s.members[m], ctx, -1, false);
-          ms.push(r); dims.push(r.dims);
-        }
-        meas.push(ms[0]);
-        col.push({ dims: ms[0].dims, slotH: flSlotHeight(dims) });
-        ins.push({ place: FL_PLACE_ALWAYS, active: false });
-      } else {
+      let s = slots[i];
+      let type = frGroupType(s);
+      if (type === 'hstack' && ctx.fuse) { const f = ctx.fuse(s); if (f) { s = f; type = ''; } }
+      if (type !== '' && !(Array.isArray(s.members) && s.members.length)) { s = { id: 0, ident: 'icon', font: 31 }; type = ''; }
+      let lead: any = s;
+      if (type === '') {
         const r = frMeasureRow(s, ctx, -1, true);
-        meas.push(r);
+        bs.push({ type: '', r: r });
         col.push({ dims: r.dims });
-        const has = !!(s && s.alarm);
-        ins.push({ place: has ? frPlaceOf(s) : FL_PLACE_ALWAYS, active: simulate && has, highlight: !!(has && (s.alarm.highlight || (s.alarm.sig2 && s.alarm.sig2.highlight))) });
+      } else if (type === 'rotate' || type === 'first') {
+        const rs: any[] = [], dims: FlDims[] = [], act: boolean[] = [];
+        for (let m = 0; m < s.members.length; m++) {
+          const r = frMeasureRow(s.members[m], ctx, -1, true);
+          rs.push(r); dims.push(r.dims);
+          act.push(simulate && !!s.members[m].alarm);
+        }
+        const shown = type === 'first' ? flFirstPick(act, 0) : 0;
+        lead = s.members[shown];
+        bs.push({ type: type, r: rs[shown] });
+        col.push({ dims: rs[shown].dims, slotH: flSlotHeight(dims) });
+      } else if (type === 'vstack') {
+        const rs: any[] = [], dims: FlDims[] = [];
+        for (let m = 0; m < s.members.length; m++) { const r = frMeasureRow(s.members[m], ctx, -1, true); rs.push(r); dims.push(r.dims); }
+        lead = s.members[0];
+        bs.push({ type: type, rs: rs, mem: s.members, dims: dims });
+        col.push({ dims: rs[0].dims, slotH: flGroupHeight(FL_GROUP_VSTACK, dims) });
+      } else {
+        const hb = frResolveHStack(s, s.members, ctx);
+        lead = s.members[0];
+        bs.push({ type: type, hb: hb, mem: s.members });
+        col.push({ dims: hb.rs[0].dims, slotH: flGroupHeight(FL_GROUP_HSTACK, hb.dims) });
       }
+      const has = !!(lead && lead.alarm);
+      ins.push({ place: has ? frPlaceOf(lead) : FL_PLACE_ALWAYS, active: simulate && has, highlight: !!(has && frAlarmHl(lead)) });
     }
     const act = flApplyAlarms(col, ins);
     const placed = flLayoutColumn(act.map(function(a) { return { dims: a.dims, slotH: a.slotH }; }), pos);
     const items: FrItem[] = [];
     const state: FrState[] = [];
+    const wide: FrWide[] = [];
     for (let i = 0; i < n; i++) { state.push({ kind: 'off', by: -1 }); }
     for (let k = 0; k < act.length; k++) {
       const a = act[k];
-      const slot = slots[a.src];
-      let r = meas[a.src];
-      if (a.from >= 0) {
-        let e = slots[a.from];
-        if (e && e.rotating && e.members && e.members.length) { e = e.members[0]; }
-        r = frMeasureRow(e, ctx, meas[a.src].font, true);
-      }
+      const b = bs[a.src];
       const p = placed[k];
-      const empty = !!r.fv.empty;
-      items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight,
-        rotating: !!(slot && slot.rotating), empty: empty, fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont,
-        placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
-      const kind = 'drawn';
-      if (a.from >= 0) {
-        state[a.from] = { kind: kind, by: -1 };
-        state[a.src] = { kind: 'covered', by: a.from };
-      } else {
-        state[a.src] = { kind: kind, by: -1 };
+      state[a.src] = { kind: 'drawn', by: -1 };
+      if (b.type === '' || b.type === 'rotate' || b.type === 'first') {
+        const r = b.r;
+        const empty = !!r.fv.empty;
+        items.push({ src: a.src, from: a.from, hidden: a.hidden, highlight: a.highlight, group: b.type, part: false, hitOnly: false, empty: empty,
+          fv: r.fv, font: r.font, headText: r.headText, headFont: r.headFont, placed: p, box: frBoxOf(p, pos, empty || a.hidden || !!r.fv.blank) });
+        continue;
       }
+      const parts: FrItem[] = [];
+      const boxes: FlPlacedItem[] = [];
+      const piece = function(fv: FaceValue, font: number, pl: FlPlacedItem, hl: boolean, head: string, headFont: number): void {
+        boxes.push(pl);
+        parts.push({ src: a.src, from: -1, hidden: false, highlight: hl, group: b.type, part: true, hitOnly: false, empty: false, fv: fv, font: font,
+          headText: head, headFont: headFont, placed: pl, box: { x: 0, y: 0, w: 0, h: 0 } });
+      };
+      if (b.type === 'vstack') {
+        const vs = flVStackLayout(b.dims);
+        for (let m = 0; m < b.rs.length; m++) {
+          const r = b.rs[m];
+          const pl = frPlaceMember(r.dims, pos, p.slotTop + vs.top[m], vs.height[m]);
+          piece(r.fv, r.font, pl, a.highlight || (simulate && frAlarmHl(b.mem[m])), r.headText, r.headFont);
+        }
+      } else {
+        const hb: FrHStackB = b.hb;
+        const hl = hb.hl;
+        const x0 = flPlaceH(pos, FL_SCREEN_W, FL_STRIP_W, hl.totalW, 0).valueX;
+        const hp = flPlaceH(pos, FL_SCREEN_W, FL_STRIP_W, hl.totalW, 0);
+        const f0 = hb.rs[0].font;
+        for (let m = 0; m < hb.rs.length; m++) {
+          const r = hb.rs[m];
+          const vp = flPlaceV(r.dims, p.slotH);
+          const hlOn = simulate && frAlarmHl(b.mem[m]);
+          const pl = frNoBox();
+          pl.slotTop = p.slotTop; pl.slotH = p.slotH;
+          pl.valueX = x0 + hl.valueX[m]; pl.valueY = p.slotTop + vp.inkTop; pl.valueW = r.dims.valueW; pl.valueH = r.dims.inkH;
+          if (m === 0 && r.dims.headH > 0 && r.headText !== '') {
+            pl.hasHead = true; pl.headW = r.dims.headW; pl.headH = r.dims.headH;
+            pl.headX = flHeaderX(pos, FL_SCREEN_W, FL_STRIP_W, r.dims.headW, hl.totalW, 0, hp);
+            pl.headY = p.slotTop + vp.headTop;
+          }
+          if (r.fv.value !== '' || pl.hasHead) { piece(frValueOnly(r.fv), r.font, pl, hlOn, m === 0 ? r.headText : '', r.headFont); }
+          let ix = -1;
+          if (m === 0 && hb.front) { ix = hl.iconX; } else if (!hl.unitOnce && r.dims.iconW > 0) { ix = hl.unitX[m]; }
+          if (ix >= 0 && r.dims.iconW > 0) {
+            const ic = frNoBox();
+            ic.slotTop = p.slotTop; ic.slotH = p.slotH;
+            ic.iconX = x0 + ix; ic.iconY = p.slotTop + vp.iconTop; ic.iconW = r.dims.iconW; ic.iconH = r.dims.iconH;
+            piece(frIconOnly(r.fv), r.font, ic, hlOn, '', 0);
+          }
+          if (m < hb.rs.length - 1 && hb.delimW > 0) {   // the delimiter after it, on the same baseline
+            const dp = frNoBox();
+            dp.slotTop = p.slotTop; dp.slotH = p.slotH;
+            dp.valueX = x0 + hl.delimX[m]; dp.valueY = p.slotTop + vp.inkTop; dp.valueW = hb.delimW; dp.valueH = r.dims.inkH;
+            piece(frPlainFv(hb.delim), f0, dp, false, '', 0);
+          }
+        }
+        if (hl.unitOnce && hb.rs[0].dims.iconW > 0) {   // the shared unit, drawn by member 0
+          const r0 = hb.rs[0];
+          const vp = flPlaceV(r0.dims, p.slotH);
+          const ic = frNoBox();
+          ic.slotTop = p.slotTop; ic.slotH = p.slotH;
+          ic.iconX = x0 + hl.onceX; ic.iconY = p.slotTop + vp.iconTop; ic.iconW = r0.dims.iconW; ic.iconH = r0.dims.iconH;
+          piece(frIconOnly(r0.fv), r0.font, ic, false, '', 0);
+        }
+        const room = frColumnRoom(pos);
+        if (hl.totalW > room) { wide.push({ src: a.src, w: hl.totalW, room: room }); }
+      }
+      const box = a.hidden ? frBoxOf(frNoBox(), pos, true) : frUnionBox(boxes, p.slotTop, p.slotH);
+      if (a.hidden) { box.y = p.slotTop; box.h = p.slotH; }
+      items.push({ src: a.src, from: -1, hidden: a.hidden, highlight: false, group: b.type, part: false, hitOnly: true, empty: false, fv: frPlainFv(''), font: 0,
+        headText: '', headFont: 0, placed: p, box: box });
+      if (!a.hidden) { for (let q = 0; q < parts.length; q++) { items.push(parts[q]); } }
     }
-    return { items: items, state: state };
+    return { items: items, state: state, wide: wide };
   }
 
   // The highlight rectangle of an item (widget_layer.c highlight_rect): the value box, or the icon box of an icon-only
@@ -1341,14 +1527,18 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { x: x0, y: y0, w: x1 > x0 ? x1 - x0 : 0, h: y1 > y0 ? y1 - y0 : 0 };
   }
 
-  // Whether the alarm border shows: simulating, and any (plain) row of the given lists has an alarm with the border
+  // Whether the alarm border shows: simulating, and any row (or group member) of the given lists has an alarm with the border
   // signal in either signal set (the preview counts both sets as active). lists = the slot arrays of the three columns.
   function frBorderOn(lists: any[][], simulate: boolean): boolean {
     if (!simulate) { return false; }
     for (let l = 0; l < lists.length; l++) {
       for (let i = 0; i < lists[l].length; i++) {
         const s = lists[l][i];
-        if (s && !s.rotating && s.alarm && (s.alarm.border || (s.alarm.sig2 && s.alarm.sig2.border))) { return true; }
+        const rows: any[] = (s && Array.isArray(s.members)) ? s.members : [s];
+        for (let m = 0; m < rows.length; m++) {
+          const e = rows[m];
+          if (e && e.alarm && (e.alarm.border || (e.alarm.sig2 && e.alarm.sig2.border))) { return true; }
+        }
       }
     }
     return false;
@@ -1532,6 +1722,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function itemSvg(it: any, fg: string, afg: string, bg: string, abg: string): string {
     const p = it.placed;
     const b = it.box;
+    if (it.hitOnly && !it.hidden) { return groupBadge(it); }   // the slot's parts draw it; this is its frame
     if (it.empty || it.hidden || (it.fv && it.fv.blank)) {
       let hd = '';
       if (!it.empty && !it.hidden && p.hasHead && it.headText !== '') {   // a blank plugin value keeps its header
@@ -1578,10 +1769,14 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         g += iconSvg(fv, p.iconX, p.iconY, p.iconW, p.iconH, (hl && fv.value === '') ? afg : fg, (hl && fv.value === '') ? abg : bg);
       }
     }
-    if (it.rotating) {
-      g += '<text x="' + (b.x + b.w + 1) + '" y="' + (b.y + 8) + '" font-size="8">&#128257;</text>';
-    }
-    return '<g>' + g + '</g>';
+    return '<g>' + g + groupBadge(it) + '</g>';
+  }
+
+  // The small glyph of a group's type beside its slot (what the list rows call it).
+  function groupBadge(it: any): string {
+    if (!it.group || it.part) { return ''; }
+    const glyph = it.group === 'rotate' ? '&#128257;' : (it.group === 'vstack' ? '&#9776;' : (it.group === 'hstack' ? '&#8644;' : '&#9888;'));
+    return '<text x="' + (it.box.x + it.box.w + 1) + '" y="' + (it.box.y + 8) + '" font-size="8">' + glyph + '</text>';
   }
 
   // The tap area of an item: its box, grown to the smallest comfortable size around its centre.
@@ -1602,7 +1797,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       const pos = POSITIONS[i];
       const api = registry(pos);
       const ctx: any = { now: now, opts: opts, cat: api.catalogue(), defaultFont: api.defaultFont, measure: measureText,
-        headerText: api.headerText };
+        headerText: api.headerText, fuse: api.fuse };
       const slots = api.slots();
       out.cols[pos] = { api: api, slots: slots, ctx: ctx, col: frBuildColumn(slots, POS_NO[pos], ctx, !!state.simulate, minute) };
     }
@@ -1639,6 +1834,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       for (let k = 0; k < c.col.items.length; k++) {
         const it = c.col.items[k];
         s += itemSvg(it, m.fg, m.afg, m.bg, m.abg);
+        if (it.part) { continue; }   // a piece of a stack: the slot's frame item has the tap area
         const hb = hitBox(it.box);
         hits += '<rect class="wf-hit" data-pos="' + pos + '" data-idx="' + it.src + '" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w +
           '" height="' + hb.h + '" fill="transparent"/>';
@@ -1652,7 +1848,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     // the "+" buttons under the screen
     for (let i = 0; i < POSITIONS.length; i++) {
       const pos = POSITIONS[i];
-      const full = m.cols[pos].slots.length >= m.cols[pos].api.max;
+      const full = m.cols[pos].api.full() !== '';
       const cx = 34 + i * 66;
       s += '<g class="wf-add" data-pos="' + pos + '"' + (full ? ' opacity=".35"' : '') + ' style="cursor:pointer"><rect x="' + (cx - 30) + '" y="' + (FL_SCREEN_H + 4) +
         '" width="60" height="22" rx="5" fill="#767676"/><text x="' + cx + '" y="' + (FL_SCREEN_H + 19) + '" font-size="10" fill="#fff" text-anchor="middle" font-family="sans-serif">+ ' +
@@ -1671,6 +1867,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const st = c.col.state[idx];
     const e = c.slots[idx];
     let note = '';
+    for (let w = 0; w < c.col.wide.length; w++) {
+      if (c.col.wide[w].src === idx) { note = 'Wider than its column: ' + c.col.wide[w].w + ' px, about ' + c.col.wide[w].room + ' px fit. The values may overlap their neighbours.'; }
+    }
     if (st.kind === 'covered') { note = 'Its place shows the widget that replaces it.'; }
     else if (st.kind === 'off') {
       const pl = e && e.alarm ? e.alarm.place : '';
@@ -1682,8 +1881,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function renderPanel(m: any): void {
     const panel = root.querySelector('.wf-panel') as HTMLElement;
     if (!validSel(m)) {
-      panel.innerHTML = '<div class="wf-hint">Tap a widget on the face to change it, move it or remove it. ' +
-        'Dashed outlines are empty slots.</div>';
+      let fullNotes = '';
+      for (let q = 0; q < POSITIONS.length; q++) { const nt = m.cols[POSITIONS[q]].api.note(); if (nt !== '') { fullNotes += '<div class="wf-note">' + esc(nt) + '</div>'; } }
+      panel.innerHTML = fullNotes + '<div class="wf-hint">Tap a widget on the face to change it, move it or remove it. ' +
+        'Dashed outlines are empty slots. A group (rotating, vertical stack, horizontal stack, show first) is added from a slot: pick Group in the list.</div>';
       return;
     }
     const c = m.cols[selPos];
@@ -1692,6 +1893,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const note = stateNote(c, selIdx);
     panel.innerHTML = '<div class="wf-title">' + POS_LABEL[selPos].toUpperCase() + ' &middot; ' + (selIdx + 1) + ' / ' + n + '</div>' +
       (note !== '' ? '<div class="wf-note">' + esc(note) + '</div>' : '') +
+      (c.api.note() !== '' ? '<div class="wf-note">' + esc(c.api.note()) + '</div>' : '') +
       '<div class="wf-sumhost"></div>';
     const buttons =
       '<button type="button" class="wl-up" data-act="up" title="Move up"' + (selIdx === 0 ? ' disabled' : '') + '>&#9650;</button>' +

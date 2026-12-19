@@ -22,7 +22,7 @@ const open = (value, opts) => { const m = mount(value || [w(0)], Object.assign({
 test('list: EMPTY, Rotating, then one entry per native category (a lone native keeps its label)', () => {
   const { d } = open();
   const items = d.items();
-  assert.deepStrictEqual(items.slice(0, 2), ['EMPTY', '🔁 Rotating']);
+  assert.deepStrictEqual(items.slice(0, 2), ['EMPTY', '▦ Group']);
   const natives = ['TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY percentage', 'MISC bluetooth'];
   // the native entries appear in order (plugin entries are interleaved, never reorder them)
   const filtered = items.filter((l) => natives.indexOf(l) !== -1);
@@ -130,8 +130,8 @@ test('native entries show only Font and Shown as; Empty only Font; Rotating none
   assert.deepStrictEqual(d.rowKeys(), ['font']);
   d.pick('MISC bluetooth');
   assert.deepStrictEqual(d.rowKeys(), ['ident', 'font', 'header', 'aop']);   // a boolean: Value + icon / Value / Icon
-  d.pick('🔁 Rotating');
-  assert.deepStrictEqual(d.rowKeys(), []);
+  d.pick('▦ Group');
+  assert.deepStrictEqual(d.rowKeys(), ['gtype'], 'the Group entry: only its type');
   d.pick('DATE d.m.');
   assert.deepStrictEqual(d.rowKeys(), ['nreading', 'font', 'header'], 'dates have no identifier');
 });
@@ -139,7 +139,7 @@ test('native entries show only Font and Shown as; Empty only Font; Rotating none
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'reading2', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
@@ -269,7 +269,7 @@ test('switching the reading to an icon and back keeps a valid identifier', () =>
 function manySels(n) {
   const all = Array.from({ length: n }, (_, i) => plug({ plugin: 'p', category: 'misc', item: 'x', property: 'p' + i, shape: 'n' }));
   const out = all.slice(0, Math.min(2, n));
-  for (let i = 2; i < n; i += 6) { out.push({ rotating: true, interval: 3, members: all.slice(i, i + 6) }); }
+  for (let i = 2; i < n; i += 6) { out.push({ group: 'rotate', interval: 3, members: all.slice(i, i + 6) }); }
   return out;
 }
 
@@ -317,7 +317,7 @@ test('limit: selections in the other widgetList components count', () => {
 
 test('limit: rotating members count too', () => {
   const m = mount(manySels(32).concat([w(0)]), { catalogue: SAMPLE_CATALOGUE });
-  assert.ok(m.value().some((e) => e.rotating), 'the selections sit in groups');
+  assert.ok(m.value().some((e) => e.group), 'the selections sit in groups');
   const d = m.open(m.rows().length - 1);
   d.pick('PHONE Phone: phone state');
   assert.ok(d.doneDisabled());
@@ -385,7 +385,7 @@ test('selKey ignores the label and treats shape "icon" / absent like "i" / "n"',
 
 test('collectSels: distinct selections of all lists incl. rotating members, first-seen order', () => {
   const s = (p) => plug({ plugin: 'p', category: 'c', item: 'i', property: p, shape: 'n' });
-  const out = dlg.collectSels([[s('a'), w(10), { rotating: true, interval: 3, members: [s('b'), s('a')] }], [s('c'), s('b')]]);
+  const out = dlg.collectSels([[s('a'), w(10), { group: 'rotate', interval: 3, members: [s('b'), s('a')] }], [s('c'), s('b')]]);
   assert.deepStrictEqual(out.map((x) => x.property), ['a', 'b', 'c']);
 });
 
@@ -404,7 +404,7 @@ test('migrateLegacyEntry / migrateLegacyList', () => {
   const nat = { id: 10, ident: 'icon', font: 31 };
   assert.strictEqual(dlg.migrateLegacyEntry(nat, legacy), nat, 'natives untouched');
   assert.strictEqual(dlg.migrateLegacyEntry({ id: 176 }, legacy).id, 176);
-  const r = dlg.migrateLegacyList([nat, { rotating: true, interval: 2, members: [{ id: 146, ident: 'icon', font: 31 }, nat] }], legacy);
+  const r = dlg.migrateLegacyList([nat, { group: 'rotate', interval: 2, members: [{ id: 146, ident: 'icon', font: 31 }, nat] }], legacy);
   assert.ok(r.changed);
   assert.strictEqual(r.list[1].members[0].sel.shape, 'i');
   assert.strictEqual(r.list[1].interval, 2);
@@ -625,53 +625,10 @@ test('cleanFmt: dp 0..4 (0 counts), trim 1..3 (clamped); anything else is droppe
 
 // ------------------------------------------------------------ second reading
 
-test('Reading 2: none + the other value readings (not itself, no icon / series / Instance count); stored as property2', () => {
-  const { m, d } = open();
-  d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('reading2'), ['None', 'High', 'Low', 'UV index']);   // not Temperature itself, no icon / series / count
-  assert.deepStrictEqual(d.on('reading2'), ['None']);
-  d.tap('reading', 'Low');
-  assert.deepStrictEqual(d.chips('reading2'), ['None', 'Temperature', 'High', 'UV index']);
-  d.tap('reading2', 'High');
-  assert.deepStrictEqual(d.on('reading2'), ['High']);
-  assert.strictEqual(d.rowKeys().indexOf('shape2'), -1, 'one value shape: no second Shape row');
-  d.done().click();
-  const v = m.value()[0];
-  assert.strictEqual(v.sel.property, 'low');
-  assert.strictEqual(v.sel.property2, 'high');
-  assert.strictEqual(v.sel.shape2, undefined);
-  assert.strictEqual(v.sel.label, 'WEATHER Low/High · Jyväskylä');
-  const d2 = m.open(0);
-  d2.tap('reading2', 'None');
-  d2.done().click();
-  assert.strictEqual(m.value()[0].sel.property2, undefined);
-  const d3 = m.open(0);
-  d3.tap('reading2', 'High');
-  d3.tap('reading', 'Condition: Icon');
-  assert.ok(d3.rowKeys().indexOf('reading2') === -1, 'no Reading 2 for an icon reading');
-  d3.tap('reading', 'Hourly temperature: Series');
-  assert.ok(d3.rowKeys().indexOf('reading2') === -1, 'nor for a series');
-  d3.tap('reading', 'High');
-  assert.deepStrictEqual(d3.on('reading2'), ['None'], 'leaving a value reading dropped the second one');
-});
-
-test('Reading 2: picking it as Reading 1 drops it; property2 is part of the selection identity', () => {
-  const lowHigh = Object.assign({}, TEMP, { property: 'low', property2: 'high' });
-  const { d } = open([plug(lowHigh)]);
-  d.tap('reading', 'High');
-  assert.deepStrictEqual(d.on('reading2'), ['None']);
-  assert.notStrictEqual(dlg.selKey(lowHigh), dlg.selKey(Object.assign({}, lowHigh, { property2: undefined })));
-  assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { property2: 'low' })).property2, undefined);
-  assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { shape: 't' })).property2, 'high', 'a time reading keeps a second one');
-  assert.strictEqual(dlg.cleanSel(Object.assign({}, lowHigh, { shape: 'i' })).property2, undefined);
-});
-
-// -------------------------------------------- 32 readings count icon sizes (allocation identity)
-
 test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disabled before an overflow', () => {
   const COND = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'condition', shape: 'i' };
   const nums = (n) => Array.from({ length: n }, (_, i) => plug({ plugin: 'p', category: 'misc', item: 'x', property: 'p' + i, shape: 'n' }));
-  const group = (rows) => ({ rotating: true, interval: 3, members: rows });
+  const group = (rows) => ({ group: 'rotate', interval: 3, members: rows });
   const build = (n) => { const a = nums(n); const g = []; for (let i = 2; i < n; i += 6) { g.push(group(a.slice(i, i + 6))); }
     return a.slice(0, 2).concat(g); };
   // 31 numeric readings + the condition icon at 23 px (font 5, M Gothic) = 32 slots, plus an Empty row to edit
@@ -702,7 +659,7 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
 test('groups: headings only for the groups present, in the order Reading, Statistic, Number, Style, Alarm', () => {
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['Reading', 'Number', 'Style', 'Alarm']);
-  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'reading2', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['which', 'reading', 'icon', 'refresh', 'dp', 'trim', 'ident', 'font', 'header', 'aop']);
   d.tap('reading', 'Hourly temperature: Series');
   assert.deepStrictEqual(d.groups(), ['Reading', 'Statistic', 'Number', 'Style', 'Alarm']);
   d.tap('reading', 'Condition: Icon');
@@ -718,12 +675,12 @@ test('groups: every row carries its group, and a heading precedes the first row 
     'statistic:fn', 'statistic:window', 'number:dp', 'number:trim', 'style:ident', 'style:font', 'style:header', 'alarm:aop']);
   const { d } = open([plug(TEMP)]);
   const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (e.className === 'wd-grp' ? '#' + e.textContent : e.getAttribute('data-row')));
-  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'reading2', 'icon', 'refresh', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
+  assert.deepStrictEqual(kids, ['#Reading', 'which', 'reading', 'icon', 'refresh', '#Number', 'dp', 'trim', '#Style', 'ident', 'font', 'header', '#Alarm', 'aop']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {
   const rows = dlg.detailRows(plug(TEMP), SAMPLE_CATALOGUE, 5, '');
-  rows.forEach((r) => assert.strictEqual(r.kind, (r.key === 'reading' || r.key === 'reading2' || r.key === 'font' || r.key === 'header') ? 'dropdown' : 'chips', r.key));
+  rows.forEach((r) => assert.strictEqual(r.kind, (r.key === 'reading' || r.key === 'font' || r.key === 'header') ? 'dropdown' : 'chips', r.key));
   assert.ok(rows.filter((r) => r.kind === 'dropdown').every((r) => r.options.length > 1 && r.chips.length === 0));
 });
 
@@ -805,7 +762,7 @@ const nat = (id, extra) => Object.assign({ id, ident: 'icon', font: 31 }, extra 
 test('buildEntries: natives of a category collapse into one entry with their readings as members', () => {
   const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
   const labels = es.filter((e) => e.kind === 'native').map((e) => e.label);
-  assert.deepStrictEqual(labels, ['EMPTY', '🔁 Rotating', 'TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY percentage', 'MISC bluetooth']);
+  assert.deepStrictEqual(labels, ['EMPTY', '▦ Group', 'TIME', 'DATE', 'HEALTH', 'SLEEP', 'BATTERY percentage', 'MISC bluetooth']);
   const date = es.find((e) => e.key === 'gDATE');
   assert.strictEqual(date.id, 30, 'the first member');
   assert.strictEqual(date.members.length, 19);

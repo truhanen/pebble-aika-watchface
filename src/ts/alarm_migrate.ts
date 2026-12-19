@@ -12,6 +12,7 @@
    guards it with the `alarms_migrated` flag. */
 
 import { RETIRED_WATCH_KEYS } from './config_send_keys';
+import { isGroupSlot } from './config_widget_dialog';
 
 export const MAX_LIST_ROWS = 16;      // MAX_WIDGET_SLOTS
 const MAX_LIST_BYTES = 64;
@@ -46,7 +47,7 @@ export function contrastColor(bg: number): number {
 
 function listBytes(list: any[]): number {
   let n = 0;
-  list.forEach((e) => { n += (e && e.rotating && Array.isArray(e.members)) ? 3 + 2 * e.members.length : 2; });
+  list.forEach((e) => { n += (isGroupSlot(e) && Array.isArray(e.members)) ? 3 + 2 * e.members.length : 2; });
   return n;
 }
 
@@ -54,7 +55,7 @@ function isBattery(e: any): boolean { return !!e && (e.id === BATTERY || e.id ==
 
 function hasBatteryPlaced(lists: any[][]): boolean {
   return lists.some((l) => l.some((e) => isBattery(e) ||
-    (e && e.rotating && Array.isArray(e.members) && e.members.some(isBattery))));
+    (isGroupSlot(e) && Array.isArray(e.members) && e.members.some(isBattery))));
 }
 
 // Puts `row` into `list` at `at` (clamped; end when undefined). A full list (16 rows or the 64-byte cap)
@@ -67,7 +68,7 @@ function insertRow(list: any[], row: any, at: number | undefined): number {
     return i;
   }
   for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i] && list[i].id === 0 && !list[i].rotating) { list[i] = row; return i; }
+    if (list[i] && list[i].id === 0 && !isGroupSlot(list[i])) { list[i] = row; return i; }
   }
   console.log('alarms: the list is full, a migrated alarm row was not added');
   return -1;
@@ -121,7 +122,7 @@ export function migrateAlarmSettings(stored: any): boolean {
     } else {
       let plain: any = null;
       [left, right, centre].forEach((l) => l.forEach((e: any) => {
-        if (!plain && e && e.id === BATTERY && !e.rotating && !e.alarm) { plain = e; }
+        if (!plain && e && e.id === BATTERY && !isGroupSlot(e) && !e.alarm) { plain = e; }
       }));
       if (plain) {
         plain.alarm = { op: 'le', value: warnPct, border: true };

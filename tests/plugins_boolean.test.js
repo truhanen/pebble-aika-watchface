@@ -105,10 +105,10 @@ test('raw field: numbers keep the unrounded first reading; icon, timestamp and n
 const CAT = { v: 2, c: [{ c: 'phone', p: [{ u: 'P', n: 'Phone', i: [{ i: 'state', s: [['dnd', 'b'], ['charging', 'b'], ['battery', 'n'], ['ico', 'i']] }] }] }] };
 const prow = (sel, ident) => ({ id: 'p', sel: Object.assign({}, sel), ident: ident || 'none', font: 31 });
 
-test('dialog: boolean readings are listed in Reading and are not offered Decimals / Drop digits (Reading 2 is)', () => {
+test('dialog: boolean readings are listed in Reading and are not offered Decimals / Drop digits )', () => {
   const rows = dlg.pluginDetailRows(prow(SEL), CAT);
   const keys = rows.map((r) => r.key);
-  assert.deepStrictEqual(keys, ['reading', 'reading2', 'icon', 'refresh']);
+  assert.deepStrictEqual(keys, ['reading', 'icon', 'refresh']);
   assert.deepStrictEqual(rows[0].options.map((c) => c.label), ['Dnd', 'Charging', 'Battery', 'Ico: Icon']);
   assert.deepStrictEqual(rows[0].options.filter((c) => c.on).map((c) => c.value), ['dnd|b']);
 });

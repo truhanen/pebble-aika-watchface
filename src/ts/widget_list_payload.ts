@@ -26,7 +26,7 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
-import { ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader } from './config_widget_dialog';
+import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader } from './config_widget_dialog';
 import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
@@ -164,7 +164,7 @@ function parseSlots(list: any): Slot[] {
   while (i < arr.length) {
     const el = arr[i];
     if (el && typeof el === 'object') {
-      if (el.rotating || typeof el.group === 'string') {
+      if (isGroupSlot(el)) {
         const mems: Entry[] = [];
         const src: any[] = Array.isArray(el.members) ? el.members : [];
         for (let m = 0; m < src.length && m < MAX_GROUP_MEMBERS; m++) {

@@ -132,10 +132,10 @@ test('a plain column is placed exactly as flLayoutColumn places the same dims', 
 });
 
 test('a rotating group draws its first member in a slot as high as its tallest member', () => {
-  const g = { rotating: true, interval: 3, members: [row(30, 'none'), row(2, 'icon', 11)] };   // date (font 5) then battery in 2XL Bitham
+  const g = { group: 'rotate', interval: 3, members: [row(30, 'none'), row(2, 'icon', 11)] };   // date (font 5) then battery in 2XL Bitham
   const col = fr.frBuildColumn([g], fl.FL_CENTER, ctx(), false, 0);
   const it = col.items[0];
-  assert.strictEqual(it.rotating, true);
+  assert.strictEqual(it.group, 'rotate');
   assert.strictEqual(it.fv.value, 'Sat 04');
   assert.strictEqual(it.font, 5);
   const tall = fl.flSlotHeight([dimsOf(g.members[0]), dimsOf(g.members[1])]);
@@ -194,7 +194,7 @@ test('items beyond the column are all drawn: space-between, overlapping, first a
 
 test('an empty list builds an empty column', () => {
   const c = fr.frBuildColumn([], fl.FL_LEFT, ctx(), false, 0);
-  assert.deepStrictEqual(c, { items: [], state: [] });
+  assert.deepStrictEqual(c, { items: [], state: [], wide: [] });
 });
 
 test('selection stepping and the selection after a removal', () => {

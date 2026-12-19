@@ -106,26 +106,6 @@ test('a text / time / On-Off first reading with a second one: "first/second", un
   assert.deepStrictEqual(P.resultFor(1, sel({ property: 's', shape: 'x', property2: 'p', shape2: 'x' }), envOf({ s: { shortText: { text: 'abcdef' } }, p: { shortText: { text: 'ghijkl' } } })), P.noData(1), 'too long');
 });
 
-test('dialog: the second reading\'s Shape row (shape2) appears for 2+ value shapes, default the first, not stored while default', () => {
-  const dlg = require('../src/pkjs/config_widget_dialog');
-  const cat = { v: 2, c: [{ c: 'weather', p: [{ u: 'W', n: 'W', i: [{ i: 'loc', s: [['temp', 'n'], ['mix', 'nxt'], ['one', 'n']] }] }] }] };
-  const row = (sel) => ({ id: 'p', sel: Object.assign({ plugin: 'W', category: 'weather', item: 'loc', property: 'temp', shape: 'n' }, sel), ident: 'unit', font: 31 });
-  let r = row({ property2: 'mix' });
-  let rows = dlg.pluginDetailRows(r, cat);
-  assert.deepStrictEqual(rows.map((x) => x.key), ['reading', 'reading2', 'shape2', 'refresh', 'dp', 'trim']);
-  const s2 = rows.find((x) => x.key === 'shape2');
-  assert.deepStrictEqual(s2.chips.map((c) => c.label), ['Numeric', 'Short text', 'Time']);
-  assert.deepStrictEqual(s2.chips.filter((c) => c.on).map((c) => c.value), ['n']);
-  assert.ok(dlg.pluginDetailRows(row({ property2: 'one' }), cat).every((x) => x.key !== 'shape2'), 'one shape: hidden');
-  r = dlg.applyDetail(r, 'shape2', 'x', cat);
-  assert.strictEqual(r.sel.shape2, 'x');
-  assert.deepStrictEqual(dlg.pluginDetailRows(r, cat).find((x) => x.key === 'shape2').chips.filter((c) => c.on).map((c) => c.value), ['x']);
-  assert.strictEqual(dlg.applyDetail(r, 'shape2', 'n', cat).sel.shape2, undefined, 'the default shape is not stored');
-  assert.strictEqual(dlg.applyDetail(r, 'reading2', 'one', cat).sel.shape2, undefined, 'another Reading 2 resets it');
-  assert.strictEqual(dlg.applyDetail(r, 'shape2', 'l', cat).sel.shape2, 'x', 'a shape the property does not have is ignored');
-  assert.strictEqual(dlg.selLabel(r.sel, cat), 'WEATHER Temp/Mix');
-});
-
 // ---- Fused hstack: N readings of one source joined into one slot (sel.more / fuseHstacks) ----
 const { fuseHstacks } = require('../src/pkjs/plugin_slots_alloc');
 const prow = (property, extra, row) => Object.assign({ id: 'p', sel: Object.assign({ plugin: 'W', category: 'weather', item: 'location', property, shape: 'n' }, extra || {}), ident: 'unit', font: 31 }, row || {});

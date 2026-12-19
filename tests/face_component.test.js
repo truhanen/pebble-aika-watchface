@@ -74,7 +74,7 @@ test('face mode: add() stops at the cap', () => {
 });
 
 test('face mode: rotating group ops (members, interval, collapse to a plain widget)', () => {
-  const g = { rotating: true, interval: 3, members: [nat(2), nat(10)] };
+  const g = { group: 'rotate', interval: 3, members: [nat(2), nat(10)] };
   const m = lh.mount([g], { config: FACE });
   const api = apiOf(m);
   api.addMember(0);
@@ -111,18 +111,18 @@ test('face mode: edit(idx) opens the dialog; Done applies it and notifies', () =
 });
 
 test('face mode: edit(idx, mi) opens the member dialog', () => {
-  const m = lh.mount([{ rotating: true, interval: 3, members: [nat(2), nat(10)] }], { config: FACE });
+  const m = lh.mount([{ group: 'rotate', interval: 3, members: [nat(2), nat(10)] }], { config: FACE });
   const api = apiOf(m);
   api.edit(0, 1);
   const d = lh.dialogOf(m.doc);
   assert.deepStrictEqual(d.current(), ['HEALTH']);
   d.cancel();
   api.edit(0);            // the group itself: Rotating is current
-  assert.deepStrictEqual(lh.dialogOf(m.doc).current(), ['🔁 Rotating']);
+  assert.deepStrictEqual(lh.dialogOf(m.doc).current(), ['▦ Group']);
 });
 
 test('face mode: renderPanel draws the row markup and wires summary, interval, members', () => {
-  const g = { rotating: true, interval: 3, members: [nat(2), nat(10)] };
+  const g = { group: 'rotate', interval: 3, members: [nat(2), nat(10)] };
   const m = lh.mount([g, nat(10, 'unit')], { config: FACE });
   const api = apiOf(m);
   const host = m.doc.createElement('div');
@@ -151,7 +151,7 @@ test('face mode: renderPanel draws the row markup and wires summary, interval, m
   assert.ok(lh.dialogOf(m.doc));
   lh.dialogOf(m.doc).cancel();
   host.querySelector('.wl-main .wl-sum').click();
-  assert.deepStrictEqual(lh.dialogOf(m.doc).current(), ['🔁 Rotating']);
+  assert.deepStrictEqual(lh.dialogOf(m.doc).current(), ['▦ Group']);
   lh.dialogOf(m.doc).cancel();
   // a plain slot: just the summary
   api.renderPanel(1, host);
@@ -232,7 +232,7 @@ test('face: tapping a widget selects it; the panel shows its position, label and
   try {
     fire(m, m.hit('left', 7));
     assert.strictEqual(m.title(), 'LEFT · 8 / 8');   // (the last slot is the calendar / Bluetooth "first" group, shown as its first member)
-    assert.ok(/Rotating/.test(m.sum()), m.sum());   // (the dialog of this build shows any group as a rotating one)
+    assert.ok(/Show first/.test(m.sum()), m.sum());   // the calendar / Bluetooth row is a "first" group
     assert.ok(m.panel().querySelector('.wl-sum'), 'the list row markup');
     assert.ok(m.svg().querySelector('rect[stroke="#ff4700"]'), 'outline of the selection');
     assert.ok(m.btn('up') && m.btn('down') && m.btn('del'));

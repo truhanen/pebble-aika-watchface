@@ -207,7 +207,7 @@ const config = [
         'tap its name to change it. Widgets hidden until an alarm can be selected with <b>Show as if alarms ' +
         'are on</b>. <b>+ Left / Center / Right</b> add ' +
         'an empty widget to that column (selected; tap its name to choose what it shows). <b>Show as if alarms are on</b> under the face pretends every alarm is active: ' +
-        'Blank and Hidden widgets appear, replacers take their slots, highlights and the border are drawn. Each column is laid out top to bottom, spread ' +
+        'Blank and Hidden widgets appear, a Show first group shows the member whose alarm is on, highlights and the border are drawn. Each column is laid out top to bottom, spread ' +
         'evenly between the top and bottom of the screen (a single widget sits in the ' +
         'middle; add Empty widgets to push the others together or apart). In the center ' +
         'column each widget is centered, with its icon or unit to the right of the value ' +
@@ -247,16 +247,21 @@ const config = [
         'pulse when it starts (not in Quiet Time), and <b>Highlight</b> of the widget in the ' +
         'alarm colours (set under Colors). <b>Placement</b> (a dropdown) chooses where the widget is shown: <b>Always</b>; ' +
         '<b>Blank until alarm</b> (it keeps its place and space, blank until the alarm is on, so nothing moves); ' +
-        '<b>Hidden until alarm</b> (no space until the alarm is on, then the column re-flows); or ' +
-        '<b>Replaces above on alarm</b> (shown in the slot of the widget above while the alarm is on; ' +
-        'several replacers rotate each minute). Each signal set has its own <b>Clear after</b> (Never, or 1 to 240 minutes; ' +
+        'or <b>Hidden until alarm</b> (no space until the alarm is on, then the column re-flows). The placement belongs to a plain widget and ' +
+        'to the first member of a vertical or horizontal stack; to show another widget in the slot of one while its alarm is on, make a ' +
+        '<b>Show first</b> group of the two. Each signal set has its own <b>Clear after</b> (Never, or 1 to 240 minutes; ' +
         'shown once the set has a signal): both sets start when the condition becomes true, and a set that has been active that long ' +
         'clears, its signals going off while the other set carries on, and it stays cleared while the condition keeps holding. ' +
-        'The placement (Blank / Hidden / Replaces) counts the alarm as on while the condition holds and at least one set is not cleared; ' +
+        'The placement (Blank / Hidden) counts the alarm as on while the condition holds and at least one set is not cleared; ' +
         'e.g. Signal 1 = Show (Never) plus Signal 2 = Vibrate and Border clearing after 5 minutes keeps the widget shown after the vibration and border stop. ' +
         'Once the condition is false and becomes true again, both sets fire again, with their vibrations. A row with an alarm shows ⚠ and its condition at the ' +
-        'end of its label (⏱ and the clear times when set: 10m/— means Signal 1 clears after 10 minutes, Signal 2 never). Rotating groups and their members have no alarms.<br><br>' +
-        '<b>Header.</b> A widget (not a rotating group) can show a small line of text above its ' +
+        'end of its label (⏱ and the clear times when set: 10m/— means Signal 1 clears after 10 minutes, Signal 2 never). The members of a group carry their own alarms (signals and clear time; a Show first group\'s members have no Placement); a group row itself has none.<br><br>' +
+        '<b>Groups.</b> Pick <b>▦ Group</b> in the widget list (or change the <b>Type</b> of an existing group row) to put several widgets in one slot: ' +
+        '<b>Rotating</b> (one at a time, switching on the interval), <b>Vertical stack</b> (the members on separate lines, each with its own header), ' +
+        '<b>Horizontal stack</b> (the values side by side with a delimiter you choose: <b>/</b>, space, <b>–</b>, <b>|</b>, <b>·</b>, <b>:</b>, <b>,</b> or <b>…</b>; the first member\'s icon and header; one shared unit when they all have the same) ' +
+        'and <b>Show first</b> (the first member; while another member\'s alarm is on, that member shows in its place). A group takes up to 6 members, which you add, ' +
+        'move up / down and remove; a list holds 64 bytes (a widget takes 2, a group 3 + 2 for each member). A horizontal stack wider than its column gets a warning under the face.<br><br>' +
+        '<b>Header.</b> A widget or a group member (an hstack\'s first member only) can show a small line of text above its ' +
         'value: pick one dropdown item, <b>Category</b>, <b>Name</b> and, for plugin widgets, <b>Instance</b> ' +
         'or <b>Reading</b>, or one of the widget\'s readings (its live value, e.g. <b>Instance count</b>, ' +
         'the number of notifications; a reading with several value shapes also offers a <b>Header shape</b>), ' +
@@ -270,7 +275,7 @@ const config = [
         '<b>Seconds</b> is by far the most expensive widget: it redraws the entire ' +
         'watchface <b>60× per minute</b> instead of once, all day and all night. ' +
         'Expect a large drop in battery life if you place it.<br>' +
-        'A rotating group set to <b>5 / 10 / 30 s</b> is the same effect on a smaller ' +
+        'A rotating (or Show first) group set to <b>5 / 10 / 30 s</b> is the same effect on a smaller ' +
         'scale (12 / 6 / 2 extra full redraws per minute). Intervals of <b>1 min or ' +
         'longer are free</b> — they ride the refresh the watchface does anyway.</details>' },
     ],

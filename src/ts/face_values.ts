@@ -15,7 +15,7 @@
    (tests/face_inline_sync.test.js).
 
    Row (as stored by the widgetList component): { id, ident, font, sel?, header?, alarm? };
-   a rotating group { rotating: true, members } shows its first member.
+   a group { group, members } shows its first member (face_render.ts draws the groups themselves; an hstack of one source is the one fused row with sel.more).
    opts: { hour12: boolean (the phone's clock style), lang: number (SettingLanguageID, 0..36),
            decimalSeparator: '.' | ',',
            altTzOffset: number (SettingAltClockOffset, whole hours from UTC), altName: string
@@ -332,7 +332,17 @@ function fvPluginKey(row: any, opts: any): string {
     sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
     sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
     px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
-    + fvStackKey(sel, opts);
+    + fvMoreKey(sel) + fvStackKey(sel, opts);
+}
+// The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
+function fvMoreKey(sel: any): string {
+  if (!sel.more || !sel.more.length) { return ''; }
+  let t = '|m' + (sel.delim || 0) + (sel.units ? 'u' : '');
+  for (let i = 0; i < sel.more.length; i++) {
+    const m = sel.more[i];
+    t += ':' + m.property + ':' + m.shape + ':' + (m.fmt ? (m.fmt.dp === undefined ? '' : m.fmt.dp) + ',' + (m.fmt.trim || '') : '');
+  }
+  return t;
 }
 // The identity tail of an icon stack selection (= config_widget_dialog.ts stackKeyText of the placed selection, stackLenFor included):
 // '|k' + by : max : dir : len; '' for any other selection.
@@ -528,7 +538,7 @@ export function faceSelKey(row: any, opts: any): string { return fvPluginKey(row
 // What the row shows on the face; see the header comment. `now` is the phone's clock.
 export function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
   const o = opts || {};
-  if (row && row.rotating) {
+  if (row && Array.isArray(row.members)) {
     const m = (row.members && row.members.length) ? row.members[0] : null;
     if (!m) { return { value: '', unit: '', icon: null, sample: false, iconOnly: false, mode: 'none', empty: true }; }
     return faceValue(m, now, o, cat);

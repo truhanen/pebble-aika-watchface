@@ -146,13 +146,13 @@ test('dialog: a boolean (Bluetooth 38) gets On / Off chips instead of the number
   assert.strictEqual(m.value()[0].alarm.value, 1);
 });
 
-test('dialog: no alarm block for non-alarmable widgets, Empty, a rotating group or a member of one', () => {
+test('dialog: no alarm block for non-alarmable widgets, Empty or a group; members of a group have one', () => {
   const { d } = open([w(30)]);
   assert.ok(d.rowKeys().indexOf('aop') === -1, 'a date');
   d.pick('EMPTY');
   assert.ok(d.rowKeys().indexOf('aop') === -1, 'Empty');
-  const m = mount([{ rotating: true, interval: 3, members: [w(2), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
-  assert.ok(m.openMember(0, 0).rowKeys().indexOf('aop') === -1, 'a member');
+  const m = mount([{ group: 'rotate', interval: 3, members: [w(2), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
+  assert.ok(m.openMember(0, 0).rowKeys().indexOf('aop') !== -1, 'a member of a group is alarmable');
   m.openMember(0, 0).cancel();
 });
 
@@ -200,15 +200,15 @@ test('dialog: plugin rows: n and s readings and booleans are alarmable, icons an
   b2.cancel();
 });
 
-test('component value: members and non-alarmable rows carry no alarm, whatever was stored', () => {
+test('component value: group members keep their alarm; non-alarmable rows carry none, whatever was stored', () => {
   const a = { op: 'le', value: 10, vibe: true };
-  const m = mount([w(2, 31, a), w(30, 31, a), { rotating: true, interval: 3, members: [w(2, 31, a), w(10, 31, a)] },
+  const m = mount([w(2, 31, a), w(30, 31, a), { group: 'first', interval: 3, members: [w(2, 31, a), w(10, 31, a)] },
     w(38, 31, { op: 'eq', value: 0, place: 'blank' }), w(2, 31, { op: 'le', value: 10 })], { catalogue: SAMPLE_CATALOGUE });
   const v = m.value();
   assert.deepStrictEqual(v[0].alarm, a);
   assert.strictEqual(v[1].alarm, undefined);
-  assert.strictEqual(v[2].members[0].alarm, undefined);
-  assert.strictEqual(v[2].members[1].alarm, undefined);
+  assert.deepStrictEqual(v[2].members[0].alarm, a);
+  assert.deepStrictEqual(v[2].members[1].alarm, a);
   assert.deepStrictEqual(v[3].alarm, { op: 'eq', value: 0, place: 'blank', show: true }, 'a placement-only alarm migrates to Signal 1 = Show');
   assert.strictEqual(v[4].alarm, undefined, 'an alarm without a signal is dropped');
 });

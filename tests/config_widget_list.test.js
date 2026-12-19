@@ -184,18 +184,18 @@ test('up / down / remove reorder the model; first up and last down are disabled'
 // ---------------------------------------------------------------- rotating groups
 
 test('rotating group: header summary, interval select, members open the dialog without Empty/Rotating', () => {
-  const m = mount([{ rotating: true, interval: 4, members: [wid(9, 'icon'), wid(6, 'unit')] }]);
+  const m = mount([{ group: 'rotate', interval: 4, members: [wid(9, 'icon'), wid(6, 'unit')] }]);
   assert.strictEqual(m.label(0), '🔁 Rotating');
   assert.strictEqual(m.root.querySelector('.wl-int').value, '4');
   const mems = m.root.querySelectorAll('.wl-mem');
   assert.strictEqual(mems.length, 2);
   mems.forEach((mem) => {
     const kids = Array.from(mem.querySelector('.wl-mmain').children).map((c) => c.className.split(' ')[0]);
-    assert.deepStrictEqual(kids, ['wl-sum', 'wl-placeholder', 'wl-placeholder', 'wl-mdel']);
+    assert.deepStrictEqual(kids, ['wl-sum', 'wl-mup', 'wl-mdown', 'wl-mdel']);
   });
   const d = m.openMember(0, 1);
   const items = d.items();
-  assert.ok(items.indexOf('EMPTY') === -1 && items.indexOf('🔁 Rotating') === -1);
+  assert.ok(items.indexOf('EMPTY') === -1 && items.indexOf('▦ Group') === -1);
   assert.deepStrictEqual(d.current(), ['DATE']);
   assert.deepStrictEqual(d.on('nreading'), ['week number']);
   d.pick('HEALTH steps'); d.done().click();
@@ -203,12 +203,12 @@ test('rotating group: header summary, interval select, members open the dialog w
 });
 
 test('the group header dialog offers Empty and Rotating; a plain choice replaces the group, Rotating keeps it', () => {
-  const g = { rotating: true, interval: 3, members: [wid(9, 'icon'), wid(6, 'unit')] };
+  const g = { group: 'rotate', interval: 3, members: [wid(9, 'icon'), wid(6, 'unit')] };
   const m = mount([g]);
   let d = m.open(0);
-  assert.deepStrictEqual(d.current(), ['🔁 Rotating']);
+  assert.deepStrictEqual(d.current(), ['▦ Group']);
   assert.ok(d.items().indexOf('EMPTY') !== -1);
-  d.pick('🔁 Rotating'); d.done().click();
+  d.pick('▦ Group'); d.done().click();
   assert.deepStrictEqual(m.value(), [g]);
   d = m.open(0);
   d.pick('DATE wkday'); d.done().click();
@@ -218,16 +218,17 @@ test('the group header dialog offers Empty and Rotating; a plain choice replaces
 test('choosing Rotating on a plain row seeds a two-member group with the default interval', () => {
   const m = mount([w(10)]);
   const d = m.open(0);
-  d.pick('🔁 Rotating'); d.done().click();
+  d.pick('▦ Group'); d.done().click();
   const v = m.value();
-  assert.strictEqual(v[0].rotating, true);
+  assert.strictEqual(v[0].group, 'rotate');
+  assert.strictEqual(v[0].rotating, undefined, 'no compatibility marker');
   assert.strictEqual(v[0].interval, 3);
   assert.strictEqual(v[0].members.length, 2);
   assert.strictEqual(m.rows()[0].querySelectorAll('.wl-mem').length, 2);
 });
 
 test('a rotating interval of 5 s (code 0) is kept, not coerced to the default', () => {
-  const m = mount([{ rotating: true, interval: 3, members: [w(10), w(12)] }]);
+  const m = mount([{ group: 'rotate', interval: 3, members: [w(10), w(12)] }]);
   const sel = m.root.querySelector('.wl-int');
   sel.value = '0';
   sel.dispatchEvent(new (m.dom.window.Event)('change', { bubbles: true }));
@@ -235,7 +236,7 @@ test('a rotating interval of 5 s (code 0) is kept, not coerced to the default', 
 });
 
 test('add / delete members; deleting down to one collapses the group to a plain widget', () => {
-  const m = mount([{ rotating: true, interval: 3, members: [w(10), w(12)] }]);
+  const m = mount([{ group: 'rotate', interval: 3, members: [w(10), w(12)] }]);
   m.root.querySelector('.wl-madd').click();
   assert.strictEqual(m.value()[0].members.length, 3);
   assert.strictEqual(m.value()[0].members[2].id, 35, 'the new member is the first native widget');

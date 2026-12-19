@@ -13,7 +13,7 @@
 
 import { composeHeader } from './header_text';
 import { selSig } from './plugin_refresh';
-import { COUNT_PROPERTY } from './config_widget_dialog';
+import { COUNT_PROPERTY, isGroupSlot } from './config_widget_dialog';
 import { headerRecordsToPayload } from './widget_list_payload';
 
 export const HEADER_SPECS_KEY = 'header_specs';
@@ -162,7 +162,7 @@ export function fillReadingHeaders(lists: any[], selections: any[], store: Store
   };
   lists.forEach((list: any) => {
     (Array.isArray(list) ? list : []).forEach((slot: any) => {
-      if (slot && typeof slot === 'object' && slot.rotating) { return; }   // a group carries no header
+      if (slot && typeof slot === 'object' && isGroupSlot(slot)) { return; }   // a group carries no header
       fill(slot);
     });
   });

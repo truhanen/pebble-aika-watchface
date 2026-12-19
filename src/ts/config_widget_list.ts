@@ -4,14 +4,16 @@
 /* Clay custom component "widgetList": a reorderable list of widget slots. Each row is a
    one-line summary (label, compact font, identifier, up / down / remove); tapping the label
    opens the widget picker dialog (config_widget_dialog.ts, inlined below) where the widget,
-   its plugin reading, font and identifier are chosen. A "Rotating" row is a group with an
-   interval <select> and member rows that open the same dialog. The component value is an
+   its plugin reading, font and identifier are chosen. A group row (type: rotate, vstack, hstack, first) has a type <select>,
+   its options (an interval, or the hstack's delimiter) and member rows (move, remove) that open the same dialog. The component value is an
    array of slot objects:
      { id, ident, font }                                  native widget
      { id: 'p', sel: {plugin, category, item, instanceId?, property, shape, iconProperty?,
                       label?}, ident, font }              plugin widget (src/ts/plugin_slots_alloc.ts
                                                           turns these into ids 144..175 at save)
-     { rotating: true, interval, members: [{...}, ...] }
+     { group: 'rotate'|'vstack'|'hstack'|'first', interval?, delim?, members: [{...}, ...] }
+                                                          (a stored { rotating: true, ... } without `group` reads as rotate; a member may be
+                                                          a fused hstack, { group: 'hstack', members }, the only nesting)
    `ident` is 'icon' | 'unit' | 'none' | 'iconly' (the icon alone, for widgets with an icon): what stands beside the value (older entries: hide -> 'none').
    `font` is 0..16 (widget_options.ts FONT_OPTIONS) or 31 = the position's default
    font. Older stored values (a flat marker-encoded int array: 255, count, interval,
@@ -31,6 +33,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const cfgMax = parseInt(self.config && self.config.max, 10);
   const MAX = (cfgMax > 0 && cfgMax < 16) ? cfgMax : 16;   // max top-level rows
   const MAX_MEMBERS = 6;
+  const MAX_LIST_BYTES = 64;      // the watch's list cap (widget_list_payload.ts MAX_LIST_BYTES): 2 bytes a plain slot, 3 + 2 n a group of n
   const DEFAULT_INTERVAL = 3;     // 1 min
   // Font the watch uses for FONT_DEFAULT in this list (5 side lists, 7 centre column).
   const cfgDefFont = parseInt(self.config && self.config.defaultFont, 10);
@@ -43,6 +46,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // BEGIN dialog
   const ROTATING = 255;
+  // Widget groups. A group slot is { group: 'rotate'|'vstack'|'hstack'|'first', interval?, delim?, members: [...] }; a stored
+  // { rotating: true } (the older marker, no `group`) reads as a rotate group.
+  const GROUP_TYPES: string[] = ['rotate', 'vstack', 'hstack', 'first'];
+  const GROUP_MAX_MEMBERS = 6;
+  // The type of a group slot ('rotate' | 'vstack' | 'hstack' | 'first'), '' for anything that is not a group.
+  function groupTypeOf(e: any): string {
+    if (!e || typeof e !== 'object') { return ''; }
+    if (typeof e.group === 'string') { return GROUP_TYPES.indexOf(e.group) !== -1 ? e.group : 'rotate'; }
+    return e.rotating === true ? 'rotate' : '';
+  }
+  function isGroupSlot(e: any): boolean { return groupTypeOf(e) !== ''; }
   const FONT_DEFAULT = 31;          // "position default" (the watch picks per list)
   const MAX_FONT = 16;
   const PLUGIN_BASE = 144;          // legacy (1.x) plugin widget ids 144..175 = slot n
@@ -399,6 +413,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const seen: any = {};
     let def = -1;
     function add(e: any): void {
+      if (e && typeof e === 'object' && groupTypeOf(e) !== '') {   // a fused hstack inside a group: its readings
+        const inner = Array.isArray(e.members) ? e.members : [];
+        for (let m = 0; m < inner.length; m++) { add(inner[m]); }
+        return;
+      }
       if (!e || typeof e !== 'object' || e.id !== 'p') { return; }
       const s = placedSel(e, def);
       if (!s) { return; }
@@ -419,12 +438,40 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       def = (defaults && typeof defaults[a] === 'number') ? defaults[a] : -1;
       for (let i = 0; i < list.length; i++) {
         const slot = list[i];
-        if (slot && (slot.rotating || typeof slot.group === 'string')) {
-          const mems = Array.isArray(slot.members) ? slot.members : [];
-          for (let m = 0; m < mems.length; m++) { add(mems[m]); }
-        } else { add(slot); }
+        add(slot);
       }
     }
+    return out;
+  }
+  // The plain plugin row an hstack group is fused into on the phone (plugin_slots_alloc.ts fuseHstacks documents what it takes from
+  // member 0), or null when the hstack cannot be fused. Also what the config-page preview draws such an hstack as.
+  function fuseHstackRow(slot: any): any {
+    if (!isGroupSlot(slot) || slot.group !== 'hstack' || !Array.isArray(slot.members) || slot.members.length < 2) { return null; }
+    const rows: any[] = slot.members;
+    if (rows.length > GROUP_MAX_MEMBERS) { return null; }
+    const sels: any[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const c = r && typeof r === 'object' && r.id === 'p' ? cleanSel(r.sel) : null;
+      if (!c || ['n', 't', 'b', 'x', 'l'].indexOf(c.shape) === -1 || c.property2 || c.more || stackBase(c.property) !== '' || c.property === COUNT_PROPERTY) { return null; }
+      if ((c.plugin || '') !== (sels.length ? (sels[0].plugin || '') : (c.plugin || '')) || (sels.length && (c.category !== sels[0].category || c.item !== sels[0].item || (c.instanceId || '') !== (sels[0].instanceId || '')))) { return null; }
+      if (i > 0 && r.alarm) { return null; }
+      sels.push(c);
+    }
+    const sel: any = sels[0];
+    sel.more = [];
+    let refresh: number | undefined;
+    for (let i = 0; i < sels.length; i++) {
+      if (i > 0) { const e: any = { property: sels[i].property, shape: sels[i].shape }; if (sels[i].fmt) { e.fmt = sels[i].fmt; } sel.more.push(e); }
+      if (sels[i].refresh !== undefined && (refresh === undefined || sels[i].refresh < refresh)) { refresh = sels[i].refresh; }
+    }
+    if (refresh !== undefined) { sel.refresh = refresh; }
+    const d = parseInt(slot.delim, 10);
+    if (d >= 1 && d <= 7) { sel.delim = d; }
+    if (rows.every((r: any) => r.ident === 'unit')) { sel.units = true; }
+    const out: any = { id: 'p', sel: sel, ident: rows[0].ident, font: rows[0].font };
+    if (rows[0].alarm) { out.alarm = rows[0].alarm; }
+    if (rows[0].header) { out.header = rows[0].header; }
     return out;
   }
   // A legacy (1.x) PluginList / plugin_selections entry -> a row selection.
@@ -579,7 +626,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     let changed = false;
     for (let i = 0; i < arr.length; i++) {
       const s = arr[i];
-      if (s && typeof s === 'object' && (s.rotating || typeof s.group === 'string')) {
+      if (s && typeof s === 'object' && groupTypeOf(s) !== '') {
         const mems: any[] = [];
         const src: any[] = Array.isArray(s.members) ? s.members : [];
         for (let m = 0; m < src.length; m++) {
@@ -877,6 +924,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (row.id === 'p') { out.sel = JSON.parse(JSON.stringify(row.sel)); }
     if (row.alarm) { out.alarm = JSON.parse(JSON.stringify(row.alarm)); }
     if (row.header) { out.header = JSON.parse(JSON.stringify(row.header)); }
+    if (row.id === ROTATING) { out.group = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate'; }   // the Group entry: the type to make
     return out;
   }
   // The row after picking an entry: a plugin entry starts on its first instance and first
@@ -884,6 +932,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function rowForEntry(entry: any, prev: any, cat: any): any {
     if (entry.kind === 'native') {
       const r: any = { id: entry.id, ident: 'icon', font: normFont(prev.font) };
+      if (entry.id === ROTATING) { r.group = GROUP_TYPES.indexOf(prev.group) !== -1 ? prev.group : 'rotate'; }
       r.ident = defaultIdentOf(r);
       carryHeader(r, prev, cat);
       return r;
@@ -915,7 +964,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // ---- detail rows (below the list). Each: {key, label, group, kind?: 'chips' | 'dropdown', chips: [{value, label, on, off?}]}
   // (a dropdown row has the same list under `options`, `chips` empty). `group` is one of GROUP_ORDER; the dialog sorts the
   // rows by it (stable) and prints GROUP_LABEL as a small heading before the first row of each group present:
-  //   reading (Instance, Reading, Second, Icon), statistic (Function, Window), number (Decimals, Drop digits),
+  //   reading (Instance, Reading, Icon), statistic (Function, Window), number (Decimals, Drop digits),
   //   style (Shown as, Font), alarm (the Alarm block, alarmRows: only an alarmable reading on a plain row).
 
   const GROUP_ORDER: string[] = ['reading', 'statistic', 'number', 'style', 'alarm'];
@@ -1024,27 +1073,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           if (props[i].shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { shc.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], normShape(sel.shape) === SHAPE_CHIP_ORDER[k])); }
         }
         out.push(chipRow('shape', 'Shape', 'reading', shc));
-      }
-    }
-    if (isValueShape(normShape(sel.shape)) && !isCount) {   // Reading 2: any other value reading, shown "first/second"
-      const others: any[] = [];
-      for (let i = 0; i < props.length; i++) { if (isValueShape(props[i].shape) && !props[i].count && props[i].property !== sel.property) { others.push(props[i]); } }
-      if (others.length) {
-        const sc: any[] = [chip('', 'None', !sel.property2)];
-        let cur2: any = null;
-        for (let i = 0; i < others.length; i++) {
-          if (sel.property2 === others[i].property) { cur2 = others[i]; }
-          sc.push(chip(others[i].property, readingLabel(others[i], values), sel.property2 === others[i].property));
-        }
-        out.push(dropdownRow('reading2', 'Reading 2', 'reading', sc));
-        if (cur2 && cur2.shapes && cur2.shapes.length > 1) {
-          const cur = (sel.shape2 && cur2.shapes.indexOf(sel.shape2) !== -1) ? sel.shape2 : cur2.shapes[0];
-          const sh2: any[] = [];
-          for (let k = 0; k < SHAPE_CHIP_ORDER.length; k++) {
-            if (cur2.shapes.indexOf(SHAPE_CHIP_ORDER[k]) !== -1) { sh2.push(chip(SHAPE_CHIP_ORDER[k], SHAPE_LABEL[SHAPE_CHIP_ORDER[k]], cur === SHAPE_CHIP_ORDER[k])); }
-          }
-          out.push(chipRow('shape2', 'Shape', 'reading', sh2));
-        }
       }
     }
     if (normShape(sel.shape) === 't') {
@@ -1456,7 +1484,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.push(dropdownRow(clearKey, 'Clear after', 'alarm', co));
   }
   // The Alarm block of the dialog (only for an alarmable reading on a plain row). `text` = the number field.
-  function alarmRows(row: any, text: string): any[] {
+  function alarmRows(row: any, text: string, placement?: boolean): any[] {
     const out: any[] = [];
     const kind = alarmKind(row);
     if (kind === '') { return out; }
@@ -1470,12 +1498,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     } else {
       out.push({ key: 'aval', label: 'Value', group: 'alarm', kind: 'chips', input: true, unit: alarmUnit(row), text: text, chips: [] });
     }
-    const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm']];
-    const pl: any[] = [];
-    for (let i = 0; i < placeChoices.length; i++) { pl.push(chip(placeChoices[i][0], placeChoices[i][1], (a.place || '') === placeChoices[i][0])); }
-    const rep = dropdownRow('arep', 'Placement', 'alarm', pl);
-    rep.hint = PLACE_HINTS[a.place] || '';
-    out.push(rep);
+    if (placement !== false) {
+      const placeChoices = [['', 'Always'], ['blank', 'Blank until alarm'], ['hidden', 'Hidden until alarm']];
+      const pl: any[] = [];
+      for (let i = 0; i < placeChoices.length; i++) { pl.push(chip(placeChoices[i][0], placeChoices[i][1], (a.place || '') === placeChoices[i][0])); }
+      const rep = dropdownRow('arep', 'Placement', 'alarm', pl);
+      rep.hint = PLACE_HINTS[a.place] || '';
+      out.push(rep);
+    }
     alarmSignalRows(out, a, 'asig', 'aclear', 'Signal 1');
     alarmSignalRows(out, a.sig2 || {}, 'asig2', 'aclear2', 'Signal 2');
     return out;
@@ -1523,7 +1553,28 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (r.alarm) { r.alarm.value = parseAlarmValue(text); }
     return r;
   }
-  function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any): any[] {
+  const GROUP_TYPE_LABEL: any = { rotate: 'Rotating', vstack: 'Vertical stack', hstack: 'Horizontal stack', first: 'Show first' };
+  const GROUP_TYPE_HINT: any = {
+    rotate: 'One member at a time, switching on the interval.',
+    vstack: 'The members on separate lines in one slot, each with its own header.',
+    hstack: 'The values side by side with a delimiter between them: the first member\'s icon and header, one shared unit when they all have the same.',
+    first: 'The first member; while another member\'s alarm is on, that member shows in its place.'
+  };
+  // The Type row of the Group entry (no other detail rows: the members are edited from the list).
+  function groupRows(row: any): any[] {
+    const cur = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate';
+    const chips: any[] = [];
+    for (let i = 0; i < GROUP_TYPES.length; i++) { chips.push(chip(GROUP_TYPES[i], GROUP_TYPES[i] === 'first' ? 'Show first, others on alarm' : GROUP_TYPE_LABEL[GROUP_TYPES[i]], cur === GROUP_TYPES[i])); }
+    const r = chipRow('gtype', 'Type', 'style', chips);
+    r.hint = GROUP_TYPE_HINT[cur];
+    return [r];
+  }
+  // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
+  // placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
+  // hstack's members 1.. : only member 0's header is drawn).
+  interface DetailOpts { placement: boolean; header: boolean; }
+  function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
+    if (row.id === ROTATING) { return groupRows(row); }
     let out = pluginDetailRows(row, cat, values);
     const nr = nativeReadingRow(row, entries);
     if (nr) { out.push(nr); }
@@ -1531,13 +1582,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (id) { out.push(id); }
     const f = fontRow(row, defaultFont);
     if (f) { out.push(f); }
-    if (typeof alarmText === 'string') { out = out.concat(headerRows(row, cat, values)).concat(alarmRows(row, alarmText)); }   // plain rows only
+    if (typeof alarmText === 'string') {   // plain rows and group members
+      if (!opts || opts.header) { out = out.concat(headerRows(row, cat, values)); }
+      out = out.concat(alarmRows(row, alarmText, !opts || opts.placement));
+    }
     return sortByGroup(out);
   }
   // The row after tapping a chip of a detail row.
   function applyDetail(row: any, key: string, value: string, cat: any): any {
     const r = copyRow(row);
     if (key === 'font') { r.font = normFont(value); return r; }
+    if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
     if (key === 'ident') { r.ident = value; return r; }
     if (key === 'nreading') {   // another member of a native group: font and header stay, the rest follows the new id
       const id = parseInt(value, 10);
@@ -1599,18 +1654,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (normShape(sel.shape) === 't' && value !== 'wd' && WEEK_IDS.indexOf(value) !== -1) { sel.week = value; } else { delete sel.week; }
     } else if (key === 'far') {
       if (normShape(sel.shape) === 't' && value !== 'same' && FAR_IDS.indexOf(value) !== -1) { sel.far = value; } else { delete sel.far; }
-    } else if (key === 'reading2') {
-      delete sel.shape2;
-      if (value === '' || value === sel.property || !isValueShape(normShape(sel.shape))) { delete sel.property2; } else { sel.property2 = value; }
-    } else if (key === 'shape2') {
-      // another value shape of the second reading; its first shape is the default and is not stored
-      const sit = findItem(cat, sel.plugin, sel.category, sel.item);
-      const sps = sit ? readingProps(sit) : [];
-      for (let i = 0; i < sps.length; i++) {
-        if (sps[i].property === sel.property2 && sps[i].shapes && sps[i].shapes.indexOf(value) !== -1) {
-          if (sps[i].shapes[0] === value) { delete sel.shape2; } else { sel.shape2 = value; }
-        }
-      }
     } else if (key === 'fn' && sel.stat) {
       sel.stat.fn = value;
     } else if ((key === 'window' || key === 'windowstep') && sel.stat) {
@@ -1759,10 +1802,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const others: any[] = Array.isArray(p.othersSels) ? p.othersSels : [];
     let row: any = copyRow(p.current);
     if (row.id === 'p') { row.sel.label = row.sel.label || selLabel(row.sel, cat); }
-    const plain = !!p.top;   // alarms: plain rows only (not the members of a rotating group)
+    const gt: string = typeof p.groupType === 'string' ? p.groupType : '';   // the type of the group this row is a member of ('' = none)
+    const mi: number = typeof p.memberIndex === 'number' ? p.memberIndex : -1;
+    const plain = !!p.top || gt !== '';   // alarms and headers: plain rows and the members of a group
+    const detailOpts: DetailOpts = {
+      placement: !!p.top || ((gt === 'vstack' || gt === 'hstack') && mi === 0),   // rotate / first members and an hstack's / vstack's members 1.. have none
+      header: !!p.top || !(gt === 'hstack' && mi > 0)                              // only member 0's header is drawn in an hstack
+    };
     if (!plain || alarmKind(row) === '') { delete row.alarm; }
     if (row.alarm && row.alarm.place && !hasSignals(row.alarm) && !hasSignals(row.alarm.sig2)) { row.alarm.show = true; }   // a placement-only alarm = Signal 1 Show
-    if (!plain || row.id === 0) { delete row.header; }
+    if (!plain || row.id === 0 || !detailOpts.header) { delete row.header; }   // (a placement the type cannot show stays as stored: a migrated "first" member may carry one)
     let alarmText = row.alarm ? String(row.alarm.value) : '';
     let query = '';
     let openDd = '';   // key of the open dropdown row ('' = none); at most one
@@ -1869,7 +1918,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (!row.alarm) { alarmText = ''; }
       else if (row.alarm.value !== null && parseAlarmValue(alarmText) !== row.alarm.value) { alarmText = String(row.alarm.value); }
       ensureReadings();
-      const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues());
+      const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues(), detailOpts);
       let html = '';
       let lastGroup = '';
       if (openDd !== '') {
@@ -1926,7 +1975,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             (ch.off ? ' disabled' : '') + (rows[i].key === 'ident' ? ' title="' + esc(IDENT_TITLE[ch.value] || '') + '"' : '') +
             '>' + esc(ch.label) + '</button>';
         }
-        if (rows[i].key === 'refresh' && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
         html += '</div></div>';
       }
       rowsEl.innerHTML = html;
@@ -2015,7 +2064,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) {
         // the slider moves the window by whole series steps; the text field follows (not rebuilt while dragging)
         row = applyDetail(row, 'windowstep', ev.target.value, cat);
-        const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries);
+        const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, undefined, detailOpts);
         for (let i = 0; i < rr.length; i++) {
           if (rr[i].key === 'window' && rr[i].number) {
             const tf = rowsEl.querySelector('.wd-num-val[data-row="window"]');
@@ -2029,7 +2078,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         row = applyDetail(row, ev.target.getAttribute('data-row'), ev.target.value, cat);   // clamped; not rebuilt while typing
         const sl = rowsEl.querySelector('.wd-num-slider');   // the slider follows the typed number
         if (sl && ev.target.getAttribute('data-row') === 'window') {
-          const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries);
+          const rr = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, undefined, detailOpts);
           for (let i = 0; i < rr.length; i++) { if (rr[i].key === 'window' && rr[i].slider) { sl.value = String(rr[i].slider.value); } }
         }
         updateStatus();
@@ -2374,7 +2423,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       sel.stat ? sel.stat.fn + ':' + sel.stat.hours : '',
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
-      + fvStackKey(sel, opts);
+      + fvMoreKey(sel) + fvStackKey(sel, opts);
+  }
+  // The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
+  function fvMoreKey(sel: any): string {
+    if (!sel.more || !sel.more.length) { return ''; }
+    let t = '|m' + (sel.delim || 0) + (sel.units ? 'u' : '');
+    for (let i = 0; i < sel.more.length; i++) {
+      const m = sel.more[i];
+      t += ':' + m.property + ':' + m.shape + ':' + (m.fmt ? (m.fmt.dp === undefined ? '' : m.fmt.dp) + ',' + (m.fmt.trim || '') : '');
+    }
+    return t;
   }
   // The identity tail of an icon stack selection (= config_widget_dialog.ts stackKeyText of the placed selection, stackLenFor included):
   // '|k' + by : max : dir : len; '' for any other selection.
@@ -2570,7 +2629,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // What the row shows on the face; see the header comment. `now` is the phone's clock.
   function faceValue(row: any, now: Date, opts: any, cat: any): FaceValue {
     const o = opts || {};
-    if (row && row.rotating) {
+    if (row && Array.isArray(row.members)) {
       const m = (row.members && row.members.length) ? row.members[0] : null;
       if (!m) { return { value: '', unit: '', icon: null, sample: false, iconOnly: false, mode: 'none', empty: true }; }
       return faceValue(m, now, o, cat);
@@ -2752,7 +2811,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // select; member selects filter those two out (memberOptionsHtml).
   const STATIC_OPTIONS: { id: number; label: string }[] = [
     { id: 0, label: 'EMPTY' },
-    { id: 255, label: '🔁 Rotating' },
+    { id: 255, label: '▦ Group' },
     { id: 35, label: 'TIME digital' },
     { id: 3, label: 'TIME alt time zone' },
     { id: 5, label: 'TIME seconds' },
@@ -2798,6 +2857,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { code: 4, label: '2 min' },
     { code: 5, label: '5 min' },
   ];
+
+  // The group types as the type <select> and the row summaries name them.
+  const GROUP_LABELS: { [t: string]: string } = {
+    rotate: '🔁 Rotating', vstack: '☰ Vertical stack', hstack: '⇄ Horizontal stack', first: '⚠ Show first'
+  };
+  const GROUP_SELECT_LABELS: { [t: string]: string } = {
+    rotate: 'Rotating', vstack: 'Vertical stack', hstack: 'Horizontal stack', first: 'Show first, others on alarm'
+  };
+  // The hstack delimiter presets (index = the payload's delimiter, widget_list_payload.ts DELIM_COUNT).
+  const DELIM_OPTIONS: string[] = ['/  slash', '␣  space', '–  dash', '|  bar', '·  dot', ':  colon', ',  comma', '…  ellipsis'];
 
   // The native widget options as the picker lists them. KEEP IN SYNC with buildOptions() in
   // src/ts/widget_options.ts (tests/widget_options_sync.test.js compares them). The plugin
@@ -2918,30 +2987,57 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return withAlarm({ id: e.id, ident: resolveIdentOf(e, e.ident), font: e.font }, e);
   }
 
+  // A group member as stored: a plain row, or a fused hstack ({ group: 'hstack', delim?, members }, the only nesting; one that cannot be
+  // fused is its first member). Alarm and header stay with the member; an hstack's members 1.. have no header (only member 0's is drawn).
+  function normMember(raw: any, type: string, mi: number): any {
+    if (raw && typeof raw === 'object' && groupTypeOf(raw) !== '') {
+      const inner: any[] = [];
+      const arr = Array.isArray(raw.members) ? raw.members : [];
+      for (let q = 0; q < arr.length && inner.length < MAX_MEMBERS; q++) {
+        const e = normEntry(arr[q]);
+        if (e.id !== 0 && e.id !== ROTATING) { inner.push(outEntry(e)); }
+      }
+      if (inner.length === 0) { return null; }
+      const g: any = { group: 'hstack', members: inner };
+      if (raw.delim) { g.delim = raw.delim; }
+      if (inner.length === 1 || !fuseHstackRow(g)) { return normMember(inner[0], type, mi); }
+      return g;
+    }
+    const e = normEntry(raw);
+    if (e.id === 0 || e.id === ROTATING) { return null; }
+    const o = outEntry(e);
+    if (type === 'hstack' && mi > 0) { delete o.header; }
+    return o;
+  }
+  // One stored slot object -> the slot (a plain row, or a group of at least 2 members), null when it holds nothing.
+  function normSlot(raw: any): any {
+    const type = groupTypeOf(raw);
+    if (type === '') {
+      const e = normEntry(raw);
+      return e.id === ROTATING ? null : outEntry(e);
+    }
+    const mems: any[] = [];
+    const arr = Array.isArray(raw.members) ? raw.members : [];
+    for (let m = 0; m < arr.length && mems.length < MAX_MEMBERS; m++) {
+      const e = normMember(arr[m], type, mems.length);
+      if (e !== null) { mems.push(e); }
+    }
+    if (mems.length >= 2) {
+      const iv = parseInt(raw.interval, 10);
+      const g: any = { group: type, interval: (iv >= 0 && iv <= 5) ? iv : DEFAULT_INTERVAL, members: mems };
+      const d = parseInt(raw.delim, 10);
+      if (type === 'hstack' && d >= 1 && d <= 7) { g.delim = d; }
+      return g;
+    }
+    return mems.length === 1 ? mems[0] : null;
+  }
+
   // slot objects -> the component value (normalized slot objects).
   function slotsToValue(list: any[]): any[] {
     const out: any[] = [];
     for (let i = 0; i < list.length && out.length < MAX; i++) {
-      const s = list[i];
-      if (s && s.rotating) {
-        const mems: any[] = [];
-        const arr = Array.isArray(s.members) ? s.members : [];
-        for (let m = 0; m < arr.length && mems.length < MAX_MEMBERS; m++) {
-          const e = normEntry(arr[m]);
-          if (e.id !== 0 && e.id !== ROTATING) { const o = outEntry(e); if (!s.group) { delete o.alarm; delete o.header; } mems.push(o); }   // members of a rotate group have no alarm or header; of the other group types (written by the migration to groups) they keep them
-        }
-        const iv = (s.interval >= 0 && s.interval <= 5) ? s.interval : DEFAULT_INTERVAL;
-        if (mems.length >= 2) {
-          const g: any = { rotating: true, interval: iv, members: mems };
-          if (s.group) { g.group = s.group; if (s.delim) { g.delim = s.delim; } }   // the group type survives (the dialog of this build edits a group as a rotate one)
-          out.push(g);
-        } else if (mems.length === 1) {
-          out.push(mems[0]);
-        }
-      } else if (s) {
-        const e = normEntry(s);
-        if (e.id !== ROTATING) { out.push(outEntry(e)); }
-      }
+      const g = normSlot(list[i]);
+      if (g !== null) { out.push(g); }
     }
     return out;
   }
@@ -2955,19 +3051,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const el: any = value[i];
       if (el && typeof el === 'object') {
         i += 1;
-        if (el.rotating) {
-          const members: any[] = [];
+        if (groupTypeOf(el) !== '') {
+          const keep: any[] = [];
           const src = Array.isArray(el.members) ? el.members : [];
-          for (let m = 0; m < src.length && m < MAX_MEMBERS; m++) {
-            const e = normEntry(src[m]);
-            if (!el.group) { delete e.alarm; delete e.header; }   // members of a rotate group have no alarm or header (the other group types keep them)
-            if (e.id !== 1 && e.id !== 4) { members.push(e); }
+          for (let m = 0; m < src.length; m++) {
+            const x = src[m];
+            if (x && typeof x === 'object' && (x.id === 1 || x.id === 4)) { continue; }
+            keep.push(x);
           }
-          const iv = parseInt(el.interval, 10);
-          const grp: any = { rotating: true,
-            interval: (iv >= 0 && iv <= 5) ? iv : DEFAULT_INTERVAL, members: members };
-          if (el.group) { grp.group = el.group; if (el.delim) { grp.delim = el.delim; } }
-          result.push(grp);
+          const g = normSlot({ group: groupTypeOf(el), interval: el.interval, delim: el.delim, members: keep });
+          if (g !== null) { result.push(g); }
         } else {
           const e = normEntry(el);
           if (e.id !== 1 && e.id !== 4) { result.push(e); }
@@ -2988,7 +3081,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           }
         }
         i = i + 3 + count;
-        result.push({ rotating: true,
+        result.push({ group: 'rotate',
           interval: (interval >= 0 && interval <= 5) ? interval : DEFAULT_INTERVAL,
           members: members });
       } else {
@@ -3034,39 +3127,67 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       esc(label) + (alm !== '' ? ' <span class="wl-alm" title="Alarm">' + esc(alm) + '</span>' : '') + '</span>' + fnt + idt + '</div>';
   }
 
-  function memberHtml(e: any, opts: any, cat: any): string {
+  // The label of a member: its row's, or for a fused hstack the readings it joins.
+  function memberLabel(e: any, opts: any, cat: any): string {
+    if (groupTypeOf(e) === '') { return entryLabel(e, opts, cat); }
+    const names: string[] = [];
+    for (let i = 0; i < e.members.length; i++) { names.push(entryLabel(e.members[i], opts, cat)); }
+    return GROUP_LABELS.hstack + ': ' + names.join(' / ');
+  }
+
+  function memberHtml(e: any, opts: any, cat: any, mi: number, count: number): string {
+    const nested = groupTypeOf(e) !== '';
     return '<div class="wl-mem">' +
-      '<div class="wl-mmain">' + summaryHtml(entryLabel(e, opts, cat), e) +
-      '<span class="wl-placeholder wl-btn-ph" aria-hidden="true"></span>' +
-      '<span class="wl-placeholder wl-btn-ph" aria-hidden="true"></span>' +
+      '<div class="wl-mmain">' + (nested ? '<div class="wl-nested" title="Two readings of one source in one member: remove it to change them">' +
+        '<span class="wl-lbl">' + esc(memberLabel(e, opts, cat)) + '</span></div>' : summaryHtml(entryLabel(e, opts, cat), e)) +
+      '<button type="button" class="wl-mup" title="Move member up"' + (mi === 0 ? ' disabled' : '') + '>&#9650;</button>' +
+      '<button type="button" class="wl-mdown" title="Move member down"' + (mi === count - 1 ? ' disabled' : '') + '>&#9660;</button>' +
       '<button type="button" class="wl-mdel" title="Remove member">&#10005;</button>' +
       '</div></div>';
   }
 
-  function groupHtml(interval: number, members: any[], opts: any, cat: any): string {
+  // The options of a group: its type, then what that type has (an interval for rotate / first, the delimiter for an hstack).
+  function groupHtml(slot: any, opts: any, cat: any): string {
+    const type = groupTypeOf(slot);
+    const members: any[] = Array.isArray(slot.members) ? slot.members : [];
     let mem = '';
-    for (let i = 0; i < members.length; i++) { mem += memberHtml(members[i], opts, cat); }
-    return '<div class="wl-group">' +
-      '<div class="wl-introw"><span class="wl-intlbl">Every</span>' +
-      '<select class="wl-int">' + intervalOptionsHtml(interval) + '</select></div>' +
-      '<div class="wl-mems">' + mem + '</div>' +
+    for (let i = 0; i < members.length; i++) { mem += memberHtml(members[i], opts, cat, i, members.length); }
+    let typeOpts = '';
+    for (let t = 0; t < GROUP_TYPES.length; t++) {
+      typeOpts += '<option value="' + GROUP_TYPES[t] + '"' + (GROUP_TYPES[t] === type ? ' selected' : '') + '>' + GROUP_SELECT_LABELS[GROUP_TYPES[t]] + '</option>';
+    }
+    let html = '<div class="wl-group">' +
+      '<div class="wl-introw"><span class="wl-intlbl">Type</span><select class="wl-gtype">' + typeOpts + '</select></div>';
+    if (type === 'rotate' || type === 'first') {
+      const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
+      html += '<div class="wl-introw"><span class="wl-intlbl">' + (type === 'first' ? 'Rotate alarms every' : 'Every') + '</span>' +
+        '<select class="wl-int">' + intervalOptionsHtml(iv) + '</select></div>';
+    } else if (type === 'hstack') {
+      const d = (typeof slot.delim === 'number') ? slot.delim : 0;
+      let dopts = '';
+      for (let i = 0; i < DELIM_OPTIONS.length; i++) { dopts += '<option value="' + i + '"' + (i === d ? ' selected' : '') + '>' + esc(DELIM_OPTIONS[i]) + '</option>'; }
+      html += '<div class="wl-introw"><span class="wl-intlbl">Delimiter</span><select class="wl-delim">' + dopts + '</select></div>';
+    }
+    return html + '<div class="wl-mems">' + mem + '</div>' +
       '<button type="button" class="wl-madd">+ add member</button>' +
       '</div>';
   }
 
+  function slotLabel(slot: any, opts: any, cat: any): string {
+    const t = groupTypeOf(slot);
+    return t !== '' ? GROUP_LABELS[t] : entryLabel(slot, opts, cat);
+  }
+
   function rowHtml(slot: any, opts: any, cat: any): string {
-    const isRot = !!slot.rotating;
+    const isRot = groupTypeOf(slot) !== '';
     let html = '<div class="wl-row">' +
       '<div class="wl-main">' +
-      (isRot ? summaryHtml('🔁 Rotating', null) : summaryHtml(entryLabel(slot, opts, cat), slot)) +
+      (isRot ? summaryHtml(slotLabel(slot, opts, cat), null) : summaryHtml(entryLabel(slot, opts, cat), slot)) +
       '<button type="button" class="wl-up" title="Move up">&#9650;</button>' +
       '<button type="button" class="wl-down" title="Move down">&#9660;</button>' +
       '<button type="button" class="wl-del" title="Remove">&#10005;</button>' +
       '</div>';
-    if (isRot) {
-      const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
-      html += groupHtml(iv, Array.isArray(slot.members) ? slot.members : [], opts, cat);
-    }
+    if (isRot) { html += groupHtml(slot, opts, cat); }
     return html + '</div>';
   }
 
@@ -3209,21 +3330,41 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }, function() { delete st.wait[key]; });
   }
 
-  // Open the picker dialog for slot idx (member mi of a rotating group; -1 = the slot itself).
+  // The bytes the slots take in the payload (widget_list_payload.ts packedSlots): 2 a plain slot, 3 + 2 n a group of n members.
+  function listBytesOf(list: any[]): number {
+    let n = 0;
+    for (let i = 0; i < list.length; i++) { n += groupTypeOf(list[i]) !== '' ? 3 + 2 * list[i].members.length : 2; }
+    return n;
+  }
+  // '' while `extra` more bytes fit the list and the row count, else the message to show.
+  function fullMessage(extra: number, rowsToAdd: number): string {
+    if (slots.length + rowsToAdd > MAX) { return 'This list holds at most ' + MAX + ' widgets.'; }
+    const used = listBytesOf(slots);
+    if (used + extra > MAX_LIST_BYTES) {
+      return 'This list is full: the watch holds ' + MAX_LIST_BYTES + ' bytes a list (a widget takes 2, a group 3 + 2 for each member; now ' + used +
+        ' used, this needs ' + extra + ' more). Remove a widget or a member first.';
+    }
+    return '';
+  }
+
+  // Open the picker dialog for slot idx (member mi of a group; -1 = the slot itself).
   function openAt(idx: number, mi: number): void {
     if (!slots[idx]) { return; }
-    if (mi >= 0 && !(slots[idx].rotating && slots[idx].members[mi])) { return; }
+    const gt = groupTypeOf(slots[idx]);
+    if (mi >= 0 && !(gt !== '' && slots[idx].members[mi])) { return; }
     let current: any;
     if (mi >= 0) { current = slots[idx].members[mi]; }
-    else if (slots[idx].rotating) { current = { id: ROTATING, ident: 'icon', font: FONT_DEFAULT }; }
+    else if (gt !== '') { current = { id: ROTATING, ident: 'icon', font: FONT_DEFAULT, group: gt }; }
     else { current = slots[idx]; }
-    if (!current) { return; }
+    if (!current || (mi >= 0 && groupTypeOf(current) !== '')) { return; }   // a fused hstack member is edited by removing it
     if (root.ownerDocument.querySelector('.wd-overlay')) { return; }
     openWidgetDialog(root.ownerDocument, {
-      title: 'Widget',
+      title: mi >= 0 ? 'Member ' + (mi + 1) + ' of ' + GROUP_LABELS[gt] : 'Widget',
       natives: currentOptions(),
       catalogue: getCatalogue(),
       top: mi < 0,
+      groupType: mi >= 0 ? gt : '',
+      memberIndex: mi,
       current: normEntry(current),
       defaultFont: cfgDefFont,
       othersSels: otherSels(idx, mi),
@@ -3237,16 +3378,34 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     });
   }
 
+  function newMember(): any {
+    const m: any = { id: firstMemberId(), ident: 'icon', font: FONT_DEFAULT };
+    m.ident = defaultIdentOf(m);
+    return m;
+  }
+
   function applyRow(idx: number, mi: number, r: any): void {
     if (!slots[idx]) { return; }
+    const gt = groupTypeOf(slots[idx]);
     if (mi >= 0) {
-      if (slots[idx].rotating && slots[idx].members[mi]) { const m = normEntry(r); delete m.alarm; delete m.header; slots[idx].members[mi] = m; }
+      if (gt !== '' && slots[idx].members[mi]) {
+        const m = normEntry(r);
+        if (gt === 'hstack' && mi > 0) { delete m.header; }
+        slots[idx].members[mi] = m;
+      }
     } else if (r.id === ROTATING) {
-      if (!slots[idx].rotating) {
-        const a = firstMemberId();
-        const m: any = { id: a, ident: 'icon', font: FONT_DEFAULT };
-        m.ident = defaultIdentOf(m);
-        slots[idx] = { rotating: true, interval: DEFAULT_INTERVAL, members: [m, { id: a, ident: m.ident, font: FONT_DEFAULT }] };
+      const type = (GROUP_TYPES.indexOf(r.group) !== -1) ? r.group : 'rotate';
+      if (gt !== '') {
+        slots[idx].group = type;
+        if (type !== 'hstack') { delete slots[idx].delim; }
+      } else {
+        // a plain widget becomes the group's first member (with a copy beside it); an Empty slot starts with two default members
+        const cur = slots[idx];
+        const first = (cur && cur.id !== 0 && cur.id !== ROTATING) ? normEntry(cur) : newMember();
+        const second = (cur && cur.id !== 0 && cur.id !== ROTATING) ? normEntry(JSON.parse(JSON.stringify(cur))) : newMember();
+        delete second.alarm; delete second.header;
+        if (fullMessage(5 - 2, 0) !== '' && listBytesOf(slots) + 3 + 4 - 2 > MAX_LIST_BYTES) { noteFull(fullMessage(5, 0)); return; }
+        slots[idx] = { group: type, interval: DEFAULT_INTERVAL, members: [first, second] };
       }
     } else {
       slots[idx] = normEntry(r);
@@ -3255,17 +3414,24 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     self.trigger('change');
   }
 
+  // The message of the last refused add (the face shows it under the stage); '' = none.
+  let fullNote = '';
+  function noteFull(msg: string): void { fullNote = msg; notifyFace(); }
+
   // ---- list operations (the row buttons and the face registry both end here; each one redraws and
   //      triggers the Clay change exactly once)
 
   function addSlot(): number {
-    if (slots.length >= MAX) { return -1; }
+    const msg = fullMessage(2, 1);
+    if (msg !== '') { noteFull(msg); return -1; }
+    fullNote = '';
     slots.push({ id: 0, ident: 'icon', font: FONT_DEFAULT });
     draw(); self.trigger('change');
     return slots.length - 1;
   }
   function removeSlot(idx: number): void {
     if (!slots[idx]) { return; }
+    fullNote = '';
     slots.splice(idx, 1); draw(); self.trigger('change');
   }
   // Swap slot idx with its neighbour (delta -1 / +1); returns the new index (idx when it cannot move).
@@ -3278,32 +3444,60 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   function addMemberTo(idx: number): void {
     const s = slots[idx];
-    if (s && s.rotating && s.members.length < MAX_MEMBERS) {
-      const m: any = { id: firstMemberId(), ident: 'icon', font: FONT_DEFAULT };
-      m.ident = defaultIdentOf(m);
-      s.members.push(m); draw(); self.trigger('change');
-    }
+    if (!s || groupTypeOf(s) === '' || s.members.length >= MAX_MEMBERS) { return; }
+    const msg = fullMessage(2, 0);
+    if (msg !== '') { noteFull(msg); return; }
+    fullNote = '';
+    s.members.push(newMember()); draw(); self.trigger('change');
   }
   function removeMemberAt(idx: number, mi: number): void {
     const s = slots[idx];
-    if (s && s.rotating && s.members.length >= 2 && mi >= 0 && mi < s.members.length) {
+    if (s && groupTypeOf(s) !== '' && s.members.length >= 2 && mi >= 0 && mi < s.members.length) {
       s.members.splice(mi, 1);
-      // A rotating group with a single member is identical to a plain widget, so
+      if (s.group === 'hstack' && mi === 0 && s.members[0]) { delete s.members[0].header; }   // (member 0 keeps its own header)
+      // A group with a single member is identical to a plain widget, so
       // collapse the row to a plain slot (mirrors slotsToValue / the C sanitizer)
       // rather than leaving a lone member with a disabled delete button.
       if (s.members.length === 1) {
-        slots[idx] = normEntry(s.members[0]);
+        slots[idx] = groupTypeOf(s.members[0]) !== '' ? s.members[0].members[0] : normEntry(s.members[0]);
       }
+      fullNote = '';
       draw(); self.trigger('change');
     }
   }
+  // Move member mi of group idx by delta (-1 / +1); returns whether it moved.
+  function moveMemberAt(idx: number, mi: number, delta: number): boolean {
+    const s = slots[idx];
+    const to = mi + delta;
+    if (!s || groupTypeOf(s) === '' || mi < 0 || to < 0 || to >= s.members.length || (delta !== -1 && delta !== 1)) { return false; }
+    const t = s.members[mi]; s.members[mi] = s.members[to]; s.members[to] = t;
+    // an hstack draws only member 0's header: the one that moves out of 0 loses it, the new member 0 keeps its own
+    if (s.group === 'hstack') { for (let k = 1; k < s.members.length; k++) { delete s.members[k].header; } }
+    draw(); self.trigger('change');
+    return true;
+  }
   function setIntervalOf(idx: number, code: any): void {
-    if (slots[idx] && slots[idx].rotating) {
+    if (slots[idx] && groupTypeOf(slots[idx]) !== '') {
       // NOTE: code 0 (5 s) is a VALID interval but falsy in JS: no `parseInt() || DEFAULT`.
       const ivCode = parseInt(code, 10);
       slots[idx].interval = (ivCode >= 0 && ivCode <= 5) ? ivCode : DEFAULT_INTERVAL;
     }
     self.trigger('change');
+  }
+  // Another type for the group at idx; its members stay (an hstack's members 1.. lose their header, the delimiter is only an hstack's).
+  function setGroupType(idx: number, type: any): void {
+    const s = slots[idx];
+    if (!s || groupTypeOf(s) === '' || GROUP_TYPES.indexOf(type) === -1) { return; }
+    s.group = type;
+    if (type !== 'hstack') { delete s.delim; } else { for (let k = 1; k < s.members.length; k++) { delete s.members[k].header; } }
+    draw(); self.trigger('change');
+  }
+  function setDelimOf(idx: number, value: any): void {
+    const s = slots[idx];
+    if (!s || groupTypeOf(s) !== 'hstack') { return; }
+    const d = parseInt(value, 10);
+    if (d >= 1 && d <= 7) { s.delim = d; } else { delete s.delim; }
+    draw(); self.trigger('change');
   }
 
   root.addEventListener('click', function(ev: Event) {
@@ -3339,6 +3533,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       addMemberTo(idx);
     } else if (target.classList.contains('wl-mdel')) {
       removeMemberAt(idx, memberIndexOf(target));
+    } else if (target.classList.contains('wl-mup')) {
+      moveMemberAt(idx, memberIndexOf(target), -1);
+    } else if (target.classList.contains('wl-mdown')) {
+      moveMemberAt(idx, memberIndexOf(target), 1);
     }
   });
 
@@ -3353,9 +3551,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   root.addEventListener('change', function(ev: Event) {
     const t = ev.target as HTMLSelectElement;
-    if (!t || t.tagName !== 'SELECT' || !t.classList.contains('wl-int')) { return; }
+    if (!t || t.tagName !== 'SELECT') { return; }
     const row = topRowOf(t);
     const idx = row ? rowIndexOf(row) : -1;
+    if (t.classList.contains('wl-gtype')) { if (idx !== -1) { setGroupType(idx, t.value); } return; }
+    if (t.classList.contains('wl-delim')) { if (idx !== -1) { setDelimOf(idx, t.value); } return; }
+    if (!t.classList.contains('wl-int')) { return; }
     if (idx !== -1) { setIntervalOf(idx, t.value); }
     else { self.trigger('change'); }
   });
@@ -3384,13 +3585,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!slot) { el.innerHTML = ''; return; }
     const opts = currentOptions();
     const cat = getCatalogue();
-    const isRot = !!slot.rotating;
+    const isRot = groupTypeOf(slot) !== '';
     let html = '<div class="wl-row"><div class="wl-main">' +
-      (isRot ? summaryHtml('🔁 Rotating', null) : summaryHtml(entryLabel(slot, opts, cat), slot)) + (typeof buttons === 'string' ? buttons : '') + '</div>';
-    if (isRot) {
-      const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
-      html += groupHtml(iv, Array.isArray(slot.members) ? slot.members : [], opts, cat);
-    }
+      (isRot ? summaryHtml(slotLabel(slot, opts, cat), null) : summaryHtml(entryLabel(slot, opts, cat), slot)) + (typeof buttons === 'string' ? buttons : '') + '</div>';
+    if (isRot) { html += groupHtml(slot, opts, cat); }
     el.innerHTML = html + '</div>';
     // the face shows the font by its full name (size + family): it shapes the layout most
     const fnts = el.querySelectorAll('.wl-fnt[title]');
@@ -3409,6 +3607,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (!target) { return; }
       if (target.classList.contains('wl-madd')) { addMemberTo(idx); }
       else if (target.classList.contains('wl-mdel')) { removeMemberAt(idx, memberIndexOf(target)); }
+      else if (target.classList.contains('wl-mup')) { moveMemberAt(idx, memberIndexOf(target), -1); }
+      else if (target.classList.contains('wl-mdown')) { moveMemberAt(idx, memberIndexOf(target), 1); }
     };
     el.onkeydown = function(ev: Event) {
       const k = (ev as KeyboardEvent).key;
@@ -3420,7 +3620,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     };
     el.onchange = function(ev: Event) {
       const t = ev.target as HTMLSelectElement;
-      if (t && t.tagName === 'SELECT' && t.classList.contains('wl-int')) { setIntervalOf(idx, t.value); }
+      if (!t || t.tagName !== 'SELECT') { return; }
+      if (t.classList.contains('wl-int')) { setIntervalOf(idx, t.value); }
+      else if (t.classList.contains('wl-gtype')) { setGroupType(idx, t.value); }
+      else if (t.classList.contains('wl-delim')) { setDelimOf(idx, t.value); }
     };
   }
 
@@ -3434,7 +3637,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     label: function(idx: number): string {
       const e = slots[idx];
       if (!e) { return ''; }
-      return e.rotating ? '🔁 Rotating' : entryLabel(e, currentOptions(), getCatalogue());
+      return slotLabel(e, currentOptions(), getCatalogue());
     },
     headerText: headerTextOf,
     edit: function(idx: number, mi?: number): void { openAt(idx, mi === undefined ? -1 : mi); },
@@ -3443,7 +3646,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     add: addSlot,
     addMember: addMemberTo,
     removeMember: removeMemberAt,
+    moveMember: moveMemberAt,
     setInterval: setIntervalOf,
+    setType: setGroupType,
+    setDelim: setDelimOf,
+    fuse: fuseHstackRow,
+    bytes: function(): number { return listBytesOf(slots); },
+    maxBytes: MAX_LIST_BYTES,
+    full: function(): string { return fullMessage(2, 1); },
+    note: function(): string { return fullNote; },
     renderPanel: renderPanel,
     onChange: function(cb: () => void): void { changeListeners.push(cb); },
   };
@@ -3484,6 +3695,7 @@ const widgetListComponent = {
     '.wl-sum{flex:1 1 0;min-width:0;display:flex;align-items:center;min-height:2.4rem;padding:0.15rem 0.4rem;' +
       'box-sizing:border-box;background-color:#767676;color:#fff;border-radius:0.3rem;font-size:.8rem;' +
       'line-height:1.15;cursor:pointer}' +
+    '.wl-nested{flex:1 1 0;min-width:0;display:flex;align-items:center;min-height:2.4rem;padding:0.15rem 0.4rem;box-sizing:border-box;background-color:#5a5a5a;color:#ddd;border-radius:0.3rem;font-size:.8rem}' +
     '.wl-lbl{flex:1 1 0;min-width:0;word-break:break-word}' +
     '.wl-alm{white-space:nowrap;color:#ffd24d;font-weight:bold}' +
     '.wl-hdr{flex:0 0 auto;margin-left:.3rem;width:.7rem;text-align:center;font-size:.68rem;font-weight:bold;color:#ffd24d}' +
@@ -3504,6 +3716,7 @@ const widgetListComponent = {
       'border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-mems{margin:0 0 0 -12px;padding:0 0 0 20px}' +
     '.wl-mem{margin:0 0 6px 0}' +
+    '.wl-gtype,.wl-delim{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-madd{min-width:0;margin:2px 0 4px 0}' +
     '.wl-add{margin:8px 0 10px 0}' +
     // the picker dialog (plain DOM overlay on document.body, outside Clay's component styles)

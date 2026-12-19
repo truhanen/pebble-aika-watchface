@@ -21,7 +21,7 @@ test('a replacer and its target become a "first" group, 1 min; the replacer take
   assert.strictEqual(list.length, 2);
   const g = list[1];
   assert.strictEqual(g.group, 'first');
-  assert.strictEqual(g.rotating, true, 'the legacy marker of the older page code');
+  assert.strictEqual(g.rotating, undefined, 'no legacy marker');
   assert.strictEqual(g.interval, 3);
   assert.deepStrictEqual(g.members.map((m) => m.id), [2, 38]);
   assert.strictEqual(g.members[1].font, 7, 'the target font');
@@ -191,18 +191,43 @@ test('a migrated property2 row is fused back into ONE plugin slot, as before', (
   assert.deepStrictEqual(widgetAlarmsToPayload(r.lists).slice(0, 2), [1, 0], 'the alarm of member 0 stays on the slot');
 });
 
-test('a second reading inside a rotating group stays as it is; a row without property2 is untouched', () => {
-  const grp = { rotating: true, interval: 3, members: [prow(sel({ property2: 'high' })), row(10)] };
+test('a second reading inside a rotating group becomes a fused hstack member; a row without property2 is untouched', () => {
+  const grp = { group: 'rotate', interval: 3, members: [prow(sel({ property2: 'high' })), row(10)] };
   const plain = prow(sel());
   const s = { WidgetList: [grp, plain] };
-  assert.strictEqual(migrateWidgetGroups(s), false);
-  assert.strictEqual(s.WidgetList[0], grp);
+  assert.strictEqual(migrateWidgetGroups(s), true);
+  const g = s.WidgetList[0];
+  assert.strictEqual(g.members.length, 2);
+  assert.strictEqual(g.members[0].group, 'hstack');
+  assert.deepStrictEqual(g.members[0].members.map((m) => m.sel.property), ['low', 'high']);
+  assert.strictEqual(g.members[0].members[0].sel.property2, undefined);
+  assert.strictEqual(g.members[1].id, 10);
   assert.strictEqual(s.WidgetList[1], plain);
+  assert.strictEqual(migrateWidgetGroups(s), false, 'idempotent');
+  // the allocation makes it ONE plugin slot = one plain member of the rotate group
+  const r = allocatePluginSlots([[], s.WidgetList, []], []);
+  assert.strictEqual(r.selections.length, 2, 'the fused pair and the plain reading');
+  assert.deepStrictEqual(r.selections[0].more, [{ property: 'high', shape: 'n' }]);
+  const pl = widgetListToPayload(r.lists[1]);
+  assert.deepStrictEqual([pl[0], pl[1], pl[2], pl[3], pl[5]], [255, 2, 3, 144, 10], 'one group of two members; the pair is the plugin member 144');
 });
 
-test('a replacer with a second reading joins the first group as it is (hstack members do not nest), property2 kept', () => {
+test('a replacer with a second reading joins the first group as a fused hstack member, keeping its alarm', () => {
   const { list } = run([row(2), prow(sel({ property2: 'high' }), { alarm: { op: 'eq', value: 1, place: 'replace', show: true } })]);
   assert.strictEqual(list.length, 1);
   assert.strictEqual(list[0].group, 'first');
-  assert.strictEqual(list[0].members[1].sel.property2, 'high');
+  assert.strictEqual(list[0].members[1].group, 'hstack');
+  assert.strictEqual(list[0].members[1].members[0].alarm.op, 'eq', 'the alarm stays on the pair\'s first reading');
+  const r = allocatePluginSlots([[], list, []], []);
+  assert.strictEqual(r.lists[1][0].members[1].id, 144);
+  assert.deepStrictEqual(r.lists[1][0].members[1].alarm.op, 'eq');
+});
+
+test('a second reading inside an hstack group follows its first as a member of its own; an unfusable one is dropped', () => {
+  const s = { WidgetList: [{ group: 'hstack', members: [prow(sel({ property2: 'high' })), row(10)] },
+    { group: 'rotate', members: [prow(sel({ shape: 'i', property2: 'high' })), row(10)] }] };
+  assert.strictEqual(migrateWidgetGroups(s), true);
+  assert.deepStrictEqual(s.WidgetList[0].members.map((m) => m.id === 'p' ? m.sel.property : m.id), ['low', 'high', 10]);
+  assert.strictEqual(s.WidgetList[1].members[0].sel.property2, undefined);
+  assert.strictEqual(s.WidgetList[1].members[0].group, undefined);
 });

@@ -25,6 +25,7 @@ import { sendConfigDict } from './config_send';
 import { READINGS_MESSAGE_TYPE, handleReadingsRequest } from './plugin_readings';
 import { migrateAlarmSettings } from './alarm_migrate';
 import { migrateWidgetGroups } from './widget_groups_migrate';
+import { isGroupSlot } from './config_widget_dialog';
 import { defaultWidgetLists } from './plugin_defaults';
 
 const clay = new Clay(clayConfig, clayConfigCustom, { autoHandleEvents: false });
@@ -101,7 +102,7 @@ function defaultListInUse(): boolean {
     return ['WidgetListCenter', 'WidgetList', 'WidgetListRight'].some((k) => {
       const l = stored[k];
       return Array.isArray(l) && l.some((e: any) => e && (e.id === 'p' ||
-        (e.rotating && Array.isArray(e.members) && e.members.some((m: any) => m && m.id === 'p'))));
+        (isGroupSlot(e) && Array.isArray(e.members) && e.members.some((m: any) => m && m.id === 'p'))));
     });
   } catch (e) { return false; }
 }

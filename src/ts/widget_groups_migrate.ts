@@ -22,12 +22,14 @@
       delimiter: member 0 = the row without property2 (header, identifier, font, alarm stay on it), member 1 = the same
       selection with `property` = property2 and `shape` = shape2 (absent: the property's first value shape in the catalogue
       when the page has seen one, else numeric). plugin_slots_alloc.ts fuses it back into ONE plugin slot, so the watch sees
-      what it saw before. A second reading inside a rotating group stays as it is (groups do not nest; the older path works).
+      what it saw before. A row with a second reading INSIDE a group (a rotating group, a former replacer) becomes a fused
+      hstack as that member: `{ group: 'hstack', delim: 0, members: [first, second] }`, the only group nesting there is (it
+      is one plugin slot on the watch); in an hstack group the second reading simply follows its first as a member of its
+      own (when the group has room), and a second reading of a row that cannot be fused (not a plain value reading) is dropped.
 
-   Every group written here also carries `rotating: true`, the marker the older config-page code (the dialog and the preview
-   of this build) keys on to treat a slot as a group; the payload reads `group`. */
+   A stored `rotating: true` (the older marker of a rotate group, before the groups carried a `group` type) is read as rotate. */
 
-import { findItem, itemProps } from './config_widget_dialog';
+import { findItem, itemProps, isGroupSlot } from './config_widget_dialog';
 
 const MAX_LIST_BYTES = 64;
 const MAX_GROUP_MEMBERS = 6;
@@ -35,7 +37,7 @@ const INTERVAL_1_MIN = 3;          // interval code 3 = 1 min (widget_list_paylo
 const LIST_KEYS = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'];
 
 function isObj(e: any): boolean { return !!e && typeof e === 'object'; }
-function isGroup(e: any): boolean { return isObj(e) && (e.rotating === true || typeof e.group === 'string'); }
+function isGroup(e: any): boolean { return isObj(e) && isGroupSlot(e); }
 function isReplacer(e: any): boolean { return isObj(e) && !isGroup(e) && !!e.alarm && e.alarm.place === 'replace'; }
 
 function clone(o: any): any { return JSON.parse(JSON.stringify(o)); }
@@ -48,7 +50,7 @@ function listBytes(list: any[]): number {
 }
 
 function firstGroup(members: any[]): any {
-  return { rotating: true, group: 'first', interval: INTERVAL_1_MIN, members: members };
+  return { group: 'first', interval: INTERVAL_1_MIN, members: members };
 }
 
 // A replacer that stays a plain slot: Hidden until its alarm is on, the placement the old watch gave a replacer without a target.
@@ -130,24 +132,50 @@ function firstShapeOf(catalog: any, sel: any, property: string): string {
   return 'n';
 }
 
-// A plain plugin row with a second reading -> an hstack of two members ("/" delimiter).
+// The two member rows a row with a second reading splits into (the first reading keeps header, identifier, font and alarm), or
+// null when the row cannot be an hstack member pair (the reading is not a plain value reading).
+function splitProperty2(e: any, catalog: any): any[] | null {
+  const first = clone(e);
+  delete first.sel.property2;
+  delete first.sel.shape2;
+  if (['n', 't', 'b', 'x', 'l'].indexOf(first.sel.shape || 'n') === -1) { return null; }
+  const second: any = { id: 'p', sel: clone(e.sel), ident: e.ident, font: e.font };
+  delete second.sel.property2;
+  delete second.sel.shape2;
+  delete second.sel.iconProperty;   // an hstack draws member 0's icon only
+  delete second.sel.label;          // the label is of the first reading
+  second.sel.property = e.sel.property2;
+  second.sel.shape = e.sel.shape2 || firstShapeOf(catalog, e.sel, e.sel.property2);
+  return [first, second];
+}
+
+function hasProperty2(e: any): boolean { return isObj(e) && !isGroup(e) && e.id === 'p' && isObj(e.sel) && !!e.sel.property2; }
+
+// A plain plugin row with a second reading -> an hstack of two members ("/" delimiter); inside a group the same hstack is a
+// member (an hstack group takes the second reading as a member of its own).
 function migrateProperty2(list: any[], catalog: any): boolean {
   let changed = false;
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
-    if (!isObj(e) || isGroup(e) || e.id !== 'p' || !isObj(e.sel) || !e.sel.property2) { continue; }
-    const first = clone(e);
-    delete first.sel.property2;
-    delete first.sel.shape2;
-    const second: any = { id: 'p', sel: clone(e.sel), ident: e.ident, font: e.font };
-    delete second.sel.property2;
-    delete second.sel.shape2;
-    delete second.sel.iconProperty;   // an hstack draws member 0's icon only
-    delete second.sel.label;          // the label is of the first reading
-    second.sel.property = e.sel.property2;
-    second.sel.shape = e.sel.shape2 || firstShapeOf(catalog, e.sel, e.sel.property2);
+    if (isGroup(e) && Array.isArray(e.members)) {
+      const parent = e.group === 'hstack';
+      const out: any[] = [];
+      e.members.forEach((m: any) => {
+        if (!hasProperty2(m)) { out.push(m); return; }
+        changed = true;
+        const pair = splitProperty2(m, catalog);
+        if (!pair) { const f = clone(m); delete f.sel.property2; delete f.sel.shape2; out.push(f); return; }
+        if (parent) { out.push(pair[0]); out.push(pair[1]); } else { out.push({ group: 'hstack', delim: 0, members: pair }); }
+      });
+      if (out.length > MAX_GROUP_MEMBERS) { out.length = MAX_GROUP_MEMBERS; }
+      e.members = out;
+      continue;
+    }
+    if (!hasProperty2(e)) { continue; }
+    const pair = splitProperty2(e, catalog);
+    if (!pair) { const f = clone(e); delete f.sel.property2; delete f.sel.shape2; list[i] = f; changed = true; continue; }
     // the first reading's own format and options belong to the first member; the second reading shares the number format
-    list[i] = { rotating: true, group: 'hstack', delim: 0, interval: INTERVAL_1_MIN, members: [first, second] };
+    list[i] = { group: 'hstack', delim: 0, interval: INTERVAL_1_MIN, members: pair };
     changed = true;
   }
   return changed;

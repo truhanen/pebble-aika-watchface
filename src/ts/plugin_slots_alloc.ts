@@ -5,7 +5,7 @@
    hold plugin rows as { id: 'p', sel, ident, font } (config_widget_dialog.ts); the watch only
    knows plugin slots 0..31 = widget ids 144..175 and the phone's plugin_selections
    (localStorage, an array indexed by slot, read by plugins.ts) says what each slot reads.
-   allocatePluginSlots gives every DISTINCT selection of the three lists (rotating members
+   allocatePluginSlots gives every DISTINCT selection of the three lists (group members
    included) one slot -- the same selection placed twice shares it -- keeping the slot a
    selection already had in the previous plugin_selections (so the watch's persisted values
    stay valid), reusing freed slots lowest-first, and rewrites the plugin rows to
@@ -13,7 +13,7 @@
    is dropped (its rows become Empty): the dialog stops that from being saved.
    Pure: no Pebble globals (tests/plugin_slots_alloc.test.js). */
 
-import { cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
+import { isGroupSlot, fuseHstackRow, cleanSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
 
@@ -47,7 +47,6 @@ export function toStoredSelection(sel: any): PluginSelection {
   return out;
 }
 
-const MAX_FUSED_MEMBERS = 6;
 
 export interface Allocation {
   lists: any[][];                          // the lists with plugin rows rewritten to ids 144+slot
@@ -94,9 +93,7 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   return out;
 }
 
-function isGroup(slot: any): boolean {
-  return !!slot && typeof slot === 'object' && (slot.rotating === true || typeof slot.group === 'string');
-}
+const isGroup = isGroupSlot;
 
 /* An hstack whose members are ALL plugin value readings of one source (same plugin, category, item and instance) is
    compiled here into ONE plugin row: member 0's row with `sel.more` = the other readings and `sel.delim` = the group's
@@ -105,38 +102,29 @@ function isGroup(slot: any): boolean {
    member 0's), the icon (an iconProperty and its size); the other members' icon, header and font are not used (the watch's
    hstack draws only member 0's icon and header either). The identifier shows units (`sel.units`) only when every member is
    in unit mode, else member 0's identifier is kept and no unit is written. The refresh is the shortest custom one.
-   Not fused (stays a watch-side hstack): a member that is not a plugin row, another source, an icon / image / statistic /
+   Also done for an hstack that is a MEMBER of another group (the only nesting: a former "Reading 2" inside a rotating group
+   or a replacer), which then is one plain member. Not fused (stays a watch-side hstack): a member that is not a plugin row, another source, an icon / image / statistic /
    stack / count reading, a row with property2, or a member 1.. with an alarm of its own (the fused slot has no member
    to hold it). The delimiter / unit-once rules and the cut of a too long value: fusedResult. */
 export function fuseHstacks(lists: any[]): any[] {
   const fuse = (slot: any): any => {
-    if (!isGroup(slot) || slot.group !== 'hstack' || !Array.isArray(slot.members) || slot.members.length < 2) { return slot; }
-    const rows: any[] = slot.members;
-    if (rows.length > MAX_FUSED_MEMBERS) { return slot; }
-    const sels: any[] = [];
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      const c = r && typeof r === 'object' && r.id === 'p' ? cleanSel(r.sel) : null;
-      if (!c || ['n', 't', 'b', 'x', 'l'].indexOf(c.shape) === -1 || c.property2 || c.more || stackBase(c.property) !== '' || c.property === COUNT_PROPERTY) { return slot; }
-      if ((c.plugin || '') !== (sels.length ? (sels[0].plugin || '') : (c.plugin || '')) || (sels.length && (c.category !== sels[0].category || c.item !== sels[0].item || (c.instanceId || '') !== (sels[0].instanceId || '')))) { return slot; }
-      if (i > 0 && r.alarm) { return slot; }
-      sels.push(c);
-    }
-    const sel: any = sels[0];
-    sel.more = [];
-    let refresh: number | undefined;
-    for (let i = 0; i < sels.length; i++) {
-      if (i > 0) { const e: any = { property: sels[i].property, shape: sels[i].shape }; if (sels[i].fmt) { e.fmt = sels[i].fmt; } sel.more.push(e); }
-      if (sels[i].refresh !== undefined && (refresh === undefined || sels[i].refresh < refresh)) { refresh = sels[i].refresh; }
-    }
-    if (refresh !== undefined) { sel.refresh = refresh; }
-    const d = parseInt(slot.delim, 10);
-    if (d >= 1 && d <= 7) { sel.delim = d; }
-    if (rows.every((r: any) => r.ident === 'unit')) { sel.units = true; }
-    const out: any = { id: 'p', sel: sel, ident: rows[0].ident, font: rows[0].font };
-    if (rows[0].alarm) { out.alarm = rows[0].alarm; }
-    if (rows[0].header) { out.header = rows[0].header; }
-    return out;
+    if (!isGroup(slot)) { return slot; }
+    const fused = fuseHstackRow(slot);
+    if (fused) { return fused; }
+    if (!Array.isArray(slot.members)) { return slot; }
+    // A group inside a group is only a fused hstack (one plugin slot = one plain member); any other nested group, and an
+    // hstack that cannot be fused, counts as its first member.
+    if (!slot.members.some((m: any) => isGroup(m))) { return slot; }
+    const g: any = {};
+    Object.keys(slot).forEach((key) => { g[key] = slot[key]; });
+    g.members = slot.members.map((m: any) => {
+      if (!isGroup(m)) { return m; }
+      const f = fuseHstackRow(m);
+      if (f) { return f; }
+      const inner = Array.isArray(m.members) ? m.members : [];
+      return inner.length && !isGroup(inner[0]) ? inner[0] : { id: 0, ident: 'icon', font: 31 };
+    });
+    return g;
   };
   return lists.map((list: any) => (Array.isArray(list) ? list.map(fuse) : list));
 }
@@ -197,7 +185,7 @@ export const LIST_KEYS = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'];
 // Widget 38 (Bluetooth) was an icon-only widget with no identifier switch, so every saved row of
 // it stores ident 'icon'; it is a boolean now (On / Off + the rune) and 'icon' means Value + icon.
 // Once, when the 2.0 phone app first runs (the caller keeps the done flag), such rows become 'iconly'
-// (the rune alone), so they keep the look they had. Rows and rotating members, in place; true when
+// (the rune alone), so they keep the look they had. Rows and group members, in place; true when
 // any row changed. Not idempotent on its own: a later Value + icon choice is 'icon' again.
 export function migrateBluetoothRune(stored: any): boolean {
   if (!stored || typeof stored !== 'object') { return false; }
@@ -207,7 +195,7 @@ export function migrateBluetoothRune(stored: any): boolean {
   };
   LIST_KEYS.forEach((k) => {
     (Array.isArray(stored[k]) ? stored[k] : []).forEach((slot: any) => {
-      if (slot && typeof slot === 'object' && slot.rotating) { (Array.isArray(slot.members) ? slot.members : []).forEach(fix); }
+      if (isGroupSlot(slot)) { (Array.isArray(slot.members) ? slot.members : []).forEach(function fixMember(m: any) { if (isGroupSlot(m)) { (Array.isArray(m.members) ? m.members : []).forEach(fix); } else { fix(m); } }); }
       else { fix(slot); }
     });
   });

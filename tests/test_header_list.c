@@ -106,5 +106,28 @@ int main(void) {
   assert(HeaderList_sanitize(out, c, none, counts) == 3);
 
   printf("test_header_list: all passed\n");
+  // persist chunking: chunks of 256, the last one the rest, none past the data
+  {
+    const int totals[] = {0, 1, 255, 256, 257, 512, 513, HEADER_RAW_MAX};
+    assert(HEADER_CHUNK_COUNT == 4 && HEADER_RAW_MAX == 960);
+    for (unsigned t = 0; t < sizeof totals / sizeof totals[0]; t++) {
+      int sum = 0;
+      for (int i = 0; i < HEADER_CHUNK_COUNT; i++) {
+        int c = HeaderList_chunkLen(totals[t], i);
+        assert(c >= 0 && c <= HEADER_CHUNK_BYTES);
+        if (c < HEADER_CHUNK_BYTES) { for (int j = i + 1; j < HEADER_CHUNK_COUNT; j++) { assert(HeaderList_chunkLen(totals[t], j) == 0); } }
+        sum += c;
+      }
+      assert(sum == totals[t]);
+    }
+    assert(HeaderList_chunkLen(0, 0) == 0);
+    assert(HeaderList_chunkLen(200, 0) == 200 && HeaderList_chunkLen(200, 1) == 0);
+    assert(HeaderList_chunkLen(256, 0) == 256 && HeaderList_chunkLen(256, 1) == 0);
+    assert(HeaderList_chunkLen(257, 0) == 256 && HeaderList_chunkLen(257, 1) == 1 && HeaderList_chunkLen(257, 2) == 0);
+    assert(HeaderList_chunkLen(960, 0) == 256 && HeaderList_chunkLen(960, 1) == 256 && HeaderList_chunkLen(960, 2) == 256
+           && HeaderList_chunkLen(960, 3) == 192);
+    assert(HeaderList_chunkLen(960, 4) == 0 && HeaderList_chunkLen(960, -1) == 0);
+  }
+
   return 0;
 }

@@ -8,14 +8,32 @@ static int s_raw_len;
 static HeaderRec s_rec[HEADER_MAX_RECORDS];
 static int s_count;
 
+static const uint32_t CHUNK_KEY[HEADER_CHUNK_COUNT] = {
+  HEADERS_PERSIST_KEY, HEADERS_PERSIST_KEY2, HEADERS_PERSIST_KEY3, HEADERS_PERSIST_KEY4
+};
+
+// Chunks are concatenated on load. A device from before the split holds at most the 256 bytes of chunk 0
+// (a larger write failed), which loads as it is.
 void Headers_init(void) {
   s_raw_len = 0;
   s_count = 0;
-  if (persist_exists(HEADERS_PERSIST_KEY)) {
-    int n = persist_get_size(HEADERS_PERSIST_KEY);
-    if (n > HEADER_RAW_MAX) { n = HEADER_RAW_MAX; }
-    s_raw_len = persist_read_data(HEADERS_PERSIST_KEY, s_raw, n);
-    if (s_raw_len < 0) { s_raw_len = 0; }
+  for (int i = 0; i < HEADER_CHUNK_COUNT; i++) {
+    if (!persist_exists(CHUNK_KEY[i])) { break; }
+    int n = persist_get_size(CHUNK_KEY[i]);
+    if (n > HEADER_CHUNK_BYTES) { n = HEADER_CHUNK_BYTES; }
+    if (n > HEADER_RAW_MAX - s_raw_len) { n = HEADER_RAW_MAX - s_raw_len; }
+    int got = persist_read_data(CHUNK_KEY[i], s_raw + s_raw_len, n);
+    if (got <= 0) { break; }
+    s_raw_len += got;
+    if (got < HEADER_CHUNK_BYTES) { break; }
+  }
+}
+
+static void write_raw(void) {
+  for (int i = 0; i < HEADER_CHUNK_COUNT; i++) {
+    int n = HeaderList_chunkLen(s_raw_len, i);
+    if (n > 0) { persist_write_data(CHUNK_KEY[i], s_raw + i * HEADER_CHUNK_BYTES, n); }
+    else if (persist_exists(CHUNK_KEY[i])) { persist_delete(CHUNK_KEY[i]); }
   }
 }
 
@@ -26,7 +44,7 @@ void Headers_set(const uint8_t *bytes, int len) {
   if (len > 0) { memcpy(s_raw, bytes, (size_t)len); }
   s_raw_len = len;
   APP_LOG(APP_LOG_LEVEL_INFO, "headers: received %d bytes", len);
-  if (len > 0) { persist_write_data(HEADERS_PERSIST_KEY, s_raw, len); } else { persist_delete(HEADERS_PERSIST_KEY); }
+  write_raw();
 }
 
 void Headers_sanitize(const WidgetSlot *const lists[HEADER_LIST_COUNT], const int counts[HEADER_LIST_COUNT]) {

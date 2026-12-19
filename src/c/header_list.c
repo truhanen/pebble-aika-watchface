@@ -66,3 +66,10 @@ int HeaderList_sanitize(HeaderRec *recs, int count, const WidgetSlot *const list
   }
   return n;
 }
+
+int HeaderList_chunkLen(int total, int idx) {
+  if (idx < 0 || idx >= HEADER_CHUNK_COUNT || total <= 0) { return 0; }
+  int rest = total - idx * HEADER_CHUNK_BYTES;
+  if (rest <= 0) { return 0; }
+  return rest < HEADER_CHUNK_BYTES ? rest : HEADER_CHUNK_BYTES;
+}

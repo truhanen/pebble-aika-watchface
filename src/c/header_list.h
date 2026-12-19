@@ -18,6 +18,11 @@
 #define HEADER_MAX_FONT    16
 #define HEADER_RAW_MAX     (HEADER_MAX_RECORDS * (4 + HEADER_MAX_TEXT))
 
+/* A persist value holds at most 256 bytes: the raw records are stored in HEADER_CHUNK_COUNT chunks of at
+   most HEADER_CHUNK_BYTES, concatenated on load (a record may straddle a chunk boundary). */
+#define HEADER_CHUNK_BYTES 256
+#define HEADER_CHUNK_COUNT ((HEADER_RAW_MAX + HEADER_CHUNK_BYTES - 1) / HEADER_CHUNK_BYTES)
+
 typedef struct {
   uint8_t list;
   uint8_t slot;
@@ -42,3 +47,7 @@ const HeaderRec *HeaderList_find(const HeaderRec *recs, int count, uint8_t list,
 // `counts` as alarm_list.h numbers them. Returns the new count.
 int HeaderList_sanitize(HeaderRec *recs, int count, const WidgetSlot *const lists[HEADER_LIST_COUNT],
                         const int counts[HEADER_LIST_COUNT]);
+
+// The number of bytes of chunk `idx` (0..HEADER_CHUNK_COUNT-1) when `total` raw bytes are stored: 256 for
+// every chunk but the last, 0 for the chunks past the data (those persist values are deleted).
+int HeaderList_chunkLen(int total, int idx);

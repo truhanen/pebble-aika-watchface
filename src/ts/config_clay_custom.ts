@@ -264,6 +264,7 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
       '.component-submit{position:fixed;bottom:0;left:0;right:0;margin:0;' +
       'z-index:100;background:#262626;padding:8px 0;' +
       'box-shadow:0 -2px 6px rgba(0,0,0,0.4);}' +
+      '.component-submit button{min-width:0;width:42%;margin:0 2%;}' +
       '#main-form{padding-bottom:96px;}';
     document.head.appendChild(style);
   }
@@ -286,20 +287,27 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
   // sent to the app's PKJS (index.ts 'configmessage' -> live_config.ts), debounced, one message in
   // flight at a time (the latest settings win). Any failure (no running watchapp, an older app) just
   // stops it: Save works as ever. The large plugin catalogue is left out of the message.
-  function startLive(): void {
+  // Returns the revert handle (Cancel), or null where there is no live channel.
+  interface LiveHandle { revert(settings: any): Promise<void>; }
+  function startLive(): LiveHandle | null {
     const P = (typeof window !== 'undefined') ? (window as any).Pebble : undefined;
     const help = clayConfig.getItemById('live-help');
     if (!P || typeof P.sendMessage !== 'function') {
       if (help) { help.$element.set('+hide'); }
-      return;
+      return null;
     }
     let timer: any = null;
     let stopped = false;
     let inFlight = false;
     let again = false;
+    let sentAny = false;              // a live message went out: the watch may hold something other than what the page opened with
+    let override: any = null;         // Cancel's settings: sent as they are, at once
+    let waiters: Array<() => void> = [];
+    function settle(): void { const w = waiters; waiters = []; w.forEach((f) => f()); }
     function stop(): void {
       stopped = true;
       if (help) { help.$element.set('+hide'); }
+      settle();
     }
     function schedule(): void {
       if (stopped) { return; }
@@ -310,18 +318,22 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
       timer = null;
       if (stopped) { return; }
       if (inFlight) { again = true; return; }
+      const reverting = override !== null;
       let pending: any;
       try {
-        const settings = clayConfig.serialize();
+        const settings = reverting ? override : clayConfig.serialize();
+        override = null;
         delete settings.PluginCatalog;
         inFlight = true;
+        sentAny = true;
         pending = P.sendMessage('pkjs', { type: 'aikaLiveSettings', settings: settings });
       } catch (e) { inFlight = false; stop(); return; }
       Promise.resolve(pending).then((reply: any) => {
         if (!reply || reply.error || reply.ok !== true) { stop(); }
       }, () => { stop(); }).then(() => {
         inFlight = false;
-        if (again && !stopped) { again = false; schedule(); }
+        if (reverting) { settle(); }
+        if (again && !stopped) { again = false; if (override !== null) { send(); } else { schedule(); } }
       });
     }
     clayConfig.getAllItems().forEach((it) => {
@@ -338,6 +350,53 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
         if (timer !== null) { clearTimeout(timer); send(); }
       });
     }
+    return {
+      // Cancel: whatever is pending is dropped; when the watch was sent anything, `settings` (the state the page opened with)
+      // is sent after the message in flight, and the promise resolves when it was delivered (or live stopped).
+      revert(settings: any): Promise<void> {
+        if (timer !== null) { clearTimeout(timer); timer = null; }
+        again = false;
+        if (stopped || !sentAny) { return Promise.resolve(); }
+        return new Promise<void>((resolve) => {
+          override = settings;
+          waiters.push(resolve);
+          if (inFlight) { again = true; } else { send(); }
+        });
+      }
+    };
+  }
+
+  // Cancel next to Save: the page's settings go back to what they were when it opened (sent live when anything was applied
+  // live, so the watch returns to its previous look), then the page closes without a payload: the phone's `webviewclosed`
+  // sees no response and changes nothing.
+  function wireCancel(live: LiveHandle | null, snapshot: string): void {
+    const submit = clayConfig.getAllItems().filter((it) => it.config.type === 'submit')[0];
+    const node = submit && submit.$element ? (submit.$element as any)[0] : null;
+    if (!node || typeof node.querySelector !== 'function' || typeof document === 'undefined' || !document.createElement) { return; }
+    const save = node.querySelector('button');
+    if (!save) { return; }
+    const btn: any = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'ts-cancel';
+    btn.className = 'ts-cancel';
+    btn.textContent = 'Cancel';
+    node.insertBefore(btn, save);
+    btn.addEventListener('click', () => {
+      if (btn.disabled) { return; }
+      btn.disabled = true;
+      let closed = false;
+      const close = () => {
+        if (closed) { return; }
+        closed = true;
+        const w: any = (typeof window !== 'undefined') ? window : null;
+        if (w && w.location) { w.location.href = w.returnTo || 'pebblejs://close#'; }
+      };
+      let waiting: Promise<void> = Promise.resolve();
+      if (live) {
+        try { waiting = live.revert(JSON.parse(snapshot)); } catch (e) { waiting = Promise.resolve(); }
+      }
+      Promise.race([waiting, new Promise<void>((r) => { setTimeout(r, 4000); })]).then(close, close);
+    });
   }
 
   // AFTER_BUILD fires once items are built with initial values (Clay 1.0.4 has no
@@ -363,7 +422,8 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     };
     syncMinuteLength();
     clayConfig.getItemByMessageKey('SettingMinuteOffscreen').on('change', syncMinuteLength);
-    startLive();
+    const live = startLive();
+    wireCancel(live, JSON.stringify(clayConfig.serialize()));
   });
 }
 

@@ -693,6 +693,76 @@ function renderCancel(P, widgetVals) {
   return { clay, listeners, node, save, cancel: node.children[0], loc: global.window.location, restore: () => { mock.timers.reset(); global.document = savedDoc; } };
 }
 
+test('Cancel: a button before Save; nothing was applied live: it just closes the page without a payload', async () => {
+  const calls = [];
+  const c = renderCancel({ sendMessage: (t, m) => { calls.push(m); return Promise.resolve({ ok: true }); } });
+  try {
+    assert.strictEqual(c.node.children[0].textContent, 'Cancel');
+    assert.strictEqual(c.node.children[1], c.save, 'Save stays last');
+    c.clay.byKey['SettingLanguageID'].value = 3;   // changed on the page, nothing sent yet (inside the debounce)
+    c.cancel.handlers[0]();
+    await flush();
+    assert.strictEqual(c.loc.href, 'pebblejs://close#');
+    assert.strictEqual(calls.length, 0, 'the pending debounced send is dropped');
+    mock.timers.tick(1000);
+    assert.strictEqual(calls.length, 0);
+  } finally { c.restore(); }
+});
+
+test('Cancel after a live apply: the settings the page opened with are sent, then the page closes', async () => {
+  const calls = [];
+  let release = null;
+  const c = renderCancel({ sendMessage: (t, m) => { calls.push(m); return new Promise((r) => { if (calls.length === 1) { r({ ok: true }); } else { release = r; } }); } });
+  try {
+    const opened = c.clay.byKey['SettingLanguageID'].value;
+    c.clay.byKey['SettingLanguageID'].value = 3;
+    fire(c.clay, 'SettingLanguageID');
+    mock.timers.tick(500);
+    await flush();
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].settings.SettingLanguageID.value, 3);
+    c.cancel.handlers[0]();
+    await flush();
+    assert.strictEqual(calls.length, 2, 'the restore goes out at once');
+    assert.strictEqual(calls[1].settings.SettingLanguageID.value, opened);
+    assert.strictEqual(calls[1].settings.PluginCatalog, undefined);
+    assert.strictEqual(c.loc.href, '', 'the page waits for the delivery');
+    release({ ok: true });
+    await flush(); await flush();
+    assert.strictEqual(c.loc.href, 'pebblejs://close#');
+  } finally { c.restore(); }
+});
+
+test('Cancel while a live message is in flight: the restore follows it, a later one never overtakes', async () => {
+  const calls = [];
+  const rel = [];
+  const c = renderCancel({ sendMessage: (t, m) => { calls.push(m); return new Promise((r) => { rel.push(r); }); } });
+  try {
+    const opened = c.clay.byKey['SettingLanguageID'].value;
+    c.clay.byKey['SettingLanguageID'].value = 5;
+    fire(c.clay, 'SettingLanguageID');
+    mock.timers.tick(500);
+    c.cancel.handlers[0]();
+    assert.strictEqual(calls.length, 1, 'still the first one in flight');
+    rel[0]({ ok: true });
+    await flush(); await flush();
+    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(calls[1].settings.SettingLanguageID.value, opened);
+    rel[1]({ ok: true });
+    await flush(); await flush();
+    assert.strictEqual(c.loc.href, 'pebblejs://close#');
+  } finally { c.restore(); }
+});
+
+test('Cancel without a live channel just closes', async () => {
+  const c = renderCancel(undefined);
+  try {
+    c.cancel.handlers[0]();
+    await flush();
+    assert.strictEqual(c.loc.href, 'pebblejs://close#');
+  } finally { c.restore(); }
+});
+
 test('the dialog\'s send-now event sends the pending change at once', async () => {
   const calls = [];
   const c = renderCancel({ sendMessage: (t, m) => { calls.push(m); return Promise.resolve({ ok: true }); } });

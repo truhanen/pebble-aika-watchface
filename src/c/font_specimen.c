@@ -15,6 +15,18 @@ void FontSpecimen_draw(GContext *ctx, GRect bounds, int scene) {
   int page = (scene - 1) / WIDGET_FONT_COUNT;
   GFont f = WidgetFonts_get((uint8_t)font);
 
+  if (page >= SPECIMEN_PAGES) {   // advance pages: one digit per row, drawn left-aligned and right-aligned in a 200 px wide box
+    for (int i = 0; i < SPECIMEN_ADV_PER_PAGE; i++) {
+      int digit = (page - SPECIMEN_PAGES) * SPECIMEN_ADV_PER_PAGE + i;
+      if (digit > 9) { break; }
+      char s[2] = { (char)('0' + digit), 0 };
+      GRect row = GRect(0, i * SPECIMEN_CELL_H, bounds.size.w, SPECIMEN_CELL_H);
+      graphics_draw_text(ctx, s, f, row, GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+      graphics_draw_text(ctx, s, f, row, GTextOverflowModeFill, GTextAlignmentRight, NULL);
+    }
+    return;
+  }
+
   const char *p = SPECIMEN_CHARS;
   for (int skip = page * SPECIMEN_PER_PAGE; skip > 0 && *p; skip--) {
     p += ((uint8_t)*p >= 0xC0) ? 2 : 1;   // only ° is multi-byte

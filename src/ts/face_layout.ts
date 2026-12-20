@@ -38,26 +38,26 @@ export const FL_AP_NONE = 0;
 export const FL_AP_BLANK = 1;
 export const FL_AP_OWN = 2;
 
-// Copy of WIDGET_FONT_METRICS in src/c/widget_font_metrics.h (without the glyph coverage strings); synced by
+// Copy of WIDGET_FONT_METRICS in src/c/widget_font_metrics.h (without the glyph coverage strings; digitW = digit_w, the widest digit advance); synced by
 // tests/face_layout_metrics.test.js. Index = widget font number.
 export const FL_METRICS = [
-  { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, fallback: 1 },   // 0 Gothic 3x-small (GOTHIC_14)
-  { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, fallback: 0 },   // 1 Gothic 2x-small (GOTHIC_14_BOLD)
-  { digitTop: 7, digitH: 11, capTop: 7, capH: 11, base: 18, xTop: 10, descBottom: 21, fallback: 0 },   // 2 Gothic x-small (GOTHIC_18_BOLD)
-  { digitTop: 10, digitH: 14, capTop: 10, capH: 14, base: 24, xTop: 13, descBottom: 28, fallback: 4 },   // 3 Gothic small (GOTHIC_24_BOLD)
-  { digitTop: 6, digitH: 15, capTop: 6, capH: 15, base: 21, xTop: 10, descBottom: 25, fallback: 3 },   // 4 Roboto small (ROBOTO_CONDENSED_21)
-  { digitTop: 10, digitH: 18, capTop: 10, capH: 18, base: 28, xTop: 14, descBottom: 32, fallback: 8 },   // 5 Gothic medium (GOTHIC_28_BOLD)
-  { digitTop: 6, digitH: 14, capTop: 6, capH: 14, base: 20, xTop: 6, descBottom: 20, fallback: 3 },   // 6 Leco medium (LECO_20_BOLD_NUMBERS)
-  { digitTop: 9, digitH: 21, capTop: 9, capH: 21, base: 30, xTop: 14, descBottom: 35, fallback: 8 },   // 7 Bitham large (BITHAM_30_BLACK)
-  { digitTop: 8, digitH: 20, capTop: 8, capH: 20, base: 28, xTop: 13, descBottom: 35, fallback: 7 },   // 8 Droid serif large (DROID_SERIF_28_BOLD)
-  { digitTop: 8, digitH: 18, capTop: 8, capH: 18, base: 26, xTop: 8, descBottom: 26, fallback: 5 },   // 9 Leco large (LECO_26_BOLD_NUMBERS_AM_PM)
-  { digitTop: 10, digitH: 22, capTop: 9, capH: 23, base: 32, xTop: 9, descBottom: 32, fallback: 7 },   // 10 Leco x-large (LECO_32_BOLD_NUMBERS)
-  { digitTop: 12, digitH: 30, capTop: 13, capH: 29, base: 42, xTop: 19, descBottom: 49, fallback: 7 },   // 11 Bitham 2x-large (BITHAM_42_BOLD)
-  { digitTop: 11, digitH: 25, capTop: 11, capH: 25, base: 36, xTop: 11, descBottom: 36, fallback: 7 },   // 12 Leco 2x-large 36 (LECO_36_BOLD_NUMBERS)
-  { digitTop: 11, digitH: 27, capTop: 11, capH: 27, base: 38, xTop: 11, descBottom: 38, fallback: 11 },   // 13 Leco 2x-large 38 (LECO_38_BOLD_NUMBERS)
-  { digitTop: 13, digitH: 29, capTop: 13, capH: 29, base: 42, xTop: 13, descBottom: 42, fallback: 11 },   // 14 Leco 3x-large (LECO_42_NUMBERS)
-  { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, fallback: 11 },   // 15 Leco 4x-large (LECO_60_NUMBERS_AM_PM)
-  { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, fallback: 11 },   // 16 Leco 5x-large (LECO_60_BOLD_NUMBERS_AM_PM)
+  { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, digitW: 6, fallback: 1 },   // 0 Gothic 3x-small (GOTHIC_14)
+  { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, digitW: 6, fallback: 0 },   // 1 Gothic 2x-small (GOTHIC_14_BOLD)
+  { digitTop: 7, digitH: 11, capTop: 7, capH: 11, base: 18, xTop: 10, descBottom: 21, digitW: 8, fallback: 0 },   // 2 Gothic x-small (GOTHIC_18_BOLD)
+  { digitTop: 10, digitH: 14, capTop: 10, capH: 14, base: 24, xTop: 13, descBottom: 28, digitW: 10, fallback: 4 },   // 3 Gothic small (GOTHIC_24_BOLD)
+  { digitTop: 6, digitH: 15, capTop: 6, capH: 15, base: 21, xTop: 10, descBottom: 25, digitW: 10, fallback: 3 },   // 4 Roboto small (ROBOTO_CONDENSED_21)
+  { digitTop: 10, digitH: 18, capTop: 10, capH: 18, base: 28, xTop: 14, descBottom: 32, digitW: 11, fallback: 8 },   // 5 Gothic medium (GOTHIC_28_BOLD)
+  { digitTop: 6, digitH: 14, capTop: 6, capH: 14, base: 20, xTop: 6, descBottom: 20, digitW: 13, fallback: 3 },   // 6 Leco medium (LECO_20_BOLD_NUMBERS)
+  { digitTop: 9, digitH: 21, capTop: 9, capH: 21, base: 30, xTop: 14, descBottom: 35, digitW: 22, fallback: 8 },   // 7 Bitham large (BITHAM_30_BLACK)
+  { digitTop: 8, digitH: 20, capTop: 8, capH: 20, base: 28, xTop: 13, descBottom: 35, digitW: 16, fallback: 7 },   // 8 Droid serif large (DROID_SERIF_28_BOLD)
+  { digitTop: 8, digitH: 18, capTop: 8, capH: 18, base: 26, xTop: 8, descBottom: 26, digitW: 16, fallback: 5 },   // 9 Leco large (LECO_26_BOLD_NUMBERS_AM_PM)
+  { digitTop: 10, digitH: 22, capTop: 9, capH: 23, base: 32, xTop: 9, descBottom: 32, digitW: 20, fallback: 7 },   // 10 Leco x-large (LECO_32_BOLD_NUMBERS)
+  { digitTop: 12, digitH: 30, capTop: 13, capH: 29, base: 42, xTop: 19, descBottom: 49, digitW: 29, fallback: 7 },   // 11 Bitham 2x-large (BITHAM_42_BOLD)
+  { digitTop: 11, digitH: 25, capTop: 11, capH: 25, base: 36, xTop: 11, descBottom: 36, digitW: 23, fallback: 7 },   // 12 Leco 2x-large 36 (LECO_36_BOLD_NUMBERS)
+  { digitTop: 11, digitH: 27, capTop: 11, capH: 27, base: 38, xTop: 11, descBottom: 38, digitW: 24, fallback: 11 },   // 13 Leco 2x-large 38 (LECO_38_BOLD_NUMBERS)
+  { digitTop: 13, digitH: 29, capTop: 13, capH: 29, base: 42, xTop: 13, descBottom: 42, digitW: 26, fallback: 11 },   // 14 Leco 3x-large (LECO_42_NUMBERS)
+  { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, digitW: 37, fallback: 11 },   // 15 Leco 4x-large (LECO_60_NUMBERS_AM_PM)
+  { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, digitW: 38, fallback: 11 },   // 16 Leco 5x-large (LECO_60_BOLD_NUMBERS_AM_PM)
 ];
 
 // Item dims as the layout needs them (WlItemDims); headH / headW are 0 without a header.

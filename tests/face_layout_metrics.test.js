@@ -13,14 +13,14 @@ const fl = require('../src/pkjs/face_layout');
 const C = (f) => fs.readFileSync(path.join(__dirname, '..', 'src/c', f), 'utf8');
 
 test('FL_METRICS equals the C font metrics table', () => {
-  const re = /\/\*\s*(\d+) [^*]*\*\/ \{ (-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), (\d+),/g;
+  const re = /\/\*\s*(\d+) [^*]*\*\/ \{ (-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), (\d+),/g;
   const rows = [];
   let m;
   const src = C('widget_font_metrics.h');
   while ((m = re.exec(src))) {
     const v = m.slice(2).map(Number);
     rows[Number(m[1])] = { digitTop: v[0], digitH: v[1], capTop: v[2], capH: v[3], base: v[4], xTop: v[5],
-      descBottom: v[6], fallback: v[7] };
+      descBottom: v[6], digitW: v[7], fallback: v[8] };
   }
   assert.strictEqual(rows.length, 17);
   assert.deepStrictEqual(fl.FL_METRICS, rows);

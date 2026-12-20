@@ -21,13 +21,13 @@ const type = (d, key, field, text) => {
 };
 const field = (d, f) => d.overlay.querySelector('.wd-drow[data-row="grange"] .wd-gfx-val[data-field="' + f + '"]');
 
-test('Show as: Number / Icon only / Bar on a native with an icon; Bar adds Range, Orientation, Style, Width under it', () => {
+test('Show as: Number / Icon only / Bar on a native with an icon; Bar adds Range (What) and Orientation, Style, Thickness (Look, after Size)', () => {
   const { d } = open([w(10)]);
   assert.deepStrictEqual(d.chips('shape'), ['Number', 'Icon only', 'Bar']);
   assert.deepStrictEqual(d.rowKeys(), ['nreading', 'shape', 'font', 'ident', 'header', 'aop']);
   d.tap('shape', 'Bar');
   assert.deepStrictEqual(d.on('shape'), ['Bar']);
-  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'font', 'ident', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'shape', 'grange', 'font', 'gorient', 'gstyle', 'gwidth', 'ident', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('gorient'), ['Vertical', 'Horizontal']);
   assert.deepStrictEqual(d.chips('gstyle'), ['Plain', 'Battery']);
   assert.deepStrictEqual(d.on('gorient'), ['Vertical']);

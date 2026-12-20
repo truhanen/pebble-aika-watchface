@@ -44,13 +44,13 @@ test('Show as: a series reading offers Statistic / Bar / Graph (no Icon only wit
   assert.deepStrictEqual(n.d.chips('shape'), ['Number', 'Bar']);
 });
 
-test('Graph: Window, Start, Y-axis, Width in that order; Function, Decimals and Drop leading digits are gone, Beside value (Unit / Nothing) stays', () => {
+test('Graph: Window, Start, Y-axis in What, Width in Look after Size; Function, Decimals and Drop leading digits are gone, Beside value (Unit / Nothing) stays', () => {
   const { d } = open([plug(HOURLY)], { catalogue: catalogue(true) });
   assert.ok(d.rowKeys().indexOf('fn') !== -1);
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
-  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'font', 'ident', 'header', 'aop', 'refresh']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'font', 'gpwidth', 'ident', 'header', 'aop', 'refresh']);
   assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Nothing'], 'a new graph starts without a unit');
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);

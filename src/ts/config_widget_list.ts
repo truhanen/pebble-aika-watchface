@@ -1086,8 +1086,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
   const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
-  const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
-    'font', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+  const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'fn', 'window', 'start', 'wspan', 'gprange', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+    'font', 'gorient', 'gstyle', 'gwidth', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
   function sortByGroup(rows: any[]): any[] {
@@ -1301,7 +1301,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return chips.length >= 2 ? chipRow('shape', 'Show as', 'what', chips) : null;
   }
-  // ---- the bar's own rows (Show as Bar): Range, Orientation, Style, Width
+  // ---- the bar's own rows (Show as Bar): Range (What), Orientation, Style, Thickness (Look)
   // The row's reading can be drawn as a bar: an alarmable numeric reading (a native with an alarm value but Bluetooth, a plugin
   // number or statistic; not a fused two-reading row).
   function gfxCapable(row: any): boolean {
@@ -1328,7 +1328,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       fields: [
         { id: 'min', label: 'Min', text: gr.min !== undefined ? gfxNumText(gr.min) : '', placeholder: 'Auto' },
         { id: 'max', label: 'Max', text: gr.max !== undefined ? gfxNumText(gr.max) : '', placeholder: 'Auto' }] };
-    const width: any = chipRow('gpwidth', 'Width', 'what', [chip('auto', 'Auto', w === 0)]);
+    const width: any = chipRow('gpwidth', 'Width', 'look', [chip('auto', 'Auto', w === 0)]);
     width.number = true; width.unit = 'px'; width.min = GFX_GRAPH_W_MIN; width.max = GFX_GRAPH_W_MAX; width.text = w ? String(w) : '';
     width.placeholder = String(centre ? GFX_GRAPH_W_CENTRE : GFX_GRAPH_W_EDGE);
     return [range, width];
@@ -1345,11 +1345,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       fields: [
         { id: 'min', label: 'Min', text: g.min !== undefined ? gfxNumText(g.min) : '', placeholder: gfxNumText(def[0]) + ' (default)' },
         { id: 'max', label: 'Max', text: g.max !== undefined ? gfxNumText(g.max) : '', placeholder: gfxNumText(def[1]) + ' (default)' }] };
-    const width: any = chipRow('gwidth', 'Thickness', 'what', [chip('auto', 'Auto', w === 0)]);
+    const width: any = chipRow('gwidth', 'Thickness', 'look', [chip('auto', 'Auto', w === 0)]);
     width.number = true; width.unit = 'px'; width.min = GFX_BAR_W_MIN; width.max = GFX_BAR_W_MAX; width.text = w ? String(w) : '';
     return [range,
-      chipRow('gorient', 'Orientation', 'what', [chip('v', 'Vertical', !g.horiz), chip('h', 'Horizontal', !!g.horiz)]),
-      chipRow('gstyle', 'Style', 'what', [chip('plain', 'Plain', !g.battery), chip('battery', 'Battery', !!g.battery)]),
+      chipRow('gorient', 'Orientation', 'look', [chip('v', 'Vertical', !g.horiz), chip('h', 'Horizontal', !!g.horiz)]),
+      chipRow('gstyle', 'Style', 'look', [chip('plain', 'Plain', !g.battery), chip('battery', 'Battery', !!g.battery)]),
       width];
   }
   // The Reading dropdown of a native row whose id belongs to a group entry: one option per member.

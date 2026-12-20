@@ -1364,6 +1364,11 @@ export function sizeChoices(): number[] {
   out.sort(function (a: number, b: number): number { return FONT_DIGIT_H[a] - FONT_DIGIT_H[b]; });
   return out;
 }
+// The Size label of a font (a size-only row): its digit height in px, "25 px".
+export function sizeLabel(f: number): string {
+  const h = (f >= 0 && f < FONT_DIGIT_H.length) ? FONT_DIGIT_H[f] : 0;
+  return h + ' px';
+}
 export function fontRow(row: any, defaultFont: number): any {
   if (!hasFontRow(row)) { return null; }
   // No separate "default" item: the real font that is this column's default carries " (default)" and stands for font 31 (the row keeps
@@ -1374,8 +1379,8 @@ export function fontRow(row: any, defaultFont: number): any {
     const ch = sizeChoices();
     for (let k = 0; k < ch.length; k++) {
       const h = FONT_DIGIT_H[ch[k]];
-      if (h === FONT_DIGIT_H[FONT_SIZE_DEFAULT]) { chips.push(chip(String(FONT_DEFAULT), h + ' px (default)', FONT_DIGIT_H[cur] === h)); }
-      else { chips.push(chip(String(ch[k]), h + ' px', FONT_DIGIT_H[cur] === h)); }
+      if (h === FONT_DIGIT_H[FONT_SIZE_DEFAULT]) { chips.push(chip(String(FONT_DEFAULT), sizeLabel(ch[k]) + ' (default)', FONT_DIGIT_H[cur] === h)); }
+      else { chips.push(chip(String(ch[k]), sizeLabel(ch[k]), FONT_DIGIT_H[cur] === h)); }
     }
     return dropdownRow('font', 'Size', 'look', chips);
   }

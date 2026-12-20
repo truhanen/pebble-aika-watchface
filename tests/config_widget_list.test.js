@@ -40,6 +40,16 @@ test('the summary shows a compact font label and the identifier label', () => {
   assert.deepStrictEqual([0, 1, 2].map((i) => idt(i).textContent), ['VI', 'VU', 'V']);
 });
 
+test('the summary of a size-only row (bar, icon alone, icon reading) shows the Size ("2XL 25"), not the font name', () => {
+  const m = mount([{ id: 2, ident: 'none', font: 31, gfx: { kind: 'bar' } }, { id: 10, ident: 'none', font: 5, gfx: { kind: 'bar', horiz: true } },
+    { id: 2, ident: 'iconly', font: 15 }, { id: 10, ident: 'icon', font: 31 }], { config: { defaultFont: 7 } });
+  const fnt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-fnt')[i];
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => fnt(i).textContent.trim()).slice(0, 3), ['25 px', '18 px', '42 px']);
+  assert.ok(fnt(0).classList.contains('wl-def'));
+  assert.strictEqual(fnt(0).title, 'Size: 25 px');
+  assert.strictEqual(fnt(3).textContent, 'XL B', 'a number with an icon keeps the font label');
+});
+
 test('Bluetooth (38) has a font and an identifier label, Empty a font but no identifier', () => {
   const m = mount([w(38), w(0, 3)]);
   const main = (i) => m.rows()[i].querySelector('.wl-main');

@@ -1385,6 +1385,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.sort(function (a: number, b: number): number { return FONT_DIGIT_H[a] - FONT_DIGIT_H[b]; });
     return out;
   }
+  // The Size label of a font (a size-only row): its digit height in px, "25 px".
+  function sizeLabel(f: number): string {
+    const h = (f >= 0 && f < FONT_DIGIT_H.length) ? FONT_DIGIT_H[f] : 0;
+    return h + ' px';
+  }
   function fontRow(row: any, defaultFont: number): any {
     if (!hasFontRow(row)) { return null; }
     // No separate "default" item: the real font that is this column's default carries " (default)" and stands for font 31 (the row keeps
@@ -1395,8 +1400,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const ch = sizeChoices();
       for (let k = 0; k < ch.length; k++) {
         const h = FONT_DIGIT_H[ch[k]];
-        if (h === FONT_DIGIT_H[FONT_SIZE_DEFAULT]) { chips.push(chip(String(FONT_DEFAULT), h + ' px (default)', FONT_DIGIT_H[cur] === h)); }
-        else { chips.push(chip(String(ch[k]), h + ' px', FONT_DIGIT_H[cur] === h)); }
+        if (h === FONT_DIGIT_H[FONT_SIZE_DEFAULT]) { chips.push(chip(String(FONT_DEFAULT), sizeLabel(ch[k]) + ' (default)', FONT_DIGIT_H[cur] === h)); }
+        else { chips.push(chip(String(ch[k]), sizeLabel(ch[k]), FONT_DIGIT_H[cur] === h)); }
       }
       return dropdownRow('font', 'Size', 'look', chips);
     }
@@ -4052,10 +4057,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     let fnt = '<span class="wl-fnt wl-ph"></span>';
     let idt = '<span class="wl-idt wl-ph"></span>';
     if (e && hasFontRow(e)) {
-      const shown = (e.font === FONT_DEFAULT) ? cfgDefFont : e.font;
-      const txt = (!isNaN(shown) && shown >= 0 && shown <= MAX_FONT) ? fontShort(shown) : 'Aa';
-      fnt = '<span class="wl-fnt' + (e.font === FONT_DEFAULT ? ' wl-def' : '') + '" title="Font' +
-        ((!isNaN(shown) && shown >= 0 && shown <= MAX_FONT) ? ': ' + FONT_OPTIONS[shown] : '') + '">' + esc(txt) + '</span>';
+      const sz = sizeOnlyRow(e);   // a size-only row (bar, graph, icon alone) shows its Size ("25 px"), not a font name
+      const shown = (e.font === FONT_DEFAULT) ? (sz ? FONT_SIZE_DEFAULT : cfgDefFont) : e.font;
+      const ok = !isNaN(shown) && shown >= 0 && shown <= MAX_FONT;
+      const txt = ok ? (sz ? sizeLabel(shown) : fontShort(shown)) : 'Aa';
+      fnt = '<span class="wl-fnt' + (e.font === FONT_DEFAULT ? ' wl-def' : '') + '" title="' + (sz ? 'Size' : 'Font') +
+        (ok ? ': ' + (sz ? sizeLabel(shown) : FONT_OPTIONS[shown]) : '') + '">' + esc(txt) + '</span>';
     }
     const bi = e ? gfxBarIdent(e) : '';
     const gi = e ? gfxGraphIdent(e) : '';

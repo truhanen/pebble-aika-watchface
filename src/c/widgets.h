@@ -83,6 +83,7 @@ typedef struct {
   bool value_desc;    // the value text has a glyph below the baseline (g p y ...)
   bool unit_desc;     // so has the inline unit text
   bool unit_top;      // the unit's baseline is the value box's bottom (a line graph's unit)
+  bool value_asc;     // the value text has a letter: it rises above the digits' ink (wl_text_has_letter)
 } WidgetSize;
 
 // A widget is drawn in two passes: draw_icon happens below the clock hands (above them

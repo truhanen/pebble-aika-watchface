@@ -67,6 +67,8 @@ void wl_column_bounds(int screen_h, int strip_w, int *top, int *bottom);
 
 // True when the text has a glyph that hangs below the baseline (g j p q y , ; ( )).
 bool wl_text_has_descender(const char *text);
+// True when the text has an ASCII letter: letters rise up to WidgetFontMetrics.asc rows above the digits' ink top (ascenders, dots, capitals in some fonts).
+bool wl_text_has_letter(const char *text);
 
 // What a widget draws, as the layout needs it.
 typedef struct {
@@ -78,6 +80,7 @@ typedef struct {
   bool unit_desc;       // the unit text has a descender
   int head_h, head_w;   // header line above the value (wl_header_height; 0 = none) and its advance width
   bool unit_top;        // the icon / unit box is on the value box's BOTTOM like a unit on a number's baseline (a line graph's unit), not centred
+  bool value_asc;       // the value text has a letter (wl_text_has_letter): it rises metrics->asc rows above the digit ink top ("4.3k", a text)
 } WlItemDims;
 
 // The header line (docs/widget_contract.md): small text in header font `font` above the value. Its box runs from the
@@ -92,7 +95,7 @@ int wl_header_baseline(int font);
 // descenders, inline unit with its descender, fraction, icon, and the header with its gap, which sits ABOVE
 // the ink: top = -(head_h + WL_HEAD_GAP)), relative to the top of the value's digit ink (or of the icon, when
 // the item has no value ink).
-void wl_item_extent(const WlItemDims *d, int *top, int *bottom);
+void wl_item_extent(const WlItemDims *d, int *top, int *bottom);   // a value with letters (value_asc) reaches metrics->asc rows above the ink top (a header's gap, WL_HEAD_GAP >= every asc, already covers it)
 // Height of the extent: the height a column reserves for the item.
 int wl_item_height(const WlItemDims *d);
 

@@ -36,7 +36,7 @@ test('stand-in font size makes the digit ink height match the watch font', () =>
 test('dims: value + unit, value + icon, icon only, value only, Empty', () => {
   const unit = dimsOf(row(2, 'unit'));       // battery 80 %
   assert.deepStrictEqual(unit, { valueFont: 5, valueW: 16, inkH: 18, iconW: 8, iconH: 9, unitInline: true,
-    valueDesc: false, unitDesc: false, headH: 0, headW: 0 });
+    valueDesc: false, unitDesc: false, headH: 0, headW: 0, valueAsc: false });
   const icon = dimsOf(row(2, 'icon'));
   assert.strictEqual(icon.iconW, 11); assert.strictEqual(icon.iconH, 18);   // battery in font 5 (digits 18): 14 x 23 scaled to 18 assert.strictEqual(icon.unitInline, false);
   const only = dimsOf(row(2, 'iconly'));
@@ -53,6 +53,7 @@ test('dims: value + unit, value + icon, icon only, value only, Empty', () => {
 
 test('dims: descenders, the heart-rate / steps icon boxes, and the time with its AM / PM unit', () => {
   assert.strictEqual(dimsOf(row(30, 'none')).valueDesc, false);               // Sat 04
+  assert.strictEqual(dimsOf(row(30, 'none')).valueAsc, true, 'a value with letters rises above the digit ink (fl metrics asc)');
   const c12 = ctx({ opts: Object.assign({}, ctx().opts, { hour12: true }) });
   const t = dimsOf(row(35, 'unit'), c12);
   assert.strictEqual(t.valueW, 4 * 8); assert.strictEqual(t.iconW, 16); assert.strictEqual(t.unitInline, true);

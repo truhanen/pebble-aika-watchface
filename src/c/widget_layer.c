@@ -115,7 +115,7 @@ void WidgetLayer_reload(void) {
 // head = the widget's header (NULL = none): its height and width in its own font go into the dims.
 static WlItemDims dims_of(const WidgetCtx *c, const WidgetSize *s, const HeaderRec *head) {
   WlItemDims d = { c->font, s->value_w, s->ink_h, s->icon_w, s->icon_h, s->unit_inline,
-                   s->value_desc, s->unit_desc, 0, 0, s->unit_top };
+                   s->value_desc, s->unit_desc, 0, 0, s->unit_top, s->value_asc };
   if (head) {
     d.head_h = wl_header_height(head->font, head->text);
     d.head_w = d.head_h > 0 ? WidgetText_width(head->text, head->font) : 0;

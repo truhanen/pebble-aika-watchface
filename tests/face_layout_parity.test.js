@@ -33,18 +33,18 @@ function runC(input) {
 // An item: the dims + header text + slot extra.
 function item(o) {
   return Object.assign({ valueFont: 5, valueW: 40, inkH: 18, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
-    unitDesc: false, unitTop: false, headFont: 0, headText: '-', headW: 0, slotExtra: 0 }, o);
+    unitDesc: false, unitTop: false, valueAsc: false, headFont: 0, headText: '-', headW: 0, slotExtra: 0 }, o);
 }
 function dimsOf(it) {
   const hh = it.headText === '-' ? 0 : fl.flHeaderHeight(it.headFont, it.headText);
   return { valueFont: it.valueFont, valueW: it.valueW, inkH: it.inkH, iconW: it.iconW, iconH: it.iconH,
-    unitInline: it.unitInline, valueDesc: it.valueDesc, unitDesc: it.unitDesc, headH: hh, headW: hh > 0 ? it.headW : 0, unitTop: it.unitTop };
+    unitInline: it.unitInline, valueDesc: it.valueDesc, unitDesc: it.unitDesc, headH: hh, headW: hh > 0 ? it.headW : 0, unitTop: it.unitTop, valueAsc: it.valueAsc };
 }
 function colInput(pos, items, sw, sh, st) {
   let s = ['col', pos, sw, sh, st, items.length].join(' ') + '\n';
   for (const it of items) {
     s += [it.valueFont, it.valueW, it.inkH, it.iconW, it.iconH, it.unitInline ? 1 : 0, it.valueDesc ? 1 : 0,
-      it.unitDesc ? 1 : 0, it.headFont, it.headText, it.headW, it.slotExtra, it.unitTop ? 1 : 0].join(' ') + '\n';
+      it.unitDesc ? 1 : 0, it.headFont, it.headText, it.headW, it.slotExtra, it.unitTop ? 1 : 0, it.valueAsc ? 1 : 0].join(' ') + '\n';
   }
   return s;
 }
@@ -127,7 +127,7 @@ test('random column fixtures match the C layout', { skip: !HAVE_GCC && 'no gcc' 
       items.push(item({
         valueFont: font, valueW: rnd(5) === 0 ? 0 : 10 + rnd(100), inkH: rnd(8) === 0 ? 0 : m.digitH,
         iconW: hasIcon ? 8 + rnd(20) : 0, iconH: hasIcon ? [9, 14, 23, 28][rnd(4)] : 0,
-        unitInline: rnd(3) === 0, valueDesc: rnd(3) === 0, unitDesc: rnd(3) === 0, unitTop: rnd(4) === 0,
+        unitInline: rnd(3) === 0, valueDesc: rnd(3) === 0, unitDesc: rnd(3) === 0, unitTop: rnd(4) === 0, valueAsc: rnd(3) === 0,
         headFont: rnd(3), headText: heads[rnd(heads.length)], headW: 10 + rnd(120), slotExtra: rnd(4) === 0 ? rnd(80) : 0
       }));
     }
@@ -221,10 +221,10 @@ test('group heights, vstack rows, hstack offsets, first pick and delimiters matc
       const font = rnd(17), m = fl.flMetrics(font), hasIcon = rnd(2) === 0;
       items.push(item({ valueFont: font, valueW: rnd(5) === 0 ? 0 : 10 + rnd(100), inkH: rnd(8) === 0 ? 0 : m.digitH,
         iconW: hasIcon ? 8 + rnd(20) : 0, iconH: hasIcon ? [9, 14, 23, 28][rnd(4)] : 0, unitInline: rnd(3) === 0,
-        valueDesc: rnd(3) === 0, unitDesc: rnd(3) === 0, unitTop: rnd(4) === 0, headFont: rnd(3), headText: heads[rnd(heads.length)], headW: 10 + rnd(120) }));
+        valueDesc: rnd(3) === 0, unitDesc: rnd(3) === 0, unitTop: rnd(4) === 0, valueAsc: rnd(3) === 0, headFont: rnd(3), headText: heads[rnd(heads.length)], headW: 10 + rnd(120) }));
     }
     input += 'group ' + type + ' ' + n + '\n' + items.map((it) => [it.valueFont, it.valueW, it.inkH, it.iconW, it.iconH,
-      it.unitInline ? 1 : 0, it.valueDesc ? 1 : 0, it.unitDesc ? 1 : 0, it.headFont, it.headText, it.headW, it.unitTop ? 1 : 0].join(' ') + '\n').join('');
+      it.unitInline ? 1 : 0, it.valueDesc ? 1 : 0, it.unitDesc ? 1 : 0, it.headFont, it.headText, it.headW, it.unitTop ? 1 : 0, it.valueAsc ? 1 : 0].join(' ') + '\n').join('');
     cases.push({ k: 'group', type, items });
     // an hstack of the same count; half the time every member shares one unit
     const shared = units[1 + rnd(units.length - 1)], same = rnd(2) === 0, delimW = rnd(12);

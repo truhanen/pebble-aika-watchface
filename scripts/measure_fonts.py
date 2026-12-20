@@ -131,6 +131,9 @@ def measure():
         clipped = [ch for ch in supported if cells[k, ch][2] >= CELL_W]
         m['clipped'] = ''.join(clipped)
         m['digit_w'] = digit_advance(k)
+        # how far the letters (A-Z a-z) rise above the digits: a value with letters ("4.3k", a text) needs that room above its digit top
+        tops = [cells[k, ch][1] for ch in supported if ch.isalpha() and ch.isascii()]
+        m['asc'] = max(0, m['digit_top'] - min(tops)) if tops else 0
         res.append(m)
     # Fallback font for characters a font lacks: among the NON-Leco fonts (Leco has the
     # gaps) that have every character this font lacks and a real cap height, the one
@@ -170,13 +173,14 @@ def write_header(res):
         '//   base               first row below the flat glyph bottoms (the baseline)',
         '//   x_top              top ink row of "x"; desc_bottom: one past the bottom of "g"',
         '//   digit_w            the widest advance (px) of the digits 0-9: n digits of this font are n * digit_w wide',
+        '//   asc                rows the ASCII letters rise above digit_top (0 = not at all): a value with letters needs this room above its digits',
         '//   fallback           font index to draw characters missing from this font',
         '//   chars              the characters the font really has (UTF-8, octal escapes)',
         '#pragma once',
         '#include <stdint.h>',
         '',
         'typedef struct {',
-        '  int8_t digit_top, digit_h, cap_top, cap_h, base, x_top, desc_bottom, digit_w;',
+        '  int8_t digit_top, digit_h, cap_top, cap_h, base, x_top, desc_bottom, digit_w, asc;',
         '  uint8_t fallback;',
         '  const char *chars;',
         '} WidgetFontMetrics;',
@@ -184,9 +188,9 @@ def write_header(res):
         'static const WidgetFontMetrics WIDGET_FONT_METRICS[%d] = {' % NF,
     ]
     for k, m in enumerate(res):
-        lines.append('  /* %2d %s (%s) */ { %d, %d, %d, %d, %d, %d, %d, %d, %d,\n      %s },' % (
+        lines.append('  /* %2d %s (%s) */ { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n      %s },' % (
             k, FONTS[k][0], FONTS[k][1], m['digit_top'], m['digit_h'], m['cap_top'], m['cap_h'],
-            m['base'], m['x_top'], m['desc_bottom'], m['digit_w'], m['fallback'], c_string(m['chars'])))
+            m['base'], m['x_top'], m['desc_bottom'], m['digit_w'], m['asc'], m['fallback'], c_string(m['chars'])))
     lines.append('};')
     open(os.path.join(ROOT, 'src/c/widget_font_metrics.h'), 'w').write('\n'.join(lines) + '\n')
 

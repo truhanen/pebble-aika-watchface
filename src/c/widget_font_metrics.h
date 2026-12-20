@@ -9,50 +9,51 @@
 //   base               first row below the flat glyph bottoms (the baseline)
 //   x_top              top ink row of "x"; desc_bottom: one past the bottom of "g"
 //   digit_w            the widest advance (px) of the digits 0-9: n digits of this font are n * digit_w wide
+//   asc                rows the ASCII letters rise above digit_top (0 = not at all): a value with letters needs this room above its digits
 //   fallback           font index to draw characters missing from this font
 //   chars              the characters the font really has (UTF-8, octal escapes)
 #pragma once
 #include <stdint.h>
 
 typedef struct {
-  int8_t digit_top, digit_h, cap_top, cap_h, base, x_top, desc_bottom, digit_w;
+  int8_t digit_top, digit_h, cap_top, cap_h, base, x_top, desc_bottom, digit_w, asc;
   uint8_t fallback;
   const char *chars;
 } WidgetFontMetrics;
 
 static const WidgetFontMetrics WIDGET_FONT_METRICS[17] = {
-  /*  0 Gothic 3x-small (GOTHIC_14) */ { 5, 9, 5, 9, 14, 7, 16, 6, 1,
+  /*  0 Gothic 3x-small (GOTHIC_14) */ { 5, 9, 5, 9, 14, 7, 16, 6, 0, 1,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  1 Gothic 2x-small (GOTHIC_14_BOLD) */ { 5, 9, 5, 9, 14, 7, 16, 6, 0,
+  /*  1 Gothic 2x-small (GOTHIC_14_BOLD) */ { 5, 9, 5, 9, 14, 7, 16, 6, 0, 0,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  2 Gothic x-small (GOTHIC_18_BOLD) */ { 7, 11, 7, 11, 18, 10, 21, 8, 0,
+  /*  2 Gothic x-small (GOTHIC_18_BOLD) */ { 7, 11, 7, 11, 18, 10, 21, 8, 0, 0,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  3 Gothic small (GOTHIC_24_BOLD) */ { 10, 14, 10, 14, 24, 13, 28, 10, 4,
+  /*  3 Gothic small (GOTHIC_24_BOLD) */ { 10, 14, 10, 14, 24, 13, 28, 10, 0, 4,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  4 Roboto small (ROBOTO_CONDENSED_21) */ { 6, 15, 6, 15, 21, 10, 25, 10, 3,
+  /*  4 Roboto small (ROBOTO_CONDENSED_21) */ { 6, 15, 6, 15, 21, 10, 25, 10, 1, 3,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  5 Gothic medium (GOTHIC_28_BOLD) */ { 10, 18, 10, 18, 28, 14, 32, 11, 8,
+  /*  5 Gothic medium (GOTHIC_28_BOLD) */ { 10, 18, 10, 18, 28, 14, 32, 11, 0, 8,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  6 Leco medium (LECO_20_BOLD_NUMBERS) */ { 6, 14, 6, 14, 20, 6, 20, 13, 3,
+  /*  6 Leco medium (LECO_20_BOLD_NUMBERS) */ { 6, 14, 6, 14, 20, 6, 20, 13, 0, 3,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  7 Bitham large (BITHAM_30_BLACK) */ { 9, 21, 9, 21, 30, 14, 35, 22, 8,
+  /*  7 Bitham large (BITHAM_30_BLACK) */ { 9, 21, 9, 21, 30, 14, 35, 22, 1, 8,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  8 Droid serif large (DROID_SERIF_28_BOLD) */ { 8, 20, 8, 20, 28, 13, 35, 16, 7,
+  /*  8 Droid serif large (DROID_SERIF_28_BOLD) */ { 8, 20, 8, 20, 28, 13, 35, 16, 2, 7,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /*  9 Leco large (LECO_26_BOLD_NUMBERS_AM_PM) */ { 8, 18, 8, 18, 26, 8, 26, 16, 5,
+  /*  9 Leco large (LECO_26_BOLD_NUMBERS_AM_PM) */ { 8, 18, 8, 18, 26, 8, 26, 16, 0, 5,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /* 10 Leco x-large (LECO_32_BOLD_NUMBERS) */ { 10, 22, 9, 23, 32, 9, 32, 20, 7,
+  /* 10 Leco x-large (LECO_32_BOLD_NUMBERS) */ { 10, 22, 9, 23, 32, 9, 32, 20, 1, 7,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /* 11 Bitham 2x-large (BITHAM_42_BOLD) */ { 12, 30, 13, 29, 42, 19, 49, 29, 7,
+  /* 11 Bitham 2x-large (BITHAM_42_BOLD) */ { 12, 30, 13, 29, 42, 19, 49, 29, 2, 7,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /* 12 Leco 2x-large 36 (LECO_36_BOLD_NUMBERS) */ { 11, 25, 11, 25, 36, 11, 36, 23, 7,
+  /* 12 Leco 2x-large 36 (LECO_36_BOLD_NUMBERS) */ { 11, 25, 11, 25, 36, 11, 36, 23, 0, 7,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /* 13 Leco 2x-large 38 (LECO_38_BOLD_NUMBERS) */ { 11, 27, 11, 27, 38, 11, 38, 24, 11,
+  /* 13 Leco 2x-large 38 (LECO_38_BOLD_NUMBERS) */ { 11, 27, 11, 27, 38, 11, 38, 24, 0, 11,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /* 14 Leco 3x-large (LECO_42_NUMBERS) */ { 13, 29, 13, 29, 42, 13, 42, 26, 11,
+  /* 14 Leco 3x-large (LECO_42_NUMBERS) */ { 13, 29, 13, 29, 42, 13, 42, 26, 0, 11,
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\302\260%.,:-/+@()'*#!?=&;_<>" },
-  /* 15 Leco 4x-large (LECO_60_NUMBERS_AM_PM) */ { 18, 42, 18, 42, 60, 18, 60, 37, 11,
+  /* 15 Leco 4x-large (LECO_60_NUMBERS_AM_PM) */ { 18, 42, 18, 42, 60, 18, 60, 37, 0, 11,
       "0123456789ABCDEFGHIJKLNOPQRSTUVXYZabcdefghijklnopqrstuvxyz\302\260.,:-/+()'*#!?=&;_<>" },
-  /* 16 Leco 5x-large (LECO_60_BOLD_NUMBERS_AM_PM) */ { 18, 42, 18, 42, 60, 18, 60, 38, 11,
+  /* 16 Leco 5x-large (LECO_60_BOLD_NUMBERS_AM_PM) */ { 18, 42, 18, 42, 60, 18, 60, 38, 0, 11,
       "0123456789ABCDEFGHIJKLNOPQRSTUVXYZabcdefghijklnopqrstuvxyz\302\260.,:-/+()'*#!?=&;_<>" },
 };

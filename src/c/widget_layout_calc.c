@@ -91,6 +91,13 @@ bool wl_text_has_descender(const char *text) {
   return false;
 }
 
+bool wl_text_has_letter(const char *text) {
+  for (const char *p = text; *p; p++) {
+    if ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z')) { return true; }
+  }
+  return false;
+}
+
 // True if no glyph of text rises above the x-height (a c e m n o r s u v w x z, the
 // g p q y descenders, space, low punctuation). Anything else counts as tall.
 static bool text_is_short(const char *text) {
@@ -168,6 +175,10 @@ void wl_item_extent(const WlItemDims *d, int *top, int *bottom) {
     }
   } else if (d->icon_h > 0) {
     b = icon_bottom(d, 0);
+  }
+  if (d->ink_h > 0 && d->value_w > 0 && d->value_asc) {
+    int asc = wl_metrics(d->value_font)->asc;
+    if (-asc < t) { t = -asc; }
   }
   if (d->head_h > 0 && -head_room(d) < t) { t = -head_room(d); }
   *top = t;

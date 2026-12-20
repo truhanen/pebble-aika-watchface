@@ -18,7 +18,7 @@ import { flEffectiveFont, FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALW
   FL_GROUP_VSTACK, FL_GROUP_HSTACK,
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
   flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
-  flTextHasDescender, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flHStackInkTops, flDelimText,
+  flTextHasDescender, flTextHasLetter, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flHStackInkTops, flDelimText,
   FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxBarLength, flGfxBarThickness, flGfxScalePx, flGaugeGeo, flGfxGraphHeight, FL_GAUGE_BATTERY, FL_GAUGE_BAR } from './face_layout';
 import { FaceValue, FaceUnitToken, faceValue, faceUnitValue } from './face_values';
 
@@ -162,6 +162,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     } else if (fv.value !== '') {
       d.valueW = ctx.measure(fv.value, font);
       d.valueDesc = flTextHasDescender(fv.value);
+      d.valueAsc = flTextHasLetter(fv.value);
     }
   }
   if (fv.tokens || fv.fraction || fv.unit !== '') {

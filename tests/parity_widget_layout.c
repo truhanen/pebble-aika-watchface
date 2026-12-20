@@ -5,7 +5,7 @@
 //   gcc -std=c11 -Wall -I src/c -o /tmp/p tests/parity_widget_layout.c src/c/widget_layout_calc.c src/c/alarm_place.c src/c/alarm_calc.c src/c/group_layout_calc.c
 // Commands (whitespace-separated tokens, one per line):
 //   col pos screenW screenH stripW n
-//     n lines: valueFont valueW inkH iconW iconH inline valueDesc unitDesc headFont headText headW slotExtra
+//     n lines: valueFont valueW inkH iconW iconH inline valueDesc unitDesc headFont headText headW slotExtra unitTop valueAsc
 //       headText "-" = no header; slotExtra = the slot is max(item height, slotExtra) high (a rotating group's tallest member)
 //   frac label
 //   hdr font text
@@ -13,7 +13,7 @@
 //   alarm n minute
 //     n lines: place active
 //   group type n
-//     n lines: valueFont valueW inkH iconW iconH inline valueDesc unitDesc headFont headText headW   (headText "-" = none)
+//     n lines: valueFont valueW inkH iconW iconH inline valueDesc unitDesc headFont headText headW unitTop valueAsc   (headText "-" = none)
 //   hstack n delimW
 //     n lines: valueW unitW unit iconW   (unit "-" = none)
 //   first n rotation
@@ -40,11 +40,11 @@ static void cmd_col(void) {
   int16_t h[MAXN], ys[MAXN];
   int slot_h[MAXN];
   for (int i = 0; i < n; i++) {
-    int vf, vw, ih, iw, ich, inl, vd, ud, hf, hw, extra, ut;
+    int vf, vw, ih, iw, ich, inl, vd, ud, hf, hw, extra, ut, va;
     char ht[64];
-    if (scanf("%d %d %d %d %d %d %d %d %d %63s %d %d %d", &vf, &vw, &ih, &iw, &ich, &inl, &vd, &ud, &hf, ht, &hw, &extra, &ut) != 13) { return; }
+    if (scanf("%d %d %d %d %d %d %d %d %d %63s %d %d %d %d", &vf, &vw, &ih, &iw, &ich, &inl, &vd, &ud, &hf, ht, &hw, &extra, &ut, &va) != 14) { return; }
     int hh = strcmp(ht, "-") ? wl_header_height(hf, ht) : 0;
-    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0, ut != 0 };
+    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0, ut != 0, va != 0 };
     d[i] = x;
     slot_h[i] = wl_item_height(&x);
     if (extra > slot_h[i]) { slot_h[i] = extra; }
@@ -130,11 +130,11 @@ static void cmd_group(void) {
   if (scanf("%d %d", &type, &n) != 2 || n > GL_MAX_MEMBERS) { return; }
   WlItemDims d[GL_MAX_MEMBERS];
   for (int i = 0; i < n; i++) {
-    int vf, vw, ih, iw, ich, inl, vd, ud, hf, hw, ut;
+    int vf, vw, ih, iw, ich, inl, vd, ud, hf, hw, ut, va;
     char ht[64];
-    if (scanf("%d %d %d %d %d %d %d %d %d %63s %d %d", &vf, &vw, &ih, &iw, &ich, &inl, &vd, &ud, &hf, ht, &hw, &ut) != 12) { return; }
+    if (scanf("%d %d %d %d %d %d %d %d %d %63s %d %d %d", &vf, &vw, &ih, &iw, &ich, &inl, &vd, &ud, &hf, ht, &hw, &ut, &va) != 13) { return; }
     int hh = strcmp(ht, "-") ? wl_header_height(hf, ht) : 0;
-    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0, ut != 0 };
+    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0, ut != 0, va != 0 };
     d[i] = x;
   }
   GlVStack v;

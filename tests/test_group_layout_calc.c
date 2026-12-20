@@ -160,6 +160,40 @@ int main(void) {
       assert(strcmp(gl_delim_text(-1, f), "/") == 0 && strcmp(gl_delim_text(8, f), "/") == 0);
     }
   }
+  // --- a vstack's members never overlap: the rows touch, and what each draws (header, the letters' rise above the digits, the digits,
+  //     descenders) stays inside its own row, for every pair of fonts, with and without a header, letters, descenders ---
+  {
+    for (int fa = 0; fa < WL_FONT_COUNT; fa++) {
+      for (int fb = 0; fb < WL_FONT_COUNT; fb++) {
+        for (int var = 0; var < 8; var++) {
+          WlItemDims m[3];
+          int font[3] = { fa, fb, (fa + fb) % WL_FONT_COUNT };
+          for (int i = 0; i < 3; i++) {
+            memset(&m[i], 0, sizeof m[i]);
+            m[i].value_font = font[i]; m[i].value_w = 40; m[i].ink_h = wl_metrics(font[i])->digit_h;
+            m[i].value_asc = (var >> i) & 1;           // "4.3k"
+            m[i].value_desc = ((var + i) & 3) == 0;    // "gy"
+            if (((var >> 1) + i) % 3 == 0) { m[i].head_h = wl_header_height(1 + (i % 3), "Pulse"); m[i].head_w = 30; }
+          }
+          GlVStack vs;
+          gl_vstack_layout(m, 3, &vs);
+          assert(vs.top[1] == vs.top[0] + vs.height[0] && vs.top[2] == vs.top[1] + vs.height[1]);   // consecutive rows touch
+          int prev_bottom = 0;
+          for (int i = 0; i < 3; i++) {
+            const WidgetFontMetrics *fm = wl_metrics(font[i]);
+            WlVPlace vp;
+            wl_place_v(&m[i], vs.height[i], &vp);
+            int top = vp.ink_top - (m[i].value_asc ? fm->asc : 0);                           // the drawn rows of the value ...
+            if (m[i].head_h > 0) { top = vp.head_top; }                                       // ... or of its header, above the ink
+            int bottom = vp.ink_top + (m[i].value_desc && fm->desc_bottom - fm->digit_top > m[i].ink_h ? fm->desc_bottom - fm->digit_top : m[i].ink_h);
+            assert(top >= 0 && bottom <= vs.height[i]);                                       // inside its own row
+            assert(vs.top[i] + top >= prev_bottom);                                           // so below the previous member's last drawn row
+            prev_bottom = vs.top[i] + bottom;
+          }
+        }
+      }
+    }
+  }
   printf("test_group_layout_calc: all passed\n");
   return 0;
 }

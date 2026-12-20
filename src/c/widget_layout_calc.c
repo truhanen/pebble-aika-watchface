@@ -81,14 +81,53 @@ void wl_column_bounds(int screen_h, int strip_w, int *top, int *bottom) {
 }
 
 bool wl_text_has_descender(const char *text) {
-  for (const char *p = text; *p; p++) {
-    switch (*p) {
+  int n = 0;
+  for (const char *p = text; *p; p += n) {
+    uint32_t cp = wl_next_cp(p, &n);
+    switch (cp) {
       case 'g': case 'j': case 'p': case 'q': case 'y': case ',': case ';': case '(': case ')':
+      case 0xC7: case 0xE7: case 0xD8: case 0xF8:   // C-cedilla, c-cedilla, O-slash, o-slash
         return true;
       default: break;
     }
   }
   return false;
+}
+
+int wl_text_low(int font, const char *text) {
+  const WidgetFontMetrics *m = wl_metrics(font), *f = wl_metrics(m->fallback);
+  int low = 0, n = 0;
+  for (const char *p = text; *p; p += n) {
+    uint32_t cp = wl_next_cp(p, &n);
+    int b = 0;
+    switch (cp) {
+      case 'g': case 'j': case 'p': case 'q': case 'y': case ',': case ';': case '(': case ')': b = m->desc_bottom; break;
+      case 0xC7: case 0xE7: case 0xD8: case 0xF8: b = wl_font_has(m, cp) ? m->desc_bottom : m->base - f->base + f->desc_bottom; break;
+      default: break;
+    }
+    if (b > low) { low = b; }
+  }
+  return low;
+}
+
+int wl_text_accent_top(int font, const char *text) {
+  const WidgetFontMetrics *m = wl_metrics(font), *f = wl_metrics(m->fallback);
+  int best = WL_NO_INK, n = 0;
+  for (const char *p = text; *p; p += n) {
+    uint32_t cp = wl_next_cp(p, &n);
+    if (cp < 0x80 || wl_font_has(m, cp)) { continue; }
+    int t = m->base - f->base + f->acc_top;
+    if (t < best) { best = t; }
+  }
+  return best;
+}
+
+int wl_text_rise(int font, const char *text) {
+  const WidgetFontMetrics *m = wl_metrics(font);
+  int r = wl_text_has_letter(text) ? m->asc : 0;
+  int a = wl_text_accent_top(font, text);
+  if (a != WL_NO_INK && m->digit_top - a > r) { r = m->digit_top - a; }
+  return r;
 }
 
 bool wl_text_has_letter(const char *text) {
@@ -120,16 +159,19 @@ int wl_header_rise(int font, const char *text) {
   if (!text) { return 0; }
   bool letter = wl_text_has_letter(text), digit = false;
   for (const char *p = text; *p; p++) { if (*p >= '0' && *p <= '9') { digit = true; } }
-  if (!letter && !digit) { return 0; }
+  if (!letter && !digit && wl_text_accent_top(font, text) == WL_NO_INK) { return 0; }
   const WidgetFontMetrics *m = wl_metrics(font);
   int r = m->cap_top - m->digit_top + (letter ? m->asc : 0);   // the digits too (Bitham 42's rise 1 above its capitals)
+  int a = wl_text_accent_top(font, text);   // the accents of A-umlaut, A-ring, E-acute ... (fallback font) rise above the capitals
+  if (a != WL_NO_INK && m->cap_top - a > r) { r = m->cap_top - a; }
   return r > 0 ? r : 0;
 }
 
 int wl_header_height(int font, const char *text) {
   if (!text || !text[0]) { return 0; }
   const WidgetFontMetrics *m = wl_metrics(font);
-  int bottom = wl_text_has_descender(text) ? m->desc_bottom : m->base;
+  int low = wl_text_low(font, text);
+  int bottom = low > m->base ? low : m->base;   // the descenders (the fallback font's cedilla too) reach below the baseline
   return bottom - m->cap_top + wl_header_rise(font, text);
 }
 
@@ -139,8 +181,11 @@ int wl_header_baseline(int font, const char *text) {
 }
 
 // The room a header takes above the ink / icon.
+// The gap is WL_HEAD_GAP, or more when the value's accents rise higher (A-umlaut, A-ring in the fallback font): they never reach the header.
 static int head_room(const WlItemDims *d) {
-  return d->head_h > 0 ? d->head_h + WL_HEAD_GAP : 0;
+  if (d->head_h <= 0) { return 0; }
+  int gap = d->value_rise > WL_HEAD_GAP ? d->value_rise : WL_HEAD_GAP;
+  return d->head_h + gap;
 }
 
 // The icon / unit's top relative to the ink top (ink_h > 0): an inline unit on the value's baseline, anything
@@ -175,9 +220,9 @@ void wl_item_extent(const WlItemDims *d, int *top, int *bottom) {
   int t = 0, b = 0;
   if (d->ink_h > 0) {
     b = d->ink_h;
-    if (d->value_w > 0 && d->value_desc) {
+    if (d->value_w > 0 && (d->value_desc || d->value_drop > 0)) {
       const WidgetFontMetrics *m = wl_metrics(d->value_font);
-      int db = m->desc_bottom - m->digit_top;
+      int db = d->value_drop > 0 ? d->value_drop : m->desc_bottom - m->digit_top;
       if (db > b) { b = db; }
     }
     if (d->icon_w > 0 && d->icon_h > 0) {
@@ -188,8 +233,9 @@ void wl_item_extent(const WlItemDims *d, int *top, int *bottom) {
   } else if (d->icon_h > 0) {
     b = icon_bottom(d, 0);
   }
-  if (d->ink_h > 0 && d->value_w > 0 && d->value_asc) {
-    int asc = wl_metrics(d->value_font)->asc;
+  if (d->ink_h > 0 && d->value_w > 0 && (d->value_asc || d->value_rise > 0)) {
+    int asc = d->value_asc ? wl_metrics(d->value_font)->asc : 0;
+    if (d->value_rise > asc) { asc = d->value_rise; }
     if (-asc < t) { t = -asc; }
   }
   if (d->head_h > 0 && -head_room(d) < t) { t = -head_room(d); }
@@ -219,6 +265,21 @@ void wl_place_v(const WlItemDims *d, int slot_h, WlVPlace *out) {
     out->icon_top = (int16_t)origin;
   }
   out->head_top = (int16_t)(origin - room);
+}
+
+void wl_halo_room(const WlItemDims *d, int ink_top, int slot_h, bool above, bool below, int *up, int *down) {
+  int rise = d->value_asc ? wl_metrics(d->value_font)->asc : 0;
+  if (d->value_rise > rise) { rise = d->value_rise; }
+  int bottom = d->ink_h;
+  if (d->value_desc || d->value_drop > 0) {
+    const WidgetFontMetrics *m = wl_metrics(d->value_font);
+    int db = d->value_drop > 0 ? d->value_drop : m->desc_bottom - m->digit_top;
+    if (db > bottom) { bottom = db; }
+  }
+  *up = (above && d->head_h <= 0) ? ink_top - rise : WL_HALO_FREE;
+  *down = below ? slot_h - (ink_top + bottom) : WL_HALO_FREE;
+  if (*up < 0) { *up = 0; }
+  if (*down < 0) { *down = 0; }
 }
 
 void wl_column_layout(const int16_t *heights, int n, int top, int bottom, int16_t *ys) {

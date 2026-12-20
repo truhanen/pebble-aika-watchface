@@ -52,32 +52,32 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const FL_AP_BLANK = 1;
   const FL_AP_OWN = 2;
 
-  // Copy of WIDGET_FONT_METRICS in src/c/widget_font_metrics.h (without the glyph coverage strings; digitW = digit_w, the widest digit advance; asc = rows letters rise above the digits); synced by
+  // Copy of WIDGET_FONT_METRICS in src/c/widget_font_metrics.h (without the glyph coverage strings; digitW = digit_w, the widest digit advance; asc = rows letters rise above the digits; accTop = top ink row of the accented letters); synced by
   // tests/face_layout_metrics.test.js. Index = widget font number.
   const FL_METRICS = [
-    { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, digitW: 6, asc: 0, fallback: 1 },   // 0 Gothic 3x-small (GOTHIC_14)
-    { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, digitW: 6, asc: 0, fallback: 0 },   // 1 Gothic 2x-small (GOTHIC_14_BOLD)
-    { digitTop: 7, digitH: 11, capTop: 7, capH: 11, base: 18, xTop: 10, descBottom: 21, digitW: 8, asc: 0, fallback: 0 },   // 2 Gothic x-small (GOTHIC_18_BOLD)
-    { digitTop: 10, digitH: 14, capTop: 10, capH: 14, base: 24, xTop: 13, descBottom: 28, digitW: 10, asc: 0, fallback: 4 },   // 3 Gothic small (GOTHIC_24_BOLD)
-    { digitTop: 6, digitH: 15, capTop: 6, capH: 15, base: 21, xTop: 10, descBottom: 25, digitW: 10, asc: 1, fallback: 3 },   // 4 Roboto small (ROBOTO_CONDENSED_21)
-    { digitTop: 10, digitH: 18, capTop: 10, capH: 18, base: 28, xTop: 14, descBottom: 32, digitW: 11, asc: 0, fallback: 8 },   // 5 Gothic medium (GOTHIC_28_BOLD)
-    { digitTop: 6, digitH: 14, capTop: 6, capH: 14, base: 20, xTop: 6, descBottom: 20, digitW: 13, asc: 0, fallback: 3 },   // 6 Leco medium (LECO_20_BOLD_NUMBERS)
-    { digitTop: 9, digitH: 21, capTop: 9, capH: 21, base: 30, xTop: 14, descBottom: 35, digitW: 22, asc: 1, fallback: 8 },   // 7 Bitham large (BITHAM_30_BLACK)
-    { digitTop: 8, digitH: 20, capTop: 8, capH: 20, base: 28, xTop: 13, descBottom: 35, digitW: 16, asc: 2, fallback: 7 },   // 8 Droid serif large (DROID_SERIF_28_BOLD)
-    { digitTop: 8, digitH: 18, capTop: 8, capH: 18, base: 26, xTop: 8, descBottom: 26, digitW: 16, asc: 0, fallback: 5 },   // 9 Leco large (LECO_26_BOLD_NUMBERS_AM_PM)
-    { digitTop: 10, digitH: 22, capTop: 9, capH: 23, base: 32, xTop: 9, descBottom: 32, digitW: 20, asc: 1, fallback: 7 },   // 10 Leco x-large (LECO_32_BOLD_NUMBERS)
-    { digitTop: 12, digitH: 30, capTop: 13, capH: 29, base: 42, xTop: 19, descBottom: 49, digitW: 29, asc: 2, fallback: 7 },   // 11 Bitham 2x-large (BITHAM_42_BOLD)
-    { digitTop: 11, digitH: 25, capTop: 11, capH: 25, base: 36, xTop: 11, descBottom: 36, digitW: 23, asc: 0, fallback: 7 },   // 12 Leco 2x-large 36 (LECO_36_BOLD_NUMBERS)
-    { digitTop: 11, digitH: 27, capTop: 11, capH: 27, base: 38, xTop: 11, descBottom: 38, digitW: 24, asc: 0, fallback: 11 },   // 13 Leco 2x-large 38 (LECO_38_BOLD_NUMBERS)
-    { digitTop: 13, digitH: 29, capTop: 13, capH: 29, base: 42, xTop: 13, descBottom: 42, digitW: 26, asc: 0, fallback: 11 },   // 14 Leco 3x-large (LECO_42_NUMBERS)
-    { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, digitW: 37, asc: 0, fallback: 11 },   // 15 Leco 4x-large (LECO_60_NUMBERS_AM_PM)
-    { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 60, digitW: 38, asc: 0, fallback: 11 },   // 16 Leco 5x-large (LECO_60_BOLD_NUMBERS_AM_PM)
+    { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, digitW: 6, asc: 0, fallback: 1, accTop: 2 },   // 0 Gothic 3x-small (GOTHIC_14)
+    { digitTop: 5, digitH: 9, capTop: 5, capH: 9, base: 14, xTop: 7, descBottom: 16, digitW: 6, asc: 0, fallback: 0, accTop: 2 },   // 1 Gothic 2x-small (GOTHIC_14_BOLD)
+    { digitTop: 7, digitH: 11, capTop: 7, capH: 11, base: 18, xTop: 10, descBottom: 21, digitW: 8, asc: 0, fallback: 0, accTop: 3 },   // 2 Gothic x-small (GOTHIC_18_BOLD)
+    { digitTop: 10, digitH: 14, capTop: 10, capH: 14, base: 24, xTop: 13, descBottom: 28, digitW: 10, asc: 0, fallback: 4, accTop: 6 },   // 3 Gothic small (GOTHIC_24_BOLD)
+    { digitTop: 6, digitH: 15, capTop: 6, capH: 15, base: 21, xTop: 10, descBottom: 26, digitW: 10, asc: 1, fallback: 3, accTop: 2 },   // 4 Roboto small (ROBOTO_CONDENSED_21)
+    { digitTop: 10, digitH: 18, capTop: 10, capH: 18, base: 28, xTop: 14, descBottom: 32, digitW: 11, asc: 0, fallback: 8, accTop: 5 },   // 5 Gothic medium (GOTHIC_28_BOLD)
+    { digitTop: 6, digitH: 14, capTop: 6, capH: 14, base: 20, xTop: 6, descBottom: 23, digitW: 13, asc: 0, fallback: 3, accTop: 8 },   // 6 Leco medium (LECO_20_BOLD_NUMBERS)
+    { digitTop: 9, digitH: 21, capTop: 9, capH: 21, base: 30, xTop: 14, descBottom: 35, digitW: 22, asc: 1, fallback: 8, accTop: 2 },   // 7 Bitham large (BITHAM_30_BLACK)
+    { digitTop: 8, digitH: 20, capTop: 8, capH: 20, base: 28, xTop: 13, descBottom: 35, digitW: 16, asc: 2, fallback: 7, accTop: 2 },   // 8 Droid serif large (DROID_SERIF_28_BOLD)
+    { digitTop: 8, digitH: 18, capTop: 8, capH: 18, base: 26, xTop: 8, descBottom: 30, digitW: 16, asc: 0, fallback: 5, accTop: 14 },   // 9 Leco large (LECO_26_BOLD_NUMBERS_AM_PM)
+    { digitTop: 10, digitH: 22, capTop: 9, capH: 23, base: 32, xTop: 9, descBottom: 37, digitW: 20, asc: 1, fallback: 7, accTop: 20 },   // 10 Leco x-large (LECO_32_BOLD_NUMBERS)
+    { digitTop: 12, digitH: 30, capTop: 13, capH: 29, base: 42, xTop: 19, descBottom: 49, digitW: 29, asc: 2, fallback: 7, accTop: 3 },   // 11 Bitham 2x-large (BITHAM_42_BOLD)
+    { digitTop: 11, digitH: 25, capTop: 11, capH: 25, base: 36, xTop: 11, descBottom: 41, digitW: 23, asc: 0, fallback: 7, accTop: 24 },   // 12 Leco 2x-large 36 (LECO_36_BOLD_NUMBERS)
+    { digitTop: 11, digitH: 27, capTop: 11, capH: 27, base: 38, xTop: 11, descBottom: 43, digitW: 24, asc: 0, fallback: 11, accTop: 26 },   // 13 Leco 2x-large 38 (LECO_38_BOLD_NUMBERS)
+    { digitTop: 13, digitH: 29, capTop: 13, capH: 29, base: 42, xTop: 13, descBottom: 48, digitW: 26, asc: 0, fallback: 11, accTop: 30 },   // 14 Leco 3x-large (LECO_42_NUMBERS)
+    { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 68, digitW: 37, asc: 0, fallback: 11, accTop: 48 },   // 15 Leco 4x-large (LECO_60_NUMBERS_AM_PM)
+    { digitTop: 18, digitH: 42, capTop: 18, capH: 42, base: 60, xTop: 18, descBottom: 75, digitW: 38, asc: 0, fallback: 11, accTop: 48 },   // 16 Leco 5x-large (LECO_60_BOLD_NUMBERS_AM_PM)
   ];
 
   // Item dims as the layout needs them (WlItemDims); headH / headW are 0 without a header.
   interface FlDims {
     valueFont: number; valueW: number; inkH: number; iconW: number; iconH: number;
-    unitInline: boolean; valueDesc: boolean; unitDesc: boolean; headH: number; headW: number; valueAsc?: boolean;
+    unitInline: boolean; valueDesc: boolean; unitDesc: boolean; headH: number; headW: number; valueAsc?: boolean; valueRise?: number; valueDrop?: number;
     unitTop?: boolean;   // the icon / unit box is on the value box's bottom, its baseline the box's (a line graph's unit)
   }
   interface FlItemIn { dims: FlDims; slotH?: number; }
@@ -132,11 +132,53 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function flTextHasDescender(text: string): boolean {
     for (let i = 0; i < text.length; i++) {
       const c = text.charAt(i);
-      if (c === 'g' || c === 'j' || c === 'p' || c === 'q' || c === 'y' || c === ',' || c === ';' || c === '(' || c === ')') {
+      if (c === 'g' || c === 'j' || c === 'p' || c === 'q' || c === 'y' || c === ',' || c === ';' || c === '(' || c === ')' ||
+          c === '\u00c7' || c === '\u00e7' || c === '\u00d8' || c === '\u00f8') {   // C-cedilla, c-cedilla, O-slash, o-slash
         return true;
       }
     }
     return false;
+  }
+
+  // wl_text_low: the lowest ink row (relative to the font's draw box) of the descenders; 0 = none. The c-cedilla / o-slash come from the fallback font.
+  function flTextLow(font: number, text: string): number {
+    const m = flMetrics(font), f = flMetrics(m.fallback);
+    let low = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charAt(i);
+      let b = 0;
+      if (c === 'g' || c === 'j' || c === 'p' || c === 'q' || c === 'y' || c === ',' || c === ';' || c === '(' || c === ')') {
+        b = m.descBottom;
+      } else if (c === '\u00c7' || c === '\u00e7' || c === '\u00d8' || c === '\u00f8') {
+        b = m.base - f.base + f.descBottom;
+      }
+      if (b > low) { low = b; }
+    }
+    return low;
+  }
+
+  // wl_text_accent_top: the top ink row (relative to the font's draw box) of the non-ASCII characters the font lacks, which its fallback
+  // font draws on the same baseline (every font has only the degree sign of those); FL_NO_INK when there is none.
+  const FL_NO_INK = 1000;
+  function flTextAccentTop(font: number, text: string): number {
+    const m = flMetrics(font), f = flMetrics(m.fallback);
+    let best = FL_NO_INK;
+    for (let i = 0; i < text.length; i++) {
+      const cp = text.charCodeAt(i);
+      if (cp < 0x80 || cp === 0xb0) { continue; }
+      const t = m.base - f.base + f.accTop;
+      if (t < best) { best = t; }
+    }
+    return best;
+  }
+
+  // wl_text_rise: rows the text's ink rises above the digit ink top (letters and accents).
+  function flTextRise(font: number, text: string): number {
+    const m = flMetrics(font);
+    let r = flTextHasLetter(text) ? m.asc : 0;
+    const a = flTextAccentTop(font, text);
+    if (a !== FL_NO_INK && m.digitTop - a > r) { r = m.digitTop - a; }
+    return r;
   }
 
   // True if no glyph of text rises above the x-height (text_is_short in the C).
@@ -172,16 +214,19 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function flHeaderRise(font: number, text: string): number {
     if (!text) { return 0; }
     const letter = flTextHasLetter(text);
-    if (!letter && !/[0-9]/.test(text)) { return 0; }
+    if (!letter && !/[0-9]/.test(text) && flTextAccentTop(font, text) === FL_NO_INK) { return 0; }
     const m = flMetrics(font);
-    const r = m.capTop - m.digitTop + (letter ? m.asc : 0);
+    let r = m.capTop - m.digitTop + (letter ? m.asc : 0);
+    const a = flTextAccentTop(font, text);   // the accents of A-umlaut, A-ring, E-acute ... (fallback font) rise above the capitals
+    if (a !== FL_NO_INK && m.capTop - a > r) { r = m.capTop - a; }
     return r > 0 ? r : 0;
   }
 
   function flHeaderHeight(font: number, text: string): number {
     if (!text) { return 0; }
     const m = flMetrics(font);
-    const bottom = flTextHasDescender(text) ? m.descBottom : m.base;
+    const low = flTextLow(font, text);
+    const bottom = low > m.base ? low : m.base;   // the descenders (the fallback font's cedilla too) reach below the baseline
     return bottom - m.capTop + flHeaderRise(font, text);
   }
 
@@ -190,8 +235,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return m.base - m.capTop + flHeaderRise(font, text);
   }
 
+  // The gap is FL_HEAD_GAP, or more when the value's accents rise higher (valueRise): they never reach the header.
   function headRoom(d: FlDims): number {
-    return d.headH > 0 ? d.headH + FL_HEAD_GAP : 0;
+    if (d.headH <= 0) { return 0; }
+    const vr = d.valueRise || 0;
+    return d.headH + (vr > FL_HEAD_GAP ? vr : FL_HEAD_GAP);
   }
 
   function iconTopOnInk(d: FlDims): number {
@@ -222,9 +270,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     let t = 0, b = 0;
     if (d.inkH > 0) {
       b = d.inkH;
-      if (d.valueW > 0 && d.valueDesc) {
+      if (d.valueW > 0 && (d.valueDesc || (d.valueDrop || 0) > 0)) {
         const m = flMetrics(d.valueFont);
-        const db = m.descBottom - m.digitTop;
+        const db = (d.valueDrop || 0) > 0 ? (d.valueDrop || 0) : m.descBottom - m.digitTop;
         if (db > b) { b = db; }
       }
       if (d.iconW > 0 && d.iconH > 0) {
@@ -235,8 +283,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     } else if (d.iconH > 0) {
       b = iconBottom(d, 0);
     }
-    if (d.inkH > 0 && d.valueW > 0 && d.valueAsc) {
-      const asc = flMetrics(d.valueFont).asc;
+    if (d.inkH > 0 && d.valueW > 0 && (d.valueAsc || (d.valueRise || 0) > 0)) {
+      let asc = d.valueAsc ? flMetrics(d.valueFont).asc : 0;
+      if ((d.valueRise || 0) > asc) { asc = d.valueRise || 0; }
       if (-asc < t) { t = -asc; }
     }
     if (d.headH > 0 && -headRoom(d) < t) { t = -headRoom(d); }
@@ -1510,6 +1559,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         d.valueW = ctx.measure(fv.value, font);
         d.valueDesc = flTextHasDescender(fv.value);
         d.valueAsc = flTextHasLetter(fv.value);
+        d.valueRise = flTextRise(font, fv.value);
+        d.valueDrop = flTextLow(font, fv.value) > 0 ? flTextLow(font, fv.value) - FL_METRICS[frFontNo(font)].digitTop : 0;
       }
     }
     if (fv.tokens || fv.fraction || fv.unit !== '') {

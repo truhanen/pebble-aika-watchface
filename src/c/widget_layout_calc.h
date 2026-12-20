@@ -65,8 +65,18 @@ int wl_inline_unit_ink_top(const WidgetFontMetrics *value, int value_ink_top,
 // screen edge than max(strip_w + WL_EDGE_INSET, WL_TICK_DEPTH + WL_TICK_SHADOW).
 void wl_column_bounds(int screen_h, int strip_w, int *top, int *bottom);
 
-// True when the text has a glyph that hangs below the baseline (g j p q y , ; ( )).
+// True when the text has a glyph that hangs below the baseline (g j p q y , ; ( ) and the Latin-1 c-cedilla / o-slash).
 bool wl_text_has_descender(const char *text);
+// Top ink row, relative to the top of the draw box of `font`, of the non-ASCII characters of the text the font lacks (A-umlaut, A-ring,
+// E-acute ...): they come from its fallback font on the same baseline, so the row is base - fallback.base + fallback.acc_top.
+// WL_NO_INK when there is none. Their accents rise above the capitals (and the digits).
+#define WL_NO_INK 1000
+int wl_text_accent_top(int font, const char *text);
+// The lowest ink row (relative to the draw box top of `font`) of the text's descenders: desc_bottom of the font for g j p q y , ; ( ),
+// the fallback font's for the c-cedilla / o-slash (drawn by it on the same baseline); 0 when the text has no descender.
+int wl_text_low(int font, const char *text);
+// Rows the text's ink rises above the digit ink top of `font` (0 = not at all): the ASCII letters (metrics->asc) and the accents.
+int wl_text_rise(int font, const char *text);
 // True when the text has an ASCII letter: letters rise up to WidgetFontMetrics.asc rows above the digits' ink top (ascenders, dots, capitals in some fonts).
 bool wl_text_has_letter(const char *text);
 
@@ -81,6 +91,8 @@ typedef struct {
   int head_h, head_w;   // header line above the value (wl_header_height; 0 = none) and its advance width
   bool unit_top;        // the icon / unit box is on the value box's BOTTOM like a unit on a number's baseline (a line graph's unit), not centred
   bool value_asc;       // the value text has a letter (wl_text_has_letter): it rises metrics->asc rows above the digit ink top ("4.3k", a text)
+  int value_drop;       // rows from the digit ink top to the value's lowest ink row (wl_text_low - digit_top), the fallback font's cedilla included; 0 = unknown, value_desc then counts
+  int value_rise;       // rows the value's ink rises above the digit ink top in all (wl_text_rise: letters and accents); 0 = unknown, value_asc then counts
 } WlItemDims;
 
 // The header line (docs/widget_contract.md): small text in header font `font` above the value. Its box runs from the
@@ -94,11 +106,19 @@ int wl_header_rise(int font, const char *text);
 // Row of the header's baseline relative to the top of its box (the capital tops, less the rise).
 int wl_header_baseline(int font, const char *text);
 
+// The room around the value of a member of a vstack for its background shadow (the 1-2 px ring in the background colour that
+// separates a value from the hands): the rows free above its drawn ink (value_asc / value_rise included) up to the previous
+// member, and below it down to the next one, given the member's row (slot_h, ink_top from wl_place_v). Members TOUCH, so a shadow
+// shifted further would erase the next header's top rows / the previous value's last rows. `above` / `below`: a member touches
+// the one above (a header of its own keeps the WL_HEAD_GAP, no limit) / below. WL_HALO_FREE = no limit.
+#define WL_HALO_FREE 99
+void wl_halo_room(const WlItemDims *d, int ink_top, int slot_h, bool above, bool below, int *up, int *down);
+
 // Vertical extent [top, bottom) of everything the item draws (value glyphs with
 // descenders, inline unit with its descender, fraction, icon, and the header with its gap, which sits ABOVE
 // the ink: top = -(head_h + WL_HEAD_GAP)), relative to the top of the value's digit ink (or of the icon, when
 // the item has no value ink).
-void wl_item_extent(const WlItemDims *d, int *top, int *bottom);   // a value with letters (value_asc) reaches metrics->asc rows above the ink top (a header's gap, WL_HEAD_GAP >= every asc, already covers it)
+void wl_item_extent(const WlItemDims *d, int *top, int *bottom);   // a value with letters (value_asc) reaches metrics->asc rows above the ink top (a header's gap, WL_HEAD_GAP >= every asc, covers it; the accents' value_rise widens the gap)
 // Height of the extent: the height a column reserves for the item.
 int wl_item_height(const WlItemDims *d);
 

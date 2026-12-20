@@ -333,3 +333,20 @@ test('graph column levels, fill tops and the now tick match the C code', { skip:
     assert.deepStrictEqual(out[i], { cmd: 'graph', levels: levels, tops: tops, tickX: tx, tick: { x: t.x, y: t.y, w: t.w, h: t.h } }, JSON.stringify(c));
   });
 });
+
+test('face_layout: the text ink rows (rise, lowest row, accent top, header rise / height) of the TS port equal the C ones over every font', () => {
+  // the same sum as test_descender_extent in tests/test_widget_layout_calc.c (INK_PARITY_SUM)
+  const texts = ['Thu', '9:30', 'Lääkäri', 'Gym yoga', 'ÄÖ Team', 'Çay 1,5', 'Åland (1)', '21°', ''];
+  let sum = 0;
+  for (let f = 0; f < fl.FL_METRICS.length; f++) {
+    texts.forEach((t, i) => {
+      const a = fl.flTextAccentTop(f, t);
+      sum += (f + 1) * (i + 3) * (fl.flTextRise(f, t) + 2 * fl.flTextLow(f, t) + 3 * fl.flHeaderRise(f, t) +
+        5 * fl.flHeaderHeight(f, t) + 7 * (a === fl.FL_NO_INK ? 0 : a) + (fl.flTextHasDescender(t) ? 11 : 0));
+    });
+  }
+  assert.strictEqual(sum, 1963053);
+  const m = { valueFont: 2, valueW: 40, inkH: 11, iconW: 0, iconH: 0, unitInline: false, valueDesc: false, unitDesc: false, headH: 9, headW: 30,
+    valueRise: 6 };
+  assert.strictEqual(fl.flItemExtent(m).top, -(9 + 6), 'accents rising above a headed value widen the header gap');
+});

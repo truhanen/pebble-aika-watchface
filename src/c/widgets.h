@@ -84,6 +84,8 @@ typedef struct {
   bool unit_desc;     // so has the inline unit text
   bool unit_top;      // the unit's baseline is the value box's bottom (a line graph's unit)
   bool value_asc;     // the value text has a letter: it rises above the digits' ink (wl_text_has_letter)
+  int8_t value_drop;  // rows from the digit ink top to the lowest ink row of the value (wl_text_low), 0 = none
+  int8_t value_rise;  // rows the value's ink rises above the digits' ink in all, accents included (wl_text_rise)
 } WidgetSize;
 
 // A widget is drawn in two passes: draw_icon happens below the clock hands (above them

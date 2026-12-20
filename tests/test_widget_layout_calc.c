@@ -306,10 +306,45 @@ static WlItemDims bpm_dims(void) {
   return d;
 }
 
+#define INK_PARITY_SUM 1963053L   // the sum below; the TS port's, in tests/face_layout_parity.test.js, equals it
 static void test_descender_extent(void) {
   assert(wl_text_has_descender("bpm") && wl_text_has_descender("Aug") && wl_text_has_descender("1,5"));
   assert(wl_text_has_descender("steps"));
   assert(!wl_text_has_descender("km") && !wl_text_has_descender("72") && !wl_text_has_descender(""));
+
+  // the Latin-1 c-cedilla / o-slash descend; the accents of the characters a font lacks rise above its capitals (the fallback font's rows)
+  assert(wl_text_has_descender("Fran\xc3\xa7ois") && wl_text_has_descender("\xc3\x98re") && !wl_text_has_descender("L\xc3\xa4\xc3\xa4k\xc3\xa4ri"));
+  assert(wl_text_accent_top(0, "Thu") == WL_NO_INK && wl_text_accent_top(0, "21\xc2\xb0") == WL_NO_INK);   // ASCII and the degree sign have none
+  assert(wl_text_accent_top(0, "\xc3\x84") == 2);                  // Gothic 3x-small: fallback Gothic 2x-small, same baseline, top row 2
+  assert(wl_text_accent_top(6, "\xc3\x84") == 20 - 24 + 6);        // Leco medium: fallback Gothic small (base 24, accents' top row 6)
+  assert(wl_text_rise(0, "Thu") == 0 && wl_text_rise(0, "\xc3\x84") == 3 && wl_text_rise(4, "4.3k") == 1);
+  assert(wl_header_rise(0, "\xc3\x85land") == 3 && wl_header_rise(0, "Boxing Day") == 0);
+  assert(wl_text_low(0, "Thu") == 0 && wl_text_low(0, "Gym") == 16 && wl_text_low(6, "q") == 23 && wl_text_low(6, "g") == 23);   // Leco's descender glyphs reach 23, not the flat g's 20
+  assert(wl_text_low(7, "\xc3\xa7") == 30 - 28 + 35);              // Bitham 30: the cedilla comes from the Droid serif fallback
+  {
+    long sum = 0;   // the same sum in tests/face_layout_parity.test.js: the TS port gives the same rises / lows / accent tops / header sizes
+    const char *texts[] = { "Thu", "9:30", "L\xc3\xa4\xc3\xa4k\xc3\xa4ri", "Gym yoga", "\xc3\x84\xc3\x96 Team", "\xc3\x87" "ay 1,5", "\xc3\x85land (1)", "21\xc2\xb0", "" };
+    for (int f = 0; f < WL_FONT_COUNT; f++) {
+      for (int i = 0; i < 9; i++) {
+        int a = wl_text_accent_top(f, texts[i]);
+        sum += (long)(f + 1) * (i + 3) * (wl_text_rise(f, texts[i]) + 2 * wl_text_low(f, texts[i]) + 3 * wl_header_rise(f, texts[i]) +
+                                           5 * wl_header_height(f, texts[i]) + 7 * (a == WL_NO_INK ? 0 : a) + (wl_text_has_descender(texts[i]) ? 11 : 0));
+      }
+    }
+    assert(sum == INK_PARITY_SUM);
+  }
+  // a Stacked member's shadow room: the rows between its ink and the touching neighbours; WL_HALO_FREE for the last / first / a headed one
+  {
+    WlItemDims m = { 2, 40, 11, 0, 0, false, false, false, 0, 0, false, true };   // Gothic x-small "Thu"
+    int up, down;
+    wl_halo_room(&m, 5, 16, true, true, &up, &down);
+    assert(up == 5 && down == 0);                  // ink rows 5..15 of a 16 row slot: nothing below, 5 above
+    wl_halo_room(&m, 5, 16, false, false, &up, &down);
+    assert(up == WL_HALO_FREE && down == WL_HALO_FREE);
+    m.head_h = 9;
+    wl_halo_room(&m, 5, 16, true, true, &up, &down);
+    assert(up == WL_HALO_FREE && down == 0);       // its own header lies above (the WL_HEAD_GAP is the shadow's reach)
+  }
 
   WlItemDims d = bpm_dims();
   int t, b;

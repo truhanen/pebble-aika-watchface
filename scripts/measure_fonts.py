@@ -34,6 +34,7 @@ FONTS = [
     ('Leco 5x-large', 'LECO_60_BOLD_NUMBERS_AM_PM'),
 ]
 NF = len(FONTS)
+ACCENTED = 'ÄÖÅÉÜÑäöåéüñçø'
 
 spec = open(os.path.join(ROOT, 'src/c/font_specimen.h'), encoding='utf-8').read()
 CHARS = re.search(r'#define SPECIMEN_CHARS "(.*)"', spec).group(1)
@@ -108,6 +109,8 @@ def measure():
         sent = sentinel[k, 0]
         supported = []
         for ch in CHARS:
+            if ch in ACCENTED:
+                continue   # measured below (acc_top); a font never "has" them: the firmware draws a missing / misplaced glyph, the layout uses the fallback font's
             c = cells[k, ch]
             if c is None:
                 continue
@@ -127,20 +130,25 @@ def measure():
         flat = cells[k, '1'] if '1' in supported else cells[k, 'H']   # '1' has a flat foot in every font
         m['base'] = flat[3]
         m['x_top'] = cells[k, 'x'][1] if 'x' in supported else 0
-        m['desc_bottom'] = cells[k, 'g'][3] if 'g' in supported else 0
+        # one past the lowest ink row of any glyph wl_text_has_descender knows (g j p q y , ; ( )): Leco's g is flat, its q , ; ( ) are not
+        low = [cells[k, ch][3] for ch in 'gjpqy,;()' if ch in supported]
+        m['desc_bottom'] = max(low) if low else 0
         clipped = [ch for ch in supported if cells[k, ch][2] >= CELL_W]
         m['clipped'] = ''.join(clipped)
         m['digit_w'] = digit_advance(k)
         # how far the letters (A-Z a-z) rise above the digits: a value with letters ("4.3k", a text) needs that room above its digit top
         tops = [cells[k, ch][1] for ch in supported if ch.isalpha() and ch.isascii()]
         m['asc'] = max(0, m['digit_top'] - min(tops)) if tops else 0
+        # the Latin-1 accented glyphs (a font that lacks them draws them in its fallback font: these are that font's own rows)
+        acc = [cells[k, ch] for ch in ACCENTED if cells[k, ch]]
+        m['acc_top'] = min(c[1] for c in acc) if acc else 0
         res.append(m)
     # Fallback font for characters a font lacks: among the NON-Leco fonts (Leco has the
     # gaps) that have every character this font lacks and a real cap height, the one
     # whose cap height is closest to this font's digit height.
     leco = {6, 9, 10, 12, 13, 14, 15, 16}
     for k in range(NF):
-        lacking = set(CHARS) - set(res[k]['chars'])
+        lacking = set(CHARS) - set(ACCENTED) - set(res[k]['chars'])
         cands = [j for j in range(NF) if j not in leco and j != k and res[j]['cap_h'] > 0
                  and lacking <= set(res[j]['chars'])]
         target = res[k]['digit_h']
@@ -171,10 +179,11 @@ def write_header(res):
         '//   digit_top/digit_h  ink rows of the digits 0-9 (union)',
         '//   cap_top/cap_h      ink rows of the capitals (0 = font has no capitals)',
         '//   base               first row below the flat glyph bottoms (the baseline)',
-        '//   x_top              top ink row of "x"; desc_bottom: one past the bottom of "g"',
+        '//   x_top              top ink row of "x"; desc_bottom: one past the lowest ink row of g j p q y , ; ( )',
         '//   digit_w            the widest advance (px) of the digits 0-9: n digits of this font are n * digit_w wide',
         '//   asc                rows the ASCII letters rise above digit_top (0 = not at all): a value with letters needs this room above its digits',
         '//   fallback           font index to draw characters missing from this font',
+        '//   acc_top            top ink row of the Latin-1 accented letters (A-umlaut, A-ring, E-acute ...; the font itself or its fallback draws them): they rise above the capitals',
         '//   chars              the characters the font really has (UTF-8, octal escapes)',
         '#pragma once',
         '#include <stdint.h>',
@@ -182,15 +191,16 @@ def write_header(res):
         'typedef struct {',
         '  int8_t digit_top, digit_h, cap_top, cap_h, base, x_top, desc_bottom, digit_w, asc;',
         '  uint8_t fallback;',
+        '  int8_t acc_top;',
         '  const char *chars;',
         '} WidgetFontMetrics;',
         '',
         'static const WidgetFontMetrics WIDGET_FONT_METRICS[%d] = {' % NF,
     ]
     for k, m in enumerate(res):
-        lines.append('  /* %2d %s (%s) */ { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n      %s },' % (
+        lines.append('  /* %2d %s (%s) */ { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d,\n      %s },' % (
             k, FONTS[k][0], FONTS[k][1], m['digit_top'], m['digit_h'], m['cap_top'], m['cap_h'],
-            m['base'], m['x_top'], m['desc_bottom'], m['digit_w'], m['asc'], m['fallback'], c_string(m['chars'])))
+            m['base'], m['x_top'], m['desc_bottom'], m['digit_w'], m['asc'], m['fallback'], m['acc_top'], c_string(m['chars'])))
     lines.append('};')
     open(os.path.join(ROOT, 'src/c/widget_font_metrics.h'), 'w').write('\n'.join(lines) + '\n')
 
@@ -203,7 +213,7 @@ def write_report(res):
            ''.join(c for c in CHARS if not c.isalnum()) + '` |',
            '|---|---|---|---|---|---|---|---|']
     for k, m in enumerate(res):
-        missing = ''.join(c for c in CHARS if c not in m['chars'])
+        missing = ''.join(c for c in CHARS if c not in m['chars'] and c not in ACCENTED)
         out.append('| %d | %s (%s) | %d/%d | %d | %d/%d | %d | %d | %s |' % (
             k, FONTS[k][0], FONTS[k][1], m['digit_top'], m['digit_h'], m['digit_w'], m['cap_top'], m['cap_h'],
             m['base'], m['fallback'], ('`%s`' % missing) if missing else 'none'))

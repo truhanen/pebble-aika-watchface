@@ -36,7 +36,7 @@ test('stand-in font size makes the digit ink height match the watch font', () =>
 test('dims: value + unit, value + icon, icon only, value only, Empty', () => {
   const unit = dimsOf(row(2, 'unit'));       // battery 80 %
   assert.deepStrictEqual(unit, { valueFont: 5, valueW: 16, inkH: 18, iconW: 8, iconH: 9, unitInline: true,
-    valueDesc: false, unitDesc: false, headH: 0, headW: 0, valueAsc: false });
+    valueDesc: false, unitDesc: false, headH: 0, headW: 0, valueAsc: false, valueRise: 0, valueDrop: 0 });
   const icon = dimsOf(row(2, 'icon'));
   assert.strictEqual(icon.iconW, 11); assert.strictEqual(icon.iconH, 18);   // battery in font 5 (digits 18): 14 x 23 scaled to 18 assert.strictEqual(icon.unitInline, false);
   const only = dimsOf(row(2, 'iconly'));

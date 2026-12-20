@@ -207,6 +207,92 @@ int main(void) {
       }
     }
   }
+
+  // --- a vstack of TEXT members (a calendar's start times and event names): the TRUE ink rows of values and headers, found from the
+  //     measured metrics alone (not through the layout's own helpers), never intersect those of the neighbour, for every pair of
+  //     value font and header font, with fallback-font accents (A-umlaut, A-ring ... come from the fallback font on the primary's
+  //     baseline), c-cedilla / o-slash and the descenders Leco's flat g hides; the background shadow stays out of the neighbours ---
+  {
+    const char *vals[] = { "Thu", "9:30", "Lääkäri", "Gym yoga", "ÄÖ Team", "Jyväskylä trip", "Çay 1,5", "Fri 9:30" };
+    const char *heads[] = { "Christmas Day", "Boxing Day", "Åland gy", "Äpple", "123", "Team meeting" };
+    int nv = (int)(sizeof vals / sizeof vals[0]), nh = (int)(sizeof heads / sizeof heads[0]);
+    for (int fa = 0; fa < WL_FONT_COUNT; fa++) {
+      for (int hf = 0; hf < WL_FONT_COUNT; hf++) {
+        for (int var = 0; var < nv * nh; var++) {
+          WlItemDims m[3];
+          const char *vt[3], *ht[3];
+          int vf[3] = { fa, (fa + 3) % WL_FONT_COUNT, (fa + 7) % WL_FONT_COUNT };
+          for (int i = 0; i < 3; i++) {
+            vt[i] = vals[(var + i * 3) % nv];
+            ht[i] = heads[(var / nv + i) % nh];
+            memset(&m[i], 0, sizeof m[i]);
+            m[i].value_font = vf[i]; m[i].value_w = 40; m[i].ink_h = wl_metrics(vf[i])->digit_h;
+            m[i].value_asc = wl_text_has_letter(vt[i]);
+            m[i].value_desc = wl_text_has_descender(vt[i]);
+            m[i].value_rise = wl_text_rise(vf[i], vt[i]);
+            { int low = wl_text_low(vf[i], vt[i]); m[i].value_drop = low > 0 ? low - wl_metrics(vf[i])->digit_top : 0; }
+            if (!(var % 5 == i)) { m[i].head_h = wl_header_height(hf, ht[i]); m[i].head_w = 30; }   // one member in five has none
+          }
+          GlVStack vs;
+          gl_vstack_layout(m, 3, &vs);
+          int prev_bottom = 0;
+          for (int i = 0; i < 3; i++) {
+            const WidgetFontMetrics *P = wl_metrics(vf[i]), *F = wl_metrics(P->fallback);
+            WlVPlace vp;
+            wl_place_v(&m[i], vs.height[i], &vp);
+            // the value's true ink rows (relative to the row top): digits / capitals from digit_top to base, ASCII letters rise asc above
+            // the digits, a non-ASCII character is drawn by the fallback font on the primary's baseline (its own top / descent)
+            int top = vp.ink_top, bottom = vp.ink_top + P->digit_h;
+            for (const char *c = vt[i]; *c; c++) {
+              unsigned char u = (unsigned char)*c;
+              if (u < 0x80) {
+                if ((u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z')) { if (vp.ink_top - P->asc < top) { top = vp.ink_top - P->asc; } }
+                if (strchr("gjpqy,;()", u) && vp.ink_top - P->digit_top + P->desc_bottom > bottom) { bottom = vp.ink_top - P->digit_top + P->desc_bottom; }
+              } else if (u >= 0xC0) {   // the lead byte of a two-byte character
+                int t = vp.ink_top - P->digit_top + P->base - F->base + F->acc_top;
+                if (t < top) { top = t; }
+                unsigned char n = (unsigned char)c[1];
+                if ((u == 0xC3 && (n == 0x87 || n == 0xA7 || n == 0x98 || n == 0xB8)) &&   // C-cedilla c-cedilla O-slash o-slash
+                    vp.ink_top - P->digit_top + P->base - F->base + F->desc_bottom > bottom) { bottom = vp.ink_top - P->digit_top + P->base - F->base + F->desc_bottom; }
+              }
+            }
+            int rtop = top, rbot = bottom;
+            if (m[i].head_h > 0) {   // the header's true ink rows (own font hf): the box top = baseline - base; capitals / digits / letters / accents
+              const WidgetFontMetrics *H = wl_metrics(hf), *HF = wl_metrics(H->fallback);
+              int box_top = vp.head_top + wl_header_baseline(hf, ht[i]) - H->base;
+              int ht_top = box_top + H->cap_top, ht_bot = box_top + H->base;
+              for (const char *c = ht[i]; *c; c++) {
+                unsigned char u = (unsigned char)*c;
+                if (u < 0x80) {
+                  if ((u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z') || (u >= '0' && u <= '9')) {
+                    int t = box_top + H->digit_top - ((u > '9') ? H->asc : 0);
+                    if (t < ht_top) { ht_top = t; }
+                  }
+                  if (strchr("gjpqy,;()", u) && box_top + H->desc_bottom > ht_bot) { ht_bot = box_top + H->desc_bottom; }
+                } else if (u >= 0xC0) {
+                  int t = box_top + H->base - HF->base + HF->acc_top;
+                  if (t < ht_top) { ht_top = t; }
+                }
+              }
+              assert(ht_top >= vp.head_top && ht_bot <= vp.head_top + m[i].head_h);   // the header ink stays in its box ...
+              assert(ht_bot <= top);                                                      // ... which ends above the value's top (accents and letters included)
+              rtop = ht_top;
+            }
+            assert(rtop >= 0 && rbot <= vs.height[i]);                                  // inside its own row
+            assert(vs.top[i] + rtop >= prev_bottom);                                    // below the previous member's last ink row (touching is fine)
+            prev_bottom = vs.top[i] + rbot;
+            // the shadow ring (reach 2): limited so it never enters the next member's row, nor the previous one's when no header lies between
+            int up, down;
+            wl_halo_room(&m[i], vp.ink_top, vs.height[i], i > 0, i < 2, &up, &down);
+            int reach_dn = down < 2 ? down : 2, reach_up = up < 2 ? up : 2;
+            if (i < 2) { assert(rbot + reach_dn <= vs.height[i]); }
+            if (i > 0 && m[i].head_h <= 0) { assert(top - reach_up >= 0); }
+            if (i == 2) { assert(down == WL_HALO_FREE); }
+          }
+        }
+      }
+    }
+  }
   printf("test_group_layout_calc: all passed\n");
   return 0;
 }

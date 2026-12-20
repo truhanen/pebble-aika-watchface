@@ -563,7 +563,7 @@ export function flGfxScalePx(value: number, min: number, max: number, span: numb
   return Math.floor((num * span + Math.floor(den / 2)) / den);
 }
 
-export const FL_GFX_BAR_LEN_DIGITS = 3;    // GFX_BAR_LEN_DIGITS
+export const FL_GFX_BAR_LEN_DIGITS = 2;    // GFX_BAR_LEN_DIGITS
 export const FL_GFX_BAR_ROOM_CENTRE = 186; // GFX_BAR_ROOM_CENTRE
 export const FL_GFX_BAR_ROOM_EDGE = 93;    // GFX_BAR_ROOM_EDGE
 

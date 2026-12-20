@@ -28,7 +28,7 @@ int gfx_scale_px(int32_t value_milli, int32_t min_milli, int32_t max_milli, int 
 // A bar's LENGTH (along its fill axis) is chosen as a font (the Length row): vertical = that font's digit ink height (digit_h);
 // horizontal = GFX_BAR_LEN_DIGITS digits of that font side by side (GFX_BAR_LEN_DIGITS * digit_w, the widest digit advance),
 // at most the room of the column (GFX_BAR_ROOM_CENTRE / GFX_BAR_ROOM_EDGE: what a Side by side row has there). column: 0 centre, 1 / 2 edge.
-#define GFX_BAR_LEN_DIGITS  3
+#define GFX_BAR_LEN_DIGITS  2
 #define GFX_BAR_ROOM_CENTRE 186   // the screen between the strips (200 - 2 * (CF_STRIP_W + WL_EDGE_INSET))
 #define GFX_BAR_ROOM_EDGE   93    // a side column: up to the middle of the screen
 int gfx_bar_length(bool horizontal, int digit_h, int digit_w, int column);

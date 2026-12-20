@@ -59,12 +59,12 @@ int main(void) {
   assert(gfx_bar_thickness(40, 25, 25) == 25 && gfx_bar_thickness(40, 69, 25) == 40);    // at most the length
   assert(gfx_bar_thickness(30, 3, 25) == 4);                                               // never under 4
   for (int ink = 9; ink <= 42; ink++) { assert(gfx_bar_thickness(0, 200, ink) == wl_native_icon_w(14, wl_native_icon_h(ink))); }
-  // a bar's length: the digit height vertical, 3 digits of the font horizontal, capped at the column's room
+  // a bar's length: the digit height vertical, 2 digits of the font horizontal, capped at the column's room
   assert(gfx_bar_length(false, 25, 23, 0) == 25 && gfx_bar_length(false, -3, 23, 0) == 0);
-  assert(gfx_bar_length(true, 25, 23, 0) == 69 && gfx_bar_length(true, 25, 23, 1) == 69);   // Leco 36: 3 * 23
-  assert(gfx_bar_length(true, 9, 6, 2) == 18 && gfx_bar_length(true, 42, 38, 0) == 114);   // 3XS Gothic 14: 18; 5XL Leco 60 bold: 114
-  assert(gfx_bar_length(true, 42, 38, 1) == 93 && gfx_bar_length(true, 42, 38, 2) == 93);   // the edge room caps it
-  assert(gfx_bar_length(true, 30, 70, 0) == 186 && gfx_bar_length(true, 30, 70, 1) == 93);  // a long one: the centre room caps it
+  assert(gfx_bar_length(true, 25, 23, 0) == 46 && gfx_bar_length(true, 25, 23, 1) == 46);   // Leco 36: 2 * 23
+  assert(gfx_bar_length(true, 9, 6, 2) == 12 && gfx_bar_length(true, 42, 38, 0) == 76);   // 3XS Gothic 14: 12; 5XL Leco 60 bold: 76
+  assert(gfx_bar_length(true, 42, 50, 1) == 93 && gfx_bar_length(true, 42, 50, 2) == 93);   // the edge room caps it
+  assert(gfx_bar_length(true, 30, 100, 0) == 186 && gfx_bar_length(true, 30, 100, 1) == 93);  // a long one: the centre room caps it
   // the thickness stays when the orientation changes (a long one: the same stored px under both lengths)
   assert(gfx_bar_thickness(20, gfx_bar_length(false, 25, 23, 0), 25) == gfx_bar_thickness(20, gfx_bar_length(true, 25, 23, 0), 25));
   assert(gfx_default_width(GFXC_GRAPH, 0) == 72 && gfx_default_width(GFXC_GRAPH, 1) == 30 && gfx_default_width(GFXC_GRAPH, 2) == 30);

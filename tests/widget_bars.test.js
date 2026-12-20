@@ -257,13 +257,13 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   const geo = fl2.flGaugeGeo(18, 11, true, 1);
   assert.strictEqual(r.fv.gauge.fillPx, Math.round(80 / 100 * geo.fill.h));
   const h = fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar', horiz: true } }), ctx, -1, true);
-  assert.strictEqual(h.dims.valueW, 33, 'a horizontal bar is 3 digits of the font long (font 5: 3 * 11)');
+  assert.strictEqual(h.dims.valueW, 22, 'a horizontal bar is 2 digits of the font long (font 5: 2 * 11)');
   assert.strictEqual(h.dims.inkH, 11, 'the row is only as tall as the bar (its thickness): no gap above a horizontal bar');
   assert.strictEqual(fl2.flItemHeight(h.dims), 11, 'the slot reserves the bar\'s height, not the font\'s');
   assert.strictEqual(fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar' } }), ctx, -1, true).dims.inkH, 18, 'a vertical bar keeps the ink height');
-  assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [33, 11], 'its thickness is the battery icon width, as vertical');
+  assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [22, 11], 'its thickness is the battery icon width, as vertical');
   assert.strictEqual(h.dims.iconW, 0, 'no unit beside a bar');
-  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(33, 11, false, 2).fill.w));
+  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(22, 11, false, 2).fill.w));
   const rev = fr.frMeasureRow(w(12, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 180, max: 40 } }), ctx, -1, true);
   assert.strictEqual(rev.fv.gauge.fillPx, Math.round((72 - 180) / (40 - 180) * fl2.flGaugeGeo(18, 11, true, 2).fill.h));
   const empty = fr.frMeasureRow(w(2, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 5, max: 5 } }), ctx, -1, true);
@@ -278,7 +278,7 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   const dv = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', battery: true } }), ctx, -1, true);
   assert.deepStrictEqual([dv.dims.inkH, dv.dims.valueW], [25, 15], 'a vertical bar in the default font');
   const dh = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', horiz: true } }), Object.assign({}, ctx, { defaultFont: 7 }), -1, true);
-  assert.deepStrictEqual([dh.dims.inkH, dh.dims.valueW], [15, 69], 'a horizontal one: 3 digits of 2XL Leco 36 (3 * 23), thickness as vertical');
+  assert.deepStrictEqual([dh.dims.inkH, dh.dims.valueW], [15, 46], 'a horizontal one: 2 digits of 2XL Leco 36 (2 * 23), thickness as vertical');
   const sb = fr.frBuildColumn([{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }], 2, ctx, false, 0);
   assert.ok(sb.items.every((it) => !it.fv.gauge), 'a Side by side member keeps its number');
 });

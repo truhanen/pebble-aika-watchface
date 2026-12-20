@@ -577,7 +577,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return Math.floor((num * span + Math.floor(den / 2)) / den);
   }
 
-  const FL_GFX_BAR_LEN_DIGITS = 3;    // GFX_BAR_LEN_DIGITS
+  const FL_GFX_BAR_LEN_DIGITS = 2;    // GFX_BAR_LEN_DIGITS
   const FL_GFX_BAR_ROOM_CENTRE = 186; // GFX_BAR_ROOM_CENTRE
   const FL_GFX_BAR_ROOM_EDGE = 93;    // GFX_BAR_ROOM_EDGE
 

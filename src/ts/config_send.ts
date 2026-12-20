@@ -3,7 +3,7 @@
 
 /* Sending a config dict (config_dict.ts) to the watch in messages that each fit its 1400-byte inbox
    (src/c/messaging.c). The settings, the three widget lists and WidgetAlarms (at most 480 bytes) are message 1; the
-   per-row tables after them (FOLLOW_UPS: WidgetHeaders, up to 960 bytes, WidgetGfx, up to 208, WidgetReveal, up to 192, WidgetUnits, up to 672)
+   per-row tables after them (FOLLOW_UPS: WidgetHeaders, up to 960 bytes, WidgetGfx, up to 224, WidgetReveal, up to 192, WidgetUnits, up to 672)
    are PACKED into as few messages as fit: each table, in that order, goes into the first message that still fits under
    PACK_LIMIT with it (message 1 included), else starts a new one, so a typical save is ONE message and the worst case
    (every table full) is three. Each message is sent only after the one before was delivered. A further

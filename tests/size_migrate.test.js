@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Tuukka Ruhanen
+
+// The one-time conversion of font-sized bars (and icons alone) to sizes of their own (src/ts/size_migrate.ts): every row keeps the pixel
+// size it was drawn with. The oracle is the old watch rule written out here: vertical length = digit_h, horizontal 2 * digit_w (at most
+// the column's room), thickness = the Thickness option's battery icon width (or Auto: that of the row's own font), 4..min(length, 144).
+const { test } = require('node:test');
+const assert = require('node:assert');
+const sm = require('../src/pkjs/size_migrate');
+const fl = require('../src/pkjs/face_layout');
+
+const DH = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];
+const DW = [6, 6, 8, 10, 10, 11, 13, 22, 16, 16, 20, 29, 23, 24, 26, 37, 38];
+const iconW = (f) => fl.flNativeIconW(14, fl.flNativeIconH(DH[f]));
+const lists = (c, l, r) => ({ WidgetListCenter: c || [], WidgetList: l || [], WidgetListRight: r || [] });
+const bar = (font, g) => ({ id: 2, ident: 'none', font, gfx: Object.assign({ kind: 'bar' }, g) });
+
+test('bars: every font and thickness option keeps its pixel size (length, thickness) and the font and tf go', () => {
+  [0, 3, 5, 7, 11, 12, 15, 16, 31].forEach((font) => {
+    [-1, 0, 5, 12, 15].forEach((tf) => {
+      [false, true].forEach((horiz) => {
+        [0, 1, 2].forEach((col) => {
+          const g = {}; if (horiz) { g.horiz = true; } if (tf >= 0) { g.tf = tf; g.t = iconW(tf); }
+          const st = lists(); const key = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'][col];
+          st[key] = [bar(font, g)];
+          assert.strictEqual(sm.migrateBarSizes(st), true);
+          const eff = font === 31 ? 12 : font;
+          const len = horiz ? Math.min(2 * DW[eff], col === 0 ? 186 : 93) : DH[eff];
+          const thick = Math.max(4, Math.min(Math.min(len, 144), tf >= 0 ? iconW(tf) : iconW(eff)));
+          const out = st[key][0];
+          assert.deepStrictEqual([out.gfx.len, out.gfx.t], [len, thick], 'font ' + font + ' tf ' + tf + ' horiz ' + horiz + ' col ' + col);
+          assert.strictEqual(out.gfx.tf, undefined);
+          assert.strictEqual(out.font, 31);
+          assert.strictEqual(!!out.gfx.horiz, horiz);
+        });
+      });
+    });
+  });
+});
+
+test('bars: the default 2XL Leco 36 vertical bar becomes 25 x 15 (the default icon-only battery), a horizontal one 46 long; range and style stay; groups and members are reached', () => {
+  const st = lists([bar(31, { min: 5, max: 9, battery: true }), { group: 'vstack', members: [bar(31, { horiz: true }), { id: 10, ident: 'icon', font: 5 }] }]);
+  assert.strictEqual(sm.migrateBarSizes(st), true);
+  assert.deepStrictEqual(st.WidgetListCenter[0].gfx, { kind: 'bar', min: 5, max: 9, battery: true, len: 25, t: 15 });
+  assert.deepStrictEqual(st.WidgetListCenter[1].members[0].gfx, { kind: 'bar', horiz: true, len: 46, t: 15 });
+  assert.strictEqual(st.WidgetListCenter[1].members[1].gfx, undefined);
+  assert.strictEqual(st.WidgetListCenter[1].members[1].font, 5, 'a number row keeps its font');
+});
+
+test('bars: older px forms (t, or a vertical bar\'s w) become the nearest option, the font\'s own thickness stays Auto; a horizontal bar\'s old w is no thickness', () => {
+  const st = lists([bar(12, { w: 20 }), bar(12, { horiz: true, w: 69 }), bar(12, { horiz: true, w: 69, t: 9 }), bar(5, { t: 11 }), bar(12, { t: 15 })]);
+  sm.migrateBarSizes(st);
+  assert.deepStrictEqual(st.WidgetListCenter.map((e) => [e.gfx.len, e.gfx.t]), [[25, 18], [46, 15], [46, 9], [18, 11], [25, 15]]);
+});
+
+test('bars: a bar already in px is left alone, a second run changes nothing, and nothing to do is false', () => {
+  const st = lists([bar(31, { len: 80, t: 7, horiz: true })]);
+  assert.strictEqual(sm.migrateBarSizes(st), false);
+  assert.deepStrictEqual(st.WidgetListCenter[0].gfx, { kind: 'bar', len: 80, t: 7, horiz: true });
+  const st2 = lists([bar(5, {})]);
+  assert.strictEqual(sm.migrateBarSizes(st2), true);
+  const once = JSON.stringify(st2);
+  assert.strictEqual(sm.migrateBarSizes(st2), false);
+  assert.strictEqual(JSON.stringify(st2), once);
+  assert.strictEqual(sm.migrateBarSizes({}), false);
+  assert.strictEqual(sm.migrateBarSizes(null), false);
+});

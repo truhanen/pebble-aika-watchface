@@ -663,13 +663,13 @@ static const GfxRec *bar_of(const WidgetCtx *c, const WidgetDesc *d) {
   return c->gfx;
 }
 
-// A bar's box: its LENGTH (along the fill) is the Length font's digit ink height when vertical and 3 of its digits' width
-// (capped at the column's room) when horizontal; its thickness (the same in both orientations) the stored / default width
-// (the battery icon's width at the font's digit height), at most the length. Vertical: thickness x length; horizontal: length x thickness.
+// A bar's box: its own LENGTH (along the fill) and THICKNESS in px, whatever the row's font (gfx_bar_length / gfx_bar_thickness: the
+// record's bytes, 0 = the default of its orientation, clamped; at most the column's room). Vertical: thickness x length; horizontal:
+// length x thickness.
 static void bar_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
   bool horiz = (r->flags & GFX_FLAG_HORIZONTAL) != 0;
-  int len = gfx_bar_length(horiz, WidgetText_inkHeight(c->font), WidgetText_digitWidth(c->font), c->column);
-  int thick = gfx_bar_thickness(r->width, len, WidgetText_inkHeight(c->font));
+  int len = gfx_bar_length(horiz, r->len, c->column);
+  int thick = gfx_bar_thickness(horiz, r->width, len);
   *w = horiz ? len : thick;
   *h = horiz ? thick : len;
 }
@@ -790,7 +790,12 @@ bool Widgets_sizeOnly(const WidgetCtx *c) {
   if (!d) { return false; }
   WidgetCtx t = *c;
   t.unit_group = false;
-  return Widgets_iconOnTop(&t) || bar_of(c, d) || graph_of(c, d);
+  return Widgets_iconOnTop(&t) || graph_of(c, d);
+}
+
+bool Widgets_isBar(const WidgetCtx *c) {
+  const WidgetDesc *d = desc_for(c->id);
+  return d && bar_of(c, d) != NULL;
 }
 
 // The icon's shape in one colour (no per-frame allocation: the PDC images are recoloured

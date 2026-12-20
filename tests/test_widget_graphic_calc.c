@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "widget_graphic_calc.h"
+#include "widget_font_metrics.h"
 #include "widget_layout_calc.h"
 
 // The battery geometry as widgets.c battery_geo() computed it before the gauge refactor (the reference). The design height the
@@ -51,22 +52,24 @@ int main(void) {
   assert(gfx_scale_px(-10000, -20000, 0, 10) == 5);
 
   // widths
-  // a bar's thickness: Auto = the battery icon's width at the Length font's digit height, the same in both orientations
-  assert(gfx_bar_thickness(0, 25, 25) == 15 && gfx_bar_thickness(-1, 25, 25) == wl_native_icon_w(14, 25));
-  assert(gfx_bar_thickness(0, 66, 25) == gfx_bar_thickness(0, 25, 25));          // Auto does not depend on the length
-  assert(gfx_bar_thickness(0, 100, 60) == 28 && gfx_bar_thickness(0, 100, 1) == 7);   // icon height 46 -> 28; a tiny font's icon is 12 high -> 7
-  assert(gfx_bar_thickness(1, 25, 25) == 4 && gfx_bar_thickness(255, 200, 25) == 144);   // 4..144
-  assert(gfx_bar_thickness(40, 25, 25) == 25 && gfx_bar_thickness(40, 69, 25) == 40);    // at most the length
-  assert(gfx_bar_thickness(30, 3, 25) == 4);                                               // never under 4
-  for (int ink = 9; ink <= 42; ink++) { assert(gfx_bar_thickness(0, 200, ink) == wl_native_icon_w(14, wl_native_icon_h(ink))); }
-  // a bar's length: the digit height vertical, 2 digits of the font horizontal, capped at the column's room
-  assert(gfx_bar_length(false, 25, 23, 0) == 25 && gfx_bar_length(false, -3, 23, 0) == 0);
-  assert(gfx_bar_length(true, 25, 23, 0) == 46 && gfx_bar_length(true, 25, 23, 1) == 46);   // Leco 36: 2 * 23
-  assert(gfx_bar_length(true, 9, 6, 2) == 12 && gfx_bar_length(true, 42, 38, 0) == 76);   // 3XS Gothic 14: 12; 5XL Leco 60 bold: 76
-  assert(gfx_bar_length(true, 42, 50, 1) == 93 && gfx_bar_length(true, 42, 50, 2) == 93);   // the edge room caps it
-  assert(gfx_bar_length(true, 30, 100, 0) == 186 && gfx_bar_length(true, 30, 100, 1) == 93);  // a long one: the centre room caps it
-  // the thickness stays when the orientation changes (a long one: the same stored px under both lengths)
-  assert(gfx_bar_thickness(20, gfx_bar_length(false, 25, 23, 0), 25) == gfx_bar_thickness(20, gfx_bar_length(true, 25, 23, 0), 25));
+  // a bar's size is its own two numbers (a stored 0 = the default of its orientation); no font is involved
+  // defaults: vertical = the default icon-only battery (25 x 15), horizontal = a thin bar as long as 3 digits of the column's default font
+  assert(gfx_bar_default_length(false, 0) == 25 && gfx_bar_default_length(false, 1) == 25 && gfx_bar_default_thickness(false) == 15);
+  assert(gfx_bar_default_thickness(false) == wl_native_icon_w(14, wl_native_icon_h(WL_ICON_DEFAULT_H)) && WL_ICON_DEFAULT_H == 25);
+  assert(gfx_bar_default_length(true, 0) == 3 * WIDGET_FONT_METRICS[7].digit_w && gfx_bar_default_length(true, 0) == 66);   // XL Bitham, the centre's font
+  assert(gfx_bar_default_length(true, 1) == 3 * WIDGET_FONT_METRICS[5].digit_w && gfx_bar_default_length(true, 2) == 33);   // M Gothic, the edges'
+  assert(gfx_bar_default_thickness(true) == 5);
+  // the plain bar of the default thickness still shows an outline, a gap and a fill row
+  { GaugeGeo g = gauge_geo(66, 5, false, GAUGE_BAR); assert(g.border == 1 && g.inset == 2 && g.fill.h >= 1 && g.fill.w >= 1); }
+  assert(gfx_bar_length(false, 0, 0) == 25 && gfx_bar_length(true, 0, 0) == 66 && gfx_bar_length(true, 0, 1) == 33 && gfx_bar_length(true, -4, 2) == 33);
+  assert(gfx_bar_length(false, 40, 1) == 40 && gfx_bar_length(true, 70, 0) == 70);
+  assert(gfx_bar_length(true, 1, 0) == 4 && gfx_bar_length(false, 3, 0) == 4);                                       // never under 4
+  assert(gfx_bar_length(true, 200, 0) == 186 && gfx_bar_length(true, 200, 1) == 93 && gfx_bar_length(false, 255, 2) == 93);   // the column's room
+  assert(gfx_bar_thickness(false, 0, 25) == 15 && gfx_bar_thickness(true, 0, 66) == 5 && gfx_bar_thickness(true, -1, 33) == 5);
+  assert(gfx_bar_thickness(false, 1, 25) == 2 && gfx_bar_thickness(true, 255, 200) == 60);                          // 2..60
+  assert(gfx_bar_thickness(true, 40, 25) == 25 && gfx_bar_thickness(false, 40, 69) == 40);                          // at most the length
+  assert(gfx_bar_thickness(false, 30, 4) == 4 && gfx_bar_thickness(false, 30, 1) == 2);                             // never over the length (which is at least 4)
+  // the font plays no part: the same stored numbers give the same bar whatever the row's font was
   assert(gfx_default_width(GFXC_GRAPH, 0) == 72 && gfx_default_width(GFXC_GRAPH, 1) == 30 && gfx_default_width(GFXC_GRAPH, 2) == 30);
   assert(gfx_default_width(0, 0) == 0 && gfx_default_width(3, 0) == 0 && gfx_default_width(GFXC_BAR, 0) == 0);
   assert(gfx_resolve_width(GFXC_GRAPH, 5, 1) == 16 && gfx_resolve_width(GFXC_GRAPH, 200, 1) == 120);

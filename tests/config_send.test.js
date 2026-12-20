@@ -67,7 +67,7 @@ test('sendConfigDict: one at a time, the next message only after the one before 
   assert.deepStrictEqual([oks, fails], [1, 2]);
 });
 
-test('worst case: every settings key + three 64-byte lists + 48 alarms (480 B) + headers (960 B) + gfx (208 B) + reveal (192 B) + units (672 B): each message under the inbox', () => {
+test('worst case: every settings key + three 64-byte lists + 48 alarms (480 B) + headers (960 B) + gfx (224 B) + reveal (192 B) + units (672 B): each message under the inbox', () => {
   const dict = {};
   COLOR_KEYS.forEach((k) => { dict[k] = 0xffffff; });
   STRAIGHT_THROUGH_KEYS.forEach((k) => { dict[k] = 1; });
@@ -79,7 +79,7 @@ test('worst case: every settings key + three 64-byte lists + 48 alarms (480 B) +
   dict.SettingRightWidgetList = bytes(64);
   dict.WidgetAlarms = bytes(48 * 10);
   dict.WidgetHeaders = bytes(48 * 20);
-  dict.WidgetGfx = bytes(16 * 13);
+  dict.WidgetGfx = bytes(16 * 14);
   dict.WidgetReveal = bytes(64 * 3);
   dict.WidgetUnits = bytes(48 * 14);
   const msgs = splitConfigDict(dict);

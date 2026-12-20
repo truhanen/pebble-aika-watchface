@@ -15,18 +15,27 @@ int gfx_scale_px(int32_t value_milli, int32_t min_milli, int32_t max_milli, int 
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-int gfx_bar_length(bool horizontal, int digit_h, int digit_w, int column) {
-  if (!horizontal) { return digit_h < 0 ? 0 : digit_h; }
-  int len = GFX_BAR_LEN_DIGITS * (digit_w < 0 ? 0 : digit_w);
-  int room = column == 0 ? GFX_BAR_ROOM_CENTRE : GFX_BAR_ROOM_EDGE;
-  return len > room ? room : len;
+int gfx_bar_room(int column) { return column == 0 ? GFX_BAR_ROOM_CENTRE : GFX_BAR_ROOM_EDGE; }
+
+int gfx_bar_default_length(bool horizontal, int column) {
+  if (!horizontal) { return wl_native_icon_h(WL_ICON_DEFAULT_H); }
+  return column == 0 ? GFX_BAR_H_LEN_CENTRE : GFX_BAR_H_LEN_EDGE;
 }
 
-int gfx_bar_thickness(int stored, int length, int digit_h) {
-  int t = stored > 0 ? stored : wl_native_icon_w(14, wl_native_icon_h(digit_h));
-  int hi = length < GFX_BAR_W_MAX ? length : GFX_BAR_W_MAX;
-  if (hi < GFX_BAR_W_MIN) { hi = GFX_BAR_W_MIN; }
-  return clamp(t, GFX_BAR_W_MIN, hi);
+int gfx_bar_default_thickness(bool horizontal) {
+  return horizontal ? GFX_BAR_H_THICK : wl_native_icon_w(14, wl_native_icon_h(WL_ICON_DEFAULT_H));
+}
+
+int gfx_bar_length(bool horizontal, int stored, int column) {
+  int len = stored > 0 ? stored : gfx_bar_default_length(horizontal, column);
+  return clamp(len, GFX_BAR_LEN_MIN, gfx_bar_room(column));
+}
+
+int gfx_bar_thickness(bool horizontal, int stored, int length) {
+  int t = stored > 0 ? stored : gfx_bar_default_thickness(horizontal);
+  int hi = length < GFX_BAR_THICK_MAX ? length : GFX_BAR_THICK_MAX;
+  if (hi < GFX_BAR_THICK_MIN) { hi = GFX_BAR_THICK_MIN; }
+  return clamp(t, GFX_BAR_THICK_MIN, hi);
 }
 
 int gfx_default_width(int kind, int column) {

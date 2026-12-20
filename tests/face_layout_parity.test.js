@@ -283,7 +283,7 @@ test('bar / graph scale, default widths and gauge geometry match the C code', { 
   const widths = [];
   for (const kind of [0, 1, 2, 3]) { for (const ink of [0, 5, 12, 23, 34, 46, 80]) { for (const col of [0, 1, 2]) { for (const st of [-1, 0, 1, 3, 40, 200]) { widths.push([kind, ink, col, st]); } } } }
   const bars = [];
-  for (const hz of [0, 1]) { for (const dh of [-1, 0, 5, 9, 12, 18, 25, 30, 42, 80]) { for (const dw of [-1, 0, 6, 13, 23, 29, 38, 70]) { for (const col of [0, 1, 2]) { for (const st of [-1, 0, 1, 3, 14, 40, 200]) { bars.push([hz, dh, dw, col, st]); } } } } }
+  for (const hz of [0, 1]) { for (const col of [0, 1, 2]) { for (const sl of [-1, 0, 1, 3, 4, 25, 33, 66, 93, 94, 186, 187, 255]) { for (const st of [-1, 0, 1, 2, 5, 15, 40, 60, 61, 255]) { bars.push([hz, col, sl, st]); } } } }
   const gauges = [];
   for (const len of [3, 12, 23, 30, 46, 69, 144]) { for (const th of [1, 3, 8, 14, 23, 28, 60]) { for (const v of [0, 1]) { for (const b of [0, 1, 2]) { for (const f of [0, 5, 500]) { gauges.push([len, th, v, b, f]); } } } } }
   for (let h = 12; h <= 46; h++) { gauges.push([h, fl.flNativeIconW(14, h), 1, 1, h]); gauges.push([h, fl.flNativeIconW(12, h), 1, 0, h]); gauges.push([h, fl.flNativeIconW(14, h), 1, 2, h]); }
@@ -300,8 +300,8 @@ test('bar / graph scale, default widths and gauge geometry match the C code', { 
       res: fl.flGfxResolveWidth(c[0], c[3], c[2]), graphH: fl.flGfxGraphHeight(c[1]) }, c.join(' '));
   });
   bars.forEach((c, i) => {
-    const len = fl.flGfxBarLength(!!c[0], c[1], c[2], c[3]);
-    assert.deepStrictEqual(out[scales.length + widths.length + i], { cmd: 'gbar', len: len, thick: fl.flGfxBarThickness(c[4], len, c[1]) }, 'gbar ' + c.join(' '));
+    const len = fl.flGfxBarLength(!!c[0], c[2], c[1]);
+    assert.deepStrictEqual(out[scales.length + widths.length + i], { cmd: 'gbar', len: len, thick: fl.flGfxBarThickness(!!c[0], c[3], len), dlen: fl.flGfxBarDefaultLength(!!c[0], c[1]), dthick: fl.flGfxBarDefaultThickness(!!c[0]) }, 'gbar ' + c.join(' '));
   });
   gauges.forEach((c, i) => {
     const g = fl.flGaugeGeo(c[0], c[1], !!c[2], c[3]);

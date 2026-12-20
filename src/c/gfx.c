@@ -11,7 +11,20 @@ static int s_count;
 void Gfx_init(void) {
   s_raw_len = 0;
   s_count = 0;
-  if (!persist_exists(GFX_PERSIST_KEY)) { return; }
+  if (!persist_exists(GFX_PERSIST_KEY)) {
+    if (persist_exists(GFX_PERSIST_KEY_OLD)) {   // an older version's records: one more byte each (the phone sends the real table on its next push)
+      uint8_t old[GFX_MAX_RECORDS * GFX_OLD_RECORD_BYTES];
+      int on = persist_get_size(GFX_PERSIST_KEY_OLD);
+      if (on > (int)sizeof(old)) { on = (int)sizeof(old); }
+      int got = persist_read_data(GFX_PERSIST_KEY_OLD, old, on);
+      persist_delete(GFX_PERSIST_KEY_OLD);
+      if (got > 0) {
+        s_raw_len = GfxList_upgrade(old, got, s_raw, GFX_RAW_MAX);
+        if (s_raw_len > 0) { persist_write_data(GFX_PERSIST_KEY, s_raw, s_raw_len); }
+      }
+    }
+    return;
+  }
   int n = persist_get_size(GFX_PERSIST_KEY);
   if (n > GFX_RAW_MAX) { n = GFX_RAW_MAX; }
   int got = persist_read_data(GFX_PERSIST_KEY, s_raw, n);

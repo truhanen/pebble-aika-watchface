@@ -20,9 +20,23 @@ int GfxList_parse(const uint8_t *bytes, int len, GfxRec *out, int max) {
     out[n].kind = r[2];
     out[n].flags = (uint8_t)(r[3] & (GFX_FLAG_HORIZONTAL | GFX_FLAG_BATTERY));
     out[n].width = r[4];
-    out[n].min_milli = read_i32(r + 5);
-    out[n].max_milli = read_i32(r + 9);
+    out[n].len = r[5];
+    out[n].min_milli = read_i32(r + 6);
+    out[n].max_milli = read_i32(r + 10);
     n++;
+  }
+  return n;
+}
+
+int GfxList_upgrade(const uint8_t *old_bytes, int old_len, uint8_t *out, int outmax) {
+  if (!old_bytes || !out || old_len < 0) { return 0; }
+  int n = 0;
+  for (int off = 0; off + GFX_OLD_RECORD_BYTES <= old_len && n + GFX_RECORD_BYTES <= outmax; off += GFX_OLD_RECORD_BYTES) {
+    const uint8_t *r = old_bytes + off;
+    for (int i = 0; i < 5; i++) { out[n + i] = r[i]; }
+    out[n + 5] = 0;
+    for (int i = 5; i < GFX_OLD_RECORD_BYTES; i++) { out[n + i + 1] = r[i]; }
+    n += GFX_RECORD_BYTES;
   }
   return n;
 }

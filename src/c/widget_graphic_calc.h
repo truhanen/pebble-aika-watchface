@@ -8,8 +8,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define GFX_BAR_W_MIN    4
-#define GFX_BAR_W_MAX    144
+#define GFX_BAR_LEN_MIN    4      // a bar's shortest length
+#define GFX_BAR_THICK_MIN  2      // its thinnest ...
+#define GFX_BAR_THICK_MAX  60     // ... and thickest (at most its length)
 #define GFX_GRAPH_W_MIN  16
 #define GFX_GRAPH_W_MAX  120
 #define GFX_GRAPH_W_EDGE 30      // default graph width in a left / right edge column
@@ -25,17 +26,27 @@
 // is empty and `max` full, so the fraction is still (value - min) / (max - min)); min == max or span_px <= 0 = 0.
 int gfx_scale_px(int32_t value_milli, int32_t min_milli, int32_t max_milli, int span_px);
 
-// A bar's LENGTH (along its fill axis) is chosen as a font (the Length row): vertical = that font's digit ink height (digit_h);
-// horizontal = GFX_BAR_LEN_DIGITS digits of that font side by side (GFX_BAR_LEN_DIGITS * digit_w, the widest digit advance),
-// at most the room of the column (GFX_BAR_ROOM_CENTRE / GFX_BAR_ROOM_EDGE: what a Side by side row has there). column: 0 centre, 1 / 2 edge.
-#define GFX_BAR_LEN_DIGITS  2
-#define GFX_BAR_ROOM_CENTRE 186   // the screen between the strips (200 - 2 * (CF_STRIP_W + WL_EDGE_INSET))
-#define GFX_BAR_ROOM_EDGE   93    // a side column: up to the middle of the screen
-int gfx_bar_length(bool horizontal, int digit_h, int digit_w, int column);
-// A bar's THICKNESS (across the fill; the same in both orientations): stored px (0 / negative = Auto: the battery icon's width at
-// the digit height digit_h of the Length font, wl_native_icon_w(14, wl_native_icon_h(digit_h))), clamped to 4..144 and to at most
-// the length `length` (4 at the least).
-int gfx_bar_thickness(int stored, int length, int digit_h);
+// A bar's size is its own two numbers, independent of any font: LENGTH (along the fill axis) and THICKNESS (across it), both in px.
+// A stored 0 (the phone sends none) = the default of the bar's orientation:
+//   vertical   = the default icon-only battery: wl_native_icon_h of the default size (WL_ICON_DEFAULT_H, 25) tall, its icon width (15) wide;
+//   horizontal = a thin bar that sits under a default number: as long as 3 digits of the column's default widget font
+//                (GFX_BAR_H_LEN_EDGE: 3 x Gothic medium's 11; GFX_BAR_H_LEN_CENTRE: 3 x Bitham large's 22) and GFX_BAR_H_THICK thick (a
+//                plain bar of that thickness is the smallest to show an outline, a gap and a fill row).
+// column: 0 centre, 1 / 2 edge. The length is at most the column's room (GFX_BAR_ROOM_CENTRE / GFX_BAR_ROOM_EDGE: what a Side by side
+// row has there).
+#define GFX_BAR_ROOM_CENTRE   186   // the screen between the strips (200 - 2 * (CF_STRIP_W + WL_EDGE_INSET))
+#define GFX_BAR_ROOM_EDGE     93    // a side column: up to the middle of the screen
+#define GFX_BAR_H_LEN_CENTRE  66
+#define GFX_BAR_H_LEN_EDGE    33
+#define GFX_BAR_H_THICK       5
+int gfx_bar_room(int column);
+int gfx_bar_default_length(bool horizontal, int column);
+int gfx_bar_default_thickness(bool horizontal);
+// The length of a bar: the stored px (0 / negative = the default) clamped to GFX_BAR_LEN_MIN..the column's room.
+int gfx_bar_length(bool horizontal, int stored, int column);
+// The thickness: the stored px (0 / negative = the default) clamped to GFX_BAR_THICK_MIN..min(GFX_BAR_THICK_MAX, length) (the length
+// is at least GFX_BAR_LEN_MIN).
+int gfx_bar_thickness(bool horizontal, int stored, int length);
 
 // The default width in px of a graph beside a font whose digits are ink_h high: GFX_GRAPH_W_CENTRE in the centre column (column 0),
 // GFX_GRAPH_W_EDGE in an edge (1 left / 2 right). Any other kind (a bar has gfx_bar_thickness): 0.
@@ -52,7 +63,7 @@ typedef struct { int x, y, w, h; } GfxRect;
 typedef enum { GAUGE_OUTLINE = 0, GAUGE_BATTERY = 1, GAUGE_BAR = 2 } GaugeStyle;
 
 // The design height ref of the battery outline stops growing here: the stroke width, the gap, the nub never exceed what
-// the default size (25 px digits = font 12, 2XL Leco 36) uses; smaller sizes scale down as before. The corner radius is a fixed 2 px.
+// the default size (25 px digits = font 12, 2XL Leco 36; also the default battery icon) uses; smaller sizes scale down as before. The corner radius is a fixed 2 px.
 #define GAUGE_REF_MAX 25
 
 /* The geometry of a gauge (a bar), relative to its top-left corner, generalising the battery icon: `len` px along the

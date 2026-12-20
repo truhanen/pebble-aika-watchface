@@ -13,7 +13,7 @@
    scripts/inline_widget_dialog.py (tests/face_inline_sync.test.js), after the face_layout and face_values
    blocks: it may use their names and its own (prefix fr / FR) only. Plain functions, no spread / destructuring. */
 
-import { flEffectiveFont, FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLANK, FL_PLACE_HIDDEN, FL_PLACE_REPLACE,
+import { flEffectiveFont, FL_FONT_SIZE_DEFAULT, FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLANK, FL_PLACE_HIDDEN, FL_PLACE_REPLACE,
   FL_EDGE_INSET, FL_STRIP_W, FL_SCREEN_W, FL_SCREEN_H, FL_UNIT_FONT, FL_UNIT_TOKEN_GAP,
   FL_GROUP_VSTACK, FL_GROUP_HSTACK,
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
@@ -105,7 +105,7 @@ export function frCssFont(font: number): string {
 }
 
 // The font a row is drawn in: its own, or the list's default for FONT_DEFAULT (31).
-// sizeOnly: the font only sets a size (an icon alone, a bar, a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
+// sizeOnly: the font only sets a size (an icon alone, a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
 export function frEffectiveFont(e: any, ctx: FrCtx, sizeOnly?: boolean): number {
   const f = parseInt(e && e.font, 10);
   const stored = (!isNaN(f) && f >= 0 && f <= 16) ? f : 31;
@@ -149,7 +149,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   o.defaultFont = ctx.defaultFont;
   let fv = faceValue(e, ctx.now, o, ctx.cat);
   const bar = bars !== false && frBarOf(e, fv);
-  const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx, fv.iconOnly || bar || (bars !== false && frGraphOf(e, fv)));   // a size-only row (icon alone, bar, graph) defaults to Leco 2XL 36
+  const font = fontOverride >= 0 ? fontOverride : (bar ? FL_FONT_SIZE_DEFAULT : frEffectiveFont(e, ctx, fv.iconOnly || (bars !== false && frGraphOf(e, fv))));   // a size-only row (icon alone, graph) defaults to Leco 2XL 36; a bar has no font of its own (the icon beside it is Leco 2XL 36)
   if (bar) { fv = frBarValue(e, fv, font, ctx); }
   else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
@@ -237,11 +237,9 @@ function frBarValue(e: any, fv: FaceValue, font: number, ctx: FrCtx): FaceValue 
   const o = frCopyFv(fv);
   const g = e.gfx;
   const horiz = g.horiz === true, battery = g.battery === true;
-  const ink = FL_METRICS[frFontNo(font)].digitH, dw = FL_METRICS[frFontNo(font)].digitW;
-  // the length: the Length font's digit height (vertical) or 3 of its digits (horizontal, at most the column's room); the thickness (`t`; the
-  // default is the battery icon's width) is the same in both orientations (widgets.c bar_size)
-  const len = flGfxBarLength(horiz, ink, dw, ctx.centre === false ? 1 : 0);
-  const thick = flGfxBarThickness(typeof g.t === 'number' ? g.t : 0, len, ink);
+  // the bar's own length and thickness (`len`, `t`; 0 / absent = the default of its orientation), whatever the font (widgets.c bar_size)
+  const len = flGfxBarLength(horiz, typeof g.len === 'number' ? g.len : 0, ctx.centre === false ? 1 : 0);
+  const thick = flGfxBarThickness(horiz, typeof g.t === 'number' ? g.t : 0, len);
   const geo = flGaugeGeo(len, thick, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
   const def = frGfxDefaultRange(e);
   const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];

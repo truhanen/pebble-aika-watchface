@@ -12,12 +12,16 @@ static void le32(uint8_t *p, int32_t v) {
 }
 
 // Append one record at b + off; returns the new length.
+static int put_len(uint8_t *b, int off, uint8_t list, uint8_t slot_member, uint8_t kind, uint8_t flags, uint8_t width,
+                   uint8_t len, int32_t mn, int32_t mx) {
+  b[off] = list; b[off + 1] = slot_member; b[off + 2] = kind; b[off + 3] = flags; b[off + 4] = width; b[off + 5] = len;
+  le32(b + off + 6, mn);
+  le32(b + off + 10, mx);
+  return off + GFX_RECORD_BYTES;
+}
 static int put(uint8_t *b, int off, uint8_t list, uint8_t slot_member, uint8_t kind, uint8_t flags, uint8_t width,
                int32_t mn, int32_t mx) {
-  b[off] = list; b[off + 1] = slot_member; b[off + 2] = kind; b[off + 3] = flags; b[off + 4] = width;
-  le32(b + off + 5, mn);
-  le32(b + off + 9, mx);
-  return off + GFX_RECORD_BYTES;
+  return put_len(b, off, list, slot_member, kind, flags, width, 0, mn, mx);
 }
 
 static WidgetSlot plain(uint8_t id) { WidgetSlot s; memset(&s, 0, sizeof s); s.members[0] = id; s.count = 1; return s; }
@@ -25,16 +29,16 @@ static WidgetSlot plain(uint8_t id) { WidgetSlot s; memset(&s, 0, sizeof s); s.m
 int main(void) {
   GfxRec out[GFX_MAX_RECORDS];
   uint8_t b[GFX_RAW_MAX + 64];
-  assert(GFX_RECORD_BYTES == 13 && GFX_RAW_MAX == 208);
+  assert(GFX_RECORD_BYTES == 14 && GFX_RAW_MAX == 224 && GFX_OLD_RECORD_BYTES == 13);
 
   // one record: every field, negative and large milli values (little-endian int32)
-  int n = put(b, 0, 1, 3 | (2 << 4), GFX_KIND_BAR, GFX_FLAG_HORIZONTAL | GFX_FLAG_BATTERY, 40, -5000, 2147483647);
+  int n = put_len(b, 0, 1, 3 | (2 << 4), GFX_KIND_BAR, GFX_FLAG_HORIZONTAL | GFX_FLAG_BATTERY, 40, 120, -5000, 2147483647);
   assert(GfxList_parse(b, n, out, GFX_MAX_RECORDS) == 1);
   assert(out[0].list == 1 && out[0].slot == 3 && out[0].member == 2 && out[0].kind == GFX_KIND_BAR);
-  assert(out[0].flags == 3 && out[0].width == 40 && out[0].min_milli == -5000 && out[0].max_milli == 2147483647);
+  assert(out[0].flags == 3 && out[0].width == 40 && out[0].len == 120 && out[0].min_milli == -5000 && out[0].max_milli == 2147483647);
   // the byte layout on the wire (little-endian)
-  n = put(b, 0, 0, 0, GFX_KIND_GRAPH, 0, 0, 0x01020304, (int32_t)0x80000000);
-  assert(b[5] == 4 && b[6] == 3 && b[7] == 2 && b[8] == 1 && b[12] == 0x80);
+  n = put_len(b, 0, 0, 0, GFX_KIND_GRAPH, 0, 0, 7, 0x01020304, (int32_t)0x80000000);
+  assert(b[5] == 7 && b[6] == 4 && b[7] == 3 && b[8] == 2 && b[9] == 1 && b[13] == 0x80);
   assert(GfxList_parse(b, n, out, GFX_MAX_RECORDS) == 1 && out[0].min_milli == 0x01020304 && out[0].max_milli == INT32_MIN);
 
   // rejects: list 3, kind 0 and 3; unknown flag bits are masked; valid neighbours survive
@@ -88,6 +92,22 @@ int main(void) {
   const WidgetSlot *none[3] = { NULL, left, right };
   c = GfxList_parse(b, n, out, GFX_MAX_RECORDS);
   assert(GfxList_sanitize(out, c, none, counts) == 3);
+
+  // the old 13-byte format (no length byte) is upgraded: a zero length byte (the default) inserted after the width, the rest unchanged
+  {
+    uint8_t old[2 * GFX_OLD_RECORD_BYTES + 5], up[GFX_RAW_MAX];
+    old[0] = 1; old[1] = 3 | (2 << 4); old[2] = GFX_KIND_BAR; old[3] = 3; old[4] = 40; le32(old + 5, -5000); le32(old + 9, 2147483647);
+    old[13] = 2; old[14] = 1; old[15] = GFX_KIND_GRAPH; old[16] = 0; old[17] = 60; le32(old + 18, 0); le32(old + 22, 0);
+    for (int i = 26; i < (int)sizeof old; i++) { old[i] = 0xEE; }   // a truncated third record
+    int un = GfxList_upgrade(old, (int)sizeof old, up, GFX_RAW_MAX);
+    assert(un == 2 * GFX_RECORD_BYTES);
+    assert(GfxList_parse(up, un, out, GFX_MAX_RECORDS) == 2);
+    assert(out[0].list == 1 && out[0].slot == 3 && out[0].member == 2 && out[0].kind == GFX_KIND_BAR && out[0].flags == 3);
+    assert(out[0].width == 40 && out[0].len == 0 && out[0].min_milli == -5000 && out[0].max_milli == 2147483647);
+    assert(out[1].list == 2 && out[1].kind == GFX_KIND_GRAPH && out[1].width == 60 && out[1].len == 0);
+    assert(GfxList_upgrade(old, 12, up, GFX_RAW_MAX) == 0 && GfxList_upgrade(NULL, 13, up, GFX_RAW_MAX) == 0);
+    assert(GfxList_upgrade(old, 26, up, GFX_RECORD_BYTES) == GFX_RECORD_BYTES);   // only what fits
+  }
 
   printf("test_gfx_list: all passed\n");
   return 0;

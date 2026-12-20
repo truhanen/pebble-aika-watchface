@@ -21,7 +21,7 @@
 //   delim idx font
 //   gscale value min max span
 //   gwidth kind inkH column stored   (a graph's default and resolved width, graph height)
-//   gbar horizontal digitH digitW column stored   (a bar's length and thickness)
+//   gbar horizontal column storedLen storedThick   (a bar's length and thickness)
 //   efont stored columnDefault sizeOnly   (the resolved font)
 //   gauge len thick vertical battery fillPx
 #include <stdio.h>
@@ -206,10 +206,11 @@ static void cmd_gwidth(void) {
 }
 
 static void cmd_gbar(void) {
-  int horiz, dh, dw, col, stored;
-  if (scanf("%d %d %d %d %d", &horiz, &dh, &dw, &col, &stored) != 5) { return; }
-  int len = gfx_bar_length(horiz != 0, dh, dw, col);
-  printf("{\"cmd\":\"gbar\",\"len\":%d,\"thick\":%d}\n", len, gfx_bar_thickness(stored, len, dh));
+  int horiz, col, slen, sthick;
+  if (scanf("%d %d %d %d", &horiz, &col, &slen, &sthick) != 4) { return; }
+  int len = gfx_bar_length(horiz != 0, slen, col);
+  printf("{\"cmd\":\"gbar\",\"len\":%d,\"thick\":%d,\"dlen\":%d,\"dthick\":%d}\n", len, gfx_bar_thickness(horiz != 0, sthick, len),
+         gfx_bar_default_length(horiz != 0, col), gfx_bar_default_thickness(horiz != 0));
 }
 
 // "glevel n nowP w p0..p(n-1)": every column's level, the fill tops of a 28 px box, the tick

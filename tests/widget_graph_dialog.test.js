@@ -215,10 +215,11 @@ test('the list summary marks a graph with ∿', () => {
 test('payload: a graph sends its width and no range; the selection key holds the window and the range', () => {
   const a = allocatePluginSlots([[], [graphRow({ gfx: { kind: 'graph', w: 60 } })], []], []);
   const rec = widgetGfxToPayload(a.lists);
-  assert.strictEqual(rec.length, 13);
+  assert.strictEqual(rec.length, 14);
   assert.strictEqual(rec[2], 2, 'kind graph');
   assert.strictEqual(rec[4], 60, 'width');
-  assert.deepStrictEqual(rec.slice(5), [0, 0, 0, 0, 0, 0, 0, 0], 'no range stored: the phone scales the points');
+  assert.strictEqual(rec[5], 0, 'a graph has no length');
+  assert.deepStrictEqual(rec.slice(6), [0, 0, 0, 0, 0, 0, 0, 0], 'no range stored: the phone scales the points');
   const k = (g) => dlg.selKey(dlg.cleanSel(Object.assign({}, GRAPH, { graph: g })));
   assert.notStrictEqual(k({ hours: 12 }), k({ hours: 12, min: 0 }));
 });

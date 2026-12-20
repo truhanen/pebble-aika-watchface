@@ -40,13 +40,12 @@ test('the summary shows a compact font label and the identifier label', () => {
   assert.deepStrictEqual([0, 1, 2].map((i) => idt(i).textContent), ['VI', 'VU', 'V']);
 });
 
-test('the summary of a size-only row (bar, icon alone, icon reading) shows the Size ("2XL 25"), not the font name', () => {
+test('the summary of a size-only row (icon alone, icon reading) shows the Size ("2XL 25"), not the font name; a bar shows its length x thickness', () => {
   const m = mount([{ id: 2, ident: 'none', font: 31, gfx: { kind: 'bar' } }, { id: 10, ident: 'none', font: 5, gfx: { kind: 'bar', horiz: true } },
     { id: 2, ident: 'iconly', font: 15 }, { id: 10, ident: 'icon', font: 31 }], { config: { defaultFont: 7 } });
   const fnt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-fnt')[i];
-  assert.deepStrictEqual([0, 1, 2, 3].map((i) => fnt(i).textContent.trim()).slice(0, 3), ['2XL 25', 'M 18', '5XL 42']);
-  assert.ok(fnt(0).classList.contains('wl-def'));
-  assert.strictEqual(fnt(0).title, 'Length: 2XL 25', 'a bar\'s is its Length');
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => fnt(i).textContent.trim()).slice(0, 3), ['25×15', '66×5', '5XL 42'], 'a vertical bar: 25 x 15 (the default icon-only battery); a horizontal one in the centre: 66 x 5');
+  assert.strictEqual(fnt(0).title, 'Length × thickness: 25 × 15');
   assert.strictEqual(fnt(2).title, 'Size: 5XL 42', 'an icon alone keeps Size');
   assert.strictEqual(fnt(3).textContent, 'XL B', 'a number with an icon keeps the font label');
 });

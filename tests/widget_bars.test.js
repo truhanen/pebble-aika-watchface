@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuukka Ruhanen
 
-// Bar widgets: the dialog's Show as Bar (Range, Orientation, Style, Width), the draft kept while toggling, the 16-bar cap, the list
+// Bar widgets: the dialog's Show as Bar (Range, Orientation, Style, Length, Thickness), the draft kept while toggling, the 16-bar cap, the list
 // summary mark, the payload and the face preview. Driven through the widgetList component in jsdom.
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -21,18 +21,31 @@ const type = (d, key, field, text) => {
 };
 const field = (d, f) => d.overlay.querySelector('.wd-drow[data-row="grange"] .wd-gfx-val[data-field="' + f + '"]');
 
-test('Show as: Number / Icon only / Bar on a native with an icon; Bar adds Range (What) and Orientation, Style, Thickness (Look, after Size)', () => {
-  const { d } = open([w(10)]);
+test('Show as: Number / Icon only / Bar on a native with an icon; Bar adds Range (What) and Orientation, Style, Length, Thickness (Look); a bar has no font row', () => {
+  const { m, d } = open([w(10)]);
   assert.deepStrictEqual(d.chips('shape'), ['Number', 'Icon only', 'Bar']);
   assert.deepStrictEqual(d.rowKeys(), ['nreading', 'shape', 'font', 'ident', 'header', 'aop']);
   d.tap('shape', 'Bar');
   assert.deepStrictEqual(d.on('shape'), ['Bar']);
-  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'shape', 'grange', 'font', 'gorient', 'gstyle', 'gwidth', 'ident', 'header', 'aop']);
+  assert.deepStrictEqual(d.rowKeys(), ['nreading', 'shape', 'grange', 'gorient', 'gstyle', 'glen', 'gthick', 'ident', 'header', 'aop']);
   assert.deepStrictEqual(d.chips('gorient'), ['Vertical', 'Horizontal']);
   assert.deepStrictEqual(d.chips('gstyle'), ['Plain', 'Battery']);
-  assert.deepStrictEqual(d.on('gorient'), ['Vertical']);
+  assert.deepStrictEqual(d.on('gorient'), ['Horizontal'], 'a new bar is a thin horizontal one');
   assert.deepStrictEqual(d.on('gstyle'), ['Plain']);
-  assert.deepStrictEqual(d.on('gwidth'), ['Auto']);
+  // Length and Thickness: a slider and a field each, just the numbers (no unit)
+  assert.strictEqual(d.numInput('glen').value, '66', 'the centre column: as long as 3 digits of Bitham large');
+  assert.strictEqual(d.numInput('gthick').value, '5');
+  assert.strictEqual(d.slider('glen').value, '66');
+  assert.deepStrictEqual([d.slider('glen').min, d.slider('glen').max, d.slider('gthick').min, d.slider('gthick').max], ['4', '186', '2', '60']);
+  assert.ok(!/px/.test(d.overlay.querySelector('.wd-drow[data-row="glen"]').textContent + d.overlay.querySelector('.wd-drow[data-row="gthick"]').textContent), 'no unit text');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true }, 'the defaults are stored as no number');
+  // an edge column: shorter default and room
+  const e = mount([w(10)], { catalogue: SAMPLE_CATALOGUE, config: { pos: 'left' } });
+  const ed = e.open(0);
+  ed.tap('shape', 'Bar');
+  assert.strictEqual(ed.numInput('glen').value, '33');
+  assert.strictEqual(ed.slider('glen').max, '93');
 });
 
 test('Bar: no Unit under Beside value (Nothing stands for it), no Decimals / Drop leading digits on a plugin number', () => {
@@ -48,7 +61,7 @@ test('Bar: no Unit under Beside value (Nothing stands for it), no Decimals / Dro
   assert.deepStrictEqual(n.d.chips('ident'), ['Icon', 'Nothing']);
   n.d.tap('ident', 'Nothing');
   n.d.done().click();
-  assert.deepStrictEqual(n.m.value()[0].gfx, { kind: 'bar' });
+  assert.deepStrictEqual(n.m.value()[0].gfx, { kind: 'bar', horiz: true });
 });
 
 test('Range: the placeholders are the unit defaults with the unit, a typed number (negative too) is stored, blank goes back to the default', () => {
@@ -60,13 +73,13 @@ test('Range: the placeholders are the unit defaults with the unit, a typed numbe
   type(d, 'grange', 'min', '-5,5');
   type(d, 'grange', 'max', '12');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', min: -5.5, max: 12 });
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true, min: -5.5, max: 12 });
   const d2 = m.open(0);
   assert.strictEqual(field(d2, 'min').value, '-5.5');
   type(d2, 'grange', 'min', '');
   type(d2, 'grange', 'max', 'abc');   // not a number: unchanged
   d2.done().click();
-  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', max: 12 });
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true, max: 12 });
 });
 
 test('Range placeholders per widget: battery 0 / 100, steps 0 / 10000, sleep 0 / 8, distance 0 / 10, plugin 0 / 100', () => {
@@ -84,46 +97,76 @@ test('a reversed range (min > max) and an empty one (min == max) are kept as typ
   type(d, 'grange', 'min', '90');
   type(d, 'grange', 'max', '10');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', min: 90, max: 10 });
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true, min: 90, max: 10 });
   const d2 = m.open(0);
   type(d2, 'grange', 'max', '90');
   d2.done().click();
-  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', min: 90, max: 90 });
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true, min: 90, max: 90 });
 });
 
-test('Orientation, Style and Thickness: Thickness is a dropdown of the Length options (Auto first); the choice is the thickness of a battery of that size', () => {
-  const { m, d } = open([w(10)]);
+test('Length and Thickness: sliders with fields, clamped to the column\'s room and to the length; the sizes are the bar\'s own, whatever the font', () => {
+  const { m, d } = open([w(10, { font: 3 })]);
+  const tn = (dd, k, t) => { dd.typeNum(k, t); dd.commitNum(k); };   // typing, then leaving the field (the clamped number shows)
   d.tap('shape', 'Bar');
-  d.tap('gorient', 'Horizontal');
+  d.tap('gorient', 'Vertical');
   d.tap('gstyle', 'Battery');
-  assert.deepStrictEqual(d.chips('gwidth').slice(0, 3), ['Auto', '3XS 9', 'XS 11']);
-  assert.strictEqual(d.chips('gwidth').length, 14, 'Auto and the 13 sizes');
-  assert.strictEqual(d.chips('gwidth')[13], '5XL 42');
-  d.tap('gwidth', 'M 18');
-  assert.deepStrictEqual(d.on('gwidth'), ['M 18']);
+  assert.deepStrictEqual([d.numInput('glen').value, d.numInput('gthick').value], ['25', '15'], 'vertical: the default icon-only battery');
+  d.slide('glen', 40);
+  assert.strictEqual(d.numInput('glen').value, '40');
+  tn(d, 'gthick', '22');
+  assert.strictEqual(d.slider('gthick').value, '22');
+  tn(d, 'glen', '900');   // clamped to the room of the column
+  assert.strictEqual(d.numInput('glen').value, '186');
+  tn(d, 'gthick', '99');
+  assert.strictEqual(d.numInput('gthick').value, '60', 'at most 60');
+  tn(d, 'gthick', '1');
+  assert.strictEqual(d.numInput('gthick').value, '2', 'at least 2');
+  tn(d, 'gthick', 'abc');   // not a number: unchanged
+  assert.strictEqual(d.numInput('gthick').value, '2');
+  tn(d, 'glen', '3');
+  assert.strictEqual(d.numInput('glen').value, '4', 'at least 4');
+  tn(d, 'glen', '30');
+  tn(d, 'gthick', '25');
+  tn(d, 'glen', '12');   // a shorter bar pulls the thickness in: at most the length
+  assert.strictEqual(d.numInput('gthick').value, '12');
+  assert.strictEqual(d.slider('gthick').max, '12');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true, battery: true, tf: 5, t: 11 }, 'tf the option, t its px (the icon at 18 px: 14 * 18 / 23)');
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', battery: true, len: 12, t: 12 });
+  assert.strictEqual(m.value()[0].font, 3, 'the font of the row is untouched (a bar has none)');
+});
+
+test('Rotating a bar sets the new orientation\'s default size (it does not swap the numbers); rotating back before Done restores the draft', () => {
+  const { m, d } = open([w(10, { gfx: { kind: 'bar', horiz: true, len: 80, t: 9 } })]);
+  assert.deepStrictEqual([d.numInput('glen').value, d.numInput('gthick').value], ['80', '9']);
+  d.tap('gorient', 'Vertical');
+  assert.deepStrictEqual([d.numInput('glen').value, d.numInput('gthick').value], ['25', '15'], 'the vertical default, the default icon-only battery');
+  d.typeNum('glen', '30'); d.commitNum('glen');
+  d.tap('gorient', 'Horizontal');
+  assert.deepStrictEqual([d.numInput('glen').value, d.numInput('gthick').value], ['80', '9'], 'the horizontal draft is back');
+  d.tap('gorient', 'Vertical');
+  assert.deepStrictEqual([d.numInput('glen').value, d.numInput('gthick').value], ['30', '15'], 'and the vertical one');
+  d.tap('gorient', 'Horizontal');
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true, len: 80, t: 9 });
+  // after Done there is no draft: rotating gives the defaults
   const d2 = m.open(0);
   d2.tap('gorient', 'Vertical');
-  assert.deepStrictEqual(d2.on('gwidth'), ['M 18'], 'the thickness does not change with the orientation');
-  d2.tap('gwidth', '5XL 42');
   d2.done().click();
-  assert.strictEqual(m.value()[0].gfx.t, 26);
-  assert.strictEqual(m.value()[0].gfx.tf, 15);
-  const d3 = m.open(0);
-  d3.tap('gwidth', 'Auto');
-  d3.tap('gorient', 'Vertical');
-  d3.tap('gstyle', 'Plain');
-  d3.done().click();
   assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar' });
+  const d3 = m.open(0);
+  d3.tap('gorient', 'Horizontal');
+  assert.deepStrictEqual([d3.numInput('glen').value, d3.numInput('gthick').value], ['66', '5']);
+  d3.cancel();
 });
 
-test('a bar row\'s font row is its Length; an icon-only row keeps Size', () => {
+test('a bar row has no font row; an icon-only row keeps Size', () => {
   const { d } = open([w(10)]);
   d.tap('shape', 'Bar');
-  assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="font"] .wd-label, .wd-drow[data-row="font"] label, .wd-drow[data-row="font"]').textContent.indexOf('Length') !== -1, true);
+  assert.strictEqual(d.rowKeys().indexOf('font'), -1);
   d.tap('shape', 'Icon only');
   assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="font"]').textContent.indexOf('Size') !== -1, true);
+  d.tap('shape', 'Number');
+  assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="font"]').textContent.indexOf('Font') !== -1, true);
 });
 
 test('Number keeps the bar settings in the draft until Done: toggling back and forth loses nothing; Done on Number stores none', () => {
@@ -173,7 +216,7 @@ test('a bar is not offered for Bluetooth, dates, a text reading, or a Side by si
 });
 
 test('a stored bar survives font / ident edits, moves, removal + undo and the group conversions', () => {
-  const g = { kind: 'bar', horiz: true, min: -3, max: 7, tf: 15, t: 26 };
+  const g = { kind: 'bar', horiz: true, min: -3, max: 7, len: 60, t: 26 };
   const m = mount([w(2), w(10, { gfx: g }), w(12)], { catalogue: SAMPLE_CATALOGUE });
   const d = m.open(1);
   d.tap('ident', 'Nothing');
@@ -189,16 +232,7 @@ test('a stored bar survives font / ident edits, moves, removal + undo and the gr
   assert.deepStrictEqual(m.value()[1].gfx, g);
   // a reading that is no number takes the bar away; a plain stored junk bar is cleaned
   const bad = mount([w(38, { gfx: g }), w(34, { gfx: g }), w(10, { gfx: { kind: 'bar', w: 9999, min: 'x' } })], { catalogue: SAMPLE_CATALOGUE });
-  assert.deepStrictEqual(bad.value().map((e) => e.gfx), [undefined, undefined, { kind: 'bar', tf: 15, t: 26 }]);
-});
-
-test('stored bar widths migrate: a thickness in px (`t`, or a vertical bar\'s `w`) becomes Auto when it is the Auto thickness of the row\'s font, else the nearest Thickness option (`tf`); a horizontal bar\'s old `w` was a length and is dropped', () => {
-  const m = mount([w(10, { gfx: { kind: 'bar', w: 20 } }), w(2, { gfx: { kind: 'bar', horiz: true, w: 69 } }), w(12, { gfx: { kind: 'bar', horiz: true, w: 69, t: 9 } }),
-    w(2, { font: 5, gfx: { kind: 'bar', t: 11 } }), w(2, { gfx: { kind: 'bar', t: 15 } })], { catalogue: SAMPLE_CATALOGUE });
-  assert.deepStrictEqual(m.value().map((e) => e.gfx), [{ kind: 'bar', tf: 14, t: 18 }, { kind: 'bar', horiz: true }, { kind: 'bar', horiz: true, tf: 3, t: 9 },
-    { kind: 'bar' }, { kind: 'bar' }]);
-  const bytes = widgetGfxToPayload([m.value(), [], []]);
-  assert.deepStrictEqual([bytes[4], bytes[13 + 4], bytes[26 + 4]], [18, 0, 9], 'the payload byte is the thickness in px');
+  assert.deepStrictEqual(bad.value().map((e) => e.gfx), [undefined, undefined, { kind: 'bar' }]);
 });
 
 test('Group with… keeps the bar on member 1; member 2 is a copy with the same bar (no alarm, no header)', () => {
@@ -240,9 +274,11 @@ test('the list summary marks a bar with ▮ (▮I beside an icon), the face and 
 
 test('payload: a stored bar becomes a record with the default range; a Side by side member sends none', () => {
   const rec = widgetGfxToPayload([[w(2, { gfx: { kind: 'bar', min: -2, max: 50, battery: true } })], [], []]);
-  assert.deepStrictEqual(rec, [0, 0, 1, 2, 0, 0x30, 0xF8, 0xFF, 0xFF, 0x50, 0xC3, 0, 0]);
+  assert.deepStrictEqual(rec, [0, 0, 1, 2, 0, 0, 0x30, 0xF8, 0xFF, 0xFF, 0x50, 0xC3, 0, 0]);
+  const sized = widgetGfxToPayload([[w(2, { gfx: { kind: 'bar', horiz: true, len: 90, t: 7 } })], [], []]);
+  assert.deepStrictEqual([sized[2], sized[3], sized[4], sized[5]], [1, 1, 7, 90], 'kind, flags, thickness (the width byte), length');
   const hs = widgetGfxToPayload([[{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }, w(10, { gfx: { kind: 'bar' } })], [], []]);
-  assert.strictEqual(hs.length, 13);
+  assert.strictEqual(hs.length, 14);
   assert.strictEqual(hs[1], 1, 'only the plain row (slot 1)');
 });
 
@@ -250,22 +286,22 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   const ctx = { now: new Date(2026, 6, 4, 14, 5, 9), opts: { hour12: false, lang: 0, decimalSeparator: '.' }, cat: null, defaultFont: 5,
     measure: (t) => t.length * 8, headerText: () => '' };
   const r = fr.frMeasureRow(w(2, { font: 5, ident: 'none', gfx: { kind: 'bar', battery: true } }), ctx, -1, true);
-  assert.strictEqual(r.dims.inkH, 18);
-  assert.strictEqual(r.dims.valueW, 11, 'the vertical default: the battery icon width at font 5');
+  assert.strictEqual(r.dims.inkH, 25, 'the vertical default: the default icon-only battery, whatever the row\'s font');
+  assert.strictEqual(r.dims.valueW, 15);
   assert.ok(r.fv.gauge && r.fv.gauge.fillPx > 0);
   const fl2 = require('../src/pkjs/face_layout');
-  const geo = fl2.flGaugeGeo(18, 11, true, 1);
+  const geo = fl2.flGaugeGeo(25, 15, true, 1);
   assert.strictEqual(r.fv.gauge.fillPx, Math.round(80 / 100 * geo.fill.h));
   const h = fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar', horiz: true } }), ctx, -1, true);
-  assert.strictEqual(h.dims.valueW, 22, 'a horizontal bar is 2 digits of the font long (font 5: 2 * 11)');
-  assert.strictEqual(h.dims.inkH, 11, 'the row is only as tall as the bar (its thickness): no gap above a horizontal bar');
-  assert.strictEqual(fl2.flItemHeight(h.dims), 11, 'the slot reserves the bar\'s height, not the font\'s');
-  assert.strictEqual(fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar' } }), ctx, -1, true).dims.inkH, 18, 'a vertical bar keeps the ink height');
-  assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [22, 11], 'its thickness is the battery icon width, as vertical');
+  assert.strictEqual(h.dims.valueW, 66, 'a horizontal bar: as long as 3 digits of the centre\'s Bitham large');
+  assert.strictEqual(h.dims.inkH, 5, 'the row is only as tall as the bar (its thickness): no gap above a horizontal bar');
+  assert.strictEqual(fl2.flItemHeight(h.dims), 5, 'the slot reserves the bar\'s height, not the font\'s');
+  assert.strictEqual(fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar' } }), ctx, -1, true).dims.inkH, 25, 'a vertical bar keeps the ink height');
+  assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [66, 5]);
   assert.strictEqual(h.dims.iconW, 0, 'no unit beside a bar');
-  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(22, 11, false, 2).fill.w));
+  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(66, 5, false, 2).fill.w));
   const rev = fr.frMeasureRow(w(12, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 180, max: 40 } }), ctx, -1, true);
-  assert.strictEqual(rev.fv.gauge.fillPx, Math.round((72 - 180) / (40 - 180) * fl2.flGaugeGeo(18, 11, true, 2).fill.h));
+  assert.strictEqual(rev.fv.gauge.fillPx, Math.round((72 - 180) / (40 - 180) * fl2.flGaugeGeo(25, 15, true, 2).fill.h));
   const empty = fr.frMeasureRow(w(2, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 5, max: 5 } }), ctx, -1, true);
   assert.strictEqual(empty.fv.gauge.fillPx, 0);
   const col = fr.frBuildColumn([{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }], 2, ctx, false, 0);
@@ -274,11 +310,13 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   assert.ok(col2.items.some((it) => it.fv.gauge));
   const num = fr.frMeasureRow(w(2, { ident: 'none' }), ctx, -1, true);
   assert.strictEqual(num.fv.gauge, undefined);
-  // the default font (31) of a bar is 2XL Leco 36 (digits 25 px) in every column: length 25, thickness the battery icon width at 25
-  const dv = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', battery: true } }), ctx, -1, true);
-  assert.deepStrictEqual([dv.dims.inkH, dv.dims.valueW], [25, 15], 'a vertical bar in the default font');
-  const dh = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', horiz: true } }), Object.assign({}, ctx, { defaultFont: 7 }), -1, true);
-  assert.deepStrictEqual([dh.dims.inkH, dh.dims.valueW], [15, 46], 'a horizontal one: 2 digits of 2XL Leco 36 (2 * 23), thickness as vertical');
+  // a bar's size is its own numbers (the font is not involved), the defaults of the orientation and the column; an edge column is shorter
+  const own = fr.frMeasureRow(w(2, { font: 15, ident: 'none', gfx: { kind: 'bar', battery: true, len: 40, t: 20 } }), ctx, -1, true);
+  assert.deepStrictEqual([own.dims.inkH, own.dims.valueW], [40, 20], 'its own length and thickness');
+  const edge = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', horiz: true } }), Object.assign({}, ctx, { centre: false }), -1, true);
+  assert.deepStrictEqual([edge.dims.inkH, edge.dims.valueW], [5, 33], 'the edge default: 3 digits of Gothic medium');
+  const long = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', horiz: true, len: 200, t: 70 } }), Object.assign({}, ctx, { centre: false }), -1, true);
+  assert.deepStrictEqual([long.dims.inkH, long.dims.valueW], [60, 93], 'clamped to the edge room and 60');
   const sb = fr.frBuildColumn([{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }], 2, ctx, false, 0);
   assert.ok(sb.items.every((it) => !it.fv.gauge), 'a Side by side member keeps its number');
 });
@@ -294,30 +332,47 @@ test('face component: a bar row draws the gauge shapes in the svg (no number tex
   bar.close(); num.close();
 });
 
-test('a font change on a bar row (every font, native, plugin and group member) keeps the bar through the dialog and the WidgetGfx payload', () => {
+test('a bar row has no font: its own size goes through the dialog (any other change too) and the WidgetGfx payload', () => {
   const { applyWidgetLists } = require('../src/pkjs/config_apply');
-  const { WEATHER } = require('./widget_list_harness');
   const st = { m: {}, getItem(k) { return k in this.m ? this.m[k] : null }, setItem(k, v) { this.m[k] = String(v); } };
   const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' };
-  const rows = [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10, { ident: 'icon', gfx: { kind: 'bar', horiz: true } }),
+  const rows = [w(2, { ident: 'none', font: 11, gfx: { kind: 'bar', len: 30, t: 12 } }), w(10, { ident: 'icon', gfx: { kind: 'bar', horiz: true, len: 90, t: 8 } }),
     plug(sel, { ident: 'unit', gfx: { kind: 'bar', battery: true } })];
-  const names = ['3XS 9', 'S 14', 'M 18', 'XL 21', '2XL 25 (default)', '4XL 30', '5XL 42'];   // a bar's font only sets a size: the Size row
   rows.forEach((row) => {
-    names.forEach((name) => {
-      const m = mount([row], { catalogue: SAMPLE_CATALOGUE });
-      const d = m.open(0);
-      d.tap('font', name);
-      assert.deepStrictEqual(d.on('shape'), ['Bar'], name);
-      d.done().click();
-      const v = m.value()[0];
-      assert.strictEqual(v.gfx.kind, 'bar', name);
-      const a = applyWidgetLists({ WidgetList: [v], WidgetListCenter: [], WidgetListRight: [] }, st);
-      assert.ok(a.dict.WidgetGfx && a.dict.WidgetGfx.length === 13 && a.dict.WidgetGfx[2] === 1, 'the bar record is sent, ' + name);
-    });
+    const m = mount([row], { catalogue: SAMPLE_CATALOGUE });
+    const d = m.open(0);
+    assert.strictEqual(d.rowKeys().indexOf('font'), -1);
+    d.done().click();
+    const v = m.value()[0];
+    assert.deepStrictEqual(v.gfx, row.gfx);
+    assert.strictEqual(v.font, row.font === undefined ? 31 : row.font, 'the stored font is kept as it is');
+    const a = applyWidgetLists({ WidgetList: [v], WidgetListCenter: [], WidgetListRight: [] }, st);
+    assert.ok(a.dict.WidgetGfx && a.dict.WidgetGfx.length === 14 && a.dict.WidgetGfx[2] === 1, 'the bar record is sent');
+    assert.deepStrictEqual([a.dict.WidgetGfx[4], a.dict.WidgetGfx[5]], [row.gfx.t || 0, row.gfx.len || 0], 'thickness, length');
   });
   const g = mount([{ group: 'vstack', members: [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
   const gd = g.openMember(0, 0);
-  gd.tap('font', 'XL 21');
+  assert.strictEqual(gd.rowKeys().indexOf('font'), -1);
   gd.done().click();
   assert.deepStrictEqual(g.value()[0].members[0].gfx, { kind: 'bar' });
+});
+
+test('the dialog\'s bar numbers mirror the layout code (face_layout.ts) for every orientation, column, stored length and thickness', () => {
+  const fl = require('../src/pkjs/face_layout');
+  [false, true].forEach((horiz) => {
+    [true, false].forEach((centre) => {
+      assert.strictEqual(dlg.barDefaultLen(horiz, centre), fl.flGfxBarDefaultLength(horiz, centre ? 0 : 1));
+      assert.strictEqual(dlg.barDefaultThick(horiz), fl.flGfxBarDefaultThickness(horiz));
+      assert.strictEqual(dlg.barRoom(centre), fl.flGfxBarRoom(centre ? 0 : 1));
+      [undefined, 0, 1, 4, 25, 66, 93, 120, 186, 250].forEach((len) => {
+        [undefined, 0, 1, 2, 5, 15, 40, 60, 99].forEach((t) => {
+          const g = { kind: 'bar' }; if (horiz) { g.horiz = true; } if (len !== undefined) { g.len = len; } if (t !== undefined) { g.t = t; }
+          const l = fl.flGfxBarLength(horiz, len || 0, centre ? 0 : 1);
+          assert.strictEqual(dlg.barLen(g, centre), l, JSON.stringify(g));
+          assert.strictEqual(dlg.barThick(g, centre), fl.flGfxBarThickness(horiz, t || 0, l), JSON.stringify(g));
+        });
+      });
+    });
+  });
+  assert.deepStrictEqual([fl.flGfxBarDefaultLength(false, 0), fl.flGfxBarDefaultThickness(false), fl.flGfxBarDefaultLength(true, 0), fl.flGfxBarDefaultLength(true, 1), fl.flGfxBarDefaultThickness(true)], [25, 15, 66, 33, 5]);
 });

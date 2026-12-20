@@ -121,7 +121,7 @@ function entryFromObject(o: any): Entry | null {
   const a = (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id)) ? cleanAlarm(o.alarm, id === 38 ? 'b' : 'n') : null;
   if (a) { e.alarm = a; }
   // The bar / graph (config_widget_dialog.ts cleanGfx): numeric alarmable natives and plugin slots (config_apply kind-checked the plugin rows)
-  const g = (id !== 38 && (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id))) ? cleanGfx(o.gfx, true, isPluginId(id), e.font) : null;
+  const g = (id !== 38 && (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id))) ? cleanGfx(o.gfx, true, isPluginId(id)) : null;
   if (g) { e.gfx = g; }
   // The header: {parts, font, text} (a custom text {text, font}: the text as typed); a plugin row's text was composed by the slot allocation (its selection is gone
   // by now), a native's from its label. No text = no header.
@@ -338,11 +338,11 @@ export function widgetHeadersToPayload(lists: any[]): number[] {
   return headerRecordsToPayload(widgetHeaderRecords(lists));
 }
 
-// The WidgetGfx bytes (docs/widget_contract.md; src/c/gfx_list.c): 13 bytes per row with a bar or a line graph, at most 16: list,
-// slot | member << 4 (as the alarms), kind (1 bar, 2 graph), flags (1 horizontal, 2 battery style), width px (0 = default),
-// int32 min and max in milli-units (LE). A bar without a stored min / max gets the widget's default range (gfxDefaultRange);
+// The WidgetGfx bytes (docs/widget_contract.md; src/c/gfx_list.c): 14 bytes per row with a bar or a line graph, at most 16: list,
+// slot | member << 4 (as the alarms), kind (1 bar, 2 graph), flags (1 horizontal, 2 battery style), width px (a bar's thickness / a
+// graph's width; 0 = default), length px (a bar's; 0 = default), int32 min and max in milli-units (LE). A bar without a stored min / max gets the widget's default range (gfxDefaultRange);
 // a graph sends the stored ones or 0 / 0 (its points are scaled on the phone). `lists` as widgetAlarmsToPayload.
-export interface GfxRecord { list: number; slot: number; member?: number; kind: number; flags: number; w: number; min: number; max: number; }
+export interface GfxRecord { list: number; slot: number; member?: number; kind: number; flags: number; w: number; len: number; min: number; max: number; }
 export const GFX_MAX_RECORDS = 16;
 export function widgetGfxRecords(lists: any[]): GfxRecord[] {
   const out: GfxRecord[] = [];
@@ -357,7 +357,7 @@ export function widgetGfxRecords(lists: any[]): GfxRecord[] {
       if (!g || out.length >= GFX_MAX_RECORDS) { continue; }
       const bar = g.kind === 'bar';
       const def = gfxDefaultRange(isPluginId(m.id) ? 'p' : m.id);
-      const r: GfxRecord = { list: l, slot: s, kind: bar ? 1 : 2, flags: (g.horiz ? 1 : 0) | (g.battery ? 2 : 0), w: (bar ? g.t : g.w) || 0,   // a bar's byte is its thickness
+      const r: GfxRecord = { list: l, slot: s, kind: bar ? 1 : 2, flags: (g.horiz ? 1 : 0) | (g.battery ? 2 : 0), w: (bar ? g.t : g.w) || 0, len: (bar ? g.len : 0) || 0,   // a bar's width byte is its thickness, then its length
         min: g.min !== undefined ? g.min : (bar ? def[0] : 0), max: g.max !== undefined ? g.max : (bar ? def[1] : 0) };
       if (mi > 0) { r.member = mi; }
       out.push(r);
@@ -376,7 +376,7 @@ export function gfxRecordsToPayload(recs: GfxRecord[]): number[] {
   const out: number[] = [];
   for (let i = 0; i < recs.length && i < GFX_MAX_RECORDS; i++) {
     const r = recs[i];
-    out.push(r.list, (r.slot & 15) | ((r.member || 0) << 4), r.kind, r.flags, r.w);
+    out.push(r.list, (r.slot & 15) | ((r.member || 0) << 4), r.kind, r.flags, r.w, r.len || 0);
     [r.min, r.max].forEach((v) => {
       const u = milliOf(v) >>> 0;
       out.push(u & 0xFF, (u >>> 8) & 0xFF, (u >>> 16) & 0xFF, (u >>> 24) & 0xFF);

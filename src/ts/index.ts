@@ -8,6 +8,7 @@ import { bakeSeriesMeta, recordSeriesMeta, SERIES_META_KEY } from './plugin_seri
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
 import { migrateClaySettings, migrateBluetoothRune } from './plugin_slots_alloc';
 import { applyWidgetLists } from './config_apply';
+import { migrateBarSizes } from './size_migrate';
 import pluginCatalogComponent from './config_plugin_catalog';
 import { scrubLegacy } from './legacy_scrub';
 import { defaultPluginSelections } from './plugin_defaults';
@@ -141,6 +142,12 @@ function migrateStoredConfig(): any {
     if (window.localStorage.getItem('groups_migrated') !== '1') {
       if (migrateWidgetGroups(stored)) { changed = true; }
       window.localStorage.setItem('groups_migrated', '1');
+    }
+    // A bar used to be sized by its row's font: it becomes a length and a thickness in px of the same size (size_migrate.ts), once; the lists
+    // go to the watch again, which holds the records of the old format (one byte fewer) until then.
+    if (window.localStorage.getItem('bar_sizes_migrated') !== '1') {
+      if (migrateBarSizes(stored)) { changed = true; }
+      window.localStorage.setItem('bar_sizes_migrated', '1');
     }
     // The alarm placement moved to bits 2 + 4 of the signals byte (bit 16 used to mean Blank): push the lists
     // + alarms once more, so any old bit-16 records on the watch are overwritten. Only for a saved config.

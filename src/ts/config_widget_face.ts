@@ -552,8 +552,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // ---- bars and line graphs (src/c/widget_graphic_calc.c)
 
-  const FL_GFX_BAR_W_MIN = 4;
-  const FL_GFX_BAR_W_MAX = 144;
+  const FL_GFX_BAR_LEN_MIN = 4;     // GFX_BAR_LEN_MIN
+  const FL_GFX_BAR_THICK_MIN = 2;   // GFX_BAR_THICK_MIN
+  const FL_GFX_BAR_THICK_MAX = 60;  // GFX_BAR_THICK_MAX
   const FL_GFX_GRAPH_W_MIN = 16;
   const FL_GFX_GRAPH_W_MAX = 120;
   const FL_GFX_GRAPH_W_EDGE = 30;
@@ -577,24 +578,34 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return Math.floor((num * span + Math.floor(den / 2)) / den);
   }
 
-  const FL_GFX_BAR_LEN_DIGITS = 2;    // GFX_BAR_LEN_DIGITS
   const FL_GFX_BAR_ROOM_CENTRE = 186; // GFX_BAR_ROOM_CENTRE
   const FL_GFX_BAR_ROOM_EDGE = 93;    // GFX_BAR_ROOM_EDGE
+  const FL_GFX_BAR_H_LEN_CENTRE = 66; // GFX_BAR_H_LEN_CENTRE: 3 digits of Bitham large
+  const FL_GFX_BAR_H_LEN_EDGE = 33;   // GFX_BAR_H_LEN_EDGE: 3 digits of Gothic medium
+  const FL_GFX_BAR_H_THICK = 5;       // GFX_BAR_H_THICK
+  const FL_ICON_DEFAULT_H = 25;       // WL_ICON_DEFAULT_H: the digit height of font 12; the default height of an icon alone
 
-  // gfx_bar_length: vertical = the Length font's digit ink height; horizontal = 3 of its digits' width, at most the column's room (column 0 centre, 1 / 2 edge).
-  function flGfxBarLength(horizontal: boolean, digitH: number, digitW: number, column: number): number {
-    if (!horizontal) { return digitH < 0 ? 0 : digitH; }
-    const len = FL_GFX_BAR_LEN_DIGITS * (digitW < 0 ? 0 : digitW);
-    const room = column === 0 ? FL_GFX_BAR_ROOM_CENTRE : FL_GFX_BAR_ROOM_EDGE;
-    return len > room ? room : len;
+  // gfx_bar_room / gfx_bar_default_length / gfx_bar_default_thickness: a bar's size is its own two numbers; 0 = the default of its orientation
+  // (vertical = the default icon-only battery, horizontal = a thin bar as long as 3 digits of the column's default font). Column 0 centre, 1 / 2 edge.
+  function flGfxBarRoom(column: number): number { return column === 0 ? FL_GFX_BAR_ROOM_CENTRE : FL_GFX_BAR_ROOM_EDGE; }
+  function flGfxBarDefaultLength(horizontal: boolean, column: number): number {
+    if (!horizontal) { return flNativeIconH(FL_ICON_DEFAULT_H); }
+    return column === 0 ? FL_GFX_BAR_H_LEN_CENTRE : FL_GFX_BAR_H_LEN_EDGE;
   }
-
-  // gfx_bar_thickness: stored px (0 = Auto: the battery icon's width at the digit height) clamped to 4..144 and to at most the length.
-  function flGfxBarThickness(stored: number, length: number, digitH: number): number {
-    const t = stored > 0 ? stored : flNativeIconW(14, flNativeIconH(digitH));
-    let hi = length < FL_GFX_BAR_W_MAX ? length : FL_GFX_BAR_W_MAX;
-    if (hi < FL_GFX_BAR_W_MIN) { hi = FL_GFX_BAR_W_MIN; }
-    return flClamp(t, FL_GFX_BAR_W_MIN, hi);
+  function flGfxBarDefaultThickness(horizontal: boolean): number {
+    return horizontal ? FL_GFX_BAR_H_THICK : flNativeIconW(14, flNativeIconH(FL_ICON_DEFAULT_H));
+  }
+  // gfx_bar_length: the stored px (0 = the default) clamped to 4..the column's room.
+  function flGfxBarLength(horizontal: boolean, stored: number, column: number): number {
+    const len = stored > 0 ? stored : flGfxBarDefaultLength(horizontal, column);
+    return flClamp(len, FL_GFX_BAR_LEN_MIN, flGfxBarRoom(column));
+  }
+  // gfx_bar_thickness: the stored px (0 = the default) clamped to 2..min(60, length).
+  function flGfxBarThickness(horizontal: boolean, stored: number, length: number): number {
+    const t = stored > 0 ? stored : flGfxBarDefaultThickness(horizontal);
+    let hi = length < FL_GFX_BAR_THICK_MAX ? length : FL_GFX_BAR_THICK_MAX;
+    if (hi < FL_GFX_BAR_THICK_MIN) { hi = FL_GFX_BAR_THICK_MIN; }
+    return flClamp(t, FL_GFX_BAR_THICK_MIN, hi);
   }
 
   // gfx_default_width: a graph's default width; column 0 = centre, 1 / 2 = left / right edge. A bar has flGfxBarThickness.
@@ -1433,7 +1444,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // The font a row is drawn in: its own, or the list's default for FONT_DEFAULT (31).
-  // sizeOnly: the font only sets a size (an icon alone, a bar, a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
+  // sizeOnly: the font only sets a size (an icon alone, a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
   function frEffectiveFont(e: any, ctx: FrCtx, sizeOnly?: boolean): number {
     const f = parseInt(e && e.font, 10);
     const stored = (!isNaN(f) && f >= 0 && f <= 16) ? f : 31;
@@ -1477,7 +1488,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     o.defaultFont = ctx.defaultFont;
     let fv = faceValue(e, ctx.now, o, ctx.cat);
     const bar = bars !== false && frBarOf(e, fv);
-    const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx, fv.iconOnly || bar || (bars !== false && frGraphOf(e, fv)));   // a size-only row (icon alone, bar, graph) defaults to Leco 2XL 36
+    const font = fontOverride >= 0 ? fontOverride : (bar ? FL_FONT_SIZE_DEFAULT : frEffectiveFont(e, ctx, fv.iconOnly || (bars !== false && frGraphOf(e, fv))));   // a size-only row (icon alone, graph) defaults to Leco 2XL 36; a bar has no font of its own (the icon beside it is Leco 2XL 36)
     if (bar) { fv = frBarValue(e, fv, font, ctx); }
     else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
     const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
@@ -1565,11 +1576,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const o = frCopyFv(fv);
     const g = e.gfx;
     const horiz = g.horiz === true, battery = g.battery === true;
-    const ink = FL_METRICS[frFontNo(font)].digitH, dw = FL_METRICS[frFontNo(font)].digitW;
-    // the length: the Length font's digit height (vertical) or 3 of its digits (horizontal, at most the column's room); the thickness (`t`; the
-    // default is the battery icon's width) is the same in both orientations (widgets.c bar_size)
-    const len = flGfxBarLength(horiz, ink, dw, ctx.centre === false ? 1 : 0);
-    const thick = flGfxBarThickness(typeof g.t === 'number' ? g.t : 0, len, ink);
+    // the bar's own length and thickness (`len`, `t`; 0 / absent = the default of its orientation), whatever the font (widgets.c bar_size)
+    const len = flGfxBarLength(horiz, typeof g.len === 'number' ? g.len : 0, ctx.centre === false ? 1 : 0);
+    const thick = flGfxBarThickness(horiz, typeof g.t === 'number' ? g.t : 0, len);
     const geo = flGaugeGeo(len, thick, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
     const def = frGfxDefaultRange(e);
     const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];

@@ -8,9 +8,11 @@
    GFX_PERSIST_KEY and sanitized against the parsed widget lists. A record turns a row's number into a bar (or a
    line graph); the layer lays it out and draws it. */
 
-// One persist value (GFX_RAW_MAX = 208 bytes, at most 256). Persist keys in use: 4, 100, 314/315, 319, 320..324,
-// 325 + 362..364 (headers), 326..329 (alarms), 330..361 (plugin icons); 365 is the next free one.
-#define GFX_PERSIST_KEY 365
+// One persist value (GFX_RAW_MAX = 224 bytes, at most 256). Persist keys in use: 4, 100, 314/315, 319, 320..324,
+// 325 + 362..364 (headers), 326..329 (alarms), 330..361 (plugin icons); 365 (the old 13-byte table) and 370 (the table now) are the ones of this module.
+#define GFX_PERSIST_KEY 370
+// The table of the versions with 13-byte records (no bar length): read once at start (GfxList_upgrade), moved to GFX_PERSIST_KEY and deleted.
+#define GFX_PERSIST_KEY_OLD 365
 
 // Load the persisted records (call once at start, before the first layout).
 void Gfx_init(void);

@@ -201,6 +201,9 @@ int wl_plugin_icon_h(int digit_h);
 #define WL_NATIVE_ICON_MIN_H 12
 #define WL_NATIVE_ICON_MAX_H 46
 int wl_native_icon_h(int digit_h);
+// The default height of an icon shown alone (Icon only, an icon / image reading): the digit height of WL_FONT_SIZE_DEFAULT (font 12,
+// Leco 2XL 36). A row can set its own (the Height slider; the WidgetGfx icon record), WL_NATIVE_ICON_MIN_H..WL_NATIVE_ICON_MAX_H px.
+#define WL_ICON_DEFAULT_H 25
 
 // The font a row is drawn in. A stored font (0..16) is its own; the position default (31) is the column's default font, except
 // for a row whose font only sets a SIZE (an icon alone, a bar, a line graph: size_only), which takes WL_FONT_SIZE_DEFAULT

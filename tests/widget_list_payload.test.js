@@ -385,21 +385,21 @@ test('a fused hstack row (one plugin slot) is a plain slot in the payload, not a
 
 // --- WidgetGfx: the bar / graph per row (docs/widget_contract.md; src/c/gfx_list.c) ---
 const le32 = (v) => { const u = v >>> 0; return [u & 255, (u >>> 8) & 255, (u >>> 16) & 255, (u >>> 24) & 255]; };
-const rec = (list, sm, kind, flags, wd, mn, mx) => [list, sm, kind, flags, wd].concat(le32(mn), le32(mx));
+const rec = (list, sm, kind, flags, wd, mn, mx, len) => [list, sm, kind, flags, wd, len || 0].concat(le32(mn), le32(mx));
 
-test('gfx records: 13 bytes, byte 1 = slot | member << 4, min / max in milli-units (LE), the widget default range when none is stored', () => {
+test('gfx records: 14 bytes, byte 1 = slot | member << 4, min / max in milli-units (LE), the widget default range when none is stored', () => {
   const g = grp('vstack', 3, 0, [w(10), w(2), w(12)]);
-  g.members[1].gfx = { kind: 'bar', battery: true, w: 20 };
+  g.members[1].gfx = { kind: 'bar', battery: true, len: 40, t: 18 };
   g.members[2].gfx = { kind: 'bar', horiz: true, min: -1.5, max: 200.25 };
   const lists = [[], [{ ...w(10), gfx: { kind: 'bar' } }, g], []];
   assert.deepStrictEqual(widgetGfxToPayload(lists), [].concat(
     rec(1, 0, 1, 0, 0, 0, 10000000),
-    rec(1, 1 | (1 << 4), 1, 2, 18, 0, 100000),   // 20 px -> the nearest size option (3XL: 18)
+    rec(1, 1 | (1 << 4), 1, 2, 18, 0, 100000, 40),   // thickness 18, length 40
     rec(1, 1 | (2 << 4), 1, 1, 0, -1500, 200250)));
 });
 
 test('gfx: default ranges by widget (battery 0-100, HR 40-180, sleep 0-8 h, distance 0-10, plugin 0-100)', () => {
-  const rng = (id) => widgetGfxToPayload([[{ ...w(id), gfx: { kind: 'bar' } }], [], []]).slice(5);
+  const rng = (id) => widgetGfxToPayload([[{ ...w(id), gfx: { kind: 'bar' } }], [], []]).slice(6);
   assert.deepStrictEqual(rng(2), le32(0).concat(le32(100000)));
   assert.deepStrictEqual(rng(12), le32(40000).concat(le32(180000)));
   assert.deepStrictEqual(rng(9), le32(0).concat(le32(8000)));
@@ -407,12 +407,15 @@ test('gfx: default ranges by widget (battery 0-100, HR 40-180, sleep 0-8 h, dist
   assert.deepStrictEqual(rng(144), le32(0).concat(le32(100000)));
 });
 
-test('gfx: a graph is for plugin rows only (kind 2, range 0 / 0 unless stored); width is clamped (graph 16..120); a bar px becomes its nearest size option', () => {
+test('gfx: a graph is for plugin rows only (kind 2, range 0 / 0 unless stored); width is clamped (graph 16..120); the length and thickness of a bar are clamped (4..186, 2..60)', () => {
   assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 500 } }], [], []]), rec(0, 0, 2, 0, 120, 0, 0));
   assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 3 } }], [], []]), rec(0, 0, 2, 0, 16, 0, 0));
   assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'graph' } }], [], []]), [], 'a native row has no series');
-  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'bar', w: 1 } }], [], []]).slice(4, 5), [7], 'the nearest option (the smallest: 7)');
-  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'bar', w: 999 } }], [], []]).slice(4, 5), [26], 'the nearest option (the largest: 26)');
+  const bar = (g) => widgetGfxToPayload([[{ ...w(2), gfx: Object.assign({ kind: 'bar' }, g) }], [], []]).slice(4, 6);
+  assert.deepStrictEqual(bar({ t: 1, len: 1 }), [2, 4], 'the smallest: thickness 2, length 4');
+  assert.deepStrictEqual(bar({ t: 999, len: 999 }), [60, 186], 'the largest: thickness 60, length 186');
+  assert.deepStrictEqual(bar({}), [0, 0], 'none stored: the watch uses the default of the orientation');
+  assert.deepStrictEqual(bar({ w: 20, tf: 5 }), [0, 0], 'the font-sized form of the older versions is converted at start (size_migrate.ts), not here');
 });
 
 test('gfx: not on Bluetooth / Empty / date rows, junk is dropped, at most 16 records, and no gfx = no bytes (stored rows unchanged)', () => {
@@ -421,7 +424,7 @@ test('gfx: not on Bluetooth / Empty / date rows, junk is dropped, at most 16 rec
   assert.deepStrictEqual(widgetGfxToPayload([[w(2), w(10)], [], []]), []);
   assert.deepStrictEqual(widgetGfxToPayload([]), []);
   const many = []; for (let i = 0; i < 15; i++) { many.push({ ...w(2), gfx: g }); }
-  assert.strictEqual(widgetGfxToPayload([many, many, many]).length, 16 * 13);
+  assert.strictEqual(widgetGfxToPayload([many, many, many]).length, 16 * 14);
   // the list payload, alarms and headers do not change when a row carries a gfx
   const plain = [w(2), w(10)];
   assert.deepStrictEqual(widgetListToPayload([{ ...w(2), gfx: g }, w(10)]), widgetListToPayload(plain));

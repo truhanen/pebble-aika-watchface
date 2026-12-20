@@ -1083,7 +1083,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 export const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
 export const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
 export const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'fn', 'window', 'start', 'wspan', 'gprange', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
-  'font', 'gorient', 'gstyle', 'gwidth', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+  'font', 'gorient', 'gstyle', 'glen', 'gthick', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
   'gwith', 'refresh', 'trim', 'hshape'];
 // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
 export function sortByGroup(rows: any[]): any[] {
@@ -1332,24 +1332,26 @@ export function graphRows(row: any, centre: boolean): any[] {
 // How the unit of a bar's range reads: the widget's displayed unit ('' for a plugin reading: its own unit).
 function gfxUnitText(row: any): string { return alarmUnit(row); }
 function gfxNumText(v: number): string { return String(Math.round(v * 1000) / 1000); }
-export function gfxRows(row: any): any[] {
+// A number row with a slider and its field (the pattern of Time span): `key`, the value, its range. No unit: just the numbers.
+function sliderRow(key: string, label: string, group: string, min: number, max: number, value: number): any {
+  return { key: key, label: label, group: group, kind: 'chips', number: true, norange: true, unit: '', min: min, max: max,
+    text: String(value), chips: [], slider: { min: min, max: max, value: value } };
+}
+export function gfxRows(row: any, centre?: boolean): any[] {
   const g = row && row.gfx;
   if (!g || g.kind !== 'bar') { return []; }
+  const c = centre !== false;
   const def = gfxDefaultRange(row.id === 'p' ? 'p' : row.id);
   const range: any = { key: 'grange', label: 'Range', group: 'what', kind: 'chips', chips: [], unit: gfxUnitText(row),
     fields: [
       { id: 'min', label: 'Min', text: g.min !== undefined ? gfxNumText(g.min) : '', placeholder: gfxNumText(def[0]) + ' (default)' },
       { id: 'max', label: 'Max', text: g.max !== undefined ? gfxNumText(g.max) : '', placeholder: gfxNumText(def[1]) + ' (default)' }] };
-  // Thickness: Auto (the battery icon's width at the Length font's digit height) or a size option: the width of the battery icon of that size
-  const tf = typeof g.tf === 'number' ? g.tf : -1;
-  const topts: any[] = [chip('auto', 'Auto', tf < 0)];
-  const ch = sizeChoices();
-  for (let k = 0; k < ch.length; k++) { topts.push(chip(String(ch[k]), sizeLabel(ch[k]), tf >= 0 && FONT_DIGIT_H[tf] === FONT_DIGIT_H[ch[k]])); }
-  const width: any = dropdownRow('gwidth', 'Thickness', 'look', topts);
+  const len = barLen(g, c);
   return [range,
     chipRow('gorient', 'Orientation', 'look', [chip('v', 'Vertical', !g.horiz), chip('h', 'Horizontal', !!g.horiz)]),
     chipRow('gstyle', 'Style', 'look', [chip('plain', 'Plain', !g.battery), chip('battery', 'Battery', !!g.battery)]),
-    width];
+    sliderRow('glen', 'Length', 'look', GFX_BAR_LEN_MIN, barRoom(c), len),
+    sliderRow('gthick', 'Thickness', 'look', GFX_BAR_THICK_MIN, Math.max(GFX_BAR_THICK_MIN, Math.min(GFX_BAR_THICK_MAX, len)), barThick(g, c))];
 }
 // The Reading dropdown of a native row whose id belongs to a group entry: one option per member.
 export function nativeReadingRow(row: any, entries: any): any {
@@ -1365,12 +1367,12 @@ export function nativeReadingRow(row: any, entries: any): any {
   }
   return null;
 }
-// Does the row's font only set a SIZE: an icon alone (Icon only, an icon / image reading), a bar or a line graph? Its Font row is then a
+// Does the row's font only set a SIZE: an icon alone (Icon only, an icon / image reading) or a line graph? (A bar has no font at all.) Its Font row is then a
 // Size row (the digit heights) and its default (31) is FONT_SIZE_DEFAULT, not the column's (watch: wl_effective_font / Widgets_sizeOnly).
 export function sizeOnlyRow(row: any): boolean {
   if (!row || typeof row !== 'object') { return false; }
   if (row.ident === 'iconly' && iconOnlyOffered(row)) { return true; }
-  if (row.gfx && (row.gfx.kind === 'bar' || row.gfx.kind === 'graph')) { return true; }
+  if (row.gfx && row.gfx.kind === 'graph') { return true; }
   return row.id === 'p' && !!row.sel && isBitmapShape(row.sel.shape);
 }
 // The font the Size row stores for each distinct digit height (FONT_DIGIT_H), ascending: the first font of that height.
@@ -1396,6 +1398,7 @@ export function sizeLabel(f: number): string {
 }
 export function fontRow(row: any, defaultFont: number): any {
   if (!hasFontRow(row)) { return null; }
+  if (gfxBarIdent(row) !== '') { return null; }   // a bar has its own Length and Thickness: no font
   // No separate "default" item: the real font that is this column's default carries " (default)" and stands for font 31 (the row keeps
   // following the column default); a stored explicit font equal to it shows as the same item (the stored number is kept until the user picks).
   if (sizeOnlyRow(row)) {   // a Size row: the digit heights as letter symbol + number; the default is FONT_SIZE_DEFAULT's height whatever the column
@@ -1407,7 +1410,7 @@ export function fontRow(row: any, defaultFont: number): any {
       if (h === FONT_DIGIT_H[FONT_SIZE_DEFAULT]) { chips.push(chip(String(FONT_DEFAULT), sizeLabel(ch[k]) + ' (default)', FONT_DIGIT_H[cur] === h)); }
       else { chips.push(chip(String(ch[k]), sizeLabel(ch[k]), FONT_DIGIT_H[cur] === h)); }
     }
-    return dropdownRow('font', (row.gfx && row.gfx.kind === 'bar') ? 'Length' : 'Size', 'look', chips);
+    return dropdownRow('font', 'Size', 'look', chips);
   }
   const def = (!isNaN(defaultFont) && defaultFont >= 0 && defaultFont < FONT_OPTIONS.length) ? defaultFont : 5;
   const chips: any[] = [];
@@ -1802,7 +1805,12 @@ function applyReveal(r: any, key: string): void {
 // ---- bars and line graphs (per row, `gfx`; sent as WidgetGfx, widget_list_payload.ts; src/c/gfx_list.c)
 
 export const GFX_MAX_BARS = 16;   // the watch's table (src/c/gfx_list.h GFX_MAX_RECORDS)
-export const GFX_BAR_W_MIN = 4, GFX_BAR_W_MAX = 144, GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120, GFX_GRAPH_W_EDGE = 30, GFX_GRAPH_W_CENTRE = 72;   // px (src/c/widget_graphic_calc.c)
+// A bar's size is its own two numbers (src/c/widget_graphic_calc.c): LENGTH 4..the column's room, THICKNESS 2..60 and at most the length.
+// Absent = the default of the orientation: vertical 25 x 15 (the default icon-only battery), horizontal as long as 3 digits of the column's
+// default font (66 centre, 33 edge) and 5 thick. Rotating a bar sets the new orientation's defaults.
+export const GFX_BAR_LEN_MIN = 4, GFX_BAR_THICK_MIN = 2, GFX_BAR_THICK_MAX = 60, GFX_BAR_ROOM_CENTRE = 186, GFX_BAR_ROOM_EDGE = 93;
+export const GFX_BAR_V_LEN = 25, GFX_BAR_V_THICK = 15, GFX_BAR_H_LEN_CENTRE = 66, GFX_BAR_H_LEN_EDGE = 33, GFX_BAR_H_THICK = 5;
+export const GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120, GFX_GRAPH_W_EDGE = 30, GFX_GRAPH_W_CENTRE = 72;   // px (src/c/widget_graphic_calc.c)
 const GFX_MILLI_MAX = 2147483.647;   // int32 milli-units
 // The bar's range when the row stores none, in the widget's displayed unit (as the alarm thresholds): battery % 0..100,
 // steps 0..10000, heart rate 40..180 bpm, sleep 0..8 h, distance 0..10 (km or mi as shown), any plugin 0..100.
@@ -1813,17 +1821,26 @@ export function gfxDefaultRange(id: any): [number, number] {
   if (id === 21) { return [0, 10]; }
   return [0, 100];
 }
-// The thickness in px of a bar's Thickness option `f` (a font index): the battery icon's width at that font's digit height
-// (wl_native_icon_w(14, wl_native_icon_h(digit_h)) of the watch; the icon is 12..46 high), 4..144.
-export function gfxThickPx(f: number): number {
-  const dh = (f >= 0 && f < FONT_DIGIT_H.length) ? FONT_DIGIT_H[f] : 0;
-  const ih = Math.max(12, Math.min(46, dh));
-  return Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.max(1, Math.floor((14 * ih + 11) / 23))));
+// The room of a column for a bar's length, and the default length / thickness of an orientation (gfx_bar_room / gfx_bar_default_*).
+export function barRoom(centre: boolean): number { return centre ? GFX_BAR_ROOM_CENTRE : GFX_BAR_ROOM_EDGE; }
+export function barDefaultLen(horiz: boolean, centre: boolean): number { return horiz ? (centre ? GFX_BAR_H_LEN_CENTRE : GFX_BAR_H_LEN_EDGE) : GFX_BAR_V_LEN; }
+export function barDefaultThick(horiz: boolean): number { return horiz ? GFX_BAR_H_THICK : GFX_BAR_V_THICK; }
+// The length and thickness in px a bar row is drawn with (gfx_bar_length / gfx_bar_thickness): the stored numbers or the defaults, clamped.
+export function barLen(g: any, centre: boolean): number {
+  const horiz = !!(g && g.horiz);
+  const n = (g && typeof g.len === 'number' && g.len > 0) ? g.len : barDefaultLen(horiz, centre);
+  return Math.max(GFX_BAR_LEN_MIN, Math.min(barRoom(centre), n));
 }
-// The stored `gfx` of a row, cleaned: {kind: 'bar' | 'graph', horiz?: true, battery?: true (bar only), tf?: font index (a bar's THICKNESS option; absent = Auto,
-// the battery icon's width at the Length font's digit height), t?: px of that option (4..144, what the watch is sent; the same in both orientations), w?: px (a graph's width 16..120; absent = the column's default), min?, max?: numbers in the widget's displayed unit}, or null. `numeric` = the
-// row is an alarmable numeric reading (not Bluetooth, not a boolean); a graph is for plugin rows only.
-export function cleanGfx(raw: any, numeric: boolean, plugin: boolean, font?: number): any {
+export function barThick(g: any, centre: boolean): number {
+  const horiz = !!(g && g.horiz);
+  const n = (g && typeof g.t === 'number' && g.t > 0) ? g.t : barDefaultThick(horiz);
+  return Math.max(GFX_BAR_THICK_MIN, Math.min(Math.min(GFX_BAR_THICK_MAX, barLen(g, centre)), n));
+}
+// The stored `gfx` of a row, cleaned: {kind: 'bar' | 'graph', horiz?: true, battery?: true (bar only), len?: px (a bar's length 4..186; absent = the default of its
+// orientation), t?: px (a bar's thickness 2..60), w?: px (a graph's width 16..120; absent = the column's default), min?, max?: numbers in the widget's displayed unit}, or null.
+// `numeric` = the row is an alarmable numeric reading (not Bluetooth, not a boolean); a graph is for plugin rows only. (A bar of the versions that sized it by a font,
+// `tf`, is converted once at start: size_migrate.ts.)
+export function cleanGfx(raw: any, numeric: boolean, plugin: boolean): any {
   if (!numeric || !raw || typeof raw !== 'object' || (raw.kind !== 'bar' && raw.kind !== 'graph')) { return null; }
   if (raw.kind === 'graph' && !plugin) { return null; }
   const bar = raw.kind === 'bar';
@@ -1831,24 +1848,8 @@ export function cleanGfx(raw: any, numeric: boolean, plugin: boolean, font?: num
   if (bar && raw.horiz === true) { out.horiz = true; }   // a graph is neither horizontal nor battery style and has no range here: its window and range are sel.graph
   if (bar && raw.battery === true) { out.battery = true; }
   if (bar) {
-    // A bar's thickness is `tf` (a size option: the font index of the Thickness dropdown) with `t` its pixels (what the watch gets); absent =
-    // Auto. An older bar stored only px (`t`, or `w` for a vertical one): it becomes Auto when it equals the Auto thickness of the row's
-    // font (`font`, when known), else the option whose thickness is nearest (the smaller on a tie).
-    const tf = typeof raw.tf === 'number' && isFinite(raw.tf) ? Math.round(raw.tf) : -1;
-    if (tf >= 0 && tf < FONT_DIGIT_H.length) { out.tf = tf; out.t = gfxThickPx(tf); }
-    else {
-      const t = typeof raw.t === 'number' ? raw.t : (raw.horiz === true ? 0 : (typeof raw.w === 'number' ? raw.w : 0));
-      if (isFinite(t) && t > 0) {
-        const px = Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.round(t)));
-        const f = font === undefined ? -1 : (font === FONT_DEFAULT ? FONT_SIZE_DEFAULT : font);
-        if (!(f >= 0 && f < FONT_DIGIT_H.length && px === gfxThickPx(f))) {
-          const ch = sizeChoices();
-          let best = ch[0];
-          for (let k = 1; k < ch.length; k++) { if (Math.abs(gfxThickPx(ch[k]) - px) < Math.abs(gfxThickPx(best) - px)) { best = ch[k]; } }
-          out.tf = best; out.t = gfxThickPx(best);
-        }
-      }
-    }
+    if (typeof raw.len === 'number' && isFinite(raw.len) && raw.len > 0) { out.len = Math.max(GFX_BAR_LEN_MIN, Math.min(GFX_BAR_ROOM_CENTRE, Math.round(raw.len))); }
+    if (typeof raw.t === 'number' && isFinite(raw.t) && raw.t > 0) { out.t = Math.max(GFX_BAR_THICK_MIN, Math.min(GFX_BAR_THICK_MAX, Math.round(raw.t))); }
   } else if (typeof raw.w === 'number' && isFinite(raw.w) && raw.w > 0) {
     out.w = Math.max(GFX_GRAPH_W_MIN, Math.min(GFX_GRAPH_W_MAX, Math.round(raw.w)));
   }
@@ -2149,7 +2150,7 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
     const sa = showAsRow(row, [], barOk);
     if (sa) { out.push(sa); }
   }
-  if (barOk && gfxCapable(row)) { out = out.concat(gfxRows(row)); }
+  if (barOk && gfxCapable(row)) { out = out.concat(gfxRows(row, !!(opts && opts.centre))); }
   else if (barOk && isGraphRow(row)) { out = out.concat(graphRows(row, !!(opts && opts.centre))); }
   const id = identRow(row);
   if (id) { out.push(id); }
@@ -2178,16 +2179,26 @@ function retuneGfx(r: any): void {
   delete r.gfx.min; delete r.gfx.max;
   if (!(r.gfx.kind === 'graph' ? isGraphRow(r) : gfxCapable(r))) { delete r.gfx; }
 }
-// The bar settings after a change (min / max: blank = the unit default, not a number = unchanged; width: a number clamped to 4..144,
-// 'auto' or 0 = the default).
-function applyGfx(r: any, key: string, value: string): void {
+// The bar settings after a change (min / max: blank = the unit default, not a number = unchanged; glen / gthick: a number, rounded and clamped to the
+// column's room / to the length, not a number = unchanged; gorient: the new orientation starts at its own default size). `centre` = the centre column
+// (the longest bar 186 px; an edge one 93).
+function applyGfx(r: any, key: string, value: string, centre: boolean): void {
   const g = r.gfx;
   if (!g || g.kind !== 'bar') { return; }
-  if (key === 'gorient') { if (value === 'h') { g.horiz = true; } else { delete g.horiz; } }
+  if (key === 'gorient') {
+    if ((value === 'h') !== !!g.horiz) { delete g.len; delete g.t; }   // rotating: the dimensions become the new orientation's defaults
+    if (value === 'h') { g.horiz = true; } else { delete g.horiz; }
+  }
   else if (key === 'gstyle') { if (value === 'battery') { g.battery = true; } else { delete g.battery; } }
-  else if (key === 'gwidth') {   // 'auto' = the default; else a font index of the size options
-    const f = value === 'auto' ? -1 : parseInt(value, 10);
-    if (f >= 0 && f < FONT_DIGIT_H.length) { g.tf = f; g.t = gfxThickPx(f); } else { delete g.tf; delete g.t; }
+  else if (key === 'glen' || key === 'gthick') {
+    const n = parseNumber(value);
+    if (isNaN(n)) { return; }
+    if (key === 'glen') {
+      g.len = Math.max(GFX_BAR_LEN_MIN, Math.min(barRoom(centre), Math.round(n)));
+      if (typeof g.t === 'number' && g.t > g.len) { g.t = Math.max(GFX_BAR_THICK_MIN, g.len); }
+    } else {
+      g.t = Math.max(GFX_BAR_THICK_MIN, Math.min(Math.min(GFX_BAR_THICK_MAX, barLen(g, centre)), Math.round(n)));
+    }
   } else {
     const f = key === 'gmin' ? 'min' : 'max';
     if (String(value).replace(/^\s+|\s+$/g, '') === '') { delete g[f]; }
@@ -2198,12 +2209,12 @@ function applyGfx(r: any, key: string, value: string): void {
 // A row that changes between a FONT row (number, text) and a SIZE row (icon alone, bar, graph, icon / image reading) takes the default
 // of the new kind (31: 2XL Leco 36 for a size row, the column's font for a font row): the font of the old kind is not a size of the new.
 // Staying in one kind (Bar <-> Icon only, number <-> text) keeps it. Every change of a row goes through here (the dialog, Group with…).
-export function applyDetail(row: any, key: string, value: string, cat: any): any {
-  const r = applyDetailRaw(row, key, value, cat);
+export function applyDetail(row: any, key: string, value: string, cat: any, centre?: boolean): any {
+  const r = applyDetailRaw(row, key, value, cat, centre !== false);
   if (key !== 'font' && sizeOnlyRow(row) !== sizeOnlyRow(r)) { r.font = FONT_DEFAULT; }
   return r;
 }
-function applyDetailRaw(row: any, key: string, value: string, cat: any): any {
+function applyDetailRaw(row: any, key: string, value: string, cat: any, centre: boolean): any {
   const r = copyRow(row);
   if (key === 'font') { r.font = normFont(value); return r; }
   if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
@@ -2235,7 +2246,7 @@ function applyDetailRaw(row: any, key: string, value: string, cat: any): any {
   }
   if (key === 'shape' && value === 'bar') {   // Show as Bar: the reading becomes a bar (the icon, if any, stays beside it)
     if (gfxCapable(r)) {
-      if (!r.gfx) { r.gfx = { kind: 'bar' }; }
+      if (!r.gfx) { r.gfx = { kind: 'bar', horiz: true }; }   // a new bar starts horizontal: a thin one under the number
       const id = resolveIdentOf(r, r.ident);
       if (id === 'iconly' || id === 'unit') { r.ident = id === 'unit' ? 'none' : identModesOf(r)[0]; }
     }
@@ -2255,7 +2266,7 @@ function applyDetailRaw(row: any, key: string, value: string, cat: any): any {
     }
     return r;
   }
-  if (key === 'gmin' || key === 'gmax' || key === 'gorient' || key === 'gstyle' || key === 'gwidth') { applyGfx(r, key, value); return r; }
+  if (key === 'gmin' || key === 'gmax' || key === 'gorient' || key === 'gstyle' || key === 'glen' || key === 'gthick') { applyGfx(r, key, value, centre); return r; }
   if (key === 'shape' && (value === 'iconly' || value === 'v')) {   // Show as: Icon only / back to the value
     if (value === 'iconly') { if (iconOnlyOffered(r)) { r.ident = 'iconly'; } }
     else if (resolveIdentOf(r, r.ident) === 'iconly') { r.ident = identModesOf(r)[0]; }
@@ -2543,6 +2554,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   let heldGraph: any = null;             // {graph, w}: the graph settings of a row switched back to the statistic (or bar): Graph restores them
   const heldFonts: any = {};             // 'font' | 'size' -> the font the row had as that kind of row (number / text, or a size row) before it crossed to the other
   let heldGfx: any = null;               // the bar settings of a row switched back to a number (or to a reading with no bar): Bar restores them
+  const heldDims: any = {};              // 'h' | 'v' -> the {len, t} the bar had in that orientation before it was rotated: rotating back before Done restores them
   let alarmText = row.alarm ? String(row.alarm.value) : '';
   let query = '';
   let openDd = '';   // key of the open dropdown row ('' = none); at most one
@@ -2671,8 +2683,13 @@ export function openWidgetDialog(doc: any, p: any): any {
       groupMsg = 'At most ' + GFX_MAX_BARS + ' bars and graphs fit; remove one first.';
       return;
     }
-    row = applyDetail(row, key, value, cat);
+    row = applyDetail(row, key, value, cat, !!detailOpts.centre);
     if (key !== 'font') { noteFontKind(prev); }
+    if (key === 'gorient' && prev.gfx && row.gfx && prev.gfx.kind === 'bar' && !!prev.gfx.horiz !== !!row.gfx.horiz) {   // rotated: the old orientation's size is kept until Done, the new one starts at its own (or at what it had)
+      heldDims[prev.gfx.horiz ? 'h' : 'v'] = { len: prev.gfx.len, t: prev.gfx.t };
+      const back = heldDims[row.gfx.horiz ? 'h' : 'v'];
+      if (back) { if (back.len !== undefined) { row.gfx.len = back.len; } if (back.t !== undefined) { row.gfx.t = back.t; } }
+    }
     if (prev.gfx && prev.gfx.kind === 'bar' && (!row.gfx || row.gfx.kind !== 'bar')) { heldGfx = prev.gfx; }
     if (key === 'reading' || key === 'nreading') {
       if (heldGfx) { delete heldGfx.min; delete heldGfx.max; }
@@ -2944,7 +2961,7 @@ export function openWidgetDialog(doc: any, p: any): any {
               replaced = false;
             }
             for (const k in heldAlarms) { if (Object.prototype.hasOwnProperty.call(heldAlarms, k)) { delete heldAlarms[k]; } }
-            heldHeader = null; heldGfx = null; heldStat = null; heldGraph = null; heldIcon = ''; heldIcon = '';
+            heldHeader = null; heldGfx = null; delete heldDims.h; delete heldDims.v; heldStat = null; heldGraph = null; heldIcon = ''; heldIcon = '';
             secondOpen = !!(row.alarm && row.alarm.sig2);
           }
           break;
@@ -2988,19 +3005,22 @@ export function openWidgetDialog(doc: any, p: any): any {
         const sl = rowsEl.querySelector('.wd-num-slider[data-row="' + k + '"]');
         const cp = rowsEl.querySelector('.wd-num-cap[data-row="' + k + '"]');
         if (tf && tf !== skip) { tf.value = rr[i].text; }
-        if (sl && sl !== skip && rr[i].slider) { sl.value = String(rr[i].slider.value); }
+        if (sl && rr[i].slider) {   // the range may follow another row (the thickness of a bar is at most its length)
+          sl.min = String(rr[i].slider.min); sl.max = String(rr[i].slider.max);
+          if (sl !== skip) { sl.value = String(rr[i].slider.value); }
+        }
         if (cp && rr[i].caption !== undefined) { cp.textContent = rr[i].caption; }
       }
     };
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) {
       // a slider moves its row by whole series steps; the text field follows (not rebuilt while dragging)
       const k = ev.target.getAttribute('data-row');
-      row = applyDetail(row, k === 'start' ? 'startstep' : 'windowstep', ev.target.value, cat);
+      row = applyDetail(row, k === 'start' ? 'startstep' : (k === 'glen' || k === 'gthick') ? k : 'windowstep', ev.target.value, cat, !!detailOpts.centre);
       numSync(ev.target);   // only the field and the caption move while dragging; the status line is refreshed on release (change)
       return;
     }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) {
-      row = applyDetail(row, ev.target.getAttribute('data-row'), ev.target.value, cat);   // clamped; not rebuilt while typing
+      row = applyDetail(row, ev.target.getAttribute('data-row'), ev.target.value, cat, !!detailOpts.centre);   // clamped; not rebuilt while typing
       numSync(ev.target);   // the slider follows the typed number
       updateStatus();
       return;

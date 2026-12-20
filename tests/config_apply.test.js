@@ -276,10 +276,10 @@ test('applyWidgetLists: a bar / graph row adds WidgetGfx; plugin rows keep it on
   assert.strictEqual(base.dict.WidgetGfx, undefined);
   const r = applyWidgetLists(lists([{ ...old(2, 'icon'), gfx: { kind: 'bar', battery: true } }, old(10, 'icon'),
     { ...graph, gfx: { kind: 'graph', w: 60, horiz: true, min: 5 } }, { ...text, gfx: { kind: 'bar' } }, { ...nums, gfx: { kind: 'graph' } }]), memStore());
-  assert.strictEqual(r.dict.WidgetGfx.length, 2 * 13, 'the battery bar and the plugin graph; the text reading and a graph record on a number have none');
+  assert.strictEqual(r.dict.WidgetGfx.length, 2 * 14, 'the battery bar and the plugin graph; the text reading and a graph record on a number have none');
   assert.deepStrictEqual(r.dict.WidgetGfx.slice(0, 5), [1, 0, 1, 2, 0]);
-  assert.deepStrictEqual(r.dict.WidgetGfx.slice(13, 18), [1, 2, 2, 0, 60]);
-  assert.deepStrictEqual(r.dict.WidgetGfx.slice(18, 26), [0, 0, 0, 0, 0, 0, 0, 0], 'a graph record carries no range or flags');
+  assert.deepStrictEqual(r.dict.WidgetGfx.slice(14, 19), [1, 2, 2, 0, 60]);
+  assert.deepStrictEqual(r.dict.WidgetGfx.slice(19, 28), [0, 0, 0, 0, 0, 0, 0, 0, 0], 'a graph record carries no range or flags');
   // a graph reading without a record (an older save, a hand-made row) gets the default one: the watch draws nothing without it
   const bare = applyWidgetLists(lists([{ ...graph }]), memStore());
   assert.deepStrictEqual(bare.dict.WidgetGfx.slice(0, 5), [1, 0, 2, 0, 0]);

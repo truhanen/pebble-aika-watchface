@@ -33,18 +33,18 @@ test('Show as: Number / Icon only / Bar on a native with an icon; Bar adds Range
   assert.deepStrictEqual(d.on('gorient'), ['Horizontal'], 'a new bar is a thin horizontal one');
   assert.deepStrictEqual(d.on('gstyle'), ['Plain']);
   // Length and Thickness: a slider and a field each, just the numbers (no unit)
-  assert.strictEqual(d.numInput('glen').value, '66', 'the centre column: as long as 3 digits of Bitham large');
-  assert.strictEqual(d.numInput('gthick').value, '5');
-  assert.strictEqual(d.slider('glen').value, '66');
-  assert.deepStrictEqual([d.slider('glen').min, d.slider('glen').max, d.slider('gthick').min, d.slider('gthick').max], ['4', '186', '2', '60']);
+  assert.strictEqual(d.numInput('glen').value, '35', 'the default: 35 long');
+  assert.strictEqual(d.numInput('gthick').value, '11');
+  assert.strictEqual(d.slider('glen').value, '35');
+  assert.deepStrictEqual([d.slider('glen').min, d.slider('glen').max, d.slider('gthick').min, d.slider('gthick').max], ['4', '186', '2', '35'], 'the thickness is at most the length (35 by default)');
   assert.ok(!/px/.test(d.overlay.querySelector('.wd-drow[data-row="glen"]').textContent + d.overlay.querySelector('.wd-drow[data-row="gthick"]').textContent), 'no unit text');
   d.done().click();
   assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true }, 'the defaults are stored as no number');
-  // an edge column: shorter default and room
+  // an edge column: the same default, a shorter room
   const e = mount([w(10)], { catalogue: SAMPLE_CATALOGUE, config: { pos: 'left' } });
   const ed = e.open(0);
   ed.tap('shape', 'Bar');
-  assert.strictEqual(ed.numInput('glen').value, '33');
+  assert.strictEqual(ed.numInput('glen').value, '35');
   assert.strictEqual(ed.slider('glen').max, '93');
 });
 
@@ -155,7 +155,7 @@ test('Rotating a bar sets the new orientation\'s default size (it does not swap 
   assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar' });
   const d3 = m.open(0);
   d3.tap('gorient', 'Horizontal');
-  assert.deepStrictEqual([d3.numInput('glen').value, d3.numInput('gthick').value], ['66', '5']);
+  assert.deepStrictEqual([d3.numInput('glen').value, d3.numInput('gthick').value], ['35', '11']);
   d3.cancel();
 });
 
@@ -294,13 +294,13 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   const geo = fl2.flGaugeGeo(25, 15, true, 1);
   assert.strictEqual(r.fv.gauge.fillPx, Math.round(80 / 100 * geo.fill.h));
   const h = fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar', horiz: true } }), ctx, -1, true);
-  assert.strictEqual(h.dims.valueW, 66, 'a horizontal bar: as long as 3 digits of the centre\'s Bitham large');
-  assert.strictEqual(h.dims.inkH, 5, 'the row is only as tall as the bar (its thickness): no gap above a horizontal bar');
-  assert.strictEqual(fl2.flItemHeight(h.dims), 5, 'the slot reserves the bar\'s height, not the font\'s');
+  assert.strictEqual(h.dims.valueW, 35, 'a horizontal bar: 35 long by default');
+  assert.strictEqual(h.dims.inkH, 11, 'the row is only as tall as the bar (its thickness): no gap above a horizontal bar');
+  assert.strictEqual(fl2.flItemHeight(h.dims), 11, 'the slot reserves the bar\'s height, not the font\'s');
   assert.strictEqual(fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar' } }), ctx, -1, true).dims.inkH, 25, 'a vertical bar keeps the ink height');
-  assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [66, 5]);
+  assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [35, 11]);
   assert.strictEqual(h.dims.iconW, 0, 'no unit beside a bar');
-  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(66, 5, false, 2).fill.w));
+  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(35, 11, false, 2).fill.w));
   const rev = fr.frMeasureRow(w(12, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 180, max: 40 } }), ctx, -1, true);
   assert.strictEqual(rev.fv.gauge.fillPx, Math.round((72 - 180) / (40 - 180) * fl2.flGaugeGeo(25, 15, true, 2).fill.h));
   const empty = fr.frMeasureRow(w(2, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 5, max: 5 } }), ctx, -1, true);
@@ -315,7 +315,7 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   const own = fr.frMeasureRow(w(2, { font: 15, ident: 'none', gfx: { kind: 'bar', battery: true, len: 40, t: 20 } }), ctx, -1, true);
   assert.deepStrictEqual([own.dims.inkH, own.dims.valueW], [40, 20], 'its own length and thickness');
   const edge = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', horiz: true } }), Object.assign({}, ctx, { centre: false }), -1, true);
-  assert.deepStrictEqual([edge.dims.inkH, edge.dims.valueW], [5, 33], 'the edge default: 3 digits of Gothic medium');
+  assert.deepStrictEqual([edge.dims.inkH, edge.dims.valueW], [11, 35], 'the edge default: the same 35 x 11');
   const long = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', horiz: true, len: 200, t: 70 } }), Object.assign({}, ctx, { centre: false }), -1, true);
   assert.deepStrictEqual([long.dims.inkH, long.dims.valueW], [60, 93], 'clamped to the edge room and 60');
   const sb = fr.frBuildColumn([{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }], 2, ctx, false, 0);
@@ -375,5 +375,5 @@ test('the dialog\'s bar numbers mirror the layout code (face_layout.ts) for ever
       });
     });
   });
-  assert.deepStrictEqual([fl.flGfxBarDefaultLength(false, 0), fl.flGfxBarDefaultThickness(false), fl.flGfxBarDefaultLength(true, 0), fl.flGfxBarDefaultLength(true, 1), fl.flGfxBarDefaultThickness(true)], [25, 15, 66, 33, 5]);
+  assert.deepStrictEqual([fl.flGfxBarDefaultLength(false, 0), fl.flGfxBarDefaultThickness(false), fl.flGfxBarDefaultLength(true, 0), fl.flGfxBarDefaultLength(true, 1), fl.flGfxBarDefaultThickness(true)], [25, 15, 35, 35, 11]);
 });

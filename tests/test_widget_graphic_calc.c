@@ -53,19 +53,19 @@ int main(void) {
 
   // widths
   // a bar's size is its own two numbers (a stored 0 = the default of its orientation); no font is involved
-  // defaults: vertical = the default icon-only battery (25 x 15), horizontal = a thin bar as long as 3 digits of the column's default font
+  // defaults: vertical = the default icon-only battery (25 x 15), horizontal = 35 x 11 in every column
   assert(gfx_bar_default_length(false, 0) == 25 && gfx_bar_default_length(false, 1) == 25 && gfx_bar_default_thickness(false) == 15);
   assert(gfx_bar_default_thickness(false) == wl_native_icon_w(14, wl_native_icon_h(WL_ICON_DEFAULT_H)) && WL_ICON_DEFAULT_H == 25);
-  assert(gfx_bar_default_length(true, 0) == 3 * WIDGET_FONT_METRICS[7].digit_w && gfx_bar_default_length(true, 0) == 66);   // XL Bitham, the centre's font
-  assert(gfx_bar_default_length(true, 1) == 3 * WIDGET_FONT_METRICS[5].digit_w && gfx_bar_default_length(true, 2) == 33);   // M Gothic, the edges'
-  assert(gfx_bar_default_thickness(true) == 5);
+  assert(gfx_bar_default_length(true, 0) == 35);
+  assert(gfx_bar_default_length(true, 1) == 35 && gfx_bar_default_length(true, 2) == 35);
+  assert(gfx_bar_default_thickness(true) == 11);
   // the plain bar of the default thickness still shows an outline, a gap and a fill row
   { GaugeGeo g = gauge_geo(66, 5, false, GAUGE_BAR); assert(g.border == 1 && g.inset == 2 && g.fill.h >= 1 && g.fill.w >= 1); }
-  assert(gfx_bar_length(false, 0, 0) == 25 && gfx_bar_length(true, 0, 0) == 66 && gfx_bar_length(true, 0, 1) == 33 && gfx_bar_length(true, -4, 2) == 33);
+  assert(gfx_bar_length(false, 0, 0) == 25 && gfx_bar_length(true, 0, 0) == 35 && gfx_bar_length(true, 0, 1) == 35 && gfx_bar_length(true, -4, 2) == 35);
   assert(gfx_bar_length(false, 40, 1) == 40 && gfx_bar_length(true, 70, 0) == 70);
   assert(gfx_bar_length(true, 1, 0) == 4 && gfx_bar_length(false, 3, 0) == 4);                                       // never under 4
   assert(gfx_bar_length(true, 200, 0) == 186 && gfx_bar_length(true, 200, 1) == 93 && gfx_bar_length(false, 255, 2) == 93);   // the column's room
-  assert(gfx_bar_thickness(false, 0, 25) == 15 && gfx_bar_thickness(true, 0, 66) == 5 && gfx_bar_thickness(true, -1, 33) == 5);
+  assert(gfx_bar_thickness(false, 0, 25) == 15 && gfx_bar_thickness(true, 0, 35) == 11 && gfx_bar_thickness(true, -1, 35) == 11);
   assert(gfx_bar_thickness(false, 1, 25) == 2 && gfx_bar_thickness(true, 255, 200) == 60);                          // 2..60
   assert(gfx_bar_thickness(true, 40, 25) == 25 && gfx_bar_thickness(false, 40, 69) == 40);                          // at most the length
   assert(gfx_bar_thickness(false, 30, 4) == 4 && gfx_bar_thickness(false, 30, 1) == 2);                             // never over the length (which is at least 4)

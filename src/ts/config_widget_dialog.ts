@@ -1831,7 +1831,7 @@ export const GFX_MAX_BARS = 16;   // the watch's table (src/c/gfx_list.h GFX_MAX
 // Absent = the default of the orientation: vertical 25 x 15 (the default icon-only battery), horizontal as long as 3 digits of the column's
 // default font (66 centre, 33 edge) and 5 thick. Rotating a bar sets the new orientation's defaults.
 export const GFX_BAR_LEN_MIN = 4, GFX_BAR_THICK_MIN = 2, GFX_BAR_THICK_MAX = 60, GFX_BAR_ROOM_CENTRE = 186, GFX_BAR_ROOM_EDGE = 93;
-export const GFX_BAR_V_LEN = 25, GFX_BAR_V_THICK = 15, GFX_BAR_H_LEN_CENTRE = 66, GFX_BAR_H_LEN_EDGE = 33, GFX_BAR_H_THICK = 5;
+export const GFX_BAR_V_LEN = 25, GFX_BAR_V_THICK = 15, GFX_BAR_H_LEN_CENTRE = 35, GFX_BAR_H_LEN_EDGE = 35, GFX_BAR_H_THICK = 11;
 export const GFX_GRAPH_W_MIN = 16, GFX_GRAPH_W_MAX = 120, GFX_GRAPH_W_EDGE = 30, GFX_GRAPH_W_CENTRE = 72;   // px (src/c/widget_graphic_calc.c)
 const GFX_MILLI_MAX = 2147483.647;   // int32 milli-units
 // The bar's range when the row stores none, in the widget's displayed unit (as the alarm thresholds): battery % 0..100,

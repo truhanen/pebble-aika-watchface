@@ -44,7 +44,7 @@ test('the summary of a bar shows its length x thickness, of an icon alone its He
   const m = mount([{ id: 2, ident: 'none', font: 31, gfx: { kind: 'bar' } }, { id: 10, ident: 'none', font: 5, gfx: { kind: 'bar', horiz: true } },
     { id: 2, ident: 'iconly', font: 15, ih: 33 }, { id: 10, ident: 'icon', font: 31 }, { id: 2, ident: 'iconly', font: 15 }], { config: { defaultFont: 7 } });
   const fnt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-fnt')[i];
-  assert.deepStrictEqual([0, 1, 2, 3].map((i) => fnt(i).textContent.trim()).slice(0, 3), ['25×15', '66×5', '33'], 'a vertical bar: 25 x 15 (the default icon-only battery); a horizontal one in the centre: 66 x 5');
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => fnt(i).textContent.trim()).slice(0, 3), ['25×15', '35×11', '33'], 'a vertical bar: 25 x 15 (the default icon-only battery); a horizontal one: 35 x 11');
   assert.strictEqual(fnt(0).title, 'Length × thickness: 25 × 15');
   assert.strictEqual(fnt(2).title, 'Height: 33', 'an icon alone shows its Height');
   assert.strictEqual(fnt(4).textContent.trim(), '25', 'the default Height, whatever its font');

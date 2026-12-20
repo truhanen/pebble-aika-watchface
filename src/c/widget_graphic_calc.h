@@ -29,16 +29,15 @@ int gfx_scale_px(int32_t value_milli, int32_t min_milli, int32_t max_milli, int 
 // A bar's size is its own two numbers, independent of any font: LENGTH (along the fill axis) and THICKNESS (across it), both in px.
 // A stored 0 (the phone sends none) = the default of the bar's orientation:
 //   vertical   = the default icon-only battery: wl_native_icon_h of the default size (WL_ICON_DEFAULT_H, 25) tall, its icon width (15) wide;
-//   horizontal = a thin bar that sits under a default number: as long as 3 digits of the column's default widget font
-//                (GFX_BAR_H_LEN_EDGE: 3 x Gothic medium's 11; GFX_BAR_H_LEN_CENTRE: 3 x Bitham large's 22) and GFX_BAR_H_THICK thick (a
-//                plain bar of that thickness is the smallest to show an outline, a gap and a fill row).
+//   horizontal = GFX_BAR_H_LEN long and GFX_BAR_H_THICK thick in every column (the user's choice: 35 x 11).
 // column: 0 centre, 1 / 2 edge. The length is at most the column's room (GFX_BAR_ROOM_CENTRE / GFX_BAR_ROOM_EDGE: what a Side by side
 // row has there).
 #define GFX_BAR_ROOM_CENTRE   186   // the screen between the strips (200 - 2 * (CF_STRIP_W + WL_EDGE_INSET))
 #define GFX_BAR_ROOM_EDGE     93    // a side column: up to the middle of the screen
-#define GFX_BAR_H_LEN_CENTRE  66
-#define GFX_BAR_H_LEN_EDGE    33
-#define GFX_BAR_H_THICK       5
+#define GFX_BAR_H_LEN         35
+#define GFX_BAR_H_LEN_CENTRE  GFX_BAR_H_LEN
+#define GFX_BAR_H_LEN_EDGE    GFX_BAR_H_LEN
+#define GFX_BAR_H_THICK       11
 int gfx_bar_room(int column);
 int gfx_bar_default_length(bool horizontal, int column);
 int gfx_bar_default_thickness(bool horizontal);

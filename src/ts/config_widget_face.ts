@@ -594,9 +594,9 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const FL_GFX_BAR_ROOM_CENTRE = 186; // GFX_BAR_ROOM_CENTRE
   const FL_GFX_BAR_ROOM_EDGE = 93;    // GFX_BAR_ROOM_EDGE
-  const FL_GFX_BAR_H_LEN_CENTRE = 66; // GFX_BAR_H_LEN_CENTRE: 3 digits of Bitham large
-  const FL_GFX_BAR_H_LEN_EDGE = 33;   // GFX_BAR_H_LEN_EDGE: 3 digits of Gothic medium
-  const FL_GFX_BAR_H_THICK = 5;       // GFX_BAR_H_THICK
+  const FL_GFX_BAR_H_LEN_CENTRE = 35; // GFX_BAR_H_LEN_CENTRE (= GFX_BAR_H_LEN, every column)
+  const FL_GFX_BAR_H_LEN_EDGE = 35;   // GFX_BAR_H_LEN_EDGE (= GFX_BAR_H_LEN)
+  const FL_GFX_BAR_H_THICK = 11;      // GFX_BAR_H_THICK
   const FL_ICON_DEFAULT_H = 25;       // WL_ICON_DEFAULT_H: the digit height of font 12; the default height of an icon alone
 
   // gfx_bar_room / gfx_bar_default_length / gfx_bar_default_thickness: a bar's size is its own two numbers; 0 = the default of its orientation

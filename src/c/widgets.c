@@ -718,9 +718,8 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
   } else if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
     int bw, bh;
     bar_size(c, bar, &bw, &bh);
-    (void)bh;   // the row keeps the font's ink height; a horizontal bar sits on its bottom (draw_bar)
     out->value_w = (int16_t)bw;
-    out->ink_h = (int16_t)WidgetText_inkHeight(c->font);
+    out->ink_h = (int16_t)bh;   // the bar's own height: a horizontal bar is only as tall as it is thick (no gap above it)
     if (ident_of(c) == WL_IDENT_UNIT) { return; }
   } else if (!only && d->value && d->value(c, buf, sizeof(buf))) {
     out->value_w = (int16_t)WidgetText_width(buf, c->font);
@@ -855,7 +854,7 @@ static void draw_bar_silhouette(GContext *g, GRect box, bool vertical, GaugeStyl
 // The bar of a row: the gauge filled to the reading's place in the record's range (no reading = the empty outline);
 // the battery widget's bar shows the charging bolt (vertical, battery style). Shadowed like a value.
 static void draw_bar(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
-  {   // the gauge's own box, on the bottom of the value box (the digit baseline): a horizontal bar is thinner than the row is high
+  {   // the gauge's own box, on the bottom of the value box (the digit baseline); the box is as high as the bar
     int bw, bh;
     bar_size(c, r, &bw, &bh);
     box = GRect(box.origin.x, box.origin.y + box.size.h - bh, bw, bh);

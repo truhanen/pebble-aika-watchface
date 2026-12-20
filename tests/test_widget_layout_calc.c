@@ -202,6 +202,17 @@ static void test_horizontal(void) {
   assert(p.icon_x == W - edge - 12);
 }
 
+// A horizontal bar's row is only as tall as the bar (widgets.c measure: ink_h = its thickness): no extra gap above it.
+static void test_horizontal_bar_height(void) {
+  WlItemDims d;
+  memset(&d, 0, sizeof(d));
+  d.value_font = 5; d.value_w = 18; d.ink_h = 11;
+  assert(wl_item_height(&d) == 11);
+  WlVPlace vp;
+  wl_place_v(&d, 11, &vp);
+  assert(vp.ink_top == 0);
+}
+
 static void test_fraction(void) {
   char n[8], d[8];
   assert(wl_split_fraction("BTC/USD", n, d, 8) && !strcmp(n, "BTC") && !strcmp(d, "USD"));
@@ -495,6 +506,7 @@ int main(void) {
   test_native_icon_h();
   test_columns();
   test_horizontal();
+  test_horizontal_bar_height();
   test_fraction();
   test_unit_tokens();
   test_inline_unit_baseline();

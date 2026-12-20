@@ -247,7 +247,9 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   assert.strictEqual(r.fv.gauge.fillPx, Math.round(80 / 100 * geo.fill.h));
   const h = fr.frMeasureRow(w(10, { ident: 'unit', gfx: { kind: 'bar', horiz: true } }), ctx, -1, true);
   assert.strictEqual(h.dims.valueW, 18, 'a horizontal bar is as long as the digits are high (the vertical bar turned 90 degrees)');
-  assert.strictEqual(h.dims.inkH, 18, 'the row keeps the ink height');
+  assert.strictEqual(h.dims.inkH, 11, 'the row is only as tall as the bar (its thickness): no gap above a horizontal bar');
+  assert.strictEqual(fl2.flItemHeight(h.dims), 11, 'the slot reserves the bar\'s height, not the font\'s');
+  assert.strictEqual(fr.frMeasureRow(w(10, { ident: 'unit', gfx: { kind: 'bar' } }), ctx, -1, true).dims.inkH, 18, 'a vertical bar keeps the ink height');
   assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [18, 11], 'its thickness is the battery icon width, as vertical');
   assert.strictEqual(h.dims.iconW, 0, 'no unit beside a bar');
   assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(18, 11, false, 2).fill.w));

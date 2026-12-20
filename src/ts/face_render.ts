@@ -154,10 +154,10 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
     unitDesc: false, headH: 0, headW: 0 };
   if (!fv.iconOnly) {
-    if (fv.value !== '' || fv.empty || fv.blank || fv.gauge) { d.inkH = fv.gauge && fv.gauge.graph ? fv.gauge.h : FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
+    if (fv.value !== '' || fv.empty || fv.blank || fv.gauge) { d.inkH = fv.gauge ? fv.gauge.h : FL_METRICS[frFontNo(font)].digitH; }   // EMPTY reserves the font's ink height
     if (fv.blank) { d.valueW = ctx.measure('--', font); }   // a plugin with nothing: the extent of "--", nothing drawn
     if (fv.gauge) {
-      d.valueW = fv.gauge.w;   // widgets.c bar_size: the width, the digits' ink height
+      d.valueW = fv.gauge.w;   // widgets.c bar_size; the row is the gauge's own height (a horizontal bar is only as tall as it is thick)
     } else if (fv.value !== '') {
       d.valueW = ctx.measure(fv.value, font);
       d.valueDesc = flTextHasDescender(fv.value);

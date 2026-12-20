@@ -347,6 +347,27 @@ test('touch drags inside an open dropdown list: followed while it scrolls, passe
   touch(dl, 'touchstart', 100);
   assert.ok(!touch(dl, 'touchmove', 60).defaultPrevented, 'a list that fits passes the drag to the scrollable detail');
 });
+test('an opened dropdown scrolls its list so the selected item is in the middle', () => {
+  const m = mount([{ id: 'p', sel: { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' }, ident: 'unit', font: 12 }],
+    { catalogue: SAMPLE_CATALOGUE });
+  const d = m.open(0);
+  const proto = d.overlay.ownerDocument.defaultView.HTMLElement.prototype;
+  const dOff = Object.getOwnPropertyDescriptor(proto, 'offsetTop'), dH = Object.getOwnPropertyDescriptor(proto, 'offsetHeight'), dC = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+  Object.defineProperty(proto, 'offsetHeight', { configurable: true, get() { return this.classList.contains('wd-opt') ? 32 : 0; } });
+  Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { return this.classList.contains('wd-dd-list') ? 256 : 0; } });
+  Object.defineProperty(proto, 'offsetTop', { configurable: true, get() {
+    const p = this.parentNode; return this.classList.contains('wd-opt') ? Array.prototype.indexOf.call(p.children, this) * 32 : 0; } });
+  try {
+    d.ddField('font').click();
+    const dl = d.overlay.querySelector('.wd-dd-list');
+    const cur = dl.querySelector('.wd-sel');
+    const idx = Array.prototype.indexOf.call(dl.children, cur);
+    assert.ok(idx > 4, 'a selected item well down the list');
+    assert.strictEqual(dl.scrollTop, idx * 32 + 16 - 128, 'its middle is the middle of the list');
+  } finally {
+    [['offsetTop', dOff], ['offsetHeight', dH], ['clientHeight', dC]].forEach(([k, desc]) => { if (desc) { Object.defineProperty(proto, k, desc); } else { delete proto[k]; } });
+  }
+});
 test('the preset row (a statistic without a plugin) opens its dialog without chips for readings, is "available" and marks the preset entry', () => {
   const m = mount([{ id: 'p', sel: { category: 'weather', item: 'location', property: 'hourly_precipitation', shape: 's',
     stat: { fn: 'hi', hours: 12 } }, ident: 'unit', font: 31 }]);

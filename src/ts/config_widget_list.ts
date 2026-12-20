@@ -2743,7 +2743,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (openDd !== '') {
         const dl = rowsEl.querySelector('.wd-dd-list');
         const cur = dl ? dl.querySelector('.wd-sel') : null;
-        if (cur && dl) { dl.scrollTop = Math.max(0, cur.offsetTop - dl.clientHeight / 2); }
+        if (cur && dl) { dl.scrollTop = Math.max(0, cur.offsetTop + cur.offsetHeight / 2 - dl.clientHeight / 2); }   // the selected item in the middle of the list
         if (dl && dl.scrollIntoView) { dl.scrollIntoView({ block: 'nearest' }); }
       }
       updateStatus();
@@ -4866,7 +4866,7 @@ const widgetListComponent = {
     '.wd-dd-cur{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.wd-dd-arrow{flex:0 0 auto;padding-left:.5rem;color:#ddd}' +
     '.wd-dd.wd-open{background:#ff4700}' +
-    '.wd-dd-list{flex:1 1 100%;min-width:0;box-sizing:border-box;max-height:16rem;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;' +
+    '.wd-dd-list{position:relative;flex:1 1 100%;min-width:0;box-sizing:border-box;max-height:16rem;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;' +
       'margin:0 .25rem .25rem 0;background:#333;border-radius:.3rem}' +
     '.wd-opt{display:flex;align-items:center;height:2rem;padding:0 .5rem;cursor:pointer;font-size:.8rem}' +
     '.wd-opt.wd-sel{background:#555}' +

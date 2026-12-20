@@ -2722,7 +2722,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (openDd !== '') {
       const dl = rowsEl.querySelector('.wd-dd-list');
       const cur = dl ? dl.querySelector('.wd-sel') : null;
-      if (cur && dl) { dl.scrollTop = Math.max(0, cur.offsetTop - dl.clientHeight / 2); }
+      if (cur && dl) { dl.scrollTop = Math.max(0, cur.offsetTop + cur.offsetHeight / 2 - dl.clientHeight / 2); }   // the selected item in the middle of the list
       if (dl && dl.scrollIntoView) { dl.scrollIntoView({ block: 'nearest' }); }
     }
     updateStatus();

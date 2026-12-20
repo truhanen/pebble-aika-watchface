@@ -25,17 +25,23 @@
 // is empty and `max` full, so the fraction is still (value - min) / (max - min)); min == max or span_px <= 0 = 0.
 int gfx_scale_px(int32_t value_milli, int32_t min_milli, int32_t max_milli, int span_px);
 
-// The default width in px of a bar's THICKNESS or a graph's width beside a font whose digits are ink_h high. A bar is the same
-// shape in both orientations (a horizontal bar is the vertical one turned 90 degrees): its LENGTH is the digit ink height, its
-// thickness defaults to the battery icon's width (wl_native_icon_w(14, wl_native_icon_h(ink_h))), clamped to 4..144 (a horizontal
-// bar's thickness to at most ink_h, so its row keeps the ink height). A graph: GFX_GRAPH_W_CENTRE in the centre column (column 0),
-// GFX_GRAPH_W_EDGE in an edge (1 left / 2 right); `horizontal` does not change a graph. Any other kind: 0.
-int gfx_default_width(int kind, bool horizontal, int ink_h, int column);
-// A stored thickness / width clamped to the kind's range (bar 4..144, a horizontal bar at most ink_h; graph 16..120); 0 / negative = the default above.
-int gfx_resolve_width(int kind, int stored, bool horizontal, int ink_h, int column);
-// A bar's length (along its fill axis, either orientation): the digit ink height. A bar's box is thickness x length vertical,
-// length x thickness horizontal. Also the height of a native icon of that font (wl_native_icon_h) where that is within 12..46.
-int gfx_bar_height(int ink_h);
+// A bar's LENGTH (along its fill axis) is chosen as a font (the Length row): vertical = that font's digit ink height (digit_h);
+// horizontal = GFX_BAR_LEN_DIGITS digits of that font side by side (GFX_BAR_LEN_DIGITS * digit_w, the widest digit advance),
+// at most the room of the column (GFX_BAR_ROOM_CENTRE / GFX_BAR_ROOM_EDGE: what a Side by side row has there). column: 0 centre, 1 / 2 edge.
+#define GFX_BAR_LEN_DIGITS  3
+#define GFX_BAR_ROOM_CENTRE 186   // the screen between the strips (200 - 2 * (CF_STRIP_W + WL_EDGE_INSET))
+#define GFX_BAR_ROOM_EDGE   93    // a side column: up to the middle of the screen
+int gfx_bar_length(bool horizontal, int digit_h, int digit_w, int column);
+// A bar's THICKNESS (across the fill; the same in both orientations): stored px (0 / negative = Auto: the battery icon's width at
+// the digit height digit_h of the Length font, wl_native_icon_w(14, wl_native_icon_h(digit_h))), clamped to 4..144 and to at most
+// the length `length` (4 at the least).
+int gfx_bar_thickness(int stored, int length, int digit_h);
+
+// The default width in px of a graph beside a font whose digits are ink_h high: GFX_GRAPH_W_CENTRE in the centre column (column 0),
+// GFX_GRAPH_W_EDGE in an edge (1 left / 2 right). Any other kind (a bar has gfx_bar_thickness): 0.
+int gfx_default_width(int kind, int column);
+// A stored graph width clamped to 16..120; 0 / negative = the default above; not a graph: 0.
+int gfx_resolve_width(int kind, int stored, int column);
 // A graph's height: the digit ink height plus GFX_GRAPH_EXTRA_H.
 int gfx_graph_height(int digit_h);
 

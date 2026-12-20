@@ -394,7 +394,7 @@ test('gfx records: 13 bytes, byte 1 = slot | member << 4, min / max in milli-uni
   const lists = [[], [{ ...w(10), gfx: { kind: 'bar' } }, g], []];
   assert.deepStrictEqual(widgetGfxToPayload(lists), [].concat(
     rec(1, 0, 1, 0, 0, 0, 10000000),
-    rec(1, 1 | (1 << 4), 1, 2, 20, 0, 100000),
+    rec(1, 1 | (1 << 4), 1, 2, 18, 0, 100000),   // 20 px -> the nearest size option (3XL: 18)
     rec(1, 1 | (2 << 4), 1, 1, 0, -1500, 200250)));
 });
 
@@ -407,12 +407,12 @@ test('gfx: default ranges by widget (battery 0-100, HR 40-180, sleep 0-8 h, dist
   assert.deepStrictEqual(rng(144), le32(0).concat(le32(100000)));
 });
 
-test('gfx: a graph is for plugin rows only (kind 2, range 0 / 0 unless stored); width is clamped (bar 4..144, graph 16..120)', () => {
+test('gfx: a graph is for plugin rows only (kind 2, range 0 / 0 unless stored); width is clamped (graph 16..120); a bar px becomes its nearest size option', () => {
   assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 500 } }], [], []]), rec(0, 0, 2, 0, 120, 0, 0));
   assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 3 } }], [], []]), rec(0, 0, 2, 0, 16, 0, 0));
   assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'graph' } }], [], []]), [], 'a native row has no series');
-  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'bar', w: 1 } }], [], []]).slice(4, 5), [4]);
-  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'bar', w: 999 } }], [], []]).slice(4, 5), [144]);
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'bar', w: 1 } }], [], []]).slice(4, 5), [7], 'the nearest option (the smallest: 7)');
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'bar', w: 999 } }], [], []]).slice(4, 5), [26], 'the nearest option (the largest: 26)');
 });
 
 test('gfx: not on Bluetooth / Empty / date rows, junk is dropped, at most 16 records, and no gfx = no bytes (stored rows unchanged)', () => {

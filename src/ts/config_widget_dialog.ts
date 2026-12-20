@@ -47,6 +47,8 @@ export const MAX_PLUGIN_SELECTIONS = 32; // = PLUGIN_SLOT_COUNT in src/c/plugin_
 // phone (plugins_parse.ts fitHeight) to that height, after asking the plugin for a bigger rendering (oversizedPx); the watch draws the bitmap as it arrives.
 // tests/plugin_icon_size.test.js checks the table against the metrics header.
 export const FONT_DIGIT_H: number[] = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];
+// The widest digit advance of each font (digit_w of src/c/widget_font_metrics.h): a horizontal bar is 3 of them long. Checked by tests/plugin_icon_size.test.js.
+export const FONT_DIGIT_W: number[] = [6, 6, 8, 10, 10, 11, 13, 22, 16, 16, 20, 29, 23, 24, 26, 37, 38];
 export const ICON_PX_SMALL = 23;         // = WL_ICON_H
 export const ICON_PX_LARGE = 46;         // = PLUGIN_ICON_MAX_DIM: the largest bitmap the phone sends
 // The icon-property icon (an icon beside a value) keeps the two sizes: 46 px in XL and bigger fonts (digit ink >= 21), else 23.
@@ -1319,13 +1321,16 @@ export function gfxRows(row: any): any[] {
   const g = row && row.gfx;
   if (!g || g.kind !== 'bar') { return []; }
   const def = gfxDefaultRange(row.id === 'p' ? 'p' : row.id);
-  const w = typeof g.t === 'number' ? g.t : 0;   // the bar's thickness (its length is always the font's digit height)
   const range: any = { key: 'grange', label: 'Range', group: 'what', kind: 'chips', chips: [], unit: gfxUnitText(row),
     fields: [
       { id: 'min', label: 'Min', text: g.min !== undefined ? gfxNumText(g.min) : '', placeholder: gfxNumText(def[0]) + ' (default)' },
       { id: 'max', label: 'Max', text: g.max !== undefined ? gfxNumText(g.max) : '', placeholder: gfxNumText(def[1]) + ' (default)' }] };
-  const width: any = chipRow('gwidth', 'Thickness', 'look', [chip('auto', 'Auto', w === 0)]);
-  width.number = true; width.unit = 'px'; width.min = GFX_BAR_W_MIN; width.max = GFX_BAR_W_MAX; width.text = w ? String(w) : '';
+  // Thickness: Auto (the battery icon's width at the Length font's digit height) or a size option: the width of the battery icon of that size
+  const tf = typeof g.tf === 'number' ? g.tf : -1;
+  const topts: any[] = [chip('auto', 'Auto', tf < 0)];
+  const ch = sizeChoices();
+  for (let k = 0; k < ch.length; k++) { topts.push(chip(String(ch[k]), sizeLabel(ch[k]), tf >= 0 && FONT_DIGIT_H[tf] === FONT_DIGIT_H[ch[k]])); }
+  const width: any = dropdownRow('gwidth', 'Thickness', 'look', topts);
   return [range,
     chipRow('gorient', 'Orientation', 'look', [chip('v', 'Vertical', !g.horiz), chip('h', 'Horizontal', !!g.horiz)]),
     chipRow('gstyle', 'Style', 'look', [chip('plain', 'Plain', !g.battery), chip('battery', 'Battery', !!g.battery)]),
@@ -1387,7 +1392,7 @@ export function fontRow(row: any, defaultFont: number): any {
       if (h === FONT_DIGIT_H[FONT_SIZE_DEFAULT]) { chips.push(chip(String(FONT_DEFAULT), sizeLabel(ch[k]) + ' (default)', FONT_DIGIT_H[cur] === h)); }
       else { chips.push(chip(String(ch[k]), sizeLabel(ch[k]), FONT_DIGIT_H[cur] === h)); }
     }
-    return dropdownRow('font', 'Size', 'look', chips);
+    return dropdownRow('font', (row.gfx && row.gfx.kind === 'bar') ? 'Length' : 'Size', 'look', chips);
   }
   const def = (!isNaN(defaultFont) && defaultFont >= 0 && defaultFont < FONT_OPTIONS.length) ? defaultFont : 5;
   const chips: any[] = [];
@@ -1793,10 +1798,17 @@ export function gfxDefaultRange(id: any): [number, number] {
   if (id === 21) { return [0, 10]; }
   return [0, 100];
 }
-// The stored `gfx` of a row, cleaned: {kind: 'bar' | 'graph', horiz?: true, battery?: true (bar only), t?: px (a bar's THICKNESS 4..144; absent = the
-// battery icon's width), w?: px (a graph's width 16..120; absent = the column's default), min?, max?: numbers in the widget's displayed unit}, or null. `numeric` = the
+// The thickness in px of a bar's Thickness option `f` (a font index): the battery icon's width at that font's digit height
+// (wl_native_icon_w(14, wl_native_icon_h(digit_h)) of the watch; the icon is 12..46 high), 4..144.
+export function gfxThickPx(f: number): number {
+  const dh = (f >= 0 && f < FONT_DIGIT_H.length) ? FONT_DIGIT_H[f] : 0;
+  const ih = Math.max(12, Math.min(46, dh));
+  return Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.max(1, Math.floor((14 * ih + 11) / 23))));
+}
+// The stored `gfx` of a row, cleaned: {kind: 'bar' | 'graph', horiz?: true, battery?: true (bar only), tf?: font index (a bar's THICKNESS option; absent = Auto,
+// the battery icon's width at the Length font's digit height), t?: px of that option (4..144, what the watch is sent; the same in both orientations), w?: px (a graph's width 16..120; absent = the column's default), min?, max?: numbers in the widget's displayed unit}, or null. `numeric` = the
 // row is an alarmable numeric reading (not Bluetooth, not a boolean); a graph is for plugin rows only.
-export function cleanGfx(raw: any, numeric: boolean, plugin: boolean): any {
+export function cleanGfx(raw: any, numeric: boolean, plugin: boolean, font?: number): any {
   if (!numeric || !raw || typeof raw !== 'object' || (raw.kind !== 'bar' && raw.kind !== 'graph')) { return null; }
   if (raw.kind === 'graph' && !plugin) { return null; }
   const bar = raw.kind === 'bar';
@@ -1804,10 +1816,24 @@ export function cleanGfx(raw: any, numeric: boolean, plugin: boolean): any {
   if (bar && raw.horiz === true) { out.horiz = true; }   // a graph is neither horizontal nor battery style and has no range here: its window and range are sel.graph
   if (bar && raw.battery === true) { out.battery = true; }
   if (bar) {
-    // A bar's size is its THICKNESS `t` (its length is the font's digit height, both orientations). An older bar stored `w`: the
-    // thickness of a vertical bar (kept as `t`), the length of a horizontal one (dropped: Auto).
-    const t = typeof raw.t === 'number' ? raw.t : (raw.horiz === true ? 0 : (typeof raw.w === 'number' ? raw.w : 0));
-    if (isFinite(t) && t > 0) { out.t = Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.round(t))); }
+    // A bar's thickness is `tf` (a size option: the font index of the Thickness dropdown) with `t` its pixels (what the watch gets); absent =
+    // Auto. An older bar stored only px (`t`, or `w` for a vertical one): it becomes Auto when it equals the Auto thickness of the row's
+    // font (`font`, when known), else the option whose thickness is nearest (the smaller on a tie).
+    const tf = typeof raw.tf === 'number' && isFinite(raw.tf) ? Math.round(raw.tf) : -1;
+    if (tf >= 0 && tf < FONT_DIGIT_H.length) { out.tf = tf; out.t = gfxThickPx(tf); }
+    else {
+      const t = typeof raw.t === 'number' ? raw.t : (raw.horiz === true ? 0 : (typeof raw.w === 'number' ? raw.w : 0));
+      if (isFinite(t) && t > 0) {
+        const px = Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.round(t)));
+        const f = font === undefined ? -1 : (font === FONT_DEFAULT ? FONT_SIZE_DEFAULT : font);
+        if (!(f >= 0 && f < FONT_DIGIT_H.length && px === gfxThickPx(f))) {
+          const ch = sizeChoices();
+          let best = ch[0];
+          for (let k = 1; k < ch.length; k++) { if (Math.abs(gfxThickPx(ch[k]) - px) < Math.abs(gfxThickPx(best) - px)) { best = ch[k]; } }
+          out.tf = best; out.t = gfxThickPx(best);
+        }
+      }
+    }
   } else if (typeof raw.w === 'number' && isFinite(raw.w) && raw.w > 0) {
     out.w = Math.max(GFX_GRAPH_W_MIN, Math.min(GFX_GRAPH_W_MAX, Math.round(raw.w)));
   }
@@ -2144,9 +2170,9 @@ function applyGfx(r: any, key: string, value: string): void {
   if (!g || g.kind !== 'bar') { return; }
   if (key === 'gorient') { if (value === 'h') { g.horiz = true; } else { delete g.horiz; } }
   else if (key === 'gstyle') { if (value === 'battery') { g.battery = true; } else { delete g.battery; } }
-  else if (key === 'gwidth') {
-    const n = value === 'auto' ? 0 : parseNumber(value);
-    if (!isNaN(n)) { if (n >= 1) { g.t = Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.round(n))); } else { delete g.t; } }
+  else if (key === 'gwidth') {   // 'auto' = the default; else a font index of the size options
+    const f = value === 'auto' ? -1 : parseInt(value, 10);
+    if (f >= 0 && f < FONT_DIGIT_H.length) { g.tf = f; g.t = gfxThickPx(f); } else { delete g.tf; delete g.t; }
   } else {
     const f = key === 'gmin' ? 'min' : 'max';
     if (String(value).replace(/^\s+|\s+$/g, '') === '') { delete g[f]; }

@@ -663,14 +663,15 @@ static const GfxRec *bar_of(const WidgetCtx *c, const WidgetDesc *d) {
   return c->gfx;
 }
 
-// A bar's box: its LENGTH (along the fill) is the font's digit ink height in both orientations, its thickness the stored /
-// default width (the battery icon's width). Vertical: thickness x length; horizontal: the same bar turned 90 degrees, length x thickness.
+// A bar's box: its LENGTH (along the fill) is the Length font's digit ink height when vertical and 3 of its digits' width
+// (capped at the column's room) when horizontal; its thickness (the same in both orientations) the stored / default width
+// (the battery icon's width at the font's digit height), at most the length. Vertical: thickness x length; horizontal: length x thickness.
 static void bar_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
-  int ink_h = WidgetText_inkHeight(c->font);
   bool horiz = (r->flags & GFX_FLAG_HORIZONTAL) != 0;
-  int thick = gfx_resolve_width(GFXC_BAR, r->width, horiz, ink_h, 0);
-  *w = horiz ? ink_h : thick;
-  *h = horiz ? thick : ink_h;
+  int len = gfx_bar_length(horiz, WidgetText_inkHeight(c->font), WidgetText_digitWidth(c->font), c->column);
+  int thick = gfx_bar_thickness(r->width, len, WidgetText_inkHeight(c->font));
+  *w = horiz ? len : thick;
+  *h = horiz ? thick : len;
 }
 
 // The graph record of a widget that shows a series as a line graph, else NULL: a graph record on a graph slot (the phone made the
@@ -683,7 +684,7 @@ static const GfxRec *graph_of(const WidgetCtx *c, const WidgetDesc *d) {
 // A graph's box: the stored / default width for its column, the font's digit ink height plus the floor.
 static void graph_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
   int ink_h = WidgetText_inkHeight(c->font);
-  *w = gfx_resolve_width(GFXC_GRAPH, r->width, false, ink_h, c->column);
+  *w = gfx_resolve_width(GFXC_GRAPH, r->width, c->column);
   *h = gfx_graph_height(ink_h);
 }
 

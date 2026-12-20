@@ -91,29 +91,39 @@ test('a reversed range (min > max) and an empty one (min == max) are kept as typ
   assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', min: 90, max: 90 });
 });
 
-test('Orientation, Style and Width: chips and a number field; Auto clears the width; the width is clamped 4..144', () => {
+test('Orientation, Style and Thickness: Thickness is a dropdown of the Length options (Auto first); the choice is the thickness of a battery of that size', () => {
   const { m, d } = open([w(10)]);
   d.tap('shape', 'Bar');
   d.tap('gorient', 'Horizontal');
   d.tap('gstyle', 'Battery');
-  d.typeNum('gwidth', '60');
-  d.commitNum('gwidth');
-  assert.deepStrictEqual(d.on('gwidth'), [], 'a custom width: Auto is off');
+  assert.deepStrictEqual(d.chips('gwidth').slice(0, 3), ['Auto', '3XS 9', 'XS 11']);
+  assert.strictEqual(d.chips('gwidth').length, 14, 'Auto and the 13 sizes');
+  assert.strictEqual(d.chips('gwidth')[13], '5XL 42');
+  d.tap('gwidth', 'M 18');
+  assert.deepStrictEqual(d.on('gwidth'), ['M 18']);
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true, battery: true, t: 60 }, 'the size is the thickness, `t`');
+  assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar', horiz: true, battery: true, tf: 5, t: 11 }, 'tf the option, t its px (the icon at 18 px: 14 * 18 / 23)');
   const d2 = m.open(0);
-  d2.typeNum('gwidth', '500');
-  d2.commitNum('gwidth');
-  assert.strictEqual(d2.numInput('gwidth').value, '144', 'the field shows the clamped width');
-  assert.strictEqual(m.value()[0].gfx.t, 60, 'not stored before Done');
+  d2.tap('gorient', 'Vertical');
+  assert.deepStrictEqual(d2.on('gwidth'), ['M 18'], 'the thickness does not change with the orientation');
+  d2.tap('gwidth', '5XL 42');
   d2.done().click();
-  assert.strictEqual(m.value()[0].gfx.t, 144);
+  assert.strictEqual(m.value()[0].gfx.t, 26);
+  assert.strictEqual(m.value()[0].gfx.tf, 15);
   const d3 = m.open(0);
   d3.tap('gwidth', 'Auto');
   d3.tap('gorient', 'Vertical');
   d3.tap('gstyle', 'Plain');
   d3.done().click();
   assert.deepStrictEqual(m.value()[0].gfx, { kind: 'bar' });
+});
+
+test('a bar row\'s font row is its Length; an icon-only row keeps Size', () => {
+  const { d } = open([w(10)]);
+  d.tap('shape', 'Bar');
+  assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="font"] .wd-label, .wd-drow[data-row="font"] label, .wd-drow[data-row="font"]').textContent.indexOf('Length') !== -1, true);
+  d.tap('shape', 'Icon only');
+  assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="font"]').textContent.indexOf('Size') !== -1, true);
 });
 
 test('Number keeps the bar settings in the draft until Done: toggling back and forth loses nothing; Done on Number stores none', () => {
@@ -163,7 +173,7 @@ test('a bar is not offered for Bluetooth, dates, a text reading, or a Side by si
 });
 
 test('a stored bar survives font / ident edits, moves, removal + undo and the group conversions', () => {
-  const g = { kind: 'bar', horiz: true, min: -3, max: 7, t: 50 };
+  const g = { kind: 'bar', horiz: true, min: -3, max: 7, tf: 15, t: 26 };
   const m = mount([w(2), w(10, { gfx: g }), w(12)], { catalogue: SAMPLE_CATALOGUE });
   const d = m.open(1);
   d.tap('ident', 'Nothing');
@@ -179,15 +189,16 @@ test('a stored bar survives font / ident edits, moves, removal + undo and the gr
   assert.deepStrictEqual(m.value()[1].gfx, g);
   // a reading that is no number takes the bar away; a plain stored junk bar is cleaned
   const bad = mount([w(38, { gfx: g }), w(34, { gfx: g }), w(10, { gfx: { kind: 'bar', w: 9999, min: 'x' } })], { catalogue: SAMPLE_CATALOGUE });
-  assert.deepStrictEqual(bad.value().map((e) => e.gfx), [undefined, undefined, { kind: 'bar', t: 144 }]);
+  assert.deepStrictEqual(bad.value().map((e) => e.gfx), [undefined, undefined, { kind: 'bar', tf: 15, t: 26 }]);
 });
 
-test('stored bar widths migrate: a vertical bar\'s `w` is its thickness `t`, a horizontal bar\'s `w` was a length and is dropped (Auto)', () => {
-  const m = mount([w(10, { gfx: { kind: 'bar', w: 20 } }), w(2, { gfx: { kind: 'bar', horiz: true, w: 69 } }), w(12, { gfx: { kind: 'bar', horiz: true, w: 69, t: 9 } })],
-    { catalogue: SAMPLE_CATALOGUE });
-  assert.deepStrictEqual(m.value().map((e) => e.gfx), [{ kind: 'bar', t: 20 }, { kind: 'bar', horiz: true }, { kind: 'bar', horiz: true, t: 9 }]);
+test('stored bar widths migrate: a thickness in px (`t`, or a vertical bar\'s `w`) becomes Auto when it is the Auto thickness of the row\'s font, else the nearest Thickness option (`tf`); a horizontal bar\'s old `w` was a length and is dropped', () => {
+  const m = mount([w(10, { gfx: { kind: 'bar', w: 20 } }), w(2, { gfx: { kind: 'bar', horiz: true, w: 69 } }), w(12, { gfx: { kind: 'bar', horiz: true, w: 69, t: 9 } }),
+    w(2, { font: 5, gfx: { kind: 'bar', t: 11 } }), w(2, { gfx: { kind: 'bar', t: 15 } })], { catalogue: SAMPLE_CATALOGUE });
+  assert.deepStrictEqual(m.value().map((e) => e.gfx), [{ kind: 'bar', tf: 14, t: 18 }, { kind: 'bar', horiz: true }, { kind: 'bar', horiz: true, tf: 3, t: 9 },
+    { kind: 'bar' }, { kind: 'bar' }]);
   const bytes = widgetGfxToPayload([m.value(), [], []]);
-  assert.deepStrictEqual([bytes[4], bytes[13 + 4], bytes[26 + 4]], [20, 0, 9], 'the payload byte is the thickness');
+  assert.deepStrictEqual([bytes[4], bytes[13 + 4], bytes[26 + 4]], [18, 0, 9], 'the payload byte is the thickness in px');
 });
 
 test('Group with… keeps the bar on member 1; member 2 is a copy with the same bar (no alarm, no header)', () => {
@@ -246,13 +257,13 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   const geo = fl2.flGaugeGeo(18, 11, true, 1);
   assert.strictEqual(r.fv.gauge.fillPx, Math.round(80 / 100 * geo.fill.h));
   const h = fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar', horiz: true } }), ctx, -1, true);
-  assert.strictEqual(h.dims.valueW, 18, 'a horizontal bar is as long as the digits are high (the vertical bar turned 90 degrees)');
+  assert.strictEqual(h.dims.valueW, 33, 'a horizontal bar is 3 digits of the font long (font 5: 3 * 11)');
   assert.strictEqual(h.dims.inkH, 11, 'the row is only as tall as the bar (its thickness): no gap above a horizontal bar');
   assert.strictEqual(fl2.flItemHeight(h.dims), 11, 'the slot reserves the bar\'s height, not the font\'s');
   assert.strictEqual(fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar' } }), ctx, -1, true).dims.inkH, 18, 'a vertical bar keeps the ink height');
-  assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [18, 11], 'its thickness is the battery icon width, as vertical');
+  assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [33, 11], 'its thickness is the battery icon width, as vertical');
   assert.strictEqual(h.dims.iconW, 0, 'no unit beside a bar');
-  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(18, 11, false, 2).fill.w));
+  assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(33, 11, false, 2).fill.w));
   const rev = fr.frMeasureRow(w(12, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 180, max: 40 } }), ctx, -1, true);
   assert.strictEqual(rev.fv.gauge.fillPx, Math.round((72 - 180) / (40 - 180) * fl2.flGaugeGeo(18, 11, true, 2).fill.h));
   const empty = fr.frMeasureRow(w(2, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 5, max: 5 } }), ctx, -1, true);
@@ -267,7 +278,7 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   const dv = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', battery: true } }), ctx, -1, true);
   assert.deepStrictEqual([dv.dims.inkH, dv.dims.valueW], [25, 15], 'a vertical bar in the default font');
   const dh = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', horiz: true } }), Object.assign({}, ctx, { defaultFont: 7 }), -1, true);
-  assert.deepStrictEqual([dh.dims.inkH, dh.dims.valueW], [15, 25], 'a horizontal one, the centre column too');
+  assert.deepStrictEqual([dh.dims.inkH, dh.dims.valueW], [15, 69], 'a horizontal one: 3 digits of 2XL Leco 36 (3 * 23), thickness as vertical');
   const sb = fr.frBuildColumn([{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }], 2, ctx, false, 0);
   assert.ok(sb.items.every((it) => !it.fv.gauge), 'a Side by side member keeps its number');
 });

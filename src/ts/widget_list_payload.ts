@@ -121,7 +121,7 @@ function entryFromObject(o: any): Entry | null {
   const a = (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id)) ? cleanAlarm(o.alarm, id === 38 ? 'b' : 'n') : null;
   if (a) { e.alarm = a; }
   // The bar / graph (config_widget_dialog.ts cleanGfx): numeric alarmable natives and plugin slots (config_apply kind-checked the plugin rows)
-  const g = (id !== 38 && (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id))) ? cleanGfx(o.gfx, true, isPluginId(id)) : null;
+  const g = (id !== 38 && (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id))) ? cleanGfx(o.gfx, true, isPluginId(id), e.font) : null;
   if (g) { e.gfx = g; }
   // The header: {parts, font, text} (a custom text {text, font}: the text as typed); a plugin row's text was composed by the slot allocation (its selection is gone
   // by now), a native's from its label. No text = no header.

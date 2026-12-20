@@ -11,6 +11,8 @@
 int WidgetText_width(const char *text, int font);
 // Height of the digits' ink in the widget font.
 int WidgetText_inkHeight(int font);
+// The widest advance of the digits 0-9 of the font (px; widget_font_metrics.h digit_w).
+int WidgetText_digitWidth(int font);
 
 // Draw text in the current text colour with its baseline on row `baseline`. Runs of
 // characters the font lacks are drawn in its fallback font on the same baseline.

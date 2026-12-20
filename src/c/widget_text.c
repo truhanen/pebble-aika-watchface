@@ -34,6 +34,7 @@ int WidgetText_width(const char *text, int font) {
 }
 
 int WidgetText_inkHeight(int font) { return wl_metrics(font)->digit_h; }
+int WidgetText_digitWidth(int font) { return wl_metrics(font)->digit_w; }
 
 // A string split into runs, each with its font, text, width and box top measured once.
 typedef struct {

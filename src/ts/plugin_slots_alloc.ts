@@ -70,7 +70,7 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   const alarm = sel ? cleanAlarm(e.alarm, alarmKind({ id: 'p', sel: sel })) : null;   // numeric, statistic or On / Off readings only
   if (alarm) { out.alarm = alarm; }
   const isGraph = !!sel && sel.shape === 'g';   // a graph reading always carries its graph record (the watch draws nothing without it); a bar only on a number
-  const gfx = sel ? cleanGfx(e.gfx, alarmKind({ id: 'p', sel: sel }) === 'n' && !sel.property2 && !sel.more, true) : null;   // a bar / graph: numeric, statistic or graph readings only
+  const gfx = sel ? cleanGfx(e.gfx, alarmKind({ id: 'p', sel: sel }) === 'n' && !sel.property2 && !sel.more, true, e.font) : null;   // a bar / graph: numeric, statistic or graph readings only
   if (gfx && (gfx.kind === 'graph') === isGraph) { out.gfx = gfx; } else if (isGraph) { out.gfx = { kind: 'graph' }; }
   if (e.reveal) { out.reveal = e.reveal; }   // cleaned against the row when the payload entry is built (widget_list_payload.ts)
   // The header, composed here while the selection (and its label snapshot) is still known: {parts, font, text}.

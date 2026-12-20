@@ -20,7 +20,8 @@
 //     n lines: active
 //   delim idx font
 //   gscale value min max span
-//   gwidth kind horizontal inkH column stored   (default and resolved width, bar height, graph height)
+//   gwidth kind inkH column stored   (a graph's default and resolved width, graph height)
+//   gbar horizontal digitH digitW column stored   (a bar's length and thickness)
 //   efont stored columnDefault sizeOnly   (the resolved font)
 //   gauge len thick vertical battery fillPx
 #include <stdio.h>
@@ -198,10 +199,17 @@ static void cmd_gscale(void) {
 }
 
 static void cmd_gwidth(void) {
-  int kind, horiz, ink, col, stored;
-  if (scanf("%d %d %d %d %d", &kind, &horiz, &ink, &col, &stored) != 5) { return; }
-  printf("{\"cmd\":\"gwidth\",\"def\":%d,\"res\":%d,\"barH\":%d,\"graphH\":%d}\n", gfx_default_width(kind, horiz != 0, ink, col),
-         gfx_resolve_width(kind, stored, horiz != 0, ink, col), gfx_bar_height(ink), gfx_graph_height(ink));
+  int kind, ink, col, stored;
+  if (scanf("%d %d %d %d", &kind, &ink, &col, &stored) != 4) { return; }
+  printf("{\"cmd\":\"gwidth\",\"def\":%d,\"res\":%d,\"graphH\":%d}\n", gfx_default_width(kind, col),
+         gfx_resolve_width(kind, stored, col), gfx_graph_height(ink));
+}
+
+static void cmd_gbar(void) {
+  int horiz, dh, dw, col, stored;
+  if (scanf("%d %d %d %d %d", &horiz, &dh, &dw, &col, &stored) != 5) { return; }
+  int len = gfx_bar_length(horiz != 0, dh, dw, col);
+  printf("{\"cmd\":\"gbar\",\"len\":%d,\"thick\":%d}\n", len, gfx_bar_thickness(stored, len, dh));
 }
 
 // "glevel n nowP w p0..p(n-1)": every column's level, the fill tops of a 28 px box, the tick
@@ -254,6 +262,7 @@ int main(void) {
     else if (!strcmp(cmd, "delim")) { cmd_delim(); }
     else if (!strcmp(cmd, "gscale")) { cmd_gscale(); }
     else if (!strcmp(cmd, "gwidth")) { cmd_gwidth(); }
+    else if (!strcmp(cmd, "gbar")) { cmd_gbar(); }
     else if (!strcmp(cmd, "graph")) { cmd_graph(); }
     else if (!strcmp(cmd, "gauge")) { cmd_gauge(); }
     else if (!strcmp(cmd, "efont")) { cmd_efont(); }

@@ -281,25 +281,31 @@ test('bar / graph scale, default widths and gauge geometry match the C code', { 
   const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
   for (let i = 0; i < 400; i++) { scales.push([(rnd() * 2 - I32) | 0, (rnd() * 2 - I32) | 0, (rnd() * 2 - I32) | 0, rnd() % 150]); }
   const widths = [];
-  for (const kind of [0, 1, 2, 3]) { for (const hz of [0, 1]) { for (const ink of [0, 5, 12, 23, 34, 46, 80]) { for (const col of [0, 1, 2]) { for (const st of [-1, 0, 1, 3, 40, 200]) { widths.push([kind, hz, ink, col, st]); } } } } }
+  for (const kind of [0, 1, 2, 3]) { for (const ink of [0, 5, 12, 23, 34, 46, 80]) { for (const col of [0, 1, 2]) { for (const st of [-1, 0, 1, 3, 40, 200]) { widths.push([kind, ink, col, st]); } } } }
+  const bars = [];
+  for (const hz of [0, 1]) { for (const dh of [-1, 0, 5, 9, 12, 18, 25, 30, 42, 80]) { for (const dw of [-1, 0, 6, 13, 23, 29, 38, 70]) { for (const col of [0, 1, 2]) { for (const st of [-1, 0, 1, 3, 14, 40, 200]) { bars.push([hz, dh, dw, col, st]); } } } } }
   const gauges = [];
   for (const len of [3, 12, 23, 30, 46, 69, 144]) { for (const th of [1, 3, 8, 14, 23, 28, 60]) { for (const v of [0, 1]) { for (const b of [0, 1, 2]) { for (const f of [0, 5, 500]) { gauges.push([len, th, v, b, f]); } } } } }
   for (let h = 12; h <= 46; h++) { gauges.push([h, fl.flNativeIconW(14, h), 1, 1, h]); gauges.push([h, fl.flNativeIconW(12, h), 1, 0, h]); gauges.push([h, fl.flNativeIconW(14, h), 1, 2, h]); }
   const efonts = [];
   for (const st of [0, 5, 12, 16, 31]) { for (const def of [5, 7]) { for (const so of [0, 1]) { efonts.push([st, def, so]); } } }
-  const input = scales.map((c) => 'gscale ' + c.join(' ') + '\n').join('') + widths.map((c) => 'gwidth ' + c.join(' ') + '\n').join('')
+  const input = scales.map((c) => 'gscale ' + c.join(' ') + '\n').join('') + widths.map((c) => 'gwidth ' + c.join(' ') + '\n').join('') + bars.map((c) => 'gbar ' + c.join(' ') + '\n').join('')
     + gauges.map((c) => 'gauge ' + c.join(' ') + '\n').join('') + efonts.map((c) => 'efont ' + c.join(' ') + '\n').join('');
   const out = runC(input);
-  assert.strictEqual(out.length, scales.length + widths.length + gauges.length + efonts.length);
-  efonts.forEach((c, i) => { assert.deepStrictEqual(out[scales.length + widths.length + gauges.length + i], { cmd: 'efont', font: fl.flEffectiveFont(c[0], c[1], !!c[2]) }, 'efont ' + c.join(' ')); });
+  assert.strictEqual(out.length, scales.length + widths.length + bars.length + gauges.length + efonts.length);
+  efonts.forEach((c, i) => { assert.deepStrictEqual(out[scales.length + widths.length + bars.length + gauges.length + i], { cmd: 'efont', font: fl.flEffectiveFont(c[0], c[1], !!c[2]) }, 'efont ' + c.join(' ')); });
   scales.forEach((c, i) => { assert.deepStrictEqual(out[i], { cmd: 'gscale', px: fl.flGfxScalePx(c[0], c[1], c[2], c[3]) }, c.join(' ')); });
   widths.forEach((c, i) => {
-    assert.deepStrictEqual(out[scales.length + i], { cmd: 'gwidth', def: fl.flGfxDefaultWidth(c[0], !!c[1], c[2], c[3]),
-      res: fl.flGfxResolveWidth(c[0], c[4], !!c[1], c[2], c[3]), barH: fl.flGfxBarHeight(c[2]), graphH: fl.flGfxGraphHeight(c[2]) }, c.join(' '));
+    assert.deepStrictEqual(out[scales.length + i], { cmd: 'gwidth', def: fl.flGfxDefaultWidth(c[0], c[2]),
+      res: fl.flGfxResolveWidth(c[0], c[3], c[2]), graphH: fl.flGfxGraphHeight(c[1]) }, c.join(' '));
+  });
+  bars.forEach((c, i) => {
+    const len = fl.flGfxBarLength(!!c[0], c[1], c[2], c[3]);
+    assert.deepStrictEqual(out[scales.length + widths.length + i], { cmd: 'gbar', len: len, thick: fl.flGfxBarThickness(c[4], len, c[1]) }, 'gbar ' + c.join(' '));
   });
   gauges.forEach((c, i) => {
     const g = fl.flGaugeGeo(c[0], c[1], !!c[2], c[3]);
-    assert.deepStrictEqual(out[scales.length + widths.length + i], { cmd: 'gauge', w: g.w, h: g.h, border: g.border, inset: g.inset,
+    assert.deepStrictEqual(out[scales.length + widths.length + bars.length + i], { cmd: 'gauge', w: g.w, h: g.h, border: g.border, inset: g.inset,
       body: rect(g.body), nub: rect(g.nub), fill: rect(g.fill), fillRect: rect(fl.flGaugeFillRect(g, c[4])) }, c.join(' '));
   });
 });

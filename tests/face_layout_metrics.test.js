@@ -44,3 +44,13 @@ test('layout constants equal the C defines', () => {
   assert.strictEqual(fl.FL_PLACE_HIDDEN, adef('ALARM_PLACE_HIDDEN'));
   assert.strictEqual(fl.FL_PLACE_REPLACE, adef('ALARM_PLACE_REPLACE'));
 });
+
+test('FONT_DIGIT_W / FONT_DIGIT_H of the dialog equal digit_w / digit_h of the C font metrics (a horizontal bar is 3 digit_w long)', () => {
+  const dlg = require('../src/pkjs/config_widget_dialog');
+  const re = /\/\*\s*(\d+) [^*]*\*\/ \{ -?\d+, (-?\d+), -?\d+, -?\d+, -?\d+, -?\d+, -?\d+, (-?\d+), \d+,/g;
+  const h = [], w = [];
+  let m;
+  while ((m = re.exec(C('widget_font_metrics.h')))) { h[Number(m[1])] = Number(m[2]); w[Number(m[1])] = Number(m[3]); }
+  assert.deepStrictEqual(dlg.FONT_DIGIT_H, h);
+  assert.deepStrictEqual(dlg.FONT_DIGIT_W, w);
+});

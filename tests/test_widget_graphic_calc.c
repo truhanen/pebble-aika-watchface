@@ -51,27 +51,27 @@ int main(void) {
   assert(gfx_scale_px(-10000, -20000, 0, 10) == 5);
 
   // widths
-  assert(gfx_default_width(GFXC_BAR, false, 23, 1) == 14);                  // the battery icon's width
-  assert(gfx_default_width(GFXC_BAR, true, 23, 1) == 14);                   // a horizontal bar is the vertical one turned: the same thickness
-  assert(gfx_default_width(GFXC_BAR, true, 60, 0) == 28);                   // = the battery icon's width at the native height 46 (14 * 46 / 23)
-  assert(gfx_default_width(GFXC_BAR, false, 60, 0) == 28);
-  assert(gfx_default_width(GFXC_BAR, true, 1, 0) == 4);
-  assert(gfx_default_width(GFXC_BAR, true, 5, 0) == 5 && gfx_default_width(GFXC_BAR, false, 5, 0) == 7);   // a horizontal bar is at most ink_h thick
-  for (int ink = 12; ink <= 46; ink++) {   // the default thickness is the battery icon's width, either way
-    assert(gfx_default_width(GFXC_BAR, false, ink, 0) == wl_native_icon_w(14, ink));
-    assert(gfx_default_width(GFXC_BAR, true, ink, 0) == wl_native_icon_w(14, ink));
-  }
-  assert(gfx_default_width(GFXC_GRAPH, false, 23, 0) == 72);
-  assert(gfx_default_width(GFXC_GRAPH, true, 23, 1) == 30 && gfx_default_width(GFXC_GRAPH, false, 23, 2) == 30);
-  assert(gfx_default_width(0, false, 23, 0) == 0 && gfx_default_width(3, false, 23, 0) == 0);
-  assert(gfx_resolve_width(GFXC_BAR, 0, false, 23, 1) == 14);
-  assert(gfx_resolve_width(GFXC_BAR, 1, false, 23, 1) == 4 && gfx_resolve_width(GFXC_BAR, 255, false, 23, 1) == 144);
-  assert(gfx_resolve_width(GFXC_GRAPH, 5, false, 23, 1) == 16 && gfx_resolve_width(GFXC_GRAPH, 200, false, 23, 1) == 120);
-  assert(gfx_resolve_width(GFXC_GRAPH, 60, false, 23, 1) == 60 && gfx_resolve_width(GFXC_GRAPH, -1, false, 23, 0) == 72);
-  assert(gfx_resolve_width(0, 60, false, 23, 0) == 0);
-  assert(gfx_resolve_width(GFXC_BAR, 255, true, 23, 1) == 23 && gfx_resolve_width(GFXC_BAR, 1, true, 23, 1) == 4);   // horizontal: thickness 4..ink_h
-  assert(gfx_resolve_width(GFXC_BAR, 20, true, 23, 1) == 20 && gfx_resolve_width(GFXC_BAR, 20, false, 12, 1) == 20);
-  assert(gfx_bar_height(23) == 23 && gfx_bar_height(5) == 5 && gfx_bar_height(80) == 80 && gfx_bar_height(-1) == 0);   // the length: the ink height
+  // a bar's thickness: Auto = the battery icon's width at the Length font's digit height, the same in both orientations
+  assert(gfx_bar_thickness(0, 25, 25) == 15 && gfx_bar_thickness(-1, 25, 25) == wl_native_icon_w(14, 25));
+  assert(gfx_bar_thickness(0, 66, 25) == gfx_bar_thickness(0, 25, 25));          // Auto does not depend on the length
+  assert(gfx_bar_thickness(0, 100, 60) == 28 && gfx_bar_thickness(0, 100, 1) == 7);   // icon height 46 -> 28; a tiny font's icon is 12 high -> 7
+  assert(gfx_bar_thickness(1, 25, 25) == 4 && gfx_bar_thickness(255, 200, 25) == 144);   // 4..144
+  assert(gfx_bar_thickness(40, 25, 25) == 25 && gfx_bar_thickness(40, 69, 25) == 40);    // at most the length
+  assert(gfx_bar_thickness(30, 3, 25) == 4);                                               // never under 4
+  for (int ink = 9; ink <= 42; ink++) { assert(gfx_bar_thickness(0, 200, ink) == wl_native_icon_w(14, wl_native_icon_h(ink))); }
+  // a bar's length: the digit height vertical, 3 digits of the font horizontal, capped at the column's room
+  assert(gfx_bar_length(false, 25, 23, 0) == 25 && gfx_bar_length(false, -3, 23, 0) == 0);
+  assert(gfx_bar_length(true, 25, 23, 0) == 69 && gfx_bar_length(true, 25, 23, 1) == 69);   // Leco 36: 3 * 23
+  assert(gfx_bar_length(true, 9, 6, 2) == 18 && gfx_bar_length(true, 42, 38, 0) == 114);   // 3XS Gothic 14: 18; 5XL Leco 60 bold: 114
+  assert(gfx_bar_length(true, 42, 38, 1) == 93 && gfx_bar_length(true, 42, 38, 2) == 93);   // the edge room caps it
+  assert(gfx_bar_length(true, 30, 70, 0) == 186 && gfx_bar_length(true, 30, 70, 1) == 93);  // a long one: the centre room caps it
+  // the thickness stays when the orientation changes (a long one: the same stored px under both lengths)
+  assert(gfx_bar_thickness(20, gfx_bar_length(false, 25, 23, 0), 25) == gfx_bar_thickness(20, gfx_bar_length(true, 25, 23, 0), 25));
+  assert(gfx_default_width(GFXC_GRAPH, 0) == 72 && gfx_default_width(GFXC_GRAPH, 1) == 30 && gfx_default_width(GFXC_GRAPH, 2) == 30);
+  assert(gfx_default_width(0, 0) == 0 && gfx_default_width(3, 0) == 0 && gfx_default_width(GFXC_BAR, 0) == 0);
+  assert(gfx_resolve_width(GFXC_GRAPH, 5, 1) == 16 && gfx_resolve_width(GFXC_GRAPH, 200, 1) == 120);
+  assert(gfx_resolve_width(GFXC_GRAPH, 60, 1) == 60 && gfx_resolve_width(GFXC_GRAPH, -1, 0) == 72);
+  assert(gfx_resolve_width(0, 60, 0) == 0 && gfx_resolve_width(GFXC_BAR, 60, 0) == 0);
   assert(gfx_graph_height(23) == 28 && gfx_graph_height(0) == 5);
 
   // the vertical battery-style gauge IS the battery icon at every native height

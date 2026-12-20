@@ -19,7 +19,7 @@ import { flEffectiveFont, FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALW
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
   flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
   flTextHasDescender, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flHStackInkTops, flDelimText,
-  FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxScalePx, flGaugeGeo, flGfxGraphHeight, FL_GAUGE_BATTERY, FL_GAUGE_BAR } from './face_layout';
+  FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxBarLength, flGfxBarThickness, flGfxScalePx, flGaugeGeo, flGfxGraphHeight, FL_GAUGE_BATTERY, FL_GAUGE_BAR } from './face_layout';
 import { FaceValue, FaceUnitToken, faceValue, faceUnitValue } from './face_values';
 
 // BEGIN face_render
@@ -150,7 +150,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   let fv = faceValue(e, ctx.now, o, ctx.cat);
   const bar = bars !== false && frBarOf(e, fv);
   const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx, fv.iconOnly || bar || (bars !== false && frGraphOf(e, fv)));   // a size-only row (icon alone, bar, graph) defaults to Leco 2XL 36
-  if (bar) { fv = frBarValue(e, fv, font); }
+  if (bar) { fv = frBarValue(e, fv, font, ctx); }
   else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
     unitDesc: false, headH: 0, headW: 0 };
@@ -211,7 +211,7 @@ function frGraphOf(e: any, fv: FaceValue): boolean {
 function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
   const o = frCopyFv(fv);
   const ink = FL_METRICS[frFontNo(font)].digitH;
-  const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, false, ink, ctx.centre === false ? 1 : 0);
+  const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, ctx.centre === false ? 1 : 0);
   const s = fv.series as { pts: number[]; nowP: number };
   o.gauge = { w: w, h: flGfxGraphHeight(ink), horiz: true, battery: false, fillPx: 0, graph: { pts: s.pts, nowP: s.nowP } };
   o.value = '';
@@ -232,19 +232,21 @@ function frBarOf(e: any, fv: FaceValue): boolean {
 }
 // The value of a bar row: the gauge (the box and the fill of the sample reading, scale + geometry as widgets.c draw_bar) in place
 // of the number; a unit identifier shows nothing.
-function frBarValue(e: any, fv: FaceValue, font: number): FaceValue {
+function frBarValue(e: any, fv: FaceValue, font: number, ctx: FrCtx): FaceValue {
   const o = frCopyFv(fv);
   const g = e.gfx;
   const horiz = g.horiz === true, battery = g.battery === true;
-  const ink = FL_METRICS[frFontNo(font)].digitH;
-  // the thickness (`t`; the default is the battery icon's width); the length is the digit ink height either way (widgets.c bar_size)
-  const thick = flGfxResolveWidth(FL_GFX_BAR, typeof g.t === 'number' ? g.t : 0, horiz, ink, 0);
-  const geo = flGaugeGeo(ink, thick, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
+  const ink = FL_METRICS[frFontNo(font)].digitH, dw = FL_METRICS[frFontNo(font)].digitW;
+  // the length: the Length font's digit height (vertical) or 3 of its digits (horizontal, at most the column's room); the thickness (`t`; the
+  // default is the battery icon's width) is the same in both orientations (widgets.c bar_size)
+  const len = flGfxBarLength(horiz, ink, dw, ctx.centre === false ? 1 : 0);
+  const thick = flGfxBarThickness(typeof g.t === 'number' ? g.t : 0, len, ink);
+  const geo = flGaugeGeo(len, thick, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
   const def = frGfxDefaultRange(e);
   const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];
   const span = horiz ? geo.fill.w : geo.fill.h;
   const fillPx = typeof fv.reading === 'number' ? flGfxScalePx(Math.round(fv.reading * 1000), Math.round(mn * 1000), Math.round(mx * 1000), span) : 0;
-  o.gauge = { w: horiz ? ink : thick, h: horiz ? thick : ink, horiz: horiz, battery: battery, fillPx: fillPx };   // the gauge's own box
+  o.gauge = { w: horiz ? len : thick, h: horiz ? thick : len, horiz: horiz, battery: battery, fillPx: fillPx };   // the gauge's own box
   o.value = '';
   if (o.mode === 'unit') { o.unit = ''; o.fraction = undefined; o.tokens = undefined; o.mode = 'none'; }
   return o;

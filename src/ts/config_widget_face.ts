@@ -569,29 +569,36 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return Math.floor((num * span + Math.floor(den / 2)) / den);
   }
 
-  // gfx_bar_height: a bar's length (along its fill, either orientation) = the digit ink height.
-  function flGfxBarHeight(inkH: number): number {
-    return inkH < 0 ? 0 : inkH;
+  const FL_GFX_BAR_LEN_DIGITS = 3;    // GFX_BAR_LEN_DIGITS
+  const FL_GFX_BAR_ROOM_CENTRE = 186; // GFX_BAR_ROOM_CENTRE
+  const FL_GFX_BAR_ROOM_EDGE = 93;    // GFX_BAR_ROOM_EDGE
+
+  // gfx_bar_length: vertical = the Length font's digit ink height; horizontal = 3 of its digits' width, at most the column's room (column 0 centre, 1 / 2 edge).
+  function flGfxBarLength(horizontal: boolean, digitH: number, digitW: number, column: number): number {
+    if (!horizontal) { return digitH < 0 ? 0 : digitH; }
+    const len = FL_GFX_BAR_LEN_DIGITS * (digitW < 0 ? 0 : digitW);
+    const room = column === 0 ? FL_GFX_BAR_ROOM_CENTRE : FL_GFX_BAR_ROOM_EDGE;
+    return len > room ? room : len;
   }
 
-  // bar_thick_max: a bar's thickness is 4..144; a horizontal bar is at most as thick as it is long (the digit ink height).
-  function flBarThickMax(horizontal: boolean, inkH: number): number {
-    return horizontal && inkH < FL_GFX_BAR_W_MAX ? (inkH < FL_GFX_BAR_W_MIN ? FL_GFX_BAR_W_MIN : inkH) : FL_GFX_BAR_W_MAX;
+  // gfx_bar_thickness: stored px (0 = Auto: the battery icon's width at the digit height) clamped to 4..144 and to at most the length.
+  function flGfxBarThickness(stored: number, length: number, digitH: number): number {
+    const t = stored > 0 ? stored : flNativeIconW(14, flNativeIconH(digitH));
+    let hi = length < FL_GFX_BAR_W_MAX ? length : FL_GFX_BAR_W_MAX;
+    if (hi < FL_GFX_BAR_W_MIN) { hi = FL_GFX_BAR_W_MIN; }
+    return flClamp(t, FL_GFX_BAR_W_MIN, hi);
   }
 
-  // gfx_default_width: a bar's THICKNESS (the battery icon's width, both orientations) or a graph's width; column 0 = centre, 1 / 2 = left / right edge.
-  function flGfxDefaultWidth(kind: number, horizontal: boolean, inkH: number, column: number): number {
-    if (kind === FL_GFX_BAR) {
-      return flClamp(flNativeIconW(14, flNativeIconH(inkH)), FL_GFX_BAR_W_MIN, flBarThickMax(horizontal, inkH));
-    }
+  // gfx_default_width: a graph's default width; column 0 = centre, 1 / 2 = left / right edge. A bar has flGfxBarThickness.
+  function flGfxDefaultWidth(kind: number, column: number): number {
     if (kind === FL_GFX_GRAPH) { return column === 0 ? FL_GFX_GRAPH_W_CENTRE : FL_GFX_GRAPH_W_EDGE; }
     return 0;
   }
 
-  function flGfxResolveWidth(kind: number, stored: number, horizontal: boolean, inkH: number, column: number): number {
-    if (kind !== FL_GFX_BAR && kind !== FL_GFX_GRAPH) { return 0; }
-    if (stored <= 0) { return flGfxDefaultWidth(kind, horizontal, inkH, column); }
-    return kind === FL_GFX_BAR ? flClamp(stored, FL_GFX_BAR_W_MIN, flBarThickMax(horizontal, inkH)) : flClamp(stored, FL_GFX_GRAPH_W_MIN, FL_GFX_GRAPH_W_MAX);
+  function flGfxResolveWidth(kind: number, stored: number, column: number): number {
+    if (kind !== FL_GFX_GRAPH) { return 0; }
+    if (stored <= 0) { return flGfxDefaultWidth(kind, column); }
+    return flClamp(stored, FL_GFX_GRAPH_W_MIN, FL_GFX_GRAPH_W_MAX);
   }
 
   function flGfxGraphHeight(digitH: number): number {
@@ -1463,7 +1470,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     let fv = faceValue(e, ctx.now, o, ctx.cat);
     const bar = bars !== false && frBarOf(e, fv);
     const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx, fv.iconOnly || bar || (bars !== false && frGraphOf(e, fv)));   // a size-only row (icon alone, bar, graph) defaults to Leco 2XL 36
-    if (bar) { fv = frBarValue(e, fv, font); }
+    if (bar) { fv = frBarValue(e, fv, font, ctx); }
     else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
     const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
       unitDesc: false, headH: 0, headW: 0 };
@@ -1524,7 +1531,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
     const o = frCopyFv(fv);
     const ink = FL_METRICS[frFontNo(font)].digitH;
-    const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, false, ink, ctx.centre === false ? 1 : 0);
+    const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, ctx.centre === false ? 1 : 0);
     const s = fv.series as { pts: number[]; nowP: number };
     o.gauge = { w: w, h: flGfxGraphHeight(ink), horiz: true, battery: false, fillPx: 0, graph: { pts: s.pts, nowP: s.nowP } };
     o.value = '';
@@ -1545,19 +1552,21 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The value of a bar row: the gauge (the box and the fill of the sample reading, scale + geometry as widgets.c draw_bar) in place
   // of the number; a unit identifier shows nothing.
-  function frBarValue(e: any, fv: FaceValue, font: number): FaceValue {
+  function frBarValue(e: any, fv: FaceValue, font: number, ctx: FrCtx): FaceValue {
     const o = frCopyFv(fv);
     const g = e.gfx;
     const horiz = g.horiz === true, battery = g.battery === true;
-    const ink = FL_METRICS[frFontNo(font)].digitH;
-    // the thickness (`t`; the default is the battery icon's width); the length is the digit ink height either way (widgets.c bar_size)
-    const thick = flGfxResolveWidth(FL_GFX_BAR, typeof g.t === 'number' ? g.t : 0, horiz, ink, 0);
-    const geo = flGaugeGeo(ink, thick, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
+    const ink = FL_METRICS[frFontNo(font)].digitH, dw = FL_METRICS[frFontNo(font)].digitW;
+    // the length: the Length font's digit height (vertical) or 3 of its digits (horizontal, at most the column's room); the thickness (`t`; the
+    // default is the battery icon's width) is the same in both orientations (widgets.c bar_size)
+    const len = flGfxBarLength(horiz, ink, dw, ctx.centre === false ? 1 : 0);
+    const thick = flGfxBarThickness(typeof g.t === 'number' ? g.t : 0, len, ink);
+    const geo = flGaugeGeo(len, thick, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
     const def = frGfxDefaultRange(e);
     const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];
     const span = horiz ? geo.fill.w : geo.fill.h;
     const fillPx = typeof fv.reading === 'number' ? flGfxScalePx(Math.round(fv.reading * 1000), Math.round(mn * 1000), Math.round(mx * 1000), span) : 0;
-    o.gauge = { w: horiz ? ink : thick, h: horiz ? thick : ink, horiz: horiz, battery: battery, fillPx: fillPx };   // the gauge's own box
+    o.gauge = { w: horiz ? len : thick, h: horiz ? thick : len, horiz: horiz, battery: battery, fillPx: fillPx };   // the gauge's own box
     o.value = '';
     if (o.mode === 'unit') { o.unit = ''; o.fraction = undefined; o.tokens = undefined; o.mode = 'none'; }
     return o;

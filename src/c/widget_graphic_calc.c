@@ -55,6 +55,7 @@ GaugeGeo gauge_geo(int len, int thick, bool vertical, GaugeStyle style) {
     // (the border follows the design height ref), the whole box is the body. A box too small for the gap keeps a fill: the
     // border and the gap shrink until the fill area has a pixel (at the smallest the outline of the plain style).
     int ref = vertical ? len : (thick * WL_ICON_H + 7) / 14;
+    if (ref > GAUGE_REF_MAX) { ref = GAUGE_REF_MAX; }   // the outline, gap and nub stop growing at the default size
     g.nub = rect(0, 0, 0, 0);
     g.body = rect(0, 0, g.w, g.h);
     g.border = (ref + 6) / 12;
@@ -66,6 +67,7 @@ GaugeGeo gauge_geo(int len, int thick, bool vertical, GaugeStyle style) {
     // The battery icon was designed 14 x 23 (a 3 px nub, 6 wide, on a 20 px body, 2 px border and gap at 23): the
     // nub and border scale with the design height ref.
     int ref = vertical ? len : (thick * WL_ICON_H + 7) / 14;
+    if (ref > GAUGE_REF_MAX) { ref = GAUGE_REF_MAX; }   // the outline, gap and nub stop growing at the default size
     int nub_cross = wl_native_icon_w(6, ref);
     int nub_len = wl_native_icon_w(3, ref) < 2 ? 2 : wl_native_icon_w(3, ref);
     if ((thick - nub_cross) & 1) { nub_cross++; }   // centred on the body

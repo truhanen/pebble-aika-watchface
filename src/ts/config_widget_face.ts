@@ -647,6 +647,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const FL_GAUGE_OUTLINE = 0;   // GaugeStyle (widget_graphic_calc.h): a 1 px outline, no gap (the sleep bar)
   const FL_GAUGE_BATTERY = 1;   // nub + rounded body + gap (the battery icon, a Battery-style bar)
+  const FL_GAUGE_REF_MAX = 25;  // GAUGE_REF_MAX: the outline, gap and nub stop growing at the default size (25 px digits)
   const FL_GAUGE_BAR = 2;       // the battery's body without the nub: its border and gap (the Plain bar)
   // gauge_geo: a bar of len px along the fill axis and thick across.
   function flGaugeGeo(len: number, thick: number, vertical: boolean, style: number): FlGaugeGeo {
@@ -657,14 +658,14 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     let border = 1;
     let inset = 1;
     if (style === FL_GAUGE_BAR) {
-      const bref = vertical ? len : flDiv(thick * FL_ICON_H + 7, 14);
+      const bref = Math.min(vertical ? len : flDiv(thick * FL_ICON_H + 7, 14), FL_GAUGE_REF_MAX);
       border = flDiv(bref + 6, 12);
       if (border < 1) { border = 1; }
       while (border > 1 && (w - 4 * border < 1 || h - 4 * border < 1)) { border--; }
       inset = 2 * border;
       if (w - 2 * inset < 1 || h - 2 * inset < 1) { inset = 1; }
     } else if (style === FL_GAUGE_BATTERY) {
-      const ref = vertical ? len : flDiv(thick * FL_ICON_H + 7, 14);
+      const ref = Math.min(vertical ? len : flDiv(thick * FL_ICON_H + 7, 14), FL_GAUGE_REF_MAX);
       let nubCross = flNativeIconW(6, ref);
       let nubLen = flNativeIconW(3, ref) < 2 ? 2 : flNativeIconW(3, ref);
       if ((thick - nubCross) & 1) { nubCross++; }

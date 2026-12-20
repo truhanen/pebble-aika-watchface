@@ -45,6 +45,10 @@ typedef struct { int x, y, w, h; } GfxRect;
 // Battery-style bar); BAR = the battery's body without the nub: its outline width and gap, rounded corners (the Plain bar).
 typedef enum { GAUGE_OUTLINE = 0, GAUGE_BATTERY = 1, GAUGE_BAR = 2 } GaugeStyle;
 
+// The design height ref of the battery outline stops growing here: the stroke width, the gap, the nub never exceed what
+// the default size (25 px digits = font 12, 2XL Leco 36) uses; smaller sizes scale down as before. The corner radius is a fixed 2 px.
+#define GAUGE_REF_MAX 25
+
 /* The geometry of a gauge (a bar), relative to its top-left corner, generalising the battery icon: `len` px along the
    fill axis (the height of a vertical gauge, the width of a horizontal one) and `thick` across it.
    Battery style: a nub of the body's one end (the top of a vertical gauge, the right end of a horizontal one), a rounded

@@ -6,17 +6,20 @@
 #include "widget_graphic_calc.h"
 #include "widget_layout_calc.h"
 
-// The battery geometry as widgets.c battery_geo() computed it before the gauge refactor (the reference).
+// The battery geometry as widgets.c battery_geo() computed it before the gauge refactor (the reference). The design height the
+// nub and the border scale with is capped at GAUGE_REF_MAX (25): up to 25 it is the old geometry pixel for pixel, above it the
+// outline, gap and nub of the 25 px battery (the body grows).
 typedef struct { int w, h, nub_w, nub_h, body_h, border, gap; } BatteryGeo;
 static BatteryGeo battery_geo(int h) {
   BatteryGeo b;
+  int r = h > 25 ? 25 : h;
   b.h = h;
   b.w = wl_native_icon_w(14, h);
-  b.nub_w = wl_native_icon_w(6, h);
+  b.nub_w = wl_native_icon_w(6, r);
   if ((b.w - b.nub_w) & 1) { b.nub_w++; }
-  b.nub_h = wl_native_icon_w(3, h) < 2 ? 2 : wl_native_icon_w(3, h);
+  b.nub_h = wl_native_icon_w(3, r) < 2 ? 2 : wl_native_icon_w(3, r);
   b.body_h = h - b.nub_h;
-  b.border = (h + 6) / 12;
+  b.border = (r + 6) / 12;
   b.gap = b.border;
   return b;
 }
@@ -81,6 +84,27 @@ int main(void) {
     assert(g.border == b.border && g.inset == b.border + b.gap);
     assert(g.fill.x == b.border + b.gap && g.fill.y == b.nub_h + b.border + b.gap);
     assert(g.fill.w == b.w - 2 * (b.border + b.gap) && g.fill.h == b.body_h - 2 * (b.border + b.gap));
+  }
+  // capped: from 25 px up the outline, the gap and the nub are those of the 25 px battery, whatever the size or the thickness
+  {
+    GaugeGeo ref = gauge_geo(25, wl_native_icon_w(14, 25), true, GAUGE_BATTERY);
+    assert(ref.border == 2 && ref.inset == 4 && ref.nub.h == 3);
+    for (int h = 26; h <= 46; h++) {
+      GaugeGeo g = gauge_geo(h, wl_native_icon_w(14, h), true, GAUGE_BATTERY);
+      assert(g.border == ref.border && g.inset == ref.inset && g.nub.h == ref.nub.h && g.nub.w <= ref.nub.w + 1);
+      GaugeGeo p = gauge_geo(h, wl_native_icon_w(14, h), true, GAUGE_BAR);
+      assert(p.border == 2 && p.inset == 4);
+    }
+    // a horizontal bar: its design height follows the thickness; the thicker (ref > 25) it is, the same border / nub as ref 25
+    GaugeGeo h25 = gauge_geo(69, 15, false, GAUGE_BATTERY);
+    assert(h25.border == 2 && h25.nub.w == 3 && h25.nub.h <= 8);
+    for (int thick = 4; thick <= 144; thick++) {   // a horizontal gauge's nub is nub.w long, nub.h across
+      GaugeGeo g = gauge_geo(200, thick, false, GAUGE_BATTERY), p = gauge_geo(200, thick, false, GAUGE_BAR);
+      assert(g.border <= 2 && g.inset <= 4 && g.nub.w <= 3 && g.nub.h <= 8 && p.border <= 2 && p.inset <= 4);
+      if (thick >= 15) { assert(g.border == 2 && g.nub.w == 3 && p.border == 2); }
+    }
+    // the sleep bar (outline style) was and is 1 px
+    assert(gauge_geo(46, wl_native_icon_w(12, 46), true, GAUGE_OUTLINE).border == 1);
   }
   // the plain gauge is the sleep bar: 1 px outline, fill inset 1, growing up from the bottom
   for (int h = 12; h <= 46; h++) {

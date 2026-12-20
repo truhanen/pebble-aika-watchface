@@ -357,7 +357,7 @@ export function widgetGfxRecords(lists: any[]): GfxRecord[] {
       if (!g || out.length >= GFX_MAX_RECORDS) { continue; }
       const bar = g.kind === 'bar';
       const def = gfxDefaultRange(isPluginId(m.id) ? 'p' : m.id);
-      const r: GfxRecord = { list: l, slot: s, kind: bar ? 1 : 2, flags: (g.horiz ? 1 : 0) | (g.battery ? 2 : 0), w: g.w || 0,
+      const r: GfxRecord = { list: l, slot: s, kind: bar ? 1 : 2, flags: (g.horiz ? 1 : 0) | (g.battery ? 2 : 0), w: (bar ? g.t : g.w) || 0,   // a bar's byte is its thickness
         min: g.min !== undefined ? g.min : (bar ? def[0] : 0), max: g.max !== undefined ? g.max : (bar ? def[1] : 0) };
       if (mi > 0) { r.member = mi; }
       out.push(r);

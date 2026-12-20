@@ -531,7 +531,6 @@ export const FL_GFX_GRAPH_W_MAX = 120;
 export const FL_GFX_GRAPH_W_EDGE = 30;
 export const FL_GFX_GRAPH_W_CENTRE = 72;
 export const FL_GFX_GRAPH_EXTRA_H = 5;
-export const FL_GFX_BAR_LENGTH_FACTOR = 3;
 export const FL_GFX_BAR = 1;
 export const FL_GFX_GRAPH = 2;
 
@@ -550,15 +549,20 @@ export function flGfxScalePx(value: number, min: number, max: number, span: numb
   return Math.floor((num * span + Math.floor(den / 2)) / den);
 }
 
+// gfx_bar_height: a bar's length (along its fill, either orientation) = the digit ink height.
 export function flGfxBarHeight(inkH: number): number {
-  return flNativeIconH(inkH);
+  return inkH < 0 ? 0 : inkH;
 }
 
-// gfx_default_width: column 0 = centre, 1 / 2 = left / right edge.
+// bar_thick_max: a bar's thickness is 4..144; a horizontal bar is at most as thick as it is long (the digit ink height).
+function flBarThickMax(horizontal: boolean, inkH: number): number {
+  return horizontal && inkH < FL_GFX_BAR_W_MAX ? (inkH < FL_GFX_BAR_W_MIN ? FL_GFX_BAR_W_MIN : inkH) : FL_GFX_BAR_W_MAX;
+}
+
+// gfx_default_width: a bar's THICKNESS (the battery icon's width, both orientations) or a graph's width; column 0 = centre, 1 / 2 = left / right edge.
 export function flGfxDefaultWidth(kind: number, horizontal: boolean, inkH: number, column: number): number {
   if (kind === FL_GFX_BAR) {
-    const w = horizontal ? FL_GFX_BAR_LENGTH_FACTOR * inkH : flNativeIconW(14, flNativeIconH(inkH));
-    return flClamp(w, FL_GFX_BAR_W_MIN, FL_GFX_BAR_W_MAX);
+    return flClamp(flNativeIconW(14, flNativeIconH(inkH)), FL_GFX_BAR_W_MIN, flBarThickMax(horizontal, inkH));
   }
   if (kind === FL_GFX_GRAPH) { return column === 0 ? FL_GFX_GRAPH_W_CENTRE : FL_GFX_GRAPH_W_EDGE; }
   return 0;
@@ -567,7 +571,7 @@ export function flGfxDefaultWidth(kind: number, horizontal: boolean, inkH: numbe
 export function flGfxResolveWidth(kind: number, stored: number, horizontal: boolean, inkH: number, column: number): number {
   if (kind !== FL_GFX_BAR && kind !== FL_GFX_GRAPH) { return 0; }
   if (stored <= 0) { return flGfxDefaultWidth(kind, horizontal, inkH, column); }
-  return kind === FL_GFX_BAR ? flClamp(stored, FL_GFX_BAR_W_MIN, FL_GFX_BAR_W_MAX) : flClamp(stored, FL_GFX_GRAPH_W_MIN, FL_GFX_GRAPH_W_MAX);
+  return kind === FL_GFX_BAR ? flClamp(stored, FL_GFX_BAR_W_MIN, flBarThickMax(horizontal, inkH)) : flClamp(stored, FL_GFX_GRAPH_W_MIN, FL_GFX_GRAPH_W_MAX);
 }
 
 export function flGfxGraphHeight(digitH: number): number {

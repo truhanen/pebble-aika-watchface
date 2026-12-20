@@ -15,7 +15,6 @@
 #define GFX_GRAPH_W_EDGE 30      // default graph width in a left / right edge column
 #define GFX_GRAPH_W_CENTRE 72    // ... in the centre column
 #define GFX_GRAPH_EXTRA_H 5      // a graph is the digit ink height plus this high
-#define GFX_BAR_LENGTH_FACTOR 3  // a horizontal bar defaults to this many digit ink heights long
 
 // Kinds as gfx_list.h numbers them (1 bar, 2 graph); redeclared here so this file stays free of the list module.
 #define GFXC_BAR   1
@@ -26,14 +25,16 @@
 // is empty and `max` full, so the fraction is still (value - min) / (max - min)); min == max or span_px <= 0 = 0.
 int gfx_scale_px(int32_t value_milli, int32_t min_milli, int32_t max_milli, int span_px);
 
-// The default width in px of a bar or graph beside a font whose digits are ink_h high. A bar: vertical = the battery
-// icon's width (wl_native_icon_w(14, wl_native_icon_h(ink_h))), horizontal = GFX_BAR_LENGTH_FACTOR x ink_h, clamped to
-// 4..144. A graph: GFX_GRAPH_W_CENTRE in the centre column (column 0), GFX_GRAPH_W_EDGE in an edge (1 left / 2 right).
-// `horizontal` does not change a graph. Any other kind: 0.
+// The default width in px of a bar's THICKNESS or a graph's width beside a font whose digits are ink_h high. A bar is the same
+// shape in both orientations (a horizontal bar is the vertical one turned 90 degrees): its LENGTH is the digit ink height, its
+// thickness defaults to the battery icon's width (wl_native_icon_w(14, wl_native_icon_h(ink_h))), clamped to 4..144 (a horizontal
+// bar's thickness to at most ink_h, so its row keeps the ink height). A graph: GFX_GRAPH_W_CENTRE in the centre column (column 0),
+// GFX_GRAPH_W_EDGE in an edge (1 left / 2 right); `horizontal` does not change a graph. Any other kind: 0.
 int gfx_default_width(int kind, bool horizontal, int ink_h, int column);
-// A stored width clamped to the kind's range (bar 4..144, graph 16..120); 0 / negative = the default above.
+// A stored thickness / width clamped to the kind's range (bar 4..144, a horizontal bar at most ink_h; graph 16..120); 0 / negative = the default above.
 int gfx_resolve_width(int kind, int stored, bool horizontal, int ink_h, int column);
-// The bar's other dimension: the height of a native icon of that font (wl_native_icon_h), also a vertical bar's length.
+// A bar's length (along its fill axis, either orientation): the digit ink height. A bar's box is thickness x length vertical,
+// length x thickness horizontal. Also the height of a native icon of that font (wl_native_icon_h) where that is within 12..46.
 int gfx_bar_height(int ink_h);
 // A graph's height: the digit ink height plus GFX_GRAPH_EXTRA_H.
 int gfx_graph_height(int digit_h);

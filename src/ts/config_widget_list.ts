@@ -1338,12 +1338,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const g = row && row.gfx;
     if (!g || g.kind !== 'bar') { return []; }
     const def = gfxDefaultRange(row.id === 'p' ? 'p' : row.id);
-    const w = typeof g.w === 'number' ? g.w : 0;
+    const w = typeof g.t === 'number' ? g.t : 0;   // the bar's thickness (its length is always the font's digit height)
     const range: any = { key: 'grange', label: 'Range', group: 'what', kind: 'chips', chips: [], unit: gfxUnitText(row),
       fields: [
         { id: 'min', label: 'Min', text: g.min !== undefined ? gfxNumText(g.min) : '', placeholder: gfxNumText(def[0]) + ' (default)' },
         { id: 'max', label: 'Max', text: g.max !== undefined ? gfxNumText(g.max) : '', placeholder: gfxNumText(def[1]) + ' (default)' }] };
-    const width: any = chipRow('gwidth', 'Width', 'what', [chip('auto', 'Auto', w === 0)]);
+    const width: any = chipRow('gwidth', 'Thickness', 'what', [chip('auto', 'Auto', w === 0)]);
     width.number = true; width.unit = 'px'; width.min = GFX_BAR_W_MIN; width.max = GFX_BAR_W_MAX; width.text = w ? String(w) : '';
     return [range,
       chipRow('gorient', 'Orientation', 'what', [chip('v', 'Vertical', !g.horiz), chip('h', 'Horizontal', !!g.horiz)]),
@@ -1770,8 +1770,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (id === 21) { return [0, 10]; }
     return [0, 100];
   }
-  // The stored `gfx` of a row, cleaned: {kind: 'bar' | 'graph', horiz?: true, battery?: true (bar only), w?: px (a bar 4..144,
-  // a graph 16..120; absent = the default), min?, max?: numbers in the widget's displayed unit}, or null. `numeric` = the
+  // The stored `gfx` of a row, cleaned: {kind: 'bar' | 'graph', horiz?: true, battery?: true (bar only), t?: px (a bar's THICKNESS 4..144; absent = the
+  // battery icon's width), w?: px (a graph's width 16..120; absent = the column's default), min?, max?: numbers in the widget's displayed unit}, or null. `numeric` = the
   // row is an alarmable numeric reading (not Bluetooth, not a boolean); a graph is for plugin rows only.
   function cleanGfx(raw: any, numeric: boolean, plugin: boolean): any {
     if (!numeric || !raw || typeof raw !== 'object' || (raw.kind !== 'bar' && raw.kind !== 'graph')) { return null; }
@@ -1780,8 +1780,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const out: any = { kind: raw.kind };
     if (bar && raw.horiz === true) { out.horiz = true; }   // a graph is neither horizontal nor battery style and has no range here: its window and range are sel.graph
     if (bar && raw.battery === true) { out.battery = true; }
-    if (typeof raw.w === 'number' && isFinite(raw.w) && raw.w > 0) {
-      out.w = Math.max(bar ? GFX_BAR_W_MIN : GFX_GRAPH_W_MIN, Math.min(bar ? GFX_BAR_W_MAX : GFX_GRAPH_W_MAX, Math.round(raw.w)));
+    if (bar) {
+      // A bar's size is its THICKNESS `t` (its length is the font's digit height, both orientations). An older bar stored `w`: the
+      // thickness of a vertical bar (kept as `t`), the length of a horizontal one (dropped: Auto).
+      const t = typeof raw.t === 'number' ? raw.t : (raw.horiz === true ? 0 : (typeof raw.w === 'number' ? raw.w : 0));
+      if (isFinite(t) && t > 0) { out.t = Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.round(t))); }
+    } else if (typeof raw.w === 'number' && isFinite(raw.w) && raw.w > 0) {
+      out.w = Math.max(GFX_GRAPH_W_MIN, Math.min(GFX_GRAPH_W_MAX, Math.round(raw.w)));
     }
     (bar ? ['min', 'max'] : []).forEach((k) => {
       const v = raw[k];
@@ -2118,7 +2123,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     else if (key === 'gstyle') { if (value === 'battery') { g.battery = true; } else { delete g.battery; } }
     else if (key === 'gwidth') {
       const n = value === 'auto' ? 0 : parseNumber(value);
-      if (!isNaN(n)) { if (n >= 1) { g.w = Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.round(n))); } else { delete g.w; } }
+      if (!isNaN(n)) { if (n >= 1) { g.t = Math.max(GFX_BAR_W_MIN, Math.min(GFX_BAR_W_MAX, Math.round(n))); } else { delete g.t; } }
     } else {
       const f = key === 'gmin' ? 'min' : 'max';
       if (String(value).replace(/^\s+|\s+$/g, '') === '') { delete g[f]; }

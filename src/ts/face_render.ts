@@ -236,13 +236,14 @@ function frBarValue(e: any, fv: FaceValue, font: number): FaceValue {
   const g = e.gfx;
   const horiz = g.horiz === true, battery = g.battery === true;
   const ink = FL_METRICS[frFontNo(font)].digitH;
-  const w = flGfxResolveWidth(FL_GFX_BAR, typeof g.w === 'number' ? g.w : 0, horiz, ink, 0);
-  const geo = flGaugeGeo(horiz ? w : ink, horiz ? ink : w, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
+  // the thickness (`t`; the default is the battery icon's width); the length is the digit ink height either way (widgets.c bar_size)
+  const thick = flGfxResolveWidth(FL_GFX_BAR, typeof g.t === 'number' ? g.t : 0, horiz, ink, 0);
+  const geo = flGaugeGeo(ink, thick, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
   const def = frGfxDefaultRange(e);
   const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];
   const span = horiz ? geo.fill.w : geo.fill.h;
   const fillPx = typeof fv.reading === 'number' ? flGfxScalePx(Math.round(fv.reading * 1000), Math.round(mn * 1000), Math.round(mx * 1000), span) : 0;
-  o.gauge = { w: w, h: ink, horiz: horiz, battery: battery, fillPx: fillPx };
+  o.gauge = { w: horiz ? ink : thick, h: horiz ? thick : ink, horiz: horiz, battery: battery, fillPx: fillPx };   // the gauge's own box
   o.value = '';
   if (o.mode === 'unit') { o.unit = ''; o.fraction = undefined; o.tokens = undefined; o.mode = 'none'; }
   return o;

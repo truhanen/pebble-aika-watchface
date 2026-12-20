@@ -545,7 +545,6 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   const FL_GFX_GRAPH_W_EDGE = 30;
   const FL_GFX_GRAPH_W_CENTRE = 72;
   const FL_GFX_GRAPH_EXTRA_H = 5;
-  const FL_GFX_BAR_LENGTH_FACTOR = 3;
   const FL_GFX_BAR = 1;
   const FL_GFX_GRAPH = 2;
 
@@ -564,15 +563,20 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return Math.floor((num * span + Math.floor(den / 2)) / den);
   }
 
+  // gfx_bar_height: a bar's length (along its fill, either orientation) = the digit ink height.
   function flGfxBarHeight(inkH: number): number {
-    return flNativeIconH(inkH);
+    return inkH < 0 ? 0 : inkH;
   }
 
-  // gfx_default_width: column 0 = centre, 1 / 2 = left / right edge.
+  // bar_thick_max: a bar's thickness is 4..144; a horizontal bar is at most as thick as it is long (the digit ink height).
+  function flBarThickMax(horizontal: boolean, inkH: number): number {
+    return horizontal && inkH < FL_GFX_BAR_W_MAX ? (inkH < FL_GFX_BAR_W_MIN ? FL_GFX_BAR_W_MIN : inkH) : FL_GFX_BAR_W_MAX;
+  }
+
+  // gfx_default_width: a bar's THICKNESS (the battery icon's width, both orientations) or a graph's width; column 0 = centre, 1 / 2 = left / right edge.
   function flGfxDefaultWidth(kind: number, horizontal: boolean, inkH: number, column: number): number {
     if (kind === FL_GFX_BAR) {
-      const w = horizontal ? FL_GFX_BAR_LENGTH_FACTOR * inkH : flNativeIconW(14, flNativeIconH(inkH));
-      return flClamp(w, FL_GFX_BAR_W_MIN, FL_GFX_BAR_W_MAX);
+      return flClamp(flNativeIconW(14, flNativeIconH(inkH)), FL_GFX_BAR_W_MIN, flBarThickMax(horizontal, inkH));
     }
     if (kind === FL_GFX_GRAPH) { return column === 0 ? FL_GFX_GRAPH_W_CENTRE : FL_GFX_GRAPH_W_EDGE; }
     return 0;
@@ -581,7 +585,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function flGfxResolveWidth(kind: number, stored: number, horizontal: boolean, inkH: number, column: number): number {
     if (kind !== FL_GFX_BAR && kind !== FL_GFX_GRAPH) { return 0; }
     if (stored <= 0) { return flGfxDefaultWidth(kind, horizontal, inkH, column); }
-    return kind === FL_GFX_BAR ? flClamp(stored, FL_GFX_BAR_W_MIN, FL_GFX_BAR_W_MAX) : flClamp(stored, FL_GFX_GRAPH_W_MIN, FL_GFX_GRAPH_W_MAX);
+    return kind === FL_GFX_BAR ? flClamp(stored, FL_GFX_BAR_W_MIN, flBarThickMax(horizontal, inkH)) : flClamp(stored, FL_GFX_GRAPH_W_MIN, FL_GFX_GRAPH_W_MAX);
   }
 
   function flGfxGraphHeight(digitH: number): number {
@@ -1533,13 +1537,14 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const g = e.gfx;
     const horiz = g.horiz === true, battery = g.battery === true;
     const ink = FL_METRICS[frFontNo(font)].digitH;
-    const w = flGfxResolveWidth(FL_GFX_BAR, typeof g.w === 'number' ? g.w : 0, horiz, ink, 0);
-    const geo = flGaugeGeo(horiz ? w : ink, horiz ? ink : w, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
+    // the thickness (`t`; the default is the battery icon's width); the length is the digit ink height either way (widgets.c bar_size)
+    const thick = flGfxResolveWidth(FL_GFX_BAR, typeof g.t === 'number' ? g.t : 0, horiz, ink, 0);
+    const geo = flGaugeGeo(ink, thick, !horiz, battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
     const def = frGfxDefaultRange(e);
     const mn = typeof g.min === 'number' ? g.min : def[0], mx = typeof g.max === 'number' ? g.max : def[1];
     const span = horiz ? geo.fill.w : geo.fill.h;
     const fillPx = typeof fv.reading === 'number' ? flGfxScalePx(Math.round(fv.reading * 1000), Math.round(mn * 1000), Math.round(mx * 1000), span) : 0;
-    o.gauge = { w: w, h: ink, horiz: horiz, battery: battery, fillPx: fillPx };
+    o.gauge = { w: horiz ? ink : thick, h: horiz ? thick : ink, horiz: horiz, battery: battery, fillPx: fillPx };   // the gauge's own box
     o.value = '';
     if (o.mode === 'unit') { o.unit = ''; o.fraction = undefined; o.tokens = undefined; o.mode = 'none'; }
     return o;
@@ -2096,7 +2101,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       g += textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont), it.headFont, fg);
     }
     if (fv.gauge) {   // a bar instead of the number
-      g += gaugeSvg(fv.gauge, p.valueX, p.valueY, hl ? afg : fg, hl ? abg : bg);
+      g += gaugeSvg(fv.gauge, p.valueX, p.valueY + p.valueH - fv.gauge.h, hl ? afg : fg, hl ? abg : bg);   // on the digit baseline: a horizontal bar is thinner than the row
     } else if (fv.value !== '') {
       g += textSvg(fv.value, p.valueX, p.valueY + FL_METRICS[it.font].digitH, it.font, hl ? afg : fg);
     }

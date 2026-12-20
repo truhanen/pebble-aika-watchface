@@ -15,12 +15,16 @@ int gfx_scale_px(int32_t value_milli, int32_t min_milli, int32_t max_milli, int 
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-int gfx_bar_height(int ink_h) { return wl_native_icon_h(ink_h); }
+int gfx_bar_height(int ink_h) { return ink_h < 0 ? 0 : ink_h; }
+
+// A bar's thickness range: 4..144; a horizontal bar is at most as thick as it is long (the digit ink height).
+static int bar_thick_max(bool horizontal, int ink_h) {
+  return horizontal && ink_h < GFX_BAR_W_MAX ? (ink_h < GFX_BAR_W_MIN ? GFX_BAR_W_MIN : ink_h) : GFX_BAR_W_MAX;
+}
 
 int gfx_default_width(int kind, bool horizontal, int ink_h, int column) {
   if (kind == GFXC_BAR) {
-    int w = horizontal ? GFX_BAR_LENGTH_FACTOR * ink_h : wl_native_icon_w(14, wl_native_icon_h(ink_h));
-    return clamp(w, GFX_BAR_W_MIN, GFX_BAR_W_MAX);
+    return clamp(wl_native_icon_w(14, wl_native_icon_h(ink_h)), GFX_BAR_W_MIN, bar_thick_max(horizontal, ink_h));
   }
   if (kind == GFXC_GRAPH) { return column == 0 ? GFX_GRAPH_W_CENTRE : GFX_GRAPH_W_EDGE; }
   return 0;
@@ -29,7 +33,7 @@ int gfx_default_width(int kind, bool horizontal, int ink_h, int column) {
 int gfx_resolve_width(int kind, int stored, bool horizontal, int ink_h, int column) {
   if (kind != GFXC_BAR && kind != GFXC_GRAPH) { return 0; }
   if (stored <= 0) { return gfx_default_width(kind, horizontal, ink_h, column); }
-  return kind == GFXC_BAR ? clamp(stored, GFX_BAR_W_MIN, GFX_BAR_W_MAX) : clamp(stored, GFX_GRAPH_W_MIN, GFX_GRAPH_W_MAX);
+  return kind == GFXC_BAR ? clamp(stored, GFX_BAR_W_MIN, bar_thick_max(horizontal, ink_h)) : clamp(stored, GFX_GRAPH_W_MIN, GFX_GRAPH_W_MAX);
 }
 
 int gfx_graph_height(int digit_h) { return (digit_h < 0 ? 0 : digit_h) + GFX_GRAPH_EXTRA_H; }

@@ -663,12 +663,14 @@ static const GfxRec *bar_of(const WidgetCtx *c, const WidgetDesc *d) {
   return c->gfx;
 }
 
-// A bar's box: width = the stored / default width, the other side = the font's digit ink height.
+// A bar's box: its LENGTH (along the fill) is the font's digit ink height in both orientations, its thickness the stored /
+// default width (the battery icon's width). Vertical: thickness x length; horizontal: the same bar turned 90 degrees, length x thickness.
 static void bar_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
   int ink_h = WidgetText_inkHeight(c->font);
   bool horiz = (r->flags & GFX_FLAG_HORIZONTAL) != 0;
-  *w = gfx_resolve_width(GFXC_BAR, r->width, horiz, ink_h, 0);
-  *h = ink_h;
+  int thick = gfx_resolve_width(GFXC_BAR, r->width, horiz, ink_h, 0);
+  *w = horiz ? ink_h : thick;
+  *h = horiz ? thick : ink_h;
 }
 
 // The graph record of a widget that shows a series as a line graph, else NULL: a graph record on a graph slot (the phone made the
@@ -716,8 +718,9 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
   } else if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
     int bw, bh;
     bar_size(c, bar, &bw, &bh);
+    (void)bh;   // the row keeps the font's ink height; a horizontal bar sits on its bottom (draw_bar)
     out->value_w = (int16_t)bw;
-    out->ink_h = (int16_t)bh;
+    out->ink_h = (int16_t)WidgetText_inkHeight(c->font);
     if (ident_of(c) == WL_IDENT_UNIT) { return; }
   } else if (!only && d->value && d->value(c, buf, sizeof(buf))) {
     out->value_w = (int16_t)WidgetText_width(buf, c->font);
@@ -852,6 +855,11 @@ static void draw_bar_silhouette(GContext *g, GRect box, bool vertical, GaugeStyl
 // The bar of a row: the gauge filled to the reading's place in the record's range (no reading = the empty outline);
 // the battery widget's bar shows the charging bolt (vertical, battery style). Shadowed like a value.
 static void draw_bar(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
+  {   // the gauge's own box, on the bottom of the value box (the digit baseline): a horizontal bar is thinner than the row is high
+    int bw, bh;
+    bar_size(c, r, &bw, &bh);
+    box = GRect(box.origin.x, box.origin.y + box.size.h - bh, bw, bh);
+  }
   bool vertical = !(r->flags & GFX_FLAG_HORIZONTAL), battery_style = (r->flags & GFX_FLAG_BATTERY) != 0;
   GaugeStyle style = battery_style ? GAUGE_BATTERY : GAUGE_BAR;
   GColor fg = text_fg(), bg = text_bg();

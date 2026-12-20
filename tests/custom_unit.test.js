@@ -163,15 +163,16 @@ test('the table travels as a follow-up: the explicit none payload with lists, pa
   assert.ok(dictBytes(msgs[0]) <= PACK_LIMIT);
 });
 
-test('dialog: Beside value = Unit offers Unit Auto / Custom; Custom shows a text field with a byte counter and a glyph warning; stored as unitText', () => {
+test('dialog: Beside value offers Icon / Unit / Custom text / Nothing; Custom text shows the field under it with a byte counter and a glyph warning; stored as ident unit + unitText', () => {
   const { m, d } = open([w(10)]);
-  assert.deepStrictEqual(d.chips('unit'), ['Auto', 'Custom']);
-  assert.deepStrictEqual(d.on('unit'), ['Auto']);
+  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Custom text', 'Nothing']);
+  assert.deepStrictEqual(d.on('ident'), ['Unit']);
+  assert.strictEqual(d.rowKeys().indexOf('unit'), -1, 'no separate Unit row any more');
   assert.strictEqual(d.rowKeys().indexOf('utext'), -1);
-  d.tap('unit', 'Custom');
+  d.tap('ident', 'Custom text');
   const keys = d.rowKeys();
-  assert.strictEqual(keys[keys.indexOf('ident') + 1], 'unit');
-  assert.strictEqual(keys[keys.indexOf('unit') + 1], 'utext');
+  assert.deepStrictEqual(d.on('ident'), ['Custom text']);
+  assert.strictEqual(keys[keys.indexOf('ident') + 1], 'utext');
   assert.strictEqual(m.doc.querySelector('.wd-drow[data-row="utext"] .wd-htext-count').textContent, '0/11');
   const type = (text) => {
     const el = m.doc.querySelector('.wd-drow[data-row="utext"] .wd-htext-val');
@@ -188,13 +189,14 @@ test('dialog: Beside value = Unit offers Unit Auto / Custom; Custom shows a text
   d.done().click();
   assert.strictEqual(m.value()[0].unitText, 'mph', 'trimmed');
   const d2 = m.open(0);
-  assert.deepStrictEqual(d2.on('unit'), ['Custom']);
-  d2.tap('unit', 'Auto');
+  assert.deepStrictEqual(d2.on('ident'), ['Custom text']);
+  d2.tap('ident', 'Unit');
   d2.done().click();
   assert.strictEqual(m.value()[0].unitText, undefined);
-  // Custom left empty is Auto
+  assert.strictEqual(m.value()[0].ident, 'unit');
+  // Custom text left empty is the widget's own unit
   const d3 = m.open(0);
-  d3.tap('unit', 'Custom');
+  d3.tap('ident', 'Custom text');
   d3.done().click();
   assert.strictEqual(m.value()[0].unitText, undefined);
 });
@@ -203,11 +205,11 @@ test('dialog: no Unit row without a unit beside the value (Icon / Nothing, a bar
   const a = open([w(10, { ident: 'none' })]);
   assert.strictEqual(a.d.rowKeys().indexOf('unit'), -1);
   const b = open([plug(TEMP, { unitText: 'C' })]);
-  assert.deepStrictEqual(b.d.on('unit'), ['Custom']);
+  assert.deepStrictEqual(b.d.on('ident'), ['Custom text']);
   b.d.tap('ident', 'Nothing');
-  assert.strictEqual(b.d.rowKeys().indexOf('unit'), -1);
-  b.d.tap('ident', 'Unit');
-  assert.deepStrictEqual(b.d.on('unit'), ['Custom'], 'the text comes back with the unit');
+  assert.strictEqual(b.d.rowKeys().indexOf('utext'), -1);
+  b.d.tap('ident', 'Custom text');
+  assert.strictEqual(b.m.doc.querySelector('.wd-drow[data-row="utext"] .wd-htext-val').value, 'C', 'the text comes back with Custom text');
   b.d.done().click();
   assert.strictEqual(b.m.value()[0].unitText, 'C');
   assert.strictEqual(b.m.value()[0].sel.unitText, undefined, 'the row holds it, the selection gets it at the slot allocation');
@@ -254,4 +256,18 @@ test('face preview: a custom unit replaces the widget\'s own; a Side by side who
   // all equal: the unit once, as today
   const same = fr.frBuildColumn([grp('hstack', [w(2), w(2)])], fl.FL_LEFT, ctx, false, 0);
   assert.deepStrictEqual(unitsOf(same), ['%']);
+});
+
+test('Custom text: a "/" is drawn as a small stacked fraction exactly as in the widgets\' own units (preview; the watch tokenises every unit label alike)', () => {
+  const o = { hour12: false, lang: 0, decimalSeparator: '.', altTzOffset: 0, altName: 'ALT' };
+  const now = new Date(2026, 6, 4, 14, 5);
+  const v = fv.faceValue(w(2, { unitText: 'km/h' }), now, o, null);
+  assert.deepStrictEqual([v.mode, v.unit, v.fraction], ['unit', '', { num: 'km', den: 'h' }]);
+  const plain = fv.faceValue(w(2, { unitText: 'mph' }), now, o, null);
+  assert.deepStrictEqual([plain.unit, plain.fraction], ['mph', undefined]);
+  // a half-typed fraction ("km/") stays plain text, as a unit would
+  const half = fv.faceValue(w(2, { unitText: 'km/' }), now, o, null);
+  assert.deepStrictEqual([half.unit, half.fraction], ['km/', undefined]);
+  // not while another Beside value is chosen
+  assert.strictEqual(fv.faceValue(w(2, { unitText: 'km/h', ident: 'none' }), now, o, null).fraction, undefined);
 });

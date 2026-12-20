@@ -88,7 +88,7 @@ test('the Clay page has the toggle (off, "Show units & headers when you wake the
 test('dialog: "Show unit - Only when awake" under Beside value for a unit, "Show header" under the header; each toggles and survives Done', () => {
   const { m, d } = open([plug(TEMP, { header: hdr })]);
   const keys = d.rowKeys();
-  assert.strictEqual(keys[keys.indexOf('ident') + 2], 'rvunit');
+  assert.strictEqual(keys[keys.indexOf('ident') + 1], 'rvunit');
   assert.strictEqual(keys[keys.indexOf('hfont') + 1], 'rvhead');
   assert.deepStrictEqual(d.chips('rvunit'), ['Only when awake']);
   assert.deepStrictEqual(d.on('rvunit'), []);

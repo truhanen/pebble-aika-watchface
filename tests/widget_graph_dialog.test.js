@@ -51,7 +51,7 @@ test('Graph: Window, Start, Y-axis, Width in that order; Function, Decimals and 
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
   assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'font', 'ident', 'header', 'aop', 'refresh']);
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Nothing'], 'a new graph starts without a unit');
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);
   assert.strictEqual(d.allRowKeys().indexOf('fn'), -1);
@@ -161,9 +161,9 @@ test('Graph -> Bar and back: the bar settings and the graph settings are both ke
   const ic = open([plug(Object.assign({}, HOURLY, { iconProperty: 'condition' }), { ident: 'icon' })]);
   assert.deepStrictEqual(ic.d.chips('shape'), ['Statistic', 'Icon only', 'Bar', 'Graph']);
   ic.d.tap('shape', 'Graph');
-  assert.deepStrictEqual(ic.d.chips('ident'), ['Unit', 'Nothing'], 'no Icon choice (a graph has no icon property), but a Unit');
+  assert.deepStrictEqual(ic.d.chips('ident'), ['Unit', 'Custom text', 'Nothing'], 'no Icon choice (a graph has no icon property), but a Unit');
   ic.d.tap('shape', 'Statistic');
-  assert.deepStrictEqual(ic.d.chips('ident'), ['Icon', 'Unit', 'Nothing']);
+  assert.deepStrictEqual(ic.d.chips('ident'), ['Icon', 'Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(ic.d.on('ident'), ['Icon']);
 });
 

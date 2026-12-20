@@ -97,7 +97,7 @@ test('footer: the validation note and Done live in the footer, outside the scrol
 test('sections: What, Look, Header, Alarm, Group, Other in order; Other is always open with Refresh / Drop leading digits / Header shape', () => {
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'Other']);
-  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident','rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
 });
 
 test('rows that do not apply are hidden, not disabled: no Show as / Beside value for an icon reading, nothing disabled anywhere', () => {
@@ -146,7 +146,7 @@ test('names: Reading, Beside value (Icon / Unit / Nothing), Function chips, Aler
   assert.strictEqual(label('aop'), 'When');
   assert.strictEqual(label('asig'), 'Alert');
   assert.deepStrictEqual(d.chips('fn'), ['Highest', 'Lowest', 'Average', 'Total', 'Value at']);
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.strictEqual(d.overlay.querySelector('.wd-link').textContent, '+ Second alert');
   assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="asig2"]'), null);
   assert.ok(d.overlay.querySelector('.wd-drow[data-row="arep"] .wd-chip'));

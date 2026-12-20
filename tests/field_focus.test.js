@@ -15,7 +15,7 @@ const click = (m, el) => el.dispatchEvent(new m.win.MouseEvent('click', { bubble
 test('dialog: the custom unit and header text fields keep their element and focus while typing and on a resize', () => {
   const m = lh.mount([w(10)], { catalogue: lh.SAMPLE_CATALOGUE });
   const d = m.open(0);
-  d.tap('unit', 'Custom');
+  d.tap('ident', 'Custom text');
   const el = m.doc.querySelector('.wd-drow[data-row="utext"] .wd-htext-val');
   el.focus();
   el.value = 'km';

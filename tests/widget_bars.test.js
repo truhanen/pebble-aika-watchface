@@ -38,7 +38,7 @@ test('Show as: Number / Icon only / Bar on a native with an icon; Bar adds Range
 test('Bar: no Unit under Beside value (Nothing stands for it), no Decimals / Drop leading digits on a plugin number', () => {
   const { d } = open([plug(TEMP)]);
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   d.tap('shape', 'Bar');
   assert.strictEqual(d.rowKeys().indexOf('dp'), -1);
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);

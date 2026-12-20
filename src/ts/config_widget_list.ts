@@ -150,6 +150,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // The dialog's "Beside value" chips use words (Icon / Unit / Nothing); "Icon only" is a choice of the Show as row. The row
   // summaries keep the compact glyphs above.
   const IDENT_WORD: any = { icon: 'Icon', unit: 'Unit', none: 'Nothing', iconly: 'Icon only' };
+  // The Beside value choice that shows a text of the user's in the unit's place (stored as ident 'unit' + `unitText`).
+  const IDENT_CUSTOM = 'custom';
   const IDENT_TITLE: any = { icon: 'Value + icon', unit: 'Value + unit', none: 'Value only', iconly: 'Icon only' };
 
   // ---- identifier modes
@@ -1083,7 +1085,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
   const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
   const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'gorient', 'gstyle', 'gwidth', 'fn', 'window', 'start', 'wspan', 'gprange', 'gpwidth', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
-    'font', 'ident', 'unit', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+    'font', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
   function sortByGroup(rows: any[]): any[] {
@@ -1373,8 +1375,9 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return dropdownRow('font', 'Font', 'look', chips);
   }
-  // The Beside value row (key 'ident'): what stands with the value, Icon / Unit / Nothing (only the modes the widget offers; Icon
-  // only is a choice of the Show as row and hides this one). Hidden when there is just one choice.
+  // The Beside value row (key 'ident'): what stands with the value, Icon / Unit / Custom text / Nothing (only the choices the widget
+  // offers; Icon only is a choice of the Show as row and hides this one). Custom text is the unit position drawn with the user's own
+  // text (stored as ident 'unit' + `unitText`; the text field is the row under it). Hidden when there is just one choice.
   function identRow(row: any): any {
     const all = identModesOf(row);
     const bar = !!row.gfx && (gfxCapable(row) || isGraphRow(row));
@@ -1386,7 +1389,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (cur === 'iconly' && !bar) { return null; }
     if (bar && (cur === 'iconly' || (barOnly && cur === 'unit'))) { cur = 'none'; }
     const chips: any[] = [];
-    for (let i = 0; i < modes.length; i++) { chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur)); }
+    const custom = cur === 'unit' && typeof row.unitText === 'string';
+    for (let i = 0; i < modes.length; i++) {
+      chips.push(chip(modes[i], IDENT_WORD[modes[i]], modes[i] === cur && !(modes[i] === 'unit' && custom)));
+      if (modes[i] === 'unit' && unitAllowed(row)) { chips.push(chip(IDENT_CUSTOM, 'Custom text', custom)); }
+    }
     return chipRow('ident', 'Beside value', 'look', chips);
   }
   // The identifier a row shows beside its bar: 'icon' / 'none' ('' = the row shows no bar). Unit and Icon only fall back to nothing.
@@ -1674,42 +1681,37 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // ---- the custom unit (per row, `unitText`; a native row's travels in WidgetUnits, a plugin row's is written into its PluginData unit)
 
-  // Does the row show a unit beside its value that the user may replace (Beside value = Unit, not a bar; a line graph does show one)?
-  function unitOffered(row: any): boolean {
+  // May the row's unit be replaced by a text of the user's (a widget with a unit; not a bar, a line graph does show one)?
+  function unitAllowed(row: any): boolean {
     if (!row || typeof row !== 'object' || row.id === 0 || row.id === ROTATING || groupTypeOf(row) !== '') { return false; }
     if (row.gfx && row.gfx.kind === 'bar' && gfxCapable(row)) { return false; }
-    return identModesOf(row).indexOf('unit') !== -1 && resolveIdentOf(row, row.ident) === 'unit';
+    return identModesOf(row).indexOf('unit') !== -1;
+  }
+  // Does the row show the custom text beside its value (Beside value = Custom text)?
+  function unitOffered(row: any): boolean {
+    return unitAllowed(row) && resolveIdentOf(row, row.ident) === 'unit' && typeof row.unitText === 'string';
   }
   // The warning line under the custom unit field: the characters the unit font (3XS Gothic) may not draw ('' = none).
   function unitTextWarning(text: string): string {
     const g = unsupportedGlyphs(text, 0);
     return g.length === 0 ? '' : 'The watch font may not draw: ' + g.join(' ');
   }
-  // The Unit rows of LOOK, under Beside value = Unit: Auto (the widget's own unit) / Custom, and the text field of Custom (the text as
-  // typed, up to 11 bytes, with a byte counter and the glyph warning). Empty when no unit is shown.
+  // The text field under Beside value = Custom text, in LOOK (the text as typed, up to 11 bytes, with a byte counter and the glyph
+  // warning; a "/" is drawn as a small stacked fraction, as in the widgets' own units). Empty when no custom text is shown.
   function unitRows(row: any): any[] {
     if (!unitOffered(row)) { return []; }
-    const custom = typeof row.unitText === 'string';
-    const r = chipRow('unit', 'Unit', 'look', [chip('auto', 'Auto', !custom), chip('custom', 'Custom', custom)]);
-    r.hint = custom ? '' : 'The widget\'s own unit.';
-    const out: any[] = [r];
-    if (custom) {
-      const txt = cleanUnitText(row.unitText, true);
-      const t = dropdownRow('utext', 'Unit text', 'look', []);
-      t.kind = 'text';
-      t.text = txt;
-      t.max = UNIT_TEXT_MAX_BYTES;
-      t.count = headerTextBytes(txt) + '/' + UNIT_TEXT_MAX_BYTES;
-      t.warn = unitTextWarning(txt);
-      out.push(t);
-    }
-    return out;
+    const txt = cleanUnitText(row.unitText, true);
+    const t = dropdownRow('utext', 'Custom text', 'look', []);
+    t.kind = 'text';
+    t.text = txt;
+    t.max = UNIT_TEXT_MAX_BYTES;
+    t.count = headerTextBytes(txt) + '/' + UNIT_TEXT_MAX_BYTES;
+    t.warn = unitTextWarning(txt);
+    return [t];
   }
-  // The row after a choice of the Unit chips ('auto' / 'custom') or typing in the unit field.
+  // The row after typing in the Custom text field.
   function applyUnit(r: any, key: string, value: string): void {
-    if (key === 'unit') {
-      if (value === 'custom') { r.unitText = typeof r.unitText === 'string' ? r.unitText : ''; } else { delete r.unitText; }
-    } else if (typeof r.unitText === 'string') {
+    if (typeof r.unitText === 'string') {
       r.unitText = cleanUnitText(value, true);   // untrimmed while typing; the finished row is trimmed (dialog result)
     }
   }
@@ -2128,8 +2130,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const r = copyRow(row);
     if (key === 'font') { r.font = normFont(value); return r; }
     if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
-    if (key === 'ident') { r.ident = value; return r; }
-    if (key === 'unit' || key === 'utext') { applyUnit(r, key, value); return r; }
+    if (key === 'ident') {   // Custom text = the unit position with the user's text (ident 'unit' + unitText); Unit = the widget's own (no text)
+      if (value === IDENT_CUSTOM) { r.ident = 'unit'; if (typeof r.unitText !== 'string') { r.unitText = ''; } return r; }
+      r.ident = value;
+      if (value === 'unit') { delete r.unitText; }
+      return r;
+    }
+    if (key === 'utext') { applyUnit(r, key, value); return r; }
     if (key === 'shape' && value === 'graph') {   // Show as Graph: the series reading becomes a line graph (the icon, if any, stays beside it)
       if (graphCapable(r)) {
         r.sel.shape = 'g';
@@ -2722,7 +2729,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
             '>' + esc(ch.label) + '</button>';
         }
-        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead' || rows[i].key === 'unit') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
         html += '</div></div>';
       }
       rowsEl.innerHTML = html;

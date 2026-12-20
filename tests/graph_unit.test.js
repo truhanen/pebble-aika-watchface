@@ -19,13 +19,13 @@ const graphRow = (extra) => Object.assign({ id: 'p', sel: RAIN, ident: 'unit', f
 test('dialog: a graph offers Beside value Unit / Nothing (no Icon: a graph has no icon property); the Unit rows and "only on shake" follow', () => {
   const m = mount([graphRow({ ident: 'none' })], { catalogue: SAMPLE_CATALOGUE });
   const d = m.open(0);
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Nothing']);
   assert.strictEqual(d.rowKeys().indexOf('unit'), -1);
   d.tap('ident', 'Unit');
   const keys = d.rowKeys();
-  assert.deepStrictEqual(keys.slice(keys.indexOf('ident'), keys.indexOf('ident') + 3), ['ident', 'unit', 'rvunit']);
-  d.tap('unit', 'Custom');
+  assert.deepStrictEqual(keys.slice(keys.indexOf('ident'), keys.indexOf('ident') + 2), ['ident', 'rvunit']);
+  d.tap('ident', 'Custom text');
   assert.ok(d.rowKeys().indexOf('utext') !== -1);
   d.tap('rvunit', 'Only when awake');
   d.done().click();

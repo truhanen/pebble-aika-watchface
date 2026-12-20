@@ -236,8 +236,8 @@ const config = [
         'most frequent of your plugin widgets needs, and the phone reads each plugin only when its widgets are due. ' +
         'Shorter = more up-to-date but more battery / Bluetooth use; data is sent to the watch only when it changed.<br><br>' +
         '<b>Beside value</b> picks what is shown with the value: its <b>Icon</b> (battery, steps, heart rate, …), its <b>Unit</b> ' +
-        '(%, °C, h, bpm, a coin code, …) or <b>Nothing</b> (shorter, so more fits along ' +
-        'the edge). With the unit chosen, <b>Unit</b> picks <b>Auto</b> (the widget\'s own) or <b>Custom</b>: a text of up to 11 bytes shown instead (a line under the field names any character the watch font may not draw). <b>Show as</b> picks the form of the reading: for a plugin value Numeric, Short text, Long text, On/Off or Time where it offers several, and, for a widget with an icon, ' +
+        '(%, °C, h, bpm, a coin code, …), a <b>Custom text</b> of up to 11 bytes shown in the unit\'s place (a line under the field names any character the watch font may not draw; a "/" is drawn as a small stacked fraction, as in the units) or <b>Nothing</b> (shorter, so more fits along ' +
+        'the edge). <b>Show as</b> picks the form of the reading: for a plugin value Numeric, Short text, Long text, On/Off or Time where it offers several, and, for a widget with an icon, ' +
         '<b>Icon only</b> (Number / Icon only). A numeric reading (battery, steps, distance, heart rate, sleep, a plugin number or statistic) can also be shown as a <b>Bar</b> ' +
         'in place of the number: <b>Range</b> (Min / Max, blank = the default; Min above Max fills from the top / right, Min = Max stays empty), <b>Orientation</b>, <b>Style</b> (Plain or Battery) and <b>Width</b>. ' +
         'A bar has no unit (the icon may stay beside it), a graph can show its unit (Beside value = Unit: the series\' own, or a custom one; the list marks it <b>∿U</b>) with its baseline on the graph\'s bottom (like a unit beside a number), the battery bar shows the charging bolt, up to 16 bars and graphs fit, and a Side by side member always shows its number. ' +

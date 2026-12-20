@@ -139,12 +139,12 @@ test('native entries show only Show as / Font / Beside value; Empty only Font; t
 test('Which: only for multi-instance items, labelled by name else 1st / 2nd', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident','rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   assert.deepStrictEqual(d.allRowKeys().slice(-2), ['refresh', 'trim'], 'Refresh and Drop leading digits live in OTHER');
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.rowKeys(), ['reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['reading', 'shape', 'font', 'ident','rvunit', 'dp', 'header', 'aop', 'refresh', 'trim']);
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }, { i: 'c', n: '' }];
   const o = open([w(0)], { catalogue: cat });
@@ -217,28 +217,28 @@ test('Font chips are width-sorted with a "default" chip first (31); Shown as is 
 
 test('Shown as: native widgets offer what identModes says', () => {
   const { d } = open([w(10)]);
-  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Custom text', 'Nothing']);
   d.pick('DATE week number');
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Unit']);
 });
 
 test('Shown as: a plugin value without an icon offers VU / V', () => {
   const { d } = open();
   d.pick('PHONE Phone: phone state');
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Unit']);
 });
 
 test('Shown as: a plugin value with an icon property offers VI / VU / V / I', () => {
   const { d } = open();
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   d.tap('icon', 'Condition');
-  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Icon']);
   d.tap('icon', 'None');
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Unit']);
 });
 
@@ -344,8 +344,8 @@ test('a saved plugin row without the catalogue: stored label, "plugin not availa
   const d = m.open(0);
   assert.deepStrictEqual(d.current(), []);
   assert.ok(/WEATHER Temperature · Jyväskylä: plugin not available/.test(d.note()));
-  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident', 'unit', 'rvunit', 'header', 'aop'], 'no plugin chips without the catalogue');
-  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Nothing']);
+  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident','rvunit', 'header', 'aop'], 'no plugin chips without the catalogue');
+  assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.ok(!d.doneDisabled());
   d.tap('font', 'L Leco'); d.tap('ident', 'Nothing');
   d.done().click();
@@ -423,7 +423,7 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
   d.tap('reading', 'Hourly temperature: Series');
-  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'fn', 'window', 'wspan', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'fn', 'window', 'wspan', 'font', 'ident','rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   assert.deepStrictEqual(d.chips('fn'), ['Highest', 'Lowest', 'Average', 'Total', 'Value at']);
   assert.deepStrictEqual(d.on('fn'), ['Highest']);
   assert.deepStrictEqual(d.chips('window'), [], 'no chips: a number input');
@@ -534,7 +534,7 @@ test('leaving a series reading drops Function / Window and the statistic; an ico
 
 test('a series reading with an icon property keeps both and offers VI / VU / V / I', () => {
   const { m, d } = open([plug(Object.assign({}, HOURLY, { iconProperty: 'condition' }), 'icon')]);
-  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Nothing']);
+  assert.deepStrictEqual(d.chips('ident'), ['Icon', 'Unit', 'Custom text', 'Nothing']);
   d.done().click();
   assert.strictEqual(m.value()[0].sel.iconProperty, 'condition');
 });
@@ -546,7 +546,7 @@ test('the preset entry "STAT hi rain 12 h" is the last list entry, always presen
   assert.ok(!/›/.test(d.item('STAT hi rain 12 h').textContent), 'no plugin detail marker');
   d.pick('STAT hi rain 12 h');
   assert.deepStrictEqual(d.current(), ['STAT hi rain 12 h']);
-  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident', 'unit', 'rvunit', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['font', 'ident','rvunit', 'dp', 'header', 'aop', 'refresh', 'trim']);
   assert.deepStrictEqual(d.allRowKeys().slice(-2), ['refresh', 'trim']);
   d.done().click();
   const r = m.value()[0];
@@ -663,7 +663,7 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
 test('groups: headings only for the groups present, in the order What, Look, Header, Alarm, Group, Other', () => {
   const { d } = open([plug(TEMP)]);
   assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'Other']);
-  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident','rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   d.tap('reading', 'Hourly temperature: Series');
   assert.deepStrictEqual(d.groups(), ['What', 'Look', 'Header', 'Alarm', 'Group', 'Other']);
   d.tap('reading', 'Condition: Icon');
@@ -676,10 +676,10 @@ test('groups: headings only for the groups present, in the order What, Look, Hea
 test('groups: every row carries its group, and a heading precedes the first row of each group only', () => {
   const rows = dlg.detailRows(plug(Object.assign({}, TEMP, { shape: 's', property: 'hourly_temperature', stat: { fn: 'hi', hours: 12 } })), SAMPLE_CATALOGUE, 5, '');
   assert.deepStrictEqual(rows.map((r) => r.group + ':' + r.key), ['what:wmode', 'what:which', 'what:reading', 'what:fn', 'what:window', 'what:wspan',
-    'look:font', 'look:ident', 'look:unit', 'look:rvunit', 'look:icon', 'look:dp', 'header:header', 'alarm:aop', 'other:refresh', 'other:trim']);
+    'look:font', 'look:ident','look:rvunit', 'look:icon', 'look:dp', 'header:header', 'alarm:aop', 'other:refresh', 'other:trim']);
   const { d } = open([plug(TEMP)]);
   const kids = Array.from(d.overlay.querySelectorAll('.wd-rows > *')).map((e) => (/(^| )wd-grp( |$)/.test(e.className) ? '#' + e.textContent : e.getAttribute('data-row')));
-  assert.deepStrictEqual(kids, ['#What', 'wmode', 'which', 'reading', 'shape', '#Look', 'font', 'ident', 'unit', 'rvunit', 'icon', 'dp', '#Header', 'header', '#Alarm', 'aop', '#Group', 'gwith', '#Other', 'refresh', 'trim']);
+  assert.deepStrictEqual(kids, ['#What', 'wmode', 'which', 'reading', 'shape', '#Look', 'font', 'ident','rvunit', 'icon', 'dp', '#Header', 'header', '#Alarm', 'aop', '#Group', 'gwith', '#Other', 'refresh', 'trim']);
 });
 
 test('dropdown: Reading and Font are dropdown rows, the rest stay chips', () => {
@@ -885,7 +885,7 @@ test('applyDetail nreading: switches the member; font and header stay, ident res
   // the rest of the rows follows the new id
   const es = dlg.buildEntries(natives(), SAMPLE_CATALOGUE, true);
   const keys = (row) => dlg.detailRows(row, SAMPLE_CATALOGUE, 5, '', es).map((x) => x.key);
-  assert.deepStrictEqual(keys(dlg.applyDetail(nat(10), 'nreading', '6', SAMPLE_CATALOGUE)), ['nreading', 'font', 'ident', 'unit', 'rvunit', 'header']);
+  assert.deepStrictEqual(keys(dlg.applyDetail(nat(10), 'nreading', '6', SAMPLE_CATALOGUE)), ['nreading', 'font', 'ident','rvunit', 'header']);
 });
 
 test('the dialog: picking a category and then a reading stores the concrete native id', () => {

@@ -65,3 +65,53 @@ test('bars: a bar already in px is left alone, a second run changes nothing, and
   assert.strictEqual(sm.migrateBarSizes({}), false);
   assert.strictEqual(sm.migrateBarSizes(null), false);
 });
+
+// ---- icons alone: the Height they had from the font
+const LARGE = [7, 10, 11, 12, 13, 14, 15, 16];
+const WEATHER = '00000000-0000-0000-0001-000000000002';
+const COND = { plugin: WEATHER, category: 'weather', item: 'location', property: 'condition', shape: 'i' };
+const WITHICON = { plugin: WEATHER, category: 'weather', item: 'location', property: 'temperature', shape: 'n', iconProperty: 'condition' };
+
+test('icons: a native icon in Icon only keeps its height (the digit height of its font, 12..46, font 31 = 25) as ih, the font goes', () => {
+  [0, 1, 3, 5, 7, 11, 12, 15, 16, 31].forEach((font) => {
+    const st = lists([{ id: 10, ident: 'iconly', font }]);
+    const eff = font === 31 ? 12 : font;
+    const want = Math.max(12, Math.min(46, DH[eff]));
+    const changed = sm.migrateIconHeights(st);
+    const e = st.WidgetListCenter[0];
+    assert.strictEqual(e.ih, want === 25 ? undefined : want, 'font ' + font);
+    assert.strictEqual(e.font, 31);
+    assert.strictEqual(changed, want !== 25 || font !== 31, 'font ' + font);
+  });
+});
+
+test('icons: a plugin icon / image reading keeps 23..46 by the font (font 31 = 25), an icon property in Icon only 46 / 23 by the font; icons beside a value and numbers are left alone', () => {
+  const rows = [];
+  [0, 5, 7, 11, 15, 31].forEach((font) => {
+    rows.push({ id: 'p', sel: COND, ident: 'icon', font });
+    rows.push({ id: 'p', sel: Object.assign({}, COND, { shape: 'm' }), ident: 'icon', font });
+    rows.push({ id: 'p', sel: WITHICON, ident: 'iconly', font });
+  });
+  const st = lists(rows);
+  rows.push({ id: 'p', sel: WITHICON, ident: 'icon', font: 11 }, { id: 10, ident: 'icon', font: 5 });   // beside a value: not touched
+  sm.migrateIconHeights(st);
+  const out = st.WidgetListCenter;
+  [0, 5, 7, 11, 15, 31].forEach((font, k) => {
+    const eff = font === 31 ? 12 : font;
+    const bm = Math.max(23, Math.min(46, DH[eff]));
+    assert.strictEqual(out[k * 3].ih, bm === 25 ? undefined : bm, 'icon reading, font ' + font);
+    assert.strictEqual(out[k * 3 + 1].ih, bm === 25 ? undefined : bm, 'image reading, font ' + font);
+    assert.strictEqual(out[k * 3 + 2].ih, LARGE.indexOf(eff) !== -1 ? 46 : 23, 'icon property alone, font ' + font);
+    [0, 1, 2].forEach((j) => assert.strictEqual(out[k * 3 + j].font, 31));
+  });
+  assert.deepStrictEqual([out[18].ih, out[18].font, out[19].ih, out[19].font], [undefined, 11, undefined, 5]);
+});
+
+test('icons: members of groups are reached; a second run and a row that has its Height change nothing', () => {
+  const st = lists([{ group: 'vstack', members: [{ id: 2, ident: 'iconly', font: 15 }, { id: 10, ident: 'icon', font: 5 }] }, { id: 2, ident: 'iconly', font: 15, ih: 20 }]);
+  assert.strictEqual(sm.migrateIconHeights(st), true);
+  assert.strictEqual(st.WidgetListCenter[0].members[0].ih, 42);
+  assert.strictEqual(st.WidgetListCenter[1].ih, 20, 'a row that already has a Height keeps it');
+  assert.strictEqual(sm.migrateIconHeights(st), false);
+  assert.strictEqual(sm.migrateIconHeights({}), false);
+});

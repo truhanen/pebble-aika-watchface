@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuukka Ruhanen
 
-// An icon / image reading follows the widget font (its digit ink height, 23..46); an icon beside a value is 46 px in XL and bigger fonts, else 23 px.
+// An icon / image reading (an icon alone) has a Height of its own (`ih`, 23..46, default 25); an icon beside a value follows the widget font: 46 px in XL and bigger fonts, else 23 px.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -36,15 +36,15 @@ const isel = { plugin: 'W', category: 'weather', item: 'location', property: 'co
 const msel = { plugin: 'W', category: 'notifications', item: 'n', property: 'app_icon', shape: 'm' };
 const vsel = { plugin: 'W', category: 'weather', item: 'location', property: 'temperature', shape: 'n', iconProperty: 'condition' };
 const osel = { plugin: 'W', category: 'weather', item: 'location', property: 'temperature', shape: 'n' };
-const row = (s, font) => ({ id: 'p', sel: s, ident: 'icon', font });
+const row = (s, font, ih) => { const r = { id: 'p', sel: s, ident: 'icon', font }; if (ih !== undefined) { r.ih = ih; } return r; };
 
 test('allocation: the same icon at two sizes takes two slots; value-only slots do not split', () => {
-  const r = allocatePluginSlots([[row(isel, 11), row(osel, 31)], [row(isel, 31), row(osel, 31), row(vsel, 31)], [row(vsel, 12)]], []);
-  // an icon reading's font only sets its size: the default (31) is 2XL Leco 36 (25 px) in every column
+  const r = allocatePluginSlots([[row(isel, 31, 30), row(osel, 31)], [row(isel, 31), row(osel, 31), row(vsel, 31)], [row(vsel, 12)]], []);
+  // an icon reading's size is its Height (default 25 in every column); an icon property beside a value follows its font
   assert.deepStrictEqual(r.lists[0].map((e) => e.id), [144, 145]);
   assert.deepStrictEqual(r.lists[1].map((e) => e.id), [146, 145, 147]);
   assert.deepStrictEqual(r.lists[2].map((e) => e.id), [148]);
-  assert.deepStrictEqual(r.selections.map((s) => s.px), [30, undefined, 25, undefined, 46]);   // an icon in the default font (31) is 25 px in every column
+  assert.deepStrictEqual(r.selections.map((s) => s.px), [30, undefined, 25, undefined, 46]);   // an icon at its default Height is 25 px in every column
   assert.strictEqual(r.selections[2].property, 'condition');
 });
 
@@ -52,7 +52,7 @@ test('a saved selection without px is 23 and keeps its slot; px 46 round-trips',
   const prev = [toStoredSelection(isel)];
   const r = allocatePluginSlots([[], [row(isel, 31)], []], prev);
   assert.strictEqual(r.lists[1][0].id, 144);
-  const r2 = allocatePluginSlots([[row(isel, 11)], [], []], r.selections);
+  const r2 = allocatePluginSlots([[row(isel, 31, 30)], [], []], r.selections);
   assert.strictEqual(r2.selections[0].px, 30);
   assert.strictEqual(r2.selections.length, 1);
   const back = P.parseSelections(P.serializeSelections(r2.selections));
@@ -79,19 +79,28 @@ test('decodeIcon accepts a 46x46 icon, rejects 47', () => {
   assert.strictEqual(P.decodeIcon({ pixels: b(px), palette: b(pal), width: 47, height: 46 }), null);
 });
 
-test('readingIconPx: the digit ink height of the resolved font, 23..46', () => {
+test('the Height of an icon alone: the stored ih, 12..46 for a native icon and 23..46 for a plugin bitmap, the default 25; FONT_DIGIT_H is the metrics header', () => {
   const m = fs.readFileSync(path.join(__dirname, '..', 'src', 'c', 'widget_font_metrics.h'), 'utf8');
   const heights = [];
   const re = /\/\*\s*(\d+) [^*]*\*\/ \{ -?\d+, (\d+),/g;
   let x;
   while ((x = re.exec(m))) { heights[parseInt(x[1], 10)] = parseInt(x[2], 10); }
   assert.deepStrictEqual(D.FONT_DIGIT_H, heights);
-  heights.forEach((h, f) => assert.strictEqual(D.readingIconPx(f, 5), Math.min(46, Math.max(23, h)), 'font ' + f));
-  assert.strictEqual(D.readingIconPx(31, 11), 25, 'the default is 2XL Leco 36 whatever the column default');
-  assert.strictEqual(D.readingIconPx(31, -1), 25);
+  const nat = (ih) => D.iconHeightOf({ id: 2, ident: 'iconly', font: 31, ih });
+  const plug = (ih) => D.iconHeightOf({ id: 'p', sel: isel, ident: 'icon', font: 31, ih });
+  assert.deepStrictEqual([nat(undefined), nat(1), nat(12), nat(30), nat(46), nat(200), nat(24.4)], [25, 12, 12, 30, 46, 46, 24]);
+  assert.deepStrictEqual([plug(undefined), plug(1), plug(23), plug(30), plug(46), plug(200)], [25, 23, 23, 30, 46, 46]);
+  assert.deepStrictEqual([D.iconHeightMin({ id: 2 }), D.iconHeightMin({ id: 'p' })], [12, 23]);
+  // the row's placed selection asks the plugin for it
+  assert.strictEqual(D.placedSel(row(isel, 31, 30), 7).px, 30);
+  assert.strictEqual(D.placedSel(row(isel, 5), 7).px, 25, 'the font plays no part');
+  assert.strictEqual(D.placedSel(row(isel, 15), 7).px, 25);
+  assert.strictEqual(D.placedSel(Object.assign(row(vsel, 31, 40), { ident: 'iconly' }), 5).px, 40, 'an icon property alone: its Height');
+  assert.strictEqual(D.placedSel(row(vsel, 12, 40), 5).px, 46, 'beside a value: the font (an XL one is 46)');
+  assert.strictEqual(D.placedSel(row(osel, 12, 40), 5).px, undefined);
 });
 
-test('an image reading: shape m / image, px 24..46 kept, old 46 icons migrate by the row font', () => {
+test('an image reading: shape m / image, px 24..46 kept, the Height of the row decides on save', () => {
   assert.strictEqual(D.normShape('image'), 'm');
   assert.strictEqual(D.cleanSel(Object.assign({}, msel, { px: 30 })).px, 30);
   assert.strictEqual(D.cleanSel(Object.assign({}, msel, { px: 99 })).px, undefined);
@@ -100,8 +109,8 @@ test('an image reading: shape m / image, px 24..46 kept, old 46 icons migrate by
   assert.notStrictEqual(D.selKey(msel), D.selKey(Object.assign({}, msel, { shape: 'i' })));
   const stored = P.parseSelections(JSON.stringify([Object.assign({}, isel, { shape: 'icon', px: 46 })]));
   assert.strictEqual(stored[0].px, 46, 'an old 46 px selection still parses');
-  // saving the page re-derives it from the row font: XL Bitham (21 px) -> 23 (px absent)
-  const r = allocatePluginSlots([[], [row(isel, 31)], [row(msel, 15)]], stored);
+  // saving the page re-derives it from the row's Height (default 25)
+  const r = allocatePluginSlots([[], [row(isel, 31)], [row(msel, 31, 42)]], stored);
   assert.deepStrictEqual(r.selections.map((s) => [s.shape, s.px]), [['icon', 25], ['image', 42]]);
   const back = P.parseSelections(P.serializeSelections(r.selections));
   assert.strictEqual(back[1].shape, 'image');

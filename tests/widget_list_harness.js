@@ -180,6 +180,10 @@ function dialogOf(doc) {
       el.value = String(value);
       el.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
     },
+    // letting go of a slider (the change event: the status line is refreshed)
+    release: (key) => {
+      overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-slider').dispatchEvent(new (doc.defaultView.Event)('change', { bubbles: true }));
+    },
     commitNum: (key) => {
       reveal(key);
       overlay.querySelector('.wd-drow[data-row="' + key + '"] .wd-num-val').dispatchEvent(new (doc.defaultView.Event)('change', { bubbles: true }));

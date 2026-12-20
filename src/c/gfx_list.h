@@ -10,9 +10,9 @@
    number (the per-row graphics table). The shared per-row key first (alarm_list.h, header_list.h):
      byte 0     list: 0 centre, 1 left, 2 right
      byte 1     slot | member << 4: slot index in that list (as parsed by WidgetList_parse, 0..15), member 0..5
-     byte 2     kind: 1 bar, 2 graph (0 = none: the record is skipped)
+     byte 2     kind: 1 bar, 2 graph, 3 icon alone (0 = none: the record is skipped)
      byte 3     flags: bit 0 horizontal, bit 1 battery style (nub; a bar only). Other bits are ignored
-     byte 4     width in px, 0 = the default: a bar's THICKNESS (gfx_bar_thickness) or a graph's width (gfx_default_width); the calc clamps
+     byte 4     width in px, 0 = the default: a bar's THICKNESS (gfx_bar_thickness) a graph's width (gfx_default_width) or an icon's HEIGHT (wl_icon_alone_h); the calc clamps
      byte 5     length in px, 0 = the default: a bar's LENGTH (gfx_bar_length; a graph has none: 0)
      byte 6..9  min, int32 milli-units of the widget's displayed unit, little-endian (a bar's empty end)
      byte 10..13 max, likewise (a bar's full end). min > max = a reversed bar, min == max = an empty one.
@@ -26,6 +26,7 @@
 #define GFX_KIND_NONE    0
 #define GFX_KIND_BAR     1
 #define GFX_KIND_GRAPH   2
+#define GFX_KIND_ICON    3   // an icon shown alone (Icon only, an icon / image reading): `width` is its height in px; no record = the default (25)
 
 #define GFX_FLAG_HORIZONTAL 1
 #define GFX_FLAG_BATTERY    2
@@ -34,7 +35,7 @@ typedef struct {
   uint8_t list;
   uint8_t slot;       // 0..15
   uint8_t member;     // 0 for a plain row, else the group member 0..5
-  uint8_t kind;       // GFX_KIND_BAR / GFX_KIND_GRAPH
+  uint8_t kind;       // GFX_KIND_BAR / GFX_KIND_GRAPH / GFX_KIND_ICON
   uint8_t flags;      // GFX_FLAG_* bits
   uint8_t width;      // px, 0 = default: a bar's thickness / a graph's width
   uint8_t len;        // px, 0 = default: a bar's length
@@ -43,7 +44,7 @@ typedef struct {
 } GfxRec;
 
 // Parse `len` bytes into out[max] (at most GFX_MAX_RECORDS are kept). A record with a list > 2 or a kind other than
-// 1 / 2 is skipped; the flags are masked to the two known bits; a truncated trailing record is dropped.
+// 1 / 2 / 3 is skipped; the flags are masked to the two known bits; a truncated trailing record is dropped.
 // Returns the number of records.
 int GfxList_parse(const uint8_t *bytes, int len, GfxRec *out, int max);
 

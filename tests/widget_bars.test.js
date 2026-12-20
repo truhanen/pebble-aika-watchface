@@ -159,12 +159,13 @@ test('Rotating a bar sets the new orientation\'s default size (it does not swap 
   d3.cancel();
 });
 
-test('a bar row has no font row; an icon-only row keeps Size', () => {
+test('a bar row has no font row; neither has an icon-only row (it has its Height)', () => {
   const { d } = open([w(10)]);
   d.tap('shape', 'Bar');
   assert.strictEqual(d.rowKeys().indexOf('font'), -1);
   d.tap('shape', 'Icon only');
-  assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="font"]').textContent.indexOf('Size') !== -1, true);
+  assert.strictEqual(d.rowKeys().indexOf('font'), -1);
+  assert.ok(d.rowKeys().indexOf('ih') !== -1);
   d.tap('shape', 'Number');
   assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="font"]').textContent.indexOf('Font') !== -1, true);
 });

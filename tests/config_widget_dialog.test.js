@@ -645,29 +645,31 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
   const group = (rows) => ({ group: 'rotate', interval: 3, members: rows });
   const build = (n) => { const a = nums(n); const g = []; for (let i = 2; i < n; i += 6) { g.push(group(a.slice(i, i + 6))); }
     return a.slice(0, 2).concat(g); };
-  // 31 numeric readings + the condition icon at 23 px (font 5, M Gothic) = 32 slots, plus an Empty row to edit
-  const m = mount(build(31).concat([plug(COND, 'icon', 5), w(0)]), { catalogue: SAMPLE_CATALOGUE });
+  // 31 numeric readings + the condition icon at 23 px (Height 23) = 32 slots, plus an Empty row to edit
+  const ih = (sel, h, font) => Object.assign(plug(sel, 'icon', font === undefined ? 31 : font), h === undefined ? {} : { ih: h });
+  const m = mount(build(31).concat([ih(COND, 23), w(0)]), { catalogue: SAMPLE_CATALOGUE });
   assert.strictEqual(dlg.collectSels([m.value()], [5]).length, 32);
   const d = m.open(m.rows().length - 1);
   d.pick('WEATHER Weather: location');
   d.tap('reading', 'Condition: Icon');
-  assert.deepStrictEqual(d.on('font'), ['2XL 25 (default)'], 'an icon reading has a Size row: the default is 2XL Leco 36 (25 px)');
-  d.tap('font', 'M 18');                                     // M Gothic: the same icon at 23 px: nothing new
+  assert.strictEqual(d.numInput('ih').value, '25', 'an icon reading has a Height row: the default is 25');
+  assert.strictEqual(d.rowKeys().indexOf('font'), -1, 'and no font row');
+  d.slide('ih', 23); d.release('ih');                         // Height 23: the same icon as the one placed: nothing new
   assert.ok(!d.doneDisabled(), 'same size shares the slot');
-  d.tap('font', '5XL 42');                                     // 5XL Leco: 42 px (the font's digit height): a 33rd slot
-  assert.ok(d.doneDisabled(), 'the icon at 46 px needs its own slot');
+  d.slide('ih', 42); d.release('ih');                         // 42 px: a 33rd slot
+  assert.ok(d.doneDisabled(), 'the icon at 42 px needs its own slot');
   assert.ok(/32/.test(d.note()));
-  d.tap('font', 'M 18');
+  d.slide('ih', 23); d.release('ih');
   assert.ok(!d.doneDisabled());
   d.cancel();
-  // pure model: overLimit resolves the row's px from its font and the list default
-  const others = dlg.collectSels([[plug(COND, 'icon', 5)].concat(nums(31))], [5]);
+  // pure model: overLimit resolves the row's px from its Height
+  const others = dlg.collectSels([[ih(COND, 23)].concat(nums(31))], [5]);
   assert.strictEqual(others.length, 32);
-  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 16), others, 5), true);
-  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 5), others, 5), false, 'M Gothic: 23 px, the size of the others');
-  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 7), others, 5), false, 'XL Bitham: digit ink 21 px, so still the 23 px minimum');
-  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 5), true, 'font 31 of an icon reading = 2XL Leco 36 (25 px), whatever the column default: a new size');
-  assert.strictEqual(dlg.overLimit(plug(COND, 'icon', 31), others, 11), true);
+  assert.strictEqual(dlg.overLimit(ih(COND, 42), others, 5), true);
+  assert.strictEqual(dlg.overLimit(ih(COND, 23), others, 5), false, 'the size of the others');
+  assert.strictEqual(dlg.overLimit(ih(COND, 23, 16), others, 5), false, 'the font plays no part');
+  assert.strictEqual(dlg.overLimit(ih(COND, undefined), others, 5), true, 'the default Height 25 is a new size, whatever the column default');
+  assert.strictEqual(dlg.overLimit(ih(COND, undefined), others, 11), true);
 });
 
 // ----------------------------------------------------------------------- groups and dropdowns
@@ -1299,67 +1301,141 @@ test('Window slider: a touch drag on the slider is never cancelled (it owns the 
   assert.notStrictEqual(note.textContent, 'sentinel', 'refreshed once on release');
 });
 
-// ------------------------------------------------------------ Size row (a font that only sets a size)
+// ------------------------------------------------------------ Size row (a graph's font) and Height (an icon alone)
 
-test('Size row: an icon alone, a graph and an icon reading have a "Size" row as letter + number (the digit heights), default 2XL 25, instead of Font; a bar has none', () => {
+test('Size row: a line graph has a "Size" row as letter + number (the digit heights), default 2XL 25, instead of Font; a bar and an icon alone have no font row at all', () => {
   const rw = (id, extra) => Object.assign({ id, ident: 'icon', font: 31 }, extra);
   const sizes = ['3XS 9', 'XS 11', 'S 14', 'S+ 15', 'M 18', 'L 20', 'XL 21', 'XL+ 22', '2XL 25 (default)', '2XL+ 27', '3XL 29', '4XL 30', '5XL 42'];
-  // native Icon only
-  let o = open([rw(2, { ident: 'iconly' })], { config: { defaultFont: 5 } });
+  // a graph: the Size row (a series reading shown as Graph)
+  const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'avg', hours: 6 } };
+  let o = open([{ id: 'p', sel, ident: 'none', font: 31 }], { config: { defaultFont: 5 } });
+  o.d.tap('shape', 'Graph');
   assert.deepStrictEqual(o.d.chips('font'), sizes);
   assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)'], 'the default is 2XL Leco 36 whatever the column');
   o.d.tap('font', 'M 18');
   o.d.done().click();
   assert.strictEqual(o.m.value()[0].font, 5, '18 px stores the first font with that digit height (M Gothic)');
-  // the centre column too, and picking the default stores 31
+  // native Icon only: a Height row, no font row; the font of the row is left alone
   o = open([rw(2, { ident: 'iconly', font: 5 })], { config: { defaultFont: 7 } });
-  assert.deepStrictEqual(o.d.on('font'), ['M 18']);
-  o.d.tap('font', '2XL 25 (default)');
+  assert.strictEqual(o.d.rowKeys().indexOf('font'), -1);
+  assert.strictEqual(o.d.numInput('ih').value, '25');
   o.d.done().click();
-  assert.strictEqual(o.m.value()[0].font, 31);
-  // a stored explicit 2XL Leco 36 shows as the default item
-  o = open([rw(2, { ident: 'iconly', font: 12 })], { config: { defaultFont: 5 } });
-  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)']);
-  // a bar and a number: Font for the number, no font row at all for the bar (it has its own Length and Thickness)
+  assert.deepStrictEqual([o.m.value()[0].font, o.m.value()[0].ih], [5, undefined]);
+  // a bar and a number: Font for the number, no font row for the bar (it has its own Length and Thickness)
   o = open([rw(2, { ident: 'none', gfx: { kind: 'bar' } })], { config: { defaultFont: 5 } });
   assert.strictEqual(o.d.rowKeys().indexOf('font'), -1);
   o.d.tap('shape', 'Number');
   assert.ok(o.d.chips('font').indexOf('M Gothic (default)') !== -1, 'a number keeps the Font row, default by column');
   o = open([w(10)], { config: { defaultFont: 5 } });
   assert.deepStrictEqual(o.d.chips('font')[0], '3XS Gothic');
-  assert.ok(dlg.sizeOnlyRow({ id: 2, ident: 'iconly' }) && dlg.sizeOnlyRow({ gfx: { kind: 'graph' } }) && !dlg.sizeOnlyRow({ ident: 'unit' }) && !dlg.sizeOnlyRow({ gfx: { kind: 'bar' } }));
+  assert.ok(dlg.sizeOnlyRow({ gfx: { kind: 'graph' } }) && !dlg.sizeOnlyRow({ id: 2, ident: 'iconly' }) && !dlg.sizeOnlyRow({ ident: 'unit' }) && !dlg.sizeOnlyRow({ gfx: { kind: 'bar' } }));
   assert.deepStrictEqual(dlg.sizeChoices().map((i) => dlg.FONT_DIGIT_H[i]), [9, 11, 14, 15, 18, 20, 21, 22, 25, 27, 29, 30, 42]);
 });
 
-// ------------------------------------------------------------ crossing between a font row and a size row
-
-test('Show as: Number -> Icon only / Bar and back resets the font to the default of the new kind; switching back before Done restores the original', () => {
-  const stored = (o) => { o.d.done().click(); return o.m.value()[0].font; };
-  // a number in M Gothic -> Icon only: size default (31), a size row; back to the value: the M Gothic it had
-  let o = open([{ id: 10, ident: 'icon', font: 5 }], { config: { defaultFont: 7 } });
-  assert.deepStrictEqual(o.d.on('font'), ['M Gothic']);
-  o.d.tap('shape', 'Icon only');
-  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)'], 'the icon starts at the default size, not the number\'s font');
+test('Height: a slider and a field (just the numbers), default 25, native icons 12..46, plugin icon readings 23..46; the default is stored as none', () => {
+  const COND = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'condition', shape: 'i' };
+  const tn = (d, k, t) => { d.typeNum(k, t); d.commitNum(k); };
+  // native
+  let o = open([{ id: 10, ident: 'iconly', font: 31 }]);
+  assert.deepStrictEqual(o.d.rowKeys(), ['nreading', 'shape', 'ih', 'header', 'aop']);
+  assert.deepStrictEqual([o.d.slider('ih').min, o.d.slider('ih').max, o.d.slider('ih').value, o.d.numInput('ih').value], ['12', '46', '25', '25']);
+  assert.ok(!/px/.test(o.d.overlay.querySelector('.wd-drow[data-row="ih"]').textContent), 'no unit text');
+  o.d.slide('ih', 33);
+  assert.strictEqual(o.d.numInput('ih').value, '33');
+  tn(o.d, 'ih', '60');
+  assert.strictEqual(o.d.numInput('ih').value, '46');
+  tn(o.d, 'ih', '3');
+  assert.strictEqual(o.d.numInput('ih').value, '12');
+  tn(o.d, 'ih', 'abc');
+  assert.strictEqual(o.d.numInput('ih').value, '12');
+  tn(o.d, 'ih', '30');
+  o.d.done().click();
+  assert.strictEqual(o.m.value()[0].ih, 30);
+  const d2 = o.m.open(0);
+  tn(d2, 'ih', '25');
+  d2.done().click();
+  assert.strictEqual(o.m.value()[0].ih, undefined, 'the default is no number');
+  // a plugin icon reading: 23..46
+  o = open([{ id: 'p', sel: COND, ident: 'icon', font: 31 }]);
+  assert.deepStrictEqual([o.d.slider('ih').min, o.d.slider('ih').max, o.d.numInput('ih').value], ['23', '46', '25']);
+  tn(o.d, 'ih', '14');
+  assert.strictEqual(o.d.numInput('ih').value, '23');
+  o.d.slide('ih', 40);
+  o.d.done().click();
+  assert.strictEqual(o.m.value()[0].ih, 40);
+  // a Height on a row that is no icon alone is dropped on Done; the dialog keeps it as a draft meanwhile
+  o = open([{ id: 10, ident: 'iconly', font: 31, ih: 33 }]);
+  assert.strictEqual(o.d.numInput('ih').value, '33');
   o.d.tap('shape', 'Number');
+  assert.strictEqual(o.d.rowKeys().indexOf('ih'), -1);
+  o.d.tap('shape', 'Icon only');
+  assert.strictEqual(o.d.numInput('ih').value, '33', 'back before Done: the Height it had');
+  o.d.tap('shape', 'Number');
+  o.d.done().click();
+  assert.strictEqual(o.m.value()[0].ih, undefined);
+  // Change >: another icon keeps the Height; a value widget drops it
+  o = open([{ id: 10, ident: 'iconly', font: 31, ih: 33 }]);
+  o.d.pick('HEALTH heart rate');
+  assert.strictEqual(o.d.numInput('ih').value, '33');
+});
+
+test('Height of an icon property in Icon only, and of a value row switched to Icon only: the font of the row plays no part', () => {
+  const withIcon = Object.assign({}, TEMP, { iconProperty: 'condition' });
+  const o = open([{ id: 'p', sel: withIcon, ident: 'iconly', font: 7 }]);
+  assert.strictEqual(o.d.rowKeys().indexOf('font'), -1);
+  assert.strictEqual(o.d.numInput('ih').value, '25');
+  o.d.slide('ih', 46);
+  o.d.done().click();
+  assert.deepStrictEqual([o.m.value()[0].ih, o.m.value()[0].font], [46, 7]);
+  const n = open([{ id: 10, ident: 'icon', font: 5 }], { config: { defaultFont: 7 } });
+  assert.deepStrictEqual(n.d.on('font'), ['M Gothic']);
+  n.d.tap('shape', 'Icon only');
+  assert.strictEqual(n.d.rowKeys().indexOf('font'), -1);
+  n.d.tap('shape', 'Number');
+  assert.deepStrictEqual(n.d.on('font'), ['M Gothic'], 'back to a number: its own font, untouched');
+  n.d.done().click();
+  assert.strictEqual(n.m.value()[0].font, 5);
+});
+
+test('at most 16 records: a Height other than 25 needs one like a bar does; the 17th is refused with a note, the default is always allowed', () => {
+  const bars = [];
+  for (let i = 0; i < 15; i++) { bars.push({ id: 2, ident: 'icon', font: 31, gfx: { kind: 'bar' } }); }
+  bars.push({ id: 10, ident: 'iconly', font: 31, ih: 30 });   // the 16th: an icon of another Height
+  const other = { $element: [{}], get: () => bars };
+  const { d } = open([{ id: 2, ident: 'iconly', font: 31 }], { items: [other] });
+  d.slide('ih', 30);
+  assert.strictEqual(d.numInput('ih').value, '25', 'refused: the slider goes back');
+  assert.ok(/At most 16 bars/.test(d.note()), d.note());
+  d.slide('ih', 25);
+  d.typeNum('ih', '25');
+  assert.strictEqual(d.numInput('ih').value, '25');
+  d.cancel();
+  const bar = { id: 2, ident: 'icon', font: 31, gfx: { kind: 'bar' } };
+  assert.strictEqual(dlg.countBars([{ id: 2, ident: 'iconly', font: 31, ih: 30 }, { id: 2, ident: 'iconly', font: 31 }, { group: 'hstack', members: [{ id: 10, ident: 'iconly', font: 31, ih: 20 }, bar] }, bar]), 3,
+    'an icon of its own Height, an hstack member\'s icon (it keeps the Height), a bar; not the default icon nor an hstack\'s bar');
+});
+
+// ------------------------------------------------------------ crossing between a font row and a graph's size row
+
+test('Show as: a number turned into a Graph takes the default size of a graph and gets its font back; Icon only and Bar do not touch the font', () => {
+  const stored = (o) => { o.d.done().click(); return o.m.value()[0].font; };
+  const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'avg', hours: 6 } };
+  let o = open([{ id: 'p', sel, ident: 'none', font: 5 }], { config: { defaultFont: 7 } });
+  assert.deepStrictEqual(o.d.on('font'), ['M Gothic']);
+  o.d.tap('shape', 'Graph');
+  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)'], 'the graph starts at the default size, not the number\'s font');
+  o.d.tap('font', 'S 14');
+  o.d.tap('shape', 'Statistic');
   assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'back before Done: the original font');
-  assert.strictEqual(stored(o), 5);
-  // Icon only stays Icon only: the stored font is 31
+  o.d.tap('shape', 'Graph');
+  assert.deepStrictEqual(o.d.on('font'), ['S 14'], 'the size it had as a graph');
+  // Number -> Icon only -> Bar -> Number: no font row on the way, the font stays what it was
   o = open([{ id: 10, ident: 'icon', font: 5 }], { config: { defaultFont: 7 } });
   o.d.tap('shape', 'Icon only');
-  assert.strictEqual(stored(o), 31);
-  // Number -> Bar (no font row; the number's font stays) -> Icon only (the size row at its default) -> Number
-  o = open([{ id: 2, ident: 'none', font: 5 }], { config: { defaultFont: 7 } });
+  assert.strictEqual(o.d.rowKeys().indexOf('font'), -1);
   o.d.tap('shape', 'Bar');
   assert.strictEqual(o.d.rowKeys().indexOf('font'), -1);
-  o.d.tap('shape', 'Icon only');
-  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)']);
-  o.d.tap('font', 'S 14');
-  o.d.tap('shape', 'Bar');
-  o.d.tap('shape', 'Icon only');
-  assert.deepStrictEqual(o.d.on('font'), ['S 14'], 'the size it had as an icon');
-  o.d.tap('shape', 'Number');
-  assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'back to a number: its own font, not the size');
-  // a bar never changes the font of its row
+  assert.strictEqual(stored(o), 5);
   o = open([{ id: 2, ident: 'none', font: 15 }], { config: { defaultFont: 7 } });
   o.d.tap('shape', 'Bar');
   assert.strictEqual(stored(o), 15);
@@ -1367,44 +1443,38 @@ test('Show as: Number -> Icon only / Bar and back resets the font to the default
   o.d.tap('shape', 'Number');
   assert.deepStrictEqual(o.d.on('font'), ['M Gothic (default)']);
   assert.strictEqual(stored(o), 31);
-  // number -> text keeps the font (one kind)
 });
 
-test('Change >: another widget or reading of the other kind resets the font; of the same kind keeps it; switching back restores it', () => {
-  const COND = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'condition', shape: 'i' };
+test('Change >: another widget or reading keeps the Height of an icon; a number reading is a font row again with the font it had', () => {
   const o = open([{ id: 10, ident: 'icon', font: 5 }], { config: { defaultFont: 7 } });
   o.d.pick('WEATHER Weather: location');
   assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'a number reading of the plugin: still a font row, M Gothic kept');
   o.d.tap('reading', 'Condition: Icon');
-  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)'], 'an icon reading starts at the default size');
-  o.d.tap('font', 'L 20');
+  assert.strictEqual(o.d.rowKeys().indexOf('font'), -1, 'an icon reading has no font row');
+  assert.strictEqual(o.d.numInput('ih').value, '25');
+  o.d.slide('ih', 30);
   o.d.pick('HEALTH steps');
-  assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'back to a font row before Done: the original font');
+  assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'back to a number: its font');
   o.d.pick('WEATHER Weather: location');
   o.d.tap('reading', 'Condition: Icon');
-  assert.deepStrictEqual(o.d.on('font'), ['L 20'], 'the size it had as an icon');
-  // an icon row (size 25 default) picking a number widget: the column default
-  const p = open([plug(COND, 'icon', 31)], { config: { defaultFont: 5 } });
-  p.d.pick('HEALTH steps');
-  assert.deepStrictEqual(p.d.on('font'), ['M Gothic (default)']);
-  p.d.done().click();
-  assert.strictEqual(p.m.value()[0].font, 31);
-  // same kind: an icon at 18 changes to another icon reading and keeps its size
-  const q = open([plug(COND, 'icon', 5)], { config: { defaultFont: 7 } });
-  assert.deepStrictEqual(q.d.on('font'), ['M 18']);
-  q.d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(q.d.on('font'), ['M 18']);
+  assert.strictEqual(o.d.numInput('ih').value, '30', 'the Height it had as an icon');
+  o.d.done().click();
+  assert.deepStrictEqual([o.m.value()[0].ih, o.m.value()[0].font], [30, 5]);
 });
 
-test('Group with…: a member copy keeps the kind of its source (no font reset), and a size row has no font row to cross', () => {
+test('Group with…: a member copy keeps the kind of its source; a bar and an icon alone have no font row to cross', () => {
   const o = open([{ id: 2, ident: 'none', font: 15, gfx: { kind: 'bar' } }], { config: { defaultFont: 5 } });
   assert.strictEqual(o.d.rowKeys().indexOf('font'), -1, 'a bar has no font row');
   assert.strictEqual(dlg.applyDetail({ id: 2, ident: 'none', font: 15, gfx: { kind: 'bar' } }, 'ident', 'icon', null).font, 15, 'and keeps the font it had');
-  // the member of a group made from a plugin reading by nextUnusedReading may cross to another kind: applyDetail resets then
-  const num = dlg.applyDetail({ id: 10, ident: 'icon', font: 15 }, 'shape', 'iconly', null);
-  assert.strictEqual(num.font, 31, 'a number row turned into Icon only by applyDetail has the default size');
+  // Icon only keeps the font of the row (it has none), and the Height
+  const num = dlg.applyDetail({ id: 10, ident: 'icon', font: 15, ih: 30 }, 'shape', 'iconly', null);
+  assert.deepStrictEqual([num.font, num.ih], [15, 30]);
   const back = dlg.applyDetail(num, 'shape', 'v', null);
-  assert.strictEqual(back.font, 31);
-  const same = dlg.applyDetail({ id: 10, ident: 'iconly', font: 15 }, 'ident', 'iconly', null);
-  assert.strictEqual(same.font, 15);
+  assert.strictEqual(back.font, 15);
+  assert.strictEqual(dlg.applyDetail({ id: 10, ident: 'iconly', font: 15 }, 'ih', '33', null).ih, 33);
+  assert.strictEqual(dlg.applyDetail({ id: 10, ident: 'iconly', font: 15, ih: 33 }, 'ih', '25', null).ih, undefined);
+  // a graph crossing: applyDetail resets the font to the default of the new kind
+  const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'avg', hours: 6 } };
+  const g = dlg.applyDetail({ id: 'p', sel, ident: 'none', font: 15 }, 'shape', 'graph', { c: [] });
+  assert.strictEqual(g.font, 31);
 });

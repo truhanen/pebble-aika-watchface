@@ -284,3 +284,14 @@ test('applyWidgetLists: a bar / graph row adds WidgetGfx; plugin rows keep it on
   const bare = applyWidgetLists(lists([{ ...graph }]), memStore());
   assert.deepStrictEqual(bare.dict.WidgetGfx.slice(0, 5), [1, 0, 2, 0, 0]);
 });
+
+test('applyWidgetLists: the Height of an icon alone reaches the watch (a kind 3 record) and asks the plugin for that size (the selection px)', () => {
+  const W = '00000000-0000-0000-0001-000000000002';
+  const cond = { plugin: W, category: 'weather', item: 'location', property: 'condition', shape: 'i' };
+  const lists = (rows) => ({ WidgetListCenter: [], WidgetList: rows, WidgetListRight: [] });
+  const st = memStore();
+  const r = applyWidgetLists(lists([{ id: 2, ident: 'iconly', font: 5, ih: 33 }, { id: 'p', sel: cond, ident: 'icon', font: 31, ih: 40 }, { id: 'p', sel: cond, ident: 'icon', font: 31 }, { id: 10, ident: 'icon', font: 31, ih: 33 }]), st);
+  assert.deepStrictEqual(r.dict.WidgetGfx, [1, 0, 3, 0, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0,   1, 1, 3, 0, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    'the native Icon only and the icon reading at 40; the default one and the value row send none');
+  assert.deepStrictEqual(JSON.parse(st.m.plugin_selections).map((s) => s.px), [40, 25], 'two slots: the same icon at two sizes');
+});

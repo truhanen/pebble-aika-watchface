@@ -185,29 +185,28 @@ int wl_icon_coord(int v, int v_min, int origin, WlIconScale s);
 // Box width in px of an icon whose raw width is raw_w under the scale (rounded up).
 int wl_icon_width_px(int raw_w, int raw_per_px, int stroke, WlIconScale s);
 
-// The size the phone is asked to render a plugin icon / image READING at (the value is the bitmap): the font's digit
-// ink height, at least WL_ICON_H (the native icons' height), at most WL_PLUGIN_ICON_MAX_H = the largest bitmap the
-// phone sends (config_widget_dialog.ts readingIconPx asks for the same). The watch never scales the bitmap: it is
-// drawn at the size it arrives in (the phone resamples a plugin that ignored the size once, then crops the margins);
-// this height is only the placeholder box before it arrives.
+// The largest bitmap the phone sends for a plugin icon / image reading (and the tallest native icon): an icon alone is 12..46 px
+// high (wl_icon_alone_h), a plugin's bitmap is drawn at the size it arrives in (the phone is asked for the row's Height, 23..46); the
+// watch never scales it.
 #define WL_PLUGIN_ICON_MAX_H 46
-int wl_plugin_icon_h(int digit_h);
 
 // The height of a NATIVE icon (battery, Bluetooth, steps, heart, sleep, sleep bar) beside a value, or alone (ICONONLY),
 // in a widget of a font whose digits are digit_h high: the digit ink height, but at least WL_NATIVE_ICON_MIN_H (so a
 // small font still has a readable icon) and at most WL_NATIVE_ICON_MAX_H (= WL_PLUGIN_ICON_MAX_H). The vector is scaled
 // to it (wl_icon_scale); the drawn-in-code icons are laid out by wl_native_icon_w / wl_native_icon_px. The plugin
-// icon readings use wl_plugin_icon_h (same ceiling, floor WL_ICON_H: a bitmap is never shrunk).
+// A native icon ALONE (ICONONLY) has its own Height instead (wl_icon_alone_h).
 #define WL_NATIVE_ICON_MIN_H 12
 #define WL_NATIVE_ICON_MAX_H 46
 int wl_native_icon_h(int digit_h);
 // The default height of an icon shown alone (Icon only, an icon / image reading): the digit height of WL_FONT_SIZE_DEFAULT (font 12,
 // Leco 2XL 36). A row can set its own (the Height slider; the WidgetGfx icon record), WL_NATIVE_ICON_MIN_H..WL_NATIVE_ICON_MAX_H px.
 #define WL_ICON_DEFAULT_H 25
+// The height of an icon shown alone: the stored px (the row's Height; 0 = the default) clamped to WL_NATIVE_ICON_MIN_H..WL_NATIVE_ICON_MAX_H.
+int wl_icon_alone_h(int stored);
 
 // The font a row is drawn in. A stored font (0..16) is its own; the position default (31) is the column's default font, except
-// for a row whose font only sets a SIZE (an icon alone, a bar, a line graph: size_only), which takes WL_FONT_SIZE_DEFAULT
-// in every column (Leco 2XL 36, digits 25 px high) so the icon / bar / graph is big enough on its own.
+// for a row whose font only sets a SIZE (a line graph: size_only), which takes WL_FONT_SIZE_DEFAULT in every column (Leco 2XL 36,
+// digits 25 px high). A bar and an icon alone have no font of their own (Widgets_fontFixed): WL_FONT_SIZE_DEFAULT whatever is stored.
 #define WL_FONT_SIZE_DEFAULT 12
 #define WL_FONT_UNSET 31
 int wl_effective_font(int stored, int column_default, bool size_only);

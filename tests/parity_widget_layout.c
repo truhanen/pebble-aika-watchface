@@ -23,6 +23,7 @@
 //   gwidth kind inkH column stored   (a graph's default and resolved width, graph height)
 //   gbar horizontal column storedLen storedThick   (a bar's length and thickness)
 //   efont stored columnDefault sizeOnly   (the resolved font)
+//   ialone stored   (the height of an icon alone)
 //   gauge len thick vertical battery fillPx
 #include <stdio.h>
 #include <string.h>
@@ -248,6 +249,12 @@ static void cmd_efont(void) {
   printf("{\"cmd\":\"efont\",\"font\":%d}\n", wl_effective_font(st, def, so != 0));
 }
 
+static void cmd_ialone(void) {
+  int st;
+  if (scanf("%d", &st) != 1) { return; }
+  printf("{\"cmd\":\"ialone\",\"h\":%d}\n", wl_icon_alone_h(st));
+}
+
 int main(void) {
   char cmd[16];
   while (scanf("%15s", cmd) == 1) {
@@ -267,6 +274,7 @@ int main(void) {
     else if (!strcmp(cmd, "graph")) { cmd_graph(); }
     else if (!strcmp(cmd, "gauge")) { cmd_gauge(); }
     else if (!strcmp(cmd, "efont")) { cmd_efont(); }
+    else if (!strcmp(cmd, "ialone")) { cmd_ialone(); }
   }
   return 0;
 }

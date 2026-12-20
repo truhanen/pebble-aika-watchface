@@ -58,19 +58,18 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function isGroupSlot(e: any): boolean { return groupTypeOf(e) !== ''; }
   const FONT_DEFAULT = 31;          // "position default" (the watch picks per list)
   const MAX_FONT = 16;
-  const FONT_SIZE_DEFAULT = 12;    // the default (31) of a row whose font only sets a size (icon alone, bar, graph): 2XL Leco 36, digits 25 px (= WL_FONT_SIZE_DEFAULT)
+  const FONT_SIZE_DEFAULT = 12;    // the default (31) of a row whose font only sets a size (a line graph): 2XL Leco 36, digits 25 px (= WL_FONT_SIZE_DEFAULT)
   const PLUGIN_BASE = 144;          // legacy (1.x) plugin widget ids 144..175 = slot n
   const MAX_PLUGIN_SELECTIONS = 32; // = PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 
-  // Plugin icon size follows the widget's font. An icon / image READING (the value is the bitmap) is requested at
-  // the font's digit ink height (FONT_DIGIT_H = digit_h of src/c/widget_font_metrics.h), at least
-  // ICON_PX_SMALL (= WL_ICON_H, the native icons' height) and at most ICON_PX_LARGE (= PLUGIN_ICON_MAX_DIM); the trimmed glyph is resampled once on the
-  // phone (plugins_parse.ts fitHeight) to that height, after asking the plugin for a bigger rendering (oversizedPx); the watch draws the bitmap as it arrives.
-  // tests/plugin_icon_size.test.js checks the table against the metrics header.
+  // An iconProperty icon BESIDE a value follows the widget's font (23 px, 46 in XL and bigger fonts); an icon ALONE (Icon only, an icon / image
+  // reading) has its own Height instead (`ih` on the row, see iconHeightRow). The phone asks the plugin for a bitmap of that many px
+  // (23..46, the largest it sends = PLUGIN_ICON_MAX_DIM), resamples the trimmed glyph once (plugins_parse.ts fitHeight) and the watch draws it as it arrives.
+  // FONT_DIGIT_H = digit_h of src/c/widget_font_metrics.h, tests/plugin_icon_size.test.js checks the table against the metrics header.
   const FONT_DIGIT_H: number[] = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];
   // The widest digit advance of each font (digit_w of src/c/widget_font_metrics.h): a horizontal bar is 3 of them long. Checked by tests/plugin_icon_size.test.js.
   const FONT_DIGIT_W: number[] = [6, 6, 8, 10, 10, 11, 13, 22, 16, 16, 20, 29, 23, 24, 26, 37, 38];
-  const ICON_PX_SMALL = 23;         // = WL_ICON_H
+  const ICON_PX_SMALL = 23;         // = WL_ICON_H: the smallest bitmap of a plugin
   const ICON_PX_LARGE = 46;         // = PLUGIN_ICON_MAX_DIM: the largest bitmap the phone sends
   // The icon-property icon (an icon beside a value) keeps the two sizes: 46 px in XL and bigger fonts (digit ink >= 21), else 23.
   const LARGE_ICON_FONTS: number[] = [7, 10, 11, 12, 13, 14, 15, 16];
@@ -83,11 +82,32 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function iconPxFor(font: number, listDefault: number): number {
     return LARGE_ICON_FONTS.indexOf(resolveFont(font, listDefault)) !== -1 ? ICON_PX_LARGE : ICON_PX_SMALL;
   }
-  // The requested / drawn height (23..46) of an icon or image reading in a row font; an unknown font counts as small.
-  function readingIconPx(font: number, listDefault: number): number {
-    const f = font === FONT_DEFAULT ? FONT_SIZE_DEFAULT : resolveFont(font, listDefault);   // the font only sets the size: its default is not the column's
-    const h = (f >= 0 && f < FONT_DIGIT_H.length) ? FONT_DIGIT_H[f] : 0;
-    return h < ICON_PX_SMALL ? ICON_PX_SMALL : (h > ICON_PX_LARGE ? ICON_PX_LARGE : h);
+  // The Height of an icon alone, in px: native icons 12..46 (wl_native_icon_h), a plugin's bitmap 23..46; the default is 25, what font 12 (2XL Leco
+  // 36) used to give (WL_ICON_DEFAULT_H). Stored as `ih` on the row (absent = the default); the watch gets a WidgetGfx icon record for a Height other than 25.
+  const ICON_H_DEFAULT = 25, ICON_H_NATIVE_MIN = 12, ICON_H_MAX = 46;
+  // Does the row show an icon alone, whose size is its own Height (not its font): a native in Icon only, a plugin icon / image reading, a plugin value's
+  // icon property in Icon only?
+  function iconHeightRow(row: any): boolean {
+    if (!row || typeof row !== 'object' || row.id === 0 || row.id === ROTATING) { return false; }
+    if (row.id === 'p') {
+      if (!row.sel) { return false; }
+      if (isBitmapShape(row.sel.shape)) { return true; }
+      return row.ident === 'iconly' && iconOnlyOffered(row);
+    }
+    return row.ident === 'iconly' && iconOnlyOffered(row);
+  }
+  // The smallest Height of the row's icon: a native icon is vector (12), a plugin's bitmap is never smaller than 23.
+  function iconHeightMin(row: any): number { return row && row.id === 'p' ? ICON_PX_SMALL : ICON_H_NATIVE_MIN; }
+  // The Height in px the row's icon alone is drawn at: the stored `ih` clamped to the row's range, else the default.
+  function iconHeightOf(row: any): number {
+    const n = row && typeof row.ih === 'number' && isFinite(row.ih) && row.ih > 0 ? Math.round(row.ih) : ICON_H_DEFAULT;
+    return Math.max(iconHeightMin(row), Math.min(ICON_H_MAX, n));
+  }
+  // The `ih` to keep on a row (absent = the default 25, also when it does not apply to the row).
+  function cleanIh(row: any): number | undefined {
+    if (!iconHeightRow(row) || typeof row.ih !== 'number') { return undefined; }
+    const h = iconHeightOf(row);
+    return h === ICON_H_DEFAULT ? undefined : h;
   }
   // Is the shape a bitmap reading (the icon 'i' or the image 'm')?
   function isBitmapShape(shape: any): boolean {
@@ -99,17 +119,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return !!sel && (isBitmapShape(sel.shape) || !!sel.iconProperty);
   }
   // The bitmap size a selection placed in `font` (list default `listDefault`) asks for: the reading's px for an
-  // icon / image, 23 / 46 for an iconProperty, 23 for anything else. sel.px stores it when it is not 23.
+  // the font's 23 / 46 for an iconProperty beside a value, 23 for anything else (an icon alone has its Height: placedSel). sel.px stores it when it is not 23.
   function selPxFor(sel: any, font: number, listDefault: number): number {
-    if (sel && isBitmapShape(sel.shape)) { return readingIconPx(font, listDefault); }
-    if (sel && sel.iconProperty) { return iconPxFor(font, listDefault); }
+    if (sel && sel.iconProperty) { return iconPxFor(font, listDefault); }   // beside a value: 23 / 46 by the font (an icon alone: iconHeightOf)
     return ICON_PX_SMALL;
   }
-  // A raw stored px that is valid for the selection: 24..46 for an icon / image reading, 46 for an iconProperty.
+  // A raw stored px that is valid for the selection: 24..46 for an icon / image reading or an iconProperty icon.
   function cleanPx(sel: any, raw: any): number | undefined {
     if (typeof raw !== 'number' || Math.floor(raw) !== raw) { return undefined; }
-    if (isBitmapShape(sel.shape)) { return (raw > ICON_PX_SMALL && raw <= ICON_PX_LARGE) ? raw : undefined; }
-    if (sel.iconProperty) { return raw === ICON_PX_LARGE ? raw : undefined; }
+    if (isBitmapShape(sel.shape) || sel.iconProperty) { return (raw > ICON_PX_SMALL && raw <= ICON_PX_LARGE) ? raw : undefined; }
     return undefined;
   }
 
@@ -442,14 +460,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       + (sel.unitText ? '|u' + sel.unitText : '');
   }
   // The selection of a plugin row as placed: cleaned, with the bitmap size (px, when not 23) its font gives
-  // in a list whose default font is `def` (-1 = unknown). null for a non-plugin row / bad selection.
+  // in a list whose default font is `def` (-1 = unknown; the row's Height for an icon alone). null for a non-plugin row / bad selection.
   function placedSel(e: any, def: number): any {
     if (!e || typeof e !== 'object' || e.id !== 'p') { return null; }
     const s = cleanSel(e.sel);
     if (!s) { return null; }
     delete s.px;
     const fnt = normFont(e.font);
-    const px = selPxFor(s, (fnt === FONT_DEFAULT && e.ident === 'iconly') ? FONT_SIZE_DEFAULT : fnt, def);   // an icon alone: its font only sets the size
+    const alone = isBitmapShape(s.shape) || (!!s.iconProperty && e.ident === 'iconly');
+    const px = alone ? iconHeightOf(e) : selPxFor(s, fnt, def);   // an icon alone: its own Height; beside a value its font gives 23 / 46
     if (px !== ICON_PX_SMALL) { s.px = px; }
     placeStack(s, def);
     const ut = rowUnitText(e);   // a custom unit is part of the slot's identity: the slot's PluginData carries it
@@ -1054,6 +1073,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (row.alarm) { out.alarm = JSON.parse(JSON.stringify(row.alarm)); }
     if (row.header) { out.header = JSON.parse(JSON.stringify(row.header)); }
     if (row.gfx) { out.gfx = JSON.parse(JSON.stringify(row.gfx)); }
+    if (typeof row.ih === 'number') { out.ih = row.ih; }
     if (row.reveal) { out.reveal = JSON.parse(JSON.stringify(row.reveal)); }
     if (typeof row.unitText === 'string') { out.unitText = row.unitText; }
     if (row.id === ROTATING) { out.group = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate'; }   // the Group entry: the type to make
@@ -1067,6 +1087,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (entry.id === ROTATING) { r.group = GROUP_TYPES.indexOf(prev.group) !== -1 ? prev.group : 'rotate'; }
       r.ident = defaultIdentOf(r);
       carryHeader(r, prev, cat);
+      if (typeof prev.ih === 'number') { r.ih = prev.ih; }   // an icon keeps its Height when another icon is picked (dropped when it is no icon alone)
       return r;
     }
     if (entry.kind === 'preset') {
@@ -1075,6 +1096,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       pr.ident = defaultIdentOf(pr);
       ps.label = selLabel(ps, cat);
       carryHeader(pr, prev, cat);
+      if (typeof prev.ih === 'number') { pr.ih = prev.ih; }
       return pr;
     }
     const props = itemProps(entry.it);
@@ -1090,6 +1112,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     r.ident = defaultIdentOf(r);
     sel.label = selLabel(sel, cat);
     carryHeader(r, prev, cat);
+    if (typeof prev.ih === 'number') { r.ih = prev.ih; }
     return r;
   }
 
@@ -1104,7 +1127,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   const GROUP_ORDER: string[] = ['what', 'look', 'header', 'alarm', 'group', 'other'];
   const GROUP_LABEL: any = { what: 'What', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
   const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'fn', 'window', 'start', 'wspan', 'gprange', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
-    'font', 'gorient', 'gstyle', 'glen', 'gthick', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+    'font', 'ih', 'gorient', 'gstyle', 'glen', 'gthick', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
   function sortByGroup(rows: any[]): any[] {
@@ -1388,13 +1411,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return null;
   }
-  // Does the row's font only set a SIZE: an icon alone (Icon only, an icon / image reading) or a line graph? (A bar has no font at all.) Its Font row is then a
-  // Size row (the digit heights) and its default (31) is FONT_SIZE_DEFAULT, not the column's (watch: wl_effective_font / Widgets_sizeOnly).
+  // Does the row's font only set a SIZE: a line graph? Its Font row is then a Size row (the digit heights) and its default (31) is FONT_SIZE_DEFAULT, not the
+  // column's (watch: wl_effective_font / Widgets_sizeOnly). A bar (Length, Thickness) and an icon alone (Height) have no font row: their size is their own.
   function sizeOnlyRow(row: any): boolean {
-    if (!row || typeof row !== 'object') { return false; }
-    if (row.ident === 'iconly' && iconOnlyOffered(row)) { return true; }
-    if (row.gfx && row.gfx.kind === 'graph') { return true; }
-    return row.id === 'p' && !!row.sel && isBitmapShape(row.sel.shape);
+    return !!row && typeof row === 'object' && !!row.gfx && row.gfx.kind === 'graph';
   }
   // The font the Size row stores for each distinct digit height (FONT_DIGIT_H), ascending: the first font of that height.
   function sizeChoices(): number[] {
@@ -1419,7 +1439,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   function fontRow(row: any, defaultFont: number): any {
     if (!hasFontRow(row)) { return null; }
-    if (gfxBarIdent(row) !== '') { return null; }   // a bar has its own Length and Thickness: no font
+    if (gfxBarIdent(row) !== '' || iconHeightRow(row)) { return null; }   // a bar has its own Length and Thickness, an icon alone its Height: no font
     // No separate "default" item: the real font that is this column's default carries " (default)" and stands for font 31 (the row keeps
     // following the column default); a stored explicit font equal to it shows as the same item (the stored number is kept until the user picks).
     if (sizeOnlyRow(row)) {   // a Size row: the digit heights as letter symbol + number; the default is FONT_SIZE_DEFAULT's height whatever the column
@@ -1474,19 +1494,21 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!row || !row.gfx || row.gfx.kind !== 'graph' || !isGraphRow(row)) { return ''; }
     return resolveIdentOf(row, row.ident) === 'unit' ? 'unit' : 'none';
   }
-  // Does the row draw a bar or a line graph (the two share the watch's 16 records)?
+  // Does the row take a WidgetGfx record: a bar, a line graph or an icon alone of another Height than 25 (they share the watch's 16 records)?
   function gfxShown(row: any): boolean {
-    return gfxBarIdent(row) !== '' || (!!row && !!row.gfx && row.gfx.kind === 'graph' && isGraphRow(row));
+    return gfxBarIdent(row) !== '' || (!!row && !!row.gfx && row.gfx.kind === 'graph' && isGraphRow(row)) || cleanIh(row) !== undefined;
   }
-  // How many bars and graphs a list of slots draws (a row with one, one in any member of a group but Side by side): the watch holds 16.
+  // How many bars, graphs and icon Heights a list of slots has (a row with one, one in any member of a group; a Side by side member shows its number
+  // but keeps an icon's Height): the watch holds 16.
   function countBars(slots: any[]): number {
     let n = 0;
     for (let i = 0; i < slots.length; i++) {
       const sl = slots[i];
       if (!sl) { continue; }
       if (Array.isArray(sl.members)) {
-        if (sl.group === 'hstack') { continue; }
-        for (let m = 0; m < sl.members.length; m++) { if (gfxShown(sl.members[m])) { n++; } }
+        for (let m = 0; m < sl.members.length; m++) {
+          if (sl.group === 'hstack' ? cleanIh(sl.members[m]) !== undefined : gfxShown(sl.members[m])) { n++; }
+        }
       } else if (gfxShown(sl)) { n++; }
     }
     return n;
@@ -2183,6 +2205,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     const f = fontRow(row, defaultFont);
     if (f) { out.push(f); }
+    if (iconHeightRow(row)) { out.push(sliderRow('ih', 'Height', 'look', iconHeightMin(row), ICON_H_MAX, iconHeightOf(row))); }
     if (typeof alarmText === 'string') {   // plain rows and group members
       if (!opts || opts.header) {
         out = out.concat(headerRows(row, cat, values));
@@ -2238,6 +2261,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function applyDetailRaw(row: any, key: string, value: string, cat: any, centre: boolean): any {
     const r = copyRow(row);
     if (key === 'font') { r.font = normFont(value); return r; }
+    if (key === 'ih') {   // the Height of an icon alone: a number, rounded and clamped to the row's range; the default 25 is stored as none
+      const n = parseNumber(value);
+      if (!isNaN(n)) { r.ih = Math.max(iconHeightMin(r), Math.min(ICON_H_MAX, Math.round(n))); if (r.ih === ICON_H_DEFAULT) { delete r.ih; } }
+      return r;
+    }
     if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
     if (key === 'ident') {   // Custom text = the unit position with the user's text (ident 'unit' + unitText); Unit = the widget's own (no text)
       if (value === IDENT_CUSTOM) { r.ident = 'unit'; if (typeof r.unitText !== 'string') { r.unitText = ''; } return r; }
@@ -2698,6 +2726,20 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const back = heldFonts[b ? 'size' : 'font'];
       row.font = back !== undefined ? back : FONT_DEFAULT;
     }
+    // A Height other than the default is a record of the watch's 16: refused (with the note) when the page is full and this row has none yet.
+    function ihRefused(value: string): boolean {
+      const n = parseNumber(value);
+      if (isNaN(n) || cleanIh(row) !== undefined || Math.round(n) === ICON_H_DEFAULT) { return false; }
+      if (typeof p.othersBars === 'number' && p.othersBars >= GFX_MAX_BARS) {
+        groupMsg = 'At most ' + GFX_MAX_BARS + ' bars, graphs and icon heights fit; remove one first.';
+        updateStatus();
+        const sl = rowsEl.querySelector('.wd-num-slider[data-row="ih"]'), tf = rowsEl.querySelector('.wd-num-val[data-row="ih"]');
+        if (sl) { sl.value = String(iconHeightOf(row)); }
+        if (tf) { tf.value = String(iconHeightOf(row)); }
+        return true;
+      }
+      return false;
+    }
     function applyKey(key: string, value: string): void {
       const prev = row;
       if (key === 'shape' && (value === 'bar' || value === 'graph') && !row.gfx && (gfxCapable(row) || isGraphRow(row)) && typeof p.othersBars === 'number' && p.othersBars >= GFX_MAX_BARS) {
@@ -3036,11 +3078,13 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) {
         // a slider moves its row by whole series steps; the text field follows (not rebuilt while dragging)
         const k = ev.target.getAttribute('data-row');
-        row = applyDetail(row, k === 'start' ? 'startstep' : (k === 'glen' || k === 'gthick') ? k : 'windowstep', ev.target.value, cat, !!detailOpts.centre);
+        if (k === 'ih' && ihRefused(ev.target.value)) { return; }
+        row = applyDetail(row, k === 'start' ? 'startstep' : (k === 'glen' || k === 'gthick' || k === 'ih') ? k : 'windowstep', ev.target.value, cat, !!detailOpts.centre);
         numSync(ev.target);   // only the field and the caption move while dragging; the status line is refreshed on release (change)
         return;
       }
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) {
+        if (ev.target.getAttribute('data-row') === 'ih' && ihRefused(ev.target.value)) { return; }
         row = applyDetail(row, ev.target.getAttribute('data-row'), ev.target.value, cat, !!detailOpts.centre);   // clamped; not rebuilt while typing
         numSync(ev.target);   // the slider follows the typed number
         updateStatus();
@@ -3099,7 +3143,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     sample: boolean;             // a typical sample, not a real reading (watch-only data)
     iconOnly: boolean;           // the icon alone: no value, no unit
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
-    iconPx?: number;             // plugin icon: 23 or 46 beside a value; the font-fitted height (23..46) of an icon / image reading
+    iconPx?: number;             // plugin icon: 23 or 46 beside a value; the Height (23..46) of an icon / image reading or an icon alone
     bmp?: { w: number; h: number; d: string; p?: string; a?: number; b?: number };   // plugin icon: the stored last bitmap (cat.li), when there is one
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
     numeric?: boolean;           // a numeric reading (a bar can show it): a native with an alarm value but Bluetooth, a plugin number / statistic
@@ -3197,8 +3241,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const FV_FONT_DEFAULT = 31;
   const FV_LARGE_ICON_FONTS: number[] = [7, 10, 11, 12, 13, 14, 15, 16];   // = LARGE_ICON_FONTS (config_widget_dialog.ts)
-  const FV_DIGIT_H: number[] = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];   // = FONT_DIGIT_H (config_widget_dialog.ts)
-  const FV_ICON_MIN = 23;          // = WL_ICON_H
+  const FV_ICON_DEFAULT = 25;      // = WL_ICON_DEFAULT_H: the default Height of an icon alone
+  const FV_ICON_MIN = 23;          // = the smallest plugin bitmap (ICON_PX_SMALL)
   const FV_ICON_MAX = 46;          // = PLUGIN_ICON_MAX_DIM
 
   // Native widget ids that have an icon / a unit string (= IDENT_ICON_IDS / IDENT_UNIT_IDS in widget_options.ts)
@@ -3371,17 +3415,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
     return font === FV_FONT_DEFAULT ? def : font;
   }
-  // The font of a row whose font only sets a size (an icon / image reading): its own, or Leco 2XL 36 (= FONT_SIZE_DEFAULT) for the default.
-  function fvSizeFont(row: any): number {
-    const f = parseInt(row.font, 10);
-    const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
-    return font === FV_FONT_DEFAULT ? 12 : font;
-  }
-  // The height an icon / image reading is requested at and drawn at (= config_widget_dialog.ts readingIconPx, widget_layout_calc.c
-  // wl_plugin_icon_h): the font's digit ink height, at least 23, at most 46; iconProperty icons 23 / 46; everything else 23.
+  // The height an icon / image reading (or an iconProperty icon alone) is requested at and drawn at (= config_widget_dialog.ts rowIconPx): the
+  // row's Height (`ih`, absent = 25), 23..46; an iconProperty icon beside a value 23 / 46 by the font; everything else 23.
   function fvPluginPx(row: any, opts: any): number {
-    if (fvBitmapShape(row.sel)) {
-      const f = fvSizeFont(row);    const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
+    if (fvBitmapShape(row.sel) || (fvSelHasIcon(row.sel) && row.ident === 'iconly')) {
+      const h = typeof row.ih === 'number' && isFinite(row.ih) && row.ih > 0 ? Math.round(row.ih) : FV_ICON_DEFAULT;
       return h < FV_ICON_MIN ? FV_ICON_MIN : (h > FV_ICON_MAX ? FV_ICON_MAX : h);
     }
     return fvPluginBig(row, opts) ? 46 : 23;
@@ -3972,6 +4010,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const gr = e.id !== 0 && e.id !== ROTATING && isGraphRow(e);   // a graph row always carries its graph record (the watch needs it)
     const g = (e.id !== 0 && e.id !== ROTATING && (gfxCapable(e) || gr)) ? cleanGfx(raw.gfx, true, e.id === 'p') : null;   // the bar / graph
     if (g && (g.kind === 'graph') === gr) { e.gfx = g; } else if (gr) { e.gfx = { kind: 'graph' }; }
+    if (typeof raw.ih === 'number') { e.ih = raw.ih; const ihc = cleanIh(e); if (ihc !== undefined) { e.ih = ihc; } else { delete e.ih; } }   // the Height of an icon alone (the default 25, or on a row that shows no icon alone: dropped)
     if (e.id !== 0 && e.id !== ROTATING) {   // the header (plain rows; the members of a group lose it below)
       const h = cleanHeader(raw.header, e.id === 'p');
       if (h) { e.header = h; }
@@ -4144,7 +4183,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     let fnt = '<span class="wl-fnt wl-ph"></span>';
     let idt = '<span class="wl-idt wl-ph"></span>';
     if (e && hasFontRow(e)) {
-      const sz = sizeOnlyRow(e);   // a size-only row (graph, icon alone) shows its Size ("2XL 25"), not a font name
+      const sz = sizeOnlyRow(e);   // a size-only row (a graph) shows its Size ("2XL 25"), not a font name
       const shown = (e.font === FONT_DEFAULT) ? (sz ? FONT_SIZE_DEFAULT : cfgDefFont) : e.font;
       const ok = !isNaN(shown) && shown >= 0 && shown <= MAX_FONT;
       const txt = ok ? (sz ? sizeLabel(shown) : fontShort(shown)) : 'Aa';
@@ -4155,6 +4194,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const ctr = facePos === 'center';
       const bl = barLen(e.gfx, ctr), bt = barThick(e.gfx, ctr);
       fnt = '<span class="wl-fnt" title="Length × thickness: ' + bl + ' × ' + bt + '">' + bl + '×' + bt + '</span>';
+    }
+    if (e && iconHeightRow(e)) {   // an icon alone has no font: its Height stands there ("25")
+      const ih = iconHeightOf(e);
+      fnt = '<span class="wl-fnt' + (cleanIh(e) === undefined ? ' wl-def' : '') + '" title="Height: ' + ih + '">' + ih + '</span>';
     }
     const bi = e ? gfxBarIdent(e) : '';
     const gi = e ? gfxGraphIdent(e) : '';

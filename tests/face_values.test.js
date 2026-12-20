@@ -298,15 +298,18 @@ test('plugin row: icons. An icon reading is the bitmap alone; an icon property f
   assert.strictEqual(faceValue(r, NOW, O24, null).value, '--');
 });
 
-test('plugin icon size: an icon reading takes the font digit height (23 at least, also via the list default); an icon property 46 in an XL font; the key carries it', () => {
+test('plugin icon size: an icon reading takes the Height of its row (25 by default, 23..46, the font plays no part); an icon property beside a value 46 in an XL font; the key carries it', () => {
   const withIcon = Object.assign({}, TEMP, { iconProperty: 'condition' });
-  assert.strictEqual(faceValue(prow(COND, 'icon', 5), NOW, O24, null).iconPx, 23);
-  assert.strictEqual(faceValue(prow(COND, 'icon', 7), NOW, O24, null).iconPx, 23, 'XL Bitham: 21 px of digit ink, 23 is the least');
-  assert.strictEqual(faceValue(prow(COND, 'icon', 11), NOW, O24, null).iconPx, 30);
-  assert.strictEqual(faceValue(prow(COND, 'icon', 16), NOW, O24, null).iconPx, 42);
-  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, Object.assign({ defaultFont: 11 }, O24), null).iconPx, 25, 'an icon reading\'s font only sets the size: its default is 2XL Leco 36 (25 px), not the column\'s');
-  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, Object.assign({ defaultFont: 5 }, O24), null).iconPx, 25);
-  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, O24, null).iconPx, 25, 'unknown default');
+  const ih = (sel, ident, font, h) => Object.assign(prow(sel, ident, font), h === undefined ? {} : { ih: h });
+  assert.strictEqual(faceValue(ih(COND, 'icon', 5), NOW, O24, null).iconPx, 25, 'no Height: the default 25');
+  assert.strictEqual(faceValue(ih(COND, 'icon', 11), NOW, O24, null).iconPx, 25, 'the font plays no part');
+  assert.strictEqual(faceValue(ih(COND, 'icon', 31, 30), NOW, O24, null).iconPx, 30);
+  assert.strictEqual(faceValue(ih(COND, 'icon', 31, 46), NOW, O24, null).iconPx, 46);
+  assert.strictEqual(faceValue(ih(COND, 'icon', 31, 23), NOW, O24, null).iconPx, 23);
+  assert.strictEqual(faceValue(ih(COND, 'icon', 31, 12), NOW, O24, null).iconPx, 23, 'a plugin bitmap is never under 23');
+  assert.strictEqual(faceValue(ih(COND, 'icon', 31, 99), NOW, O24, null).iconPx, 46);
+  assert.strictEqual(faceValue(ih(withIcon, 'iconly', 31, 40), NOW, O24, null).iconPx, 40, 'an icon property alone: the Height');
+  assert.strictEqual(faceValue(ih(withIcon, 'icon', 7, 40), NOW, O24, null).iconPx, 46, 'beside a value: the font (XL: 46)');
   const big = prow(withIcon, 'icon', 11), small = prow(withIcon, 'icon', 5);
   assert.notStrictEqual(fv.faceSelKey(big, O24), fv.faceSelKey(small, O24));
   const cat = catOf([[big, { value: '21', unit: '' }]]);

@@ -41,12 +41,16 @@ int main(void) {
   assert(b[5] == 7 && b[6] == 4 && b[7] == 3 && b[8] == 2 && b[9] == 1 && b[13] == 0x80);
   assert(GfxList_parse(b, n, out, GFX_MAX_RECORDS) == 1 && out[0].min_milli == 0x01020304 && out[0].max_milli == INT32_MIN);
 
-  // rejects: list 3, kind 0 and 3; unknown flag bits are masked; valid neighbours survive
+  // rejects: list 3, kind 0 and 4 (kind 3 is the icon); unknown flag bits are masked; valid neighbours survive
   n = put(b, 0, 3, 0, GFX_KIND_BAR, 0, 0, 0, 100000);
   n = put(b, n, 1, 0, GFX_KIND_NONE, 0, 0, 0, 100000);
-  n = put(b, n, 1, 1, 3, 0, 0, 0, 100000);
+  n = put(b, n, 1, 1, 4, 0, 0, 0, 100000);
   n = put(b, n, 2, 0, GFX_KIND_BAR, 0xFF, 0, 0, 100000);
   assert(GfxList_parse(b, n, out, GFX_MAX_RECORDS) == 1 && out[0].list == 2 && out[0].flags == 3);
+
+  // an icon record: kind 3, the height in the width byte, no flags
+  n = put(b, 0, 2, 5 | (1 << 4), GFX_KIND_ICON, 0xFF, 34, 0, 0);
+  assert(GfxList_parse(b, n, out, GFX_MAX_RECORDS) == 1 && out[0].kind == GFX_KIND_ICON && out[0].width == 34 && out[0].member == 1 && out[0].slot == 5);
 
   // a truncated trailing record is dropped; empty / NULL / short "none" payload
   n = put(b, 0, 1, 0, GFX_KIND_BAR, 0, 0, 0, 100000);

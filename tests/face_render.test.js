@@ -61,21 +61,25 @@ test('dims: descenders, the heart-rate / steps icon boxes, and the time with its
   assert.strictEqual(dimsOf(row(25, 'icon')).iconW, 9);    // sleep bar: 12 x 23 designed
 });
 
-test('dims: a native icon follows the font (digit ink height, 12..46), icon-only too', () => {
+test('dims: a native icon beside a value follows the font (digit ink height, 12..46); an icon alone has its own Height, whatever the font', () => {
   const heights = { 3: 14, 5: 18, 11: 30, 15: 42, 0: 12 };   // font -> icon h (font 0: digits 9 -> floor 12)
   for (const f in heights) {
     const d = dimsOf(row(12, 'icon', Number(f)));            // heart
     assert.strictEqual(d.iconH, heights[f], 'font ' + f);
     assert.strictEqual(d.iconW, fl.flNativeIconW(20, heights[f]), 'font ' + f);
     const o = dimsOf(row(12, 'iconly', Number(f)));
-    assert.strictEqual(o.iconH, heights[f], 'iconly font ' + f);
+    assert.strictEqual(o.iconH, 25, 'iconly font ' + f + ': the default Height');
     assert.strictEqual(o.inkH, 0);
   }
+  [[undefined, 25], [12, 12], [1, 12], [33, 33], [46, 46], [90, 46]].forEach((c) => {
+    const o = dimsOf(row(12, 'iconly', 5, c[0] === undefined ? {} : { ih: c[0] }));
+    assert.deepStrictEqual([o.iconH, o.iconW], [c[1], fl.flNativeIconW(20, c[1])], 'ih ' + c[0]);
+  });
   assert.strictEqual(fl.flNativeIconH(60), 46);
   assert.strictEqual(fl.flNativeIconH(11), 12);
 });
 
-test('dims: a fraction unit and a plugin icon (23 px, and the font-fitted height of a large font)', () => {
+test('dims: a fraction unit and a plugin icon (its Height, default 25)', () => {
   const sel = { plugin: 'u', category: 'electricity', item: 'spot_price', property: 'price', shape: 'n' };
   const prow = { id: 'p', sel, ident: 'unit', font: 31 };
   const key = require('../src/pkjs/face_values').faceSelKey(prow, { defaultFont: 5 });
@@ -87,9 +91,10 @@ test('dims: a fraction unit and a plugin icon (23 px, and the font-fitted height
   assert.strictEqual(d.iconH, fl.flFractionLayout(0, 'c').h);
   const irow = { id: 'p', sel: Object.assign({}, sel, { shape: 'i' }), ident: 'icon', font: 31 };
   const small = dimsOf(irow, ctx({ cat }));
-  assert.deepStrictEqual([small.iconW, small.iconH, small.inkH], [25, 25, 0]);   // an icon reading's font only sets its size: default 2XL Leco 36 (25 px)
-  const big = dimsOf(Object.assign({}, irow, { font: 11 }), ctx({ cat }));
-  assert.deepStrictEqual([big.iconW, big.iconH], [30, 30]);   // 2XL Bitham: digit ink 30 px
+  assert.deepStrictEqual([small.iconW, small.iconH, small.inkH], [25, 25, 0]);   // an icon reading's size is its Height: the default is 25 px
+  assert.deepStrictEqual(dimsOf(Object.assign({}, irow, { font: 11 }), ctx({ cat })).iconH, 25, 'the font plays no part');
+  const big = dimsOf(Object.assign({}, irow, { ih: 30 }), ctx({ cat }));
+  assert.deepStrictEqual([big.iconW, big.iconH], [30, 30]);   // Height 30
 });
 
 test('dims: a multi-token unit is the tokens side by side (each as wide as its wider half), one shared fraction height', () => {

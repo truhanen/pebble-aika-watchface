@@ -13,7 +13,7 @@ int GfxList_parse(const uint8_t *bytes, int len, GfxRec *out, int max) {
   int n = 0;
   for (int off = 0; off + GFX_RECORD_BYTES <= len && n < max; off += GFX_RECORD_BYTES) {
     const uint8_t *r = bytes + off;
-    if (r[0] >= GFX_LIST_COUNT || (r[2] != GFX_KIND_BAR && r[2] != GFX_KIND_GRAPH)) { continue; }
+    if (r[0] >= GFX_LIST_COUNT || (r[2] != GFX_KIND_BAR && r[2] != GFX_KIND_GRAPH && r[2] != GFX_KIND_ICON)) { continue; }
     out[n].list = r[0];
     out[n].slot = (uint8_t)(r[1] & 0x0F);
     out[n].member = (uint8_t)(r[1] >> 4);

@@ -159,6 +159,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function flEffectiveFont(stored: number, columnDefault: number, sizeOnly: boolean): number {
     return stored !== 31 ? stored : (sizeOnly ? FL_FONT_SIZE_DEFAULT : columnDefault);
   }
+  // wl_icon_alone_h: an icon shown alone: the row's Height (0 = the default 25), clamped to the native icon range 12..46.
+  function flIconAloneH(stored: number): number {
+    return stored <= 0 ? FL_ICON_DEFAULT_H : flNativeIconH(stored);
+  }
   function flNativeIconW(base: number, h: number): number {
     const v = flDiv(base * h + flDiv(FL_ICON_H, 2), FL_ICON_H);
     return v < 1 ? 1 : v;
@@ -735,7 +739,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     sample: boolean;             // a typical sample, not a real reading (watch-only data)
     iconOnly: boolean;           // the icon alone: no value, no unit
     mode: string;                // the resolved identifier: 'icon' | 'unit' | 'none'  (iconly resolves to 'icon' + iconOnly)
-    iconPx?: number;             // plugin icon: 23 or 46 beside a value; the font-fitted height (23..46) of an icon / image reading
+    iconPx?: number;             // plugin icon: 23 or 46 beside a value; the Height (23..46) of an icon / image reading or an icon alone
     bmp?: { w: number; h: number; d: string; p?: string; a?: number; b?: number };   // plugin icon: the stored last bitmap (cat.li), when there is one
     bar?: number;                // 'sleep_bar': the restful share of the night, 0..1
     numeric?: boolean;           // a numeric reading (a bar can show it): a native with an alarm value but Bluetooth, a plugin number / statistic
@@ -833,8 +837,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const FV_FONT_DEFAULT = 31;
   const FV_LARGE_ICON_FONTS: number[] = [7, 10, 11, 12, 13, 14, 15, 16];   // = LARGE_ICON_FONTS (config_widget_dialog.ts)
-  const FV_DIGIT_H: number[] = [9, 9, 11, 14, 15, 18, 14, 21, 20, 18, 22, 30, 25, 27, 29, 42, 42];   // = FONT_DIGIT_H (config_widget_dialog.ts)
-  const FV_ICON_MIN = 23;          // = WL_ICON_H
+  const FV_ICON_DEFAULT = 25;      // = WL_ICON_DEFAULT_H: the default Height of an icon alone
+  const FV_ICON_MIN = 23;          // = the smallest plugin bitmap (ICON_PX_SMALL)
   const FV_ICON_MAX = 46;          // = PLUGIN_ICON_MAX_DIM
 
   // Native widget ids that have an icon / a unit string (= IDENT_ICON_IDS / IDENT_UNIT_IDS in widget_options.ts)
@@ -1007,17 +1011,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
     return font === FV_FONT_DEFAULT ? def : font;
   }
-  // The font of a row whose font only sets a size (an icon / image reading): its own, or Leco 2XL 36 (= FONT_SIZE_DEFAULT) for the default.
-  function fvSizeFont(row: any): number {
-    const f = parseInt(row.font, 10);
-    const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
-    return font === FV_FONT_DEFAULT ? 12 : font;
-  }
-  // The height an icon / image reading is requested at and drawn at (= config_widget_dialog.ts readingIconPx, widget_layout_calc.c
-  // wl_plugin_icon_h): the font's digit ink height, at least 23, at most 46; iconProperty icons 23 / 46; everything else 23.
+  // The height an icon / image reading (or an iconProperty icon alone) is requested at and drawn at (= config_widget_dialog.ts rowIconPx): the
+  // row's Height (`ih`, absent = 25), 23..46; an iconProperty icon beside a value 23 / 46 by the font; everything else 23.
   function fvPluginPx(row: any, opts: any): number {
-    if (fvBitmapShape(row.sel)) {
-      const f = fvSizeFont(row);    const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
+    if (fvBitmapShape(row.sel) || (fvSelHasIcon(row.sel) && row.ident === 'iconly')) {
+      const h = typeof row.ih === 'number' && isFinite(row.ih) && row.ih > 0 ? Math.round(row.ih) : FV_ICON_DEFAULT;
       return h < FV_ICON_MIN ? FV_ICON_MIN : (h > FV_ICON_MAX ? FV_ICON_MAX : h);
     }
     return fvPluginBig(row, opts) ? 46 : 23;
@@ -1444,7 +1442,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // The font a row is drawn in: its own, or the list's default for FONT_DEFAULT (31).
-  // sizeOnly: the font only sets a size (an icon alone, a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
+  // sizeOnly: the font only sets a size (a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
   function frEffectiveFont(e: any, ctx: FrCtx, sizeOnly?: boolean): number {
     const f = parseInt(e && e.font, 10);
     const stored = (!isNaN(f) && f >= 0 && f <= 16) ? f : 31;
@@ -1488,7 +1486,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     o.defaultFont = ctx.defaultFont;
     let fv = faceValue(e, ctx.now, o, ctx.cat);
     const bar = bars !== false && frBarOf(e, fv);
-    const font = fontOverride >= 0 ? fontOverride : (bar ? FL_FONT_SIZE_DEFAULT : frEffectiveFont(e, ctx, fv.iconOnly || (bars !== false && frGraphOf(e, fv))));   // a size-only row (icon alone, graph) defaults to Leco 2XL 36; a bar has no font of its own (the icon beside it is Leco 2XL 36)
+    const font = fontOverride >= 0 ? fontOverride : ((bar || fv.iconOnly) ? FL_FONT_SIZE_DEFAULT : frEffectiveFont(e, ctx, bars !== false && frGraphOf(e, fv)));   // a graph's size-only font defaults to Leco 2XL 36; a bar and an icon alone have no font of their own (the icon beside a bar is Leco 2XL 36)
     if (bar) { fv = frBarValue(e, fv, font, ctx); }
     else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
     const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
@@ -1517,7 +1515,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         d.iconW = fv.bmp ? fv.bmp.w : px; d.iconH = fv.bmp ? fv.bmp.h : px;   // the watch lays out the bitmap's own size
       } else {
         const sz = FR_ICON_SIZES[fv.icon] || [23, 23];
-        d.iconH = flNativeIconH(FL_METRICS[frFontNo(font)].digitH);   // the icon follows the font (wl_native_icon_h)
+        d.iconH = fv.iconOnly ? flIconAloneH(e && typeof e.ih === 'number' ? e.ih : 0) : flNativeIconH(FL_METRICS[frFontNo(font)].digitH);   // alone: the row's Height (wl_icon_alone_h); else the icon follows the font (wl_native_icon_h)
         d.iconW = flNativeIconW(sz[0], d.iconH);
       }
     }

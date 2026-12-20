@@ -287,12 +287,14 @@ test('bar / graph scale, default widths and gauge geometry match the C code', { 
   const gauges = [];
   for (const len of [3, 12, 23, 30, 46, 69, 144]) { for (const th of [1, 3, 8, 14, 23, 28, 60]) { for (const v of [0, 1]) { for (const b of [0, 1, 2]) { for (const f of [0, 5, 500]) { gauges.push([len, th, v, b, f]); } } } } }
   for (let h = 12; h <= 46; h++) { gauges.push([h, fl.flNativeIconW(14, h), 1, 1, h]); gauges.push([h, fl.flNativeIconW(12, h), 1, 0, h]); gauges.push([h, fl.flNativeIconW(14, h), 1, 2, h]); }
+  const ialones = [-3, 0, 1, 11, 12, 13, 25, 33, 46, 47, 255];
   const efonts = [];
   for (const st of [0, 5, 12, 16, 31]) { for (const def of [5, 7]) { for (const so of [0, 1]) { efonts.push([st, def, so]); } } }
   const input = scales.map((c) => 'gscale ' + c.join(' ') + '\n').join('') + widths.map((c) => 'gwidth ' + c.join(' ') + '\n').join('') + bars.map((c) => 'gbar ' + c.join(' ') + '\n').join('')
-    + gauges.map((c) => 'gauge ' + c.join(' ') + '\n').join('') + efonts.map((c) => 'efont ' + c.join(' ') + '\n').join('');
+    + gauges.map((c) => 'gauge ' + c.join(' ') + '\n').join('') + efonts.map((c) => 'efont ' + c.join(' ') + '\n').join('') + ialones.map((c) => 'ialone ' + c + '\n').join('');
   const out = runC(input);
-  assert.strictEqual(out.length, scales.length + widths.length + bars.length + gauges.length + efonts.length);
+  assert.strictEqual(out.length, scales.length + widths.length + bars.length + gauges.length + efonts.length + ialones.length);
+  ialones.forEach((c, i) => { assert.deepStrictEqual(out[scales.length + widths.length + bars.length + gauges.length + efonts.length + i], { cmd: 'ialone', h: fl.flIconAloneH(c) }, 'ialone ' + c); });
   efonts.forEach((c, i) => { assert.deepStrictEqual(out[scales.length + widths.length + bars.length + gauges.length + i], { cmd: 'efont', font: fl.flEffectiveFont(c[0], c[1], !!c[2]) }, 'efont ' + c.join(' ')); });
   scales.forEach((c, i) => { assert.deepStrictEqual(out[i], { cmd: 'gscale', px: fl.flGfxScalePx(c[0], c[1], c[2], c[3]) }, c.join(' ')); });
   widths.forEach((c, i) => {

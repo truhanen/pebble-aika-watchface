@@ -430,3 +430,16 @@ test('gfx: not on Bluetooth / Empty / date rows, junk is dropped, at most 16 rec
   assert.deepStrictEqual(widgetListToPayload([{ ...w(2), gfx: g }, w(10)]), widgetListToPayload(plain));
   assert.deepStrictEqual(widgetAlarmsToPayload([[{ ...w(2), gfx: g }], [], []]), []);
 });
+
+test('gfx: an icon alone of another Height than 25 is a kind 3 record (the height in the width byte), also for a Side by side member; the default and rows that show no icon alone send none', () => {
+  const ic = (extra) => Object.assign({ id: 2, ident: 'iconly', font: 31 }, extra);
+  assert.deepStrictEqual(widgetGfxToPayload([[ic({ ih: 33 })], [], []]), rec(0, 0, 3, 0, 33, 0, 0));
+  assert.deepStrictEqual(widgetGfxToPayload([[ic({ ih: 12 })], [ic({ id: 10, ih: 46 })], [ic({ ih: 99 })]]), [].concat(rec(0, 0, 3, 0, 12, 0, 0), rec(1, 0, 3, 0, 46, 0, 0), rec(2, 0, 3, 0, 46, 0, 0)));
+  assert.deepStrictEqual(widgetGfxToPayload([[ic({ ih: 25 }), ic({ ih: 33, ident: 'icon' }), ic({ id: 34, ih: 33 }), ic({ id: 38, ih: 20 })], [], []]), rec(0, 3, 3, 0, 20, 0, 0), 'the default, a value, a date: none; Bluetooth has an Icon only');
+  const hs = widgetGfxToPayload([[{ group: 'hstack', members: [ic({ ih: 30 }), w(10)] }], [], []]);
+  assert.deepStrictEqual(hs, rec(0, 0, 3, 0, 30, 0, 0), 'a Side by side member shows its number, but an icon alone has its Height');
+  const vs = widgetGfxToPayload([[{ group: 'vstack', members: [w(10), ic({ ih: 30 })] }], [], []]);
+  assert.deepStrictEqual(vs, rec(0, 0 | (1 << 4), 3, 0, 30, 0, 0));
+  // the list payload does not change with it
+  assert.deepStrictEqual(widgetListToPayload([ic({ ih: 33 })]), widgetListToPayload([ic()]));
+});

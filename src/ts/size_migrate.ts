@@ -7,9 +7,14 @@
 
    Bars: a bar's Length used to be the row's font (the digit ink height when vertical, 2 digits wide when horizontal, at most the column's room)
    and its Thickness an option of the same list (`tf`, with `t` its px; absent = Auto, the battery icon's width at the font's digit height). The
-   bar becomes { len, t } in px with exactly the size it had, the font and `tf` dropped (a bar has no font any more). */
+   bar becomes { len, t } in px with exactly the size it had, the font and `tf` dropped (a bar has no font any more).
 
-import { FONT_DIGIT_H, FONT_DIGIT_W, FONT_DEFAULT, FONT_SIZE_DEFAULT, normFont, isGroupSlot, sizeChoices,
+   Icons alone (Icon only of a native, a plugin icon / image reading, an icon property in Icon only): the height used to follow the row's font (a
+   native icon the digit ink height 12..46, a bitmap reading 23..46, an icon property 23 / 46 by the font; font 31 = Leco 2XL 36 = 25). The row
+   gets `ih`, that height in px (none when it is the new default 25), and its font is reset to 31 (it has none any more). */
+
+import { FONT_DIGIT_H, FONT_DIGIT_W, FONT_DEFAULT, FONT_SIZE_DEFAULT, LARGE_ICON_FONTS, normFont, isGroupSlot, sizeChoices, iconHeightRow, isBitmapShape,
+  ICON_H_DEFAULT, ICON_H_NATIVE_MIN, ICON_H_MAX, ICON_PX_SMALL,
   GFX_BAR_LEN_MIN, GFX_BAR_THICK_MIN, GFX_BAR_THICK_MAX, GFX_BAR_ROOM_CENTRE, GFX_BAR_ROOM_EDGE } from './config_widget_dialog';
 
 const LIST_KEYS = ['WidgetListCenter', 'WidgetList', 'WidgetListRight'];
@@ -71,6 +76,31 @@ export function migrateBarSizes(settings: any): boolean {
       delete g.tf; delete g.w;
       e.font = FONT_DEFAULT;
       changed = true;
+    });
+  });
+  return changed;
+}
+
+// The height in px an icon alone of the old kind was drawn with.
+export function legacyIconHeight(e: any): number {
+  const font = normFont(e.font);
+  const f = font === FONT_DEFAULT ? FONT_SIZE_DEFAULT : font;
+  const dh = (f >= 0 && f < FONT_DIGIT_H.length) ? FONT_DIGIT_H[f] : 0;
+  if (e.id !== 'p') { return Math.max(ICON_H_NATIVE_MIN, Math.min(ICON_H_MAX, dh)); }
+  if (isBitmapShape(e.sel && e.sel.shape)) { return Math.max(ICON_PX_SMALL, Math.min(ICON_H_MAX, dh)); }
+  return LARGE_ICON_FONTS.indexOf(f) !== -1 ? ICON_H_MAX : ICON_PX_SMALL;   // an icon property alone: 46 or 23 px by the font
+}
+
+// Give every icon alone of `settings` the Height it had. Returns true when anything changed.
+export function migrateIconHeights(settings: any): boolean {
+  let changed = false;
+  LIST_KEYS.forEach((k) => {
+    if (!settings || !Array.isArray(settings[k])) { return; }
+    eachRow(settings[k], (e) => {
+      if (!iconHeightRow(e) || typeof e.ih === 'number') { return; }
+      const h = legacyIconHeight(e);
+      if (h !== ICON_H_DEFAULT) { e.ih = h; changed = true; }
+      if (e.font !== FONT_DEFAULT) { e.font = FONT_DEFAULT; changed = true; }
     });
   });
   return changed;

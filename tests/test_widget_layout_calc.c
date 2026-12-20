@@ -121,10 +121,11 @@ static void test_icon_fit(void) {
   assert(wl_icon_coord(10, 10, 8, wl_icon_scale(0, 8, 2, WL_ICON_H)) == 8);
 }
 
-static void test_plugin_icon_h(void) {
-  // height: the font's digit ink height, 23 at least, 46 at most
-  assert(wl_plugin_icon_h(9) == 23 && wl_plugin_icon_h(18) == 23 && wl_plugin_icon_h(23) == 23);
-  assert(wl_plugin_icon_h(25) == 25 && wl_plugin_icon_h(42) == 42 && wl_plugin_icon_h(60) == 46);
+static void test_icon_alone_h(void) {
+  // an icon alone: its own Height, 0 = the default 25 (the digit height of font 12), clamped to the native icon range 12..46
+  assert(WL_ICON_DEFAULT_H == 25 && wl_icon_alone_h(0) == 25 && wl_icon_alone_h(-5) == 25);
+  assert(wl_icon_alone_h(1) == 12 && wl_icon_alone_h(12) == 12 && wl_icon_alone_h(25) == 25 && wl_icon_alone_h(46) == 46 && wl_icon_alone_h(200) == 46);
+  assert(wl_icon_alone_h(30) == 30);
 }
 
 static void test_native_icon_h(void) {
@@ -512,7 +513,7 @@ int main(void) {
   test_runs();
   test_vertical();
   test_icon_fit();
-  test_plugin_icon_h();
+  test_icon_alone_h();
   test_native_icon_h();
   test_columns();
   test_horizontal();

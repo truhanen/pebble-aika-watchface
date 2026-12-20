@@ -8,7 +8,7 @@ import { bakeSeriesMeta, recordSeriesMeta, SERIES_META_KEY } from './plugin_seri
 import { buildCatalogue, gatherInstances } from './plugins_catalog';
 import { migrateClaySettings, migrateBluetoothRune } from './plugin_slots_alloc';
 import { applyWidgetLists } from './config_apply';
-import { migrateBarSizes } from './size_migrate';
+import { migrateBarSizes, migrateIconHeights } from './size_migrate';
 import pluginCatalogComponent from './config_plugin_catalog';
 import { scrubLegacy } from './legacy_scrub';
 import { defaultPluginSelections } from './plugin_defaults';
@@ -148,6 +148,11 @@ function migrateStoredConfig(): any {
     if (window.localStorage.getItem('bar_sizes_migrated') !== '1') {
       if (migrateBarSizes(stored)) { changed = true; }
       window.localStorage.setItem('bar_sizes_migrated', '1');
+    }
+    // An icon alone used to take its height from the row's font: it gets a Height of its own in px (the same), once.
+    if (window.localStorage.getItem('icon_heights_migrated') !== '1') {
+      if (migrateIconHeights(stored)) { changed = true; }
+      window.localStorage.setItem('icon_heights_migrated', '1');
     }
     // The alarm placement moved to bits 2 + 4 of the signals byte (bit 16 used to mean Blank): push the lists
     // + alarms once more, so any old bit-16 records on the watch are overwritten. Only for a saved config.

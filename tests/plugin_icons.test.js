@@ -90,7 +90,7 @@ test('size bound: 32 readings of the largest icon stay under 32 KB with their ke
 });
 
 test('face value: the stored bitmap is used (size included), with a fallback', () => {
-  const row = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 5 };
+  const row = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 5, ih: 23 };   // Height 23: the request carries no px
   const li = {}; li[keyOf(0)] = lv.packIcon(icon(ROWS));
   const lvv = {}; lvv[keyOf(0)] = { value: '@', unit: '' };
   const withIcon = fv.faceValue(row, NOW, O24, { lv: lvv, li });
@@ -111,7 +111,7 @@ test('face value: the stored bitmap is used (size included), with a fallback', (
   const blank = fv.faceValue(vrow, NOW, O24, { lv: l2, li: i2 });
   assert.strictEqual(blank.blank, true); assert.strictEqual(blank.bmp, undefined); assert.strictEqual(blank.icon, null);
   // the large icon is keyed by its size
-  const big = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 11 };
+  const big = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 11, ih: 30 };
   assert.strictEqual(fv.faceValue(big, NOW, O24, { lv: lvv, li }).bmp, undefined, 'the 30 px reading has its own key');
 });
 
@@ -124,7 +124,7 @@ test('face paths: ink and fill runs in their colours, clear pixels nothing', () 
 });
 
 test('face render: the slot is laid out by the bitmap size', () => {
-  const row = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 5 };
+  const row = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 5, ih: 23 };   // Height 23: the request carries no px
   const li = {}; li[keyOf(0)] = lv.packIcon(icon(ROWS));
   const lvv = {}; lvv[keyOf(0)] = { value: '@', unit: '' };
   const ctx = (cat) => ({ now: NOW, opts: O24, cat, defaultFont: 5, measure: (t) => t.length * 8, headerText: () => '' });
@@ -169,7 +169,7 @@ test('an icon beside a value keeps its own size (not scaled)', () => {
 
 test('an image reading keys by shape and size and is drawn at its stored size', () => {
   const msel = { plugin: 'p', category: 'notifications', item: 'n', property: 'app_icon', shape: 'm' };
-  const row = { id: 'p', sel: msel, ident: 'icon', font: 15 };
+  const row = { id: 'p', sel: msel, ident: 'icon', font: 15, ih: 42 };
   const key = fv.faceSelKey(row, O24);
   assert.ok(/\|m\|/.test(key) && /\|42\|/.test(key), key);
   assert.strictEqual(key, dlg.selKey(Object.assign(dlg.cleanSel(msel), { px: 42 })));
@@ -246,7 +246,7 @@ test('colour preview: faceIconPaths draws the palette colours (clear and out-of-
 
 test('colour preview: the face value of an image reading carries the stored colour bitmap (palette included)', () => {
   const sel = { plugin: WEATHER, category: 'weather', item: 'location', property: 'photo', shape: 'image', px: 23 };
-  const row = { id: 'p', sel: dlg.cleanSel(sel), ident: 'icon', font: 5 };
+  const row = { id: 'p', sel: dlg.cleanSel(sel), ident: 'icon', font: 5, ih: 23 };
   const key = dlg.selKey(dlg.cleanSel(sel));
   const li = {}; li[key] = lv.packIcon(cimage([[1, 2], [3, 0]], CPAL));
   const lvv = {}; lvv[key] = { value: '@', unit: '' };

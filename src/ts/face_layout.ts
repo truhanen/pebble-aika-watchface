@@ -145,6 +145,10 @@ export const FL_FONT_SIZE_DEFAULT = 12;   // WL_FONT_SIZE_DEFAULT: Leco 2XL 36, 
 export function flEffectiveFont(stored: number, columnDefault: number, sizeOnly: boolean): number {
   return stored !== 31 ? stored : (sizeOnly ? FL_FONT_SIZE_DEFAULT : columnDefault);
 }
+// wl_icon_alone_h: an icon shown alone: the row's Height (0 = the default 25), clamped to the native icon range 12..46.
+export function flIconAloneH(stored: number): number {
+  return stored <= 0 ? FL_ICON_DEFAULT_H : flNativeIconH(stored);
+}
 export function flNativeIconW(base: number, h: number): number {
   const v = flDiv(base * h + flDiv(FL_ICON_H, 2), FL_ICON_H);
   return v < 1 ? 1 : v;

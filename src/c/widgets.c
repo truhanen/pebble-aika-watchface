@@ -455,7 +455,12 @@ static const WidgetDesc *desc_for(uint8_t id) {
 // Every native icon is scaled to wl_native_icon_h of its widget's font (the digit ink height, 12..46); the numbers
 // below are the designed WL_ICON_H (23) size, scaled by wl_native_icon_w. The PDC icons are rescaled vectors, kept per
 // (resource, height) in a small cache.
-static int native_h(const WidgetCtx *c) { return wl_native_icon_h(WidgetText_inkHeight(c->font)); }
+static bool icon_alone_desc(const WidgetCtx *c, const WidgetDesc *d);
+static int native_h(const WidgetCtx *c) {
+  const WidgetDesc *d = desc_for(c->id);
+  if (d && icon_alone_desc(c, d)) { return wl_icon_alone_h(c->gfx && c->gfx->kind == GFX_KIND_ICON ? c->gfx->width : 0); }   // the row's own Height
+  return wl_native_icon_h(WidgetText_inkHeight(c->font));
+}
 
 // The battery icon is a vertical battery-style gauge (gauge_geo), designed 14 x 23: 14 wide at the native height h.
 static int battery_w(int h) { return wl_native_icon_w(14, h); }
@@ -642,6 +647,12 @@ static bool icon_only(const WidgetCtx *c, const WidgetDesc *d) {
   return c->ident == WL_IDENT_ICONONLY && d->icon != ICON_NONE;
 }
 
+// An icon drawn on its own: ICONONLY, or a widget that is nothing but an icon (a bitmap reading, the legacy Bluetooth icon). Its height is
+// the row's own (the WidgetGfx icon record's, else WL_ICON_DEFAULT_H), the row's font plays no part.
+static bool icon_alone_desc(const WidgetCtx *c, const WidgetDesc *d) {
+  return d->icon != ICON_NONE && (!d->value || icon_only(c, d));
+}
+
 // A plugin slot the plugin answered with nothing (no notification, ...): it draws nothing at all, no value, icon or
 // unit (the phone sends no icon for it, so Plugin_parse has dropped any bitmap; this also covers a stale record).
 static bool plugin_blank(const WidgetCtx *c) {
@@ -649,10 +660,10 @@ static bool plugin_blank(const WidgetCtx *c) {
   return ps && ps->has && ps->kind != PLUGIN_KIND_ICON && ps->value[0] == '\0';
 }
 
-// The placeholder box height of an icon / image reading before its bitmap arrives: the font's digit ink height (23 at
-// least). 0 for a bitmap beside a value. The bitmap itself is always drawn at its own size.
+// The placeholder box height of an icon / image reading (or an iconProperty icon alone) before its bitmap arrives: the row's Height
+// (the record's, else 25). 0 for a bitmap beside a value. The bitmap itself is always drawn at its own size.
 static int plugin_icon_target(const WidgetCtx *c) {
-  return Plugin_isIconWid(c->id) ? wl_plugin_icon_h(WidgetText_inkHeight(c->font)) : 0;
+  return Plugin_isIconWid(c->id) || ident_of(c) == WL_IDENT_ICONONLY ? wl_icon_alone_h(c->gfx && c->gfx->kind == GFX_KIND_ICON ? c->gfx->width : 0) : 0;
 }
 
 // The bar record of a widget that shows its reading as a bar instead of the number, else NULL: a bar record, on a
@@ -787,15 +798,15 @@ bool Widgets_iconOnTop(const WidgetCtx *c) {
 
 bool Widgets_sizeOnly(const WidgetCtx *c) {
   const WidgetDesc *d = desc_for(c->id);
+  return d && graph_of(c, d) != NULL;
+}
+
+bool Widgets_fontFixed(const WidgetCtx *c) {
+  const WidgetDesc *d = desc_for(c->id);
   if (!d) { return false; }
   WidgetCtx t = *c;
   t.unit_group = false;
-  return Widgets_iconOnTop(&t) || graph_of(c, d);
-}
-
-bool Widgets_isBar(const WidgetCtx *c) {
-  const WidgetDesc *d = desc_for(c->id);
-  return d && bar_of(c, d) != NULL;
+  return bar_of(c, d) != NULL || Widgets_iconOnTop(&t);
 }
 
 // The icon's shape in one colour (no per-frame allocation: the PDC images are recoloured

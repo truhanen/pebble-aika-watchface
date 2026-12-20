@@ -26,7 +26,7 @@
 // groups only are packed, and the list stops before exceeding its byte cap (64, all
 // three lists).
 // KEEP IN SYNC with src/c/widget_list.c.
-import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, gfxDefaultRange, cleanReveal, cleanUnitText, migratedMembers } from './config_widget_dialog';
+import { isGroupSlot, ALARM_OPS, ALARM_CLEAR_MAX, ALARM_NATIVE_IDS, cleanAlarm, cleanHeader, cleanGfx, cleanIh, gfxDefaultRange, cleanReveal, cleanUnitText, migratedMembers } from './config_widget_dialog';
 import { nativeHeaderText, headerBytes, composeHeader, HEADER_MAX_BYTES } from './header_text';
 
 export const MAX_LIST_BYTES = 64;
@@ -58,7 +58,7 @@ const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; reveal?: any; unitText?: string; }
+interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; ih?: number; reveal?: any; unitText?: string; }
 export const GROUP_TYPES = ['rotate', 'vstack', 'hstack', 'first'];
 export const DELIM_COUNT = 8;       // delimiter presets "/", " ", "–", "|", "·", ":", ",", "…" (src/c/widget_list.h)
 interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; }
@@ -123,6 +123,12 @@ function entryFromObject(o: any): Entry | null {
   // The bar / graph (config_widget_dialog.ts cleanGfx): numeric alarmable natives and plugin slots (config_apply kind-checked the plugin rows)
   const g = (id !== 38 && (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id))) ? cleanGfx(o.gfx, true, isPluginId(id)) : null;
   if (g) { e.gfx = g; }
+  // The Height of an icon alone (not 25): a native in Icon only (checked here), a plugin slot's (checked by the slot allocation, 23..46)
+  const ih = typeof o.ih === 'number' && isFinite(o.ih) ? Math.round(o.ih) : 0;
+  if (ih > 0 && ih !== 25) {
+    if (isPluginId(id)) { if (ih >= 23 && ih <= 46) { e.ih = ih; } }
+    else { const c = cleanIh({ id: id, ident: identOf(o), ih: ih }); if (c !== undefined) { e.ih = c; } }
+  }
   // The header: {parts, font, text} (a custom text {text, font}: the text as typed); a plugin row's text was composed by the slot allocation (its selection is gone
   // by now), a native's from its label. No text = no header.
   const h = id === 0 ? null : cleanHeader(o.header, isPluginId(id));
@@ -338,7 +344,7 @@ export function widgetHeadersToPayload(lists: any[]): number[] {
   return headerRecordsToPayload(widgetHeaderRecords(lists));
 }
 
-// The WidgetGfx bytes (docs/widget_contract.md; src/c/gfx_list.c): 14 bytes per row with a bar or a line graph, at most 16: list,
+// The WidgetGfx bytes (docs/widget_contract.md; src/c/gfx_list.c): 14 bytes per row with a bar, a line graph or an icon alone of its own Height (kind 3, the height in the width byte), at most 16: list,
 // slot | member << 4 (as the alarms), kind (1 bar, 2 graph), flags (1 horizontal, 2 battery style), width px (a bar's thickness / a
 // graph's width; 0 = default), length px (a bar's; 0 = default), int32 min and max in milli-units (LE). A bar without a stored min / max gets the widget's default range (gfxDefaultRange);
 // a graph sends the stored ones or 0 / 0 (its points are scaled on the phone). `lists` as widgetAlarmsToPayload.
@@ -354,6 +360,12 @@ export function widgetGfxRecords(lists: any[]): GfxRecord[] {
      for (let mi = 0; mi < nm; mi++) {
       const m = slot.members[mi];
       const g = (slot.group && nm >= 2 && slot.type === 2) ? null : m.gfx;   // a Side by side member always shows its number
+      if (!g && m.ih && out.length < GFX_MAX_RECORDS) {   // an icon alone of its own Height (a Side by side member too)
+        const ir: GfxRecord = { list: l, slot: s, kind: 3, flags: 0, w: m.ih, len: 0, min: 0, max: 0 };
+        if (mi > 0) { ir.member = mi; }
+        out.push(ir);
+        continue;
+      }
       if (!g || out.length >= GFX_MAX_RECORDS) { continue; }
       const bar = g.kind === 'bar';
       const def = gfxDefaultRange(isPluginId(m.id) ? 'p' : m.id);

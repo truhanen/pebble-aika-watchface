@@ -17,7 +17,7 @@ import { flEffectiveFont, FL_FONT_SIZE_DEFAULT, FL_LEFT, FL_RIGHT, FL_CENTER, FL
   FL_EDGE_INSET, FL_STRIP_W, FL_SCREEN_W, FL_SCREEN_H, FL_UNIT_FONT, FL_UNIT_TOKEN_GAP,
   FL_GROUP_VSTACK, FL_GROUP_HSTACK,
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
-  flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
+  flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flIconAloneH, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
   flTextHasDescender, flTextHasLetter, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flHStackInkTops, flDelimText,
   FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxBarLength, flGfxBarThickness, flGfxScalePx, flGaugeGeo, flGfxGraphHeight, FL_GAUGE_BATTERY, FL_GAUGE_BAR } from './face_layout';
 import { FaceValue, FaceUnitToken, faceValue, faceUnitValue } from './face_values';
@@ -105,7 +105,7 @@ export function frCssFont(font: number): string {
 }
 
 // The font a row is drawn in: its own, or the list's default for FONT_DEFAULT (31).
-// sizeOnly: the font only sets a size (an icon alone, a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
+// sizeOnly: the font only sets a size (a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
 export function frEffectiveFont(e: any, ctx: FrCtx, sizeOnly?: boolean): number {
   const f = parseInt(e && e.font, 10);
   const stored = (!isNaN(f) && f >= 0 && f <= 16) ? f : 31;
@@ -149,7 +149,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
   o.defaultFont = ctx.defaultFont;
   let fv = faceValue(e, ctx.now, o, ctx.cat);
   const bar = bars !== false && frBarOf(e, fv);
-  const font = fontOverride >= 0 ? fontOverride : (bar ? FL_FONT_SIZE_DEFAULT : frEffectiveFont(e, ctx, fv.iconOnly || (bars !== false && frGraphOf(e, fv))));   // a size-only row (icon alone, graph) defaults to Leco 2XL 36; a bar has no font of its own (the icon beside it is Leco 2XL 36)
+  const font = fontOverride >= 0 ? fontOverride : ((bar || fv.iconOnly) ? FL_FONT_SIZE_DEFAULT : frEffectiveFont(e, ctx, bars !== false && frGraphOf(e, fv)));   // a graph's size-only font defaults to Leco 2XL 36; a bar and an icon alone have no font of their own (the icon beside a bar is Leco 2XL 36)
   if (bar) { fv = frBarValue(e, fv, font, ctx); }
   else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,
@@ -178,7 +178,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
       d.iconW = fv.bmp ? fv.bmp.w : px; d.iconH = fv.bmp ? fv.bmp.h : px;   // the watch lays out the bitmap's own size
     } else {
       const sz = FR_ICON_SIZES[fv.icon] || [23, 23];
-      d.iconH = flNativeIconH(FL_METRICS[frFontNo(font)].digitH);   // the icon follows the font (wl_native_icon_h)
+      d.iconH = fv.iconOnly ? flIconAloneH(e && typeof e.ih === 'number' ? e.ih : 0) : flNativeIconH(FL_METRICS[frFontNo(font)].digitH);   // alone: the row's Height (wl_icon_alone_h); else the icon follows the font (wl_native_icon_h)
       d.iconW = flNativeIconW(sz[0], d.iconH);
     }
   }

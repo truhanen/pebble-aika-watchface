@@ -125,12 +125,12 @@ static WlItemDims dims_of(const WidgetCtx *c, const WidgetSize *s, const HeaderR
 
 // The font of a member: the test-hook override, else the one in its flags, else the position's default (side widgets
 // Gothic medium, centre Bitham large); a row whose font only sets a size (icon alone, bar, graph; ctx already filled in
-// except for its font) takes WL_FONT_SIZE_DEFAULT instead (wl_effective_font); a bar ignores the stored font altogether.
+// except for its font) takes WL_FONT_SIZE_DEFAULT instead (wl_effective_font); a bar and an icon alone ignore the stored font altogether.
 static int font_for(int pos, uint8_t flags, const WidgetCtx *ctx) {
   int forced = TestHooks_font(pos);
   if (forced >= 0) { return forced; }
   int col_def = pos == WIDGET_POS_CENTER ? WIDGET_FONT_DEFAULT_CENTER : WIDGET_FONT_DEFAULT_SIDE;
-  if (Widgets_isBar(ctx)) { return WL_FONT_SIZE_DEFAULT; }
+  if (Widgets_fontFixed(ctx)) { return WL_FONT_SIZE_DEFAULT; }
   return wl_effective_font(WidgetList_flagFont(flags), col_def, Widgets_sizeOnly(ctx));
 }
 
@@ -138,7 +138,8 @@ static int font_for(int pos, uint8_t flags, const WidgetCtx *ctx) {
 static void measure_member(int pos, int idx, const WidgetSlot *slot, int member, int font_override, bool allow_gfx, WidgetCtx *ctx, WidgetSize *size) {
   ctx->id = slot->members[member];
   ctx->ident = (uint8_t)WidgetList_flagIdent(slot->flags[member]);
-  ctx->gfx = allow_gfx ? Gfx_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member) : NULL;
+  const GfxRec *g = Gfx_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member);
+  ctx->gfx = (allow_gfx || (g && g->kind == GFX_KIND_ICON)) ? g : NULL;   // a Side by side member shows its number, but an icon alone has its Height
   ctx->column = (uint8_t)alarm_list_of(pos);   // the gfx list numbering: 0 centre, 1 left, 2 right
   ctx->unit_text = Units_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member);   // a custom unit (native widgets; plugin rows carry theirs in PluginData)
   ctx->unit_group = false;

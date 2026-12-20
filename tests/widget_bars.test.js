@@ -238,24 +238,24 @@ test('payload: a stored bar becomes a record with the default range; a Side by s
 test('face preview: a bar replaces the number (width, ink height, fill from the sample), a unit is not drawn, Side by side keeps the number', () => {
   const ctx = { now: new Date(2026, 6, 4, 14, 5, 9), opts: { hour12: false, lang: 0, decimalSeparator: '.' }, cat: null, defaultFont: 5,
     measure: (t) => t.length * 8, headerText: () => '' };
-  const r = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', battery: true } }), ctx, -1, true);
+  const r = fr.frMeasureRow(w(2, { font: 5, ident: 'none', gfx: { kind: 'bar', battery: true } }), ctx, -1, true);
   assert.strictEqual(r.dims.inkH, 18);
   assert.strictEqual(r.dims.valueW, 11, 'the vertical default: the battery icon width at font 5');
   assert.ok(r.fv.gauge && r.fv.gauge.fillPx > 0);
   const fl2 = require('../src/pkjs/face_layout');
   const geo = fl2.flGaugeGeo(18, 11, true, 1);
   assert.strictEqual(r.fv.gauge.fillPx, Math.round(80 / 100 * geo.fill.h));
-  const h = fr.frMeasureRow(w(10, { ident: 'unit', gfx: { kind: 'bar', horiz: true } }), ctx, -1, true);
+  const h = fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar', horiz: true } }), ctx, -1, true);
   assert.strictEqual(h.dims.valueW, 18, 'a horizontal bar is as long as the digits are high (the vertical bar turned 90 degrees)');
   assert.strictEqual(h.dims.inkH, 11, 'the row is only as tall as the bar (its thickness): no gap above a horizontal bar');
   assert.strictEqual(fl2.flItemHeight(h.dims), 11, 'the slot reserves the bar\'s height, not the font\'s');
-  assert.strictEqual(fr.frMeasureRow(w(10, { ident: 'unit', gfx: { kind: 'bar' } }), ctx, -1, true).dims.inkH, 18, 'a vertical bar keeps the ink height');
+  assert.strictEqual(fr.frMeasureRow(w(10, { font: 5, ident: 'unit', gfx: { kind: 'bar' } }), ctx, -1, true).dims.inkH, 18, 'a vertical bar keeps the ink height');
   assert.deepStrictEqual([h.fv.gauge.w, h.fv.gauge.h], [18, 11], 'its thickness is the battery icon width, as vertical');
   assert.strictEqual(h.dims.iconW, 0, 'no unit beside a bar');
   assert.strictEqual(h.fv.gauge.fillPx, Math.round(6543 / 10000 * fl2.flGaugeGeo(18, 11, false, 2).fill.w));
-  const rev = fr.frMeasureRow(w(12, { ident: 'none', gfx: { kind: 'bar', min: 180, max: 40 } }), ctx, -1, true);
+  const rev = fr.frMeasureRow(w(12, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 180, max: 40 } }), ctx, -1, true);
   assert.strictEqual(rev.fv.gauge.fillPx, Math.round((72 - 180) / (40 - 180) * fl2.flGaugeGeo(18, 11, true, 2).fill.h));
-  const empty = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', min: 5, max: 5 } }), ctx, -1, true);
+  const empty = fr.frMeasureRow(w(2, { font: 5, ident: 'none', gfx: { kind: 'bar', min: 5, max: 5 } }), ctx, -1, true);
   assert.strictEqual(empty.fv.gauge.fillPx, 0);
   const col = fr.frBuildColumn([{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }], 2, ctx, false, 0);
   assert.ok(col.items.every((it) => !it.fv.gauge), 'an hstack shows numbers');
@@ -263,6 +263,13 @@ test('face preview: a bar replaces the number (width, ink height, fill from the 
   assert.ok(col2.items.some((it) => it.fv.gauge));
   const num = fr.frMeasureRow(w(2, { ident: 'none' }), ctx, -1, true);
   assert.strictEqual(num.fv.gauge, undefined);
+  // the default font (31) of a bar is 2XL Leco 36 (digits 25 px) in every column: length 25, thickness the battery icon width at 25
+  const dv = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', battery: true } }), ctx, -1, true);
+  assert.deepStrictEqual([dv.dims.inkH, dv.dims.valueW], [25, 15], 'a vertical bar in the default font');
+  const dh = fr.frMeasureRow(w(2, { ident: 'none', gfx: { kind: 'bar', horiz: true } }), Object.assign({}, ctx, { defaultFont: 7 }), -1, true);
+  assert.deepStrictEqual([dh.dims.inkH, dh.dims.valueW], [15, 25], 'a horizontal one, the centre column too');
+  const sb = fr.frBuildColumn([{ group: 'hstack', members: [w(2, { gfx: { kind: 'bar' } }), w(10)] }], 2, ctx, false, 0);
+  assert.ok(sb.items.every((it) => !it.fv.gauge), 'a Side by side member keeps its number');
 });
 
 test('face component: a bar row draws the gauge shapes in the svg (no number text for it), a number row still draws its text', () => {
@@ -283,7 +290,7 @@ test('a font change on a bar row (every font, native, plugin and group member) k
   const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' };
   const rows = [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10, { ident: 'icon', gfx: { kind: 'bar', horiz: true } }),
     plug(sel, { ident: 'unit', gfx: { kind: 'bar', battery: true } })];
-  const names = ['3XS Gothic', 'M Gothic (default)', 'M Leco', 'XL Bitham', '2XL Leco 36', '5XL Leco', '5XL Leco bold'];
+  const names = ['9 px', '14 px', '18 px', '21 px', '25 px (default)', '30 px', '42 px'];   // a bar's font only sets a size: the Size row
   rows.forEach((row) => {
     names.forEach((name) => {
       const m = mount([row], { catalogue: SAMPLE_CATALOGUE });
@@ -299,7 +306,7 @@ test('a font change on a bar row (every font, native, plugin and group member) k
   });
   const g = mount([{ group: 'vstack', members: [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
   const gd = g.openMember(0, 0);
-  gd.tap('font', 'XL Bitham');
+  gd.tap('font', '21 px');
   gd.done().click();
   assert.deepStrictEqual(g.value()[0].members[0].gfx, { kind: 'bar' });
 });

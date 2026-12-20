@@ -783,6 +783,14 @@ bool Widgets_iconOnTop(const WidgetCtx *c) {
   return d && d->icon != ICON_NONE && !plugin_blank(c) && (!d->value || icon_only(c, d));
 }
 
+bool Widgets_sizeOnly(const WidgetCtx *c) {
+  const WidgetDesc *d = desc_for(c->id);
+  if (!d) { return false; }
+  WidgetCtx t = *c;
+  t.unit_group = false;
+  return Widgets_iconOnTop(&t) || bar_of(c, d) || graph_of(c, d);
+}
+
 // The icon's shape in one colour (no per-frame allocation: the PDC images are recoloured
 // in place and restored by the normal draw).
 static void draw_icon_silhouette(GContext *g, const WidgetCtx *c, GRect box, GColor color) {

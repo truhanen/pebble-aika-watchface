@@ -58,6 +58,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function isGroupSlot(e: any): boolean { return groupTypeOf(e) !== ''; }
   const FONT_DEFAULT = 31;          // "position default" (the watch picks per list)
   const MAX_FONT = 16;
+  const FONT_SIZE_DEFAULT = 12;    // the default (31) of a row whose font only sets a size (icon alone, bar, graph): 2XL Leco 36, digits 25 px (= WL_FONT_SIZE_DEFAULT)
   const PLUGIN_BASE = 144;          // legacy (1.x) plugin widget ids 144..175 = slot n
   const MAX_PLUGIN_SELECTIONS = 32; // = PLUGIN_SLOT_COUNT in src/c/plugin_slots.h
 
@@ -82,7 +83,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The requested / drawn height (23..46) of an icon or image reading in a row font; an unknown font counts as small.
   function readingIconPx(font: number, listDefault: number): number {
-    const f = resolveFont(font, listDefault);
+    const f = font === FONT_DEFAULT ? FONT_SIZE_DEFAULT : resolveFont(font, listDefault);   // the font only sets the size: its default is not the column's
     const h = (f >= 0 && f < FONT_DIGIT_H.length) ? FONT_DIGIT_H[f] : 0;
     return h < ICON_PX_SMALL ? ICON_PX_SMALL : (h > ICON_PX_LARGE ? ICON_PX_LARGE : h);
   }
@@ -445,7 +446,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const s = cleanSel(e.sel);
     if (!s) { return null; }
     delete s.px;
-    const px = selPxFor(s, normFont(e.font), def);
+    const fnt = normFont(e.font);
+    const px = selPxFor(s, (fnt === FONT_DEFAULT && e.ident === 'iconly') ? FONT_SIZE_DEFAULT : fnt, def);   // an icon alone: its font only sets the size
     if (px !== ICON_PX_SMALL) { s.px = px; }
     placeStack(s, def);
     const ut = rowUnitText(e);   // a custom unit is part of the slot's identity: the slot's PluginData carries it
@@ -1364,10 +1366,40 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     return null;
   }
+  // Does the row's font only set a SIZE: an icon alone (Icon only, an icon / image reading), a bar or a line graph? Its Font row is then a
+  // Size row (the digit heights) and its default (31) is FONT_SIZE_DEFAULT, not the column's (watch: wl_effective_font / Widgets_sizeOnly).
+  function sizeOnlyRow(row: any): boolean {
+    if (!row || typeof row !== 'object') { return false; }
+    if (row.ident === 'iconly' && iconOnlyOffered(row)) { return true; }
+    if (row.gfx && (row.gfx.kind === 'bar' || row.gfx.kind === 'graph')) { return true; }
+    return row.id === 'p' && !!row.sel && isBitmapShape(row.sel.shape);
+  }
+  // The font the Size row stores for each distinct digit height (FONT_DIGIT_H), ascending: the first font of that height.
+  function sizeChoices(): number[] {
+    const out: number[] = [];
+    const seen: any = {};
+    for (let i = 0; i < FONT_DIGIT_H.length; i++) {
+      const h = FONT_DIGIT_H[i];
+      if (!seen[h]) { seen[h] = true; out.push(i); }
+    }
+    out.sort(function (a: number, b: number): number { return FONT_DIGIT_H[a] - FONT_DIGIT_H[b]; });
+    return out;
+  }
   function fontRow(row: any, defaultFont: number): any {
     if (!hasFontRow(row)) { return null; }
     // No separate "default" item: the real font that is this column's default carries " (default)" and stands for font 31 (the row keeps
     // following the column default); a stored explicit font equal to it shows as the same item (the stored number is kept until the user picks).
+    if (sizeOnlyRow(row)) {   // a Size row: the digit heights in px; the default is FONT_SIZE_DEFAULT's height whatever the column
+      const chips: any[] = [];
+      const cur = row.font === FONT_DEFAULT ? FONT_SIZE_DEFAULT : row.font;
+      const ch = sizeChoices();
+      for (let k = 0; k < ch.length; k++) {
+        const h = FONT_DIGIT_H[ch[k]];
+        if (h === FONT_DIGIT_H[FONT_SIZE_DEFAULT]) { chips.push(chip(String(FONT_DEFAULT), h + ' px (default)', FONT_DIGIT_H[cur] === h)); }
+        else { chips.push(chip(String(ch[k]), h + ' px', FONT_DIGIT_H[cur] === h)); }
+      }
+      return dropdownRow('font', 'Size', 'look', chips);
+    }
     const def = (!isNaN(defaultFont) && defaultFont >= 0 && defaultFont < FONT_OPTIONS.length) ? defaultFont : 5;
     const chips: any[] = [];
     for (let k = 0; k < FONT_PICKER_ORDER.length; k++) {
@@ -3247,12 +3279,17 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
     return font === FV_FONT_DEFAULT ? def : font;
   }
+  // The font of a row whose font only sets a size (an icon / image reading): its own, or Leco 2XL 36 (= FONT_SIZE_DEFAULT) for the default.
+  function fvSizeFont(row: any): number {
+    const f = parseInt(row.font, 10);
+    const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
+    return font === FV_FONT_DEFAULT ? 12 : font;
+  }
   // The height an icon / image reading is requested at and drawn at (= config_widget_dialog.ts readingIconPx, widget_layout_calc.c
   // wl_plugin_icon_h): the font's digit ink height, at least 23, at most 46; iconProperty icons 23 / 46; everything else 23.
   function fvPluginPx(row: any, opts: any): number {
     if (fvBitmapShape(row.sel)) {
-      const f = fvEffFont(row, opts);
-      const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
+      const f = fvSizeFont(row);    const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
       return h < FV_ICON_MIN ? FV_ICON_MIN : (h > FV_ICON_MAX ? FV_ICON_MAX : h);
     }
     return fvPluginBig(row, opts) ? 46 : 23;

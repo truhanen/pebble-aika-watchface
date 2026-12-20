@@ -91,7 +91,7 @@ test('after the migration the save path gives every selection a slot and the wat
   assert.deepStrictEqual(widgetListToPayload(r.lists[1]), [144, 0x80 | 31, 145, 0x20 | 5, 146, 0x40 | 31, 147, 0x40 | 31, 0, 31]);   // the condition icon row keeps its icon-only bit
   assert.strictEqual(r.dropped, 0);
   const s = r.selections;
-  assert.deepStrictEqual(s[0], { plugin: UUID, category: 'weather', item: 'location', property: 'condition', shape: 'icon' });
+  assert.deepStrictEqual(s[0], { plugin: UUID, category: 'weather', item: 'location', property: 'condition', shape: 'icon', px: 25 });   // an icon alone in the default font: 2XL Leco 36
   assert.deepStrictEqual(s[1], { plugin: UUID, category: 'weather', item: 'location', property: 'temperature', iconProperty: 'condition' });
   assert.deepStrictEqual(s[3], { category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's', stat: { fn: 'hi', hours: 12 } });
   // ...and the stored form round-trips through plugin_selections, statistic included

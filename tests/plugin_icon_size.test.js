@@ -40,11 +40,11 @@ const row = (s, font) => ({ id: 'p', sel: s, ident: 'icon', font });
 
 test('allocation: the same icon at two sizes takes two slots; value-only slots do not split', () => {
   const r = allocatePluginSlots([[row(isel, 11), row(osel, 31)], [row(isel, 31), row(osel, 31), row(vsel, 31)], [row(vsel, 12)]], []);
-  // centre default XL (46), left edge default M (23)
+  // an icon reading's font only sets its size: the default (31) is 2XL Leco 36 (25 px) in every column
   assert.deepStrictEqual(r.lists[0].map((e) => e.id), [144, 145]);
   assert.deepStrictEqual(r.lists[1].map((e) => e.id), [146, 145, 147]);
   assert.deepStrictEqual(r.lists[2].map((e) => e.id), [148]);
-  assert.deepStrictEqual(r.selections.map((s) => s.px), [30, undefined, undefined, undefined, 46]);
+  assert.deepStrictEqual(r.selections.map((s) => s.px), [30, undefined, 25, undefined, 46]);   // an icon in the default font (31) is 25 px in every column
   assert.strictEqual(r.selections[2].property, 'condition');
 });
 
@@ -87,8 +87,8 @@ test('readingIconPx: the digit ink height of the resolved font, 23..46', () => {
   while ((x = re.exec(m))) { heights[parseInt(x[1], 10)] = parseInt(x[2], 10); }
   assert.deepStrictEqual(D.FONT_DIGIT_H, heights);
   heights.forEach((h, f) => assert.strictEqual(D.readingIconPx(f, 5), Math.min(46, Math.max(23, h)), 'font ' + f));
-  assert.strictEqual(D.readingIconPx(31, 11), 30);
-  assert.strictEqual(D.readingIconPx(31, -1), 23, 'unknown default');
+  assert.strictEqual(D.readingIconPx(31, 11), 25, 'the default is 2XL Leco 36 whatever the column default');
+  assert.strictEqual(D.readingIconPx(31, -1), 25);
 });
 
 test('an image reading: shape m / image, px 24..46 kept, old 46 icons migrate by the row font', () => {
@@ -102,12 +102,12 @@ test('an image reading: shape m / image, px 24..46 kept, old 46 icons migrate by
   assert.strictEqual(stored[0].px, 46, 'an old 46 px selection still parses');
   // saving the page re-derives it from the row font: XL Bitham (21 px) -> 23 (px absent)
   const r = allocatePluginSlots([[], [row(isel, 31)], [row(msel, 15)]], stored);
-  assert.deepStrictEqual(r.selections.map((s) => [s.shape, s.px]), [['icon', undefined], ['image', 42]]);
+  assert.deepStrictEqual(r.selections.map((s) => [s.shape, s.px]), [['icon', 25], ['image', 42]]);
   const back = P.parseSelections(P.serializeSelections(r.selections));
   assert.strictEqual(back[1].shape, 'image');
   assert.strictEqual(back[1].px, 42);
   const g = P.groupSelections(back);
-  assert.deepStrictEqual(g.map((x) => [x.iconPx, x.icons]), [[23, true], [42, true]]);
+  assert.deepStrictEqual(g.map((x) => [x.iconPx, x.icons]), [[25, true], [42, true]]);
 });
 
 test('Reading dropdown: an image property is "<name>: Image", listed after its icon; the icon property chip row offers icons only', () => {

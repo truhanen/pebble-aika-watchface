@@ -123,25 +123,25 @@ static WlItemDims dims_of(const WidgetCtx *c, const WidgetSize *s, const HeaderR
   return d;
 }
 
-// The font of a member: the test-hook override, else the one in its flags, else the
-// position's default (side widgets Gothic medium, centre Bitham large).
-static int font_for(int pos, uint8_t flags) {
+// The font of a member: the test-hook override, else the one in its flags, else the position's default (side widgets
+// Gothic medium, centre Bitham large); a row whose font only sets a size (icon alone, bar, graph; ctx already filled in
+// except for its font) takes WL_FONT_SIZE_DEFAULT instead (wl_effective_font).
+static int font_for(int pos, uint8_t flags, const WidgetCtx *ctx) {
   int forced = TestHooks_font(pos);
   if (forced >= 0) { return forced; }
-  int f = WidgetList_flagFont(flags);
-  if (f != WL_FONT_POS_DEFAULT) { return f; }
-  return pos == WIDGET_POS_CENTER ? WIDGET_FONT_DEFAULT_CENTER : WIDGET_FONT_DEFAULT_SIDE;
+  int col_def = pos == WIDGET_POS_CENTER ? WIDGET_FONT_DEFAULT_CENTER : WIDGET_FONT_DEFAULT_SIDE;
+  return wl_effective_font(WidgetList_flagFont(flags), col_def, Widgets_sizeOnly(ctx));
 }
 
 // font_override >= 0 measures the member in that font (a replacer in the slot of the widget above).
 static void measure_member(int pos, int idx, const WidgetSlot *slot, int member, int font_override, bool allow_gfx, WidgetCtx *ctx, WidgetSize *size) {
   ctx->id = slot->members[member];
-  ctx->font = (uint8_t)(font_override >= 0 ? font_override : font_for(pos, slot->flags[member]));
   ctx->ident = (uint8_t)WidgetList_flagIdent(slot->flags[member]);
   ctx->gfx = allow_gfx ? Gfx_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member) : NULL;
   ctx->column = (uint8_t)alarm_list_of(pos);   // the gfx list numbering: 0 centre, 1 left, 2 right
   ctx->unit_text = Units_get((uint8_t)alarm_list_of(pos), (uint8_t)idx, (uint8_t)member);   // a custom unit (native widgets; plugin rows carry theirs in PluginData)
   ctx->unit_group = false;
+  ctx->font = (uint8_t)(font_override >= 0 ? font_override : font_for(pos, slot->flags[member], ctx));
   Widgets_get(ctx->id)->measure(ctx, size);
 }
 

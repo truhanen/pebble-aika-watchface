@@ -343,6 +343,11 @@ int wl_plugin_icon_h(int digit_h) {
   return digit_h < WL_ICON_H ? WL_ICON_H : (digit_h > WL_PLUGIN_ICON_MAX_H ? WL_PLUGIN_ICON_MAX_H : digit_h);
 }
 
+int wl_effective_font(int stored, int column_default, bool size_only) {
+  if (stored != WL_FONT_UNSET) { return stored; }
+  return size_only ? WL_FONT_SIZE_DEFAULT : column_default;
+}
+
 int wl_native_icon_h(int digit_h) {
   return digit_h < WL_NATIVE_ICON_MIN_H ? WL_NATIVE_ICON_MIN_H
        : (digit_h > WL_NATIVE_ICON_MAX_H ? WL_NATIVE_ICON_MAX_H : digit_h);

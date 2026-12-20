@@ -38,7 +38,7 @@ export function defaultPluginSelections(): any[] {
     { plugin: CALENDAR_PLUGIN_UUID, category: 'calendar', item: 'event', property: 'starts_at', shape: 't' },
     { plugin: PHONE_PLUGIN_UUID, category: 'phone', item: 'phone_state', property: 'battery_level' },
     { plugin: NOTIFICATIONS_PLUGIN_UUID, category: 'notifications', item: 'notification', property: '#stack:app_icon',
-      shape: 'icon', stack: { len: 80 } },   // len 80: an edge row's longest strip (placeStack)
+      shape: 'icon', px: 25, stack: { len: 80 } },   // px 25: an icon alone defaults to 2XL Leco 36; len 80: an edge row's longest strip (placeStack)
   ];
 }
 

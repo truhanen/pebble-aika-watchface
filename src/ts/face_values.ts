@@ -310,12 +310,17 @@ function fvEffFont(row: any, opts: any): number {
   const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
   return font === FV_FONT_DEFAULT ? def : font;
 }
+// The font of a row whose font only sets a size (an icon / image reading): its own, or Leco 2XL 36 (= FONT_SIZE_DEFAULT) for the default.
+function fvSizeFont(row: any): number {
+  const f = parseInt(row.font, 10);
+  const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
+  return font === FV_FONT_DEFAULT ? 12 : font;
+}
 // The height an icon / image reading is requested at and drawn at (= config_widget_dialog.ts readingIconPx, widget_layout_calc.c
 // wl_plugin_icon_h): the font's digit ink height, at least 23, at most 46; iconProperty icons 23 / 46; everything else 23.
 function fvPluginPx(row: any, opts: any): number {
   if (fvBitmapShape(row.sel)) {
-    const f = fvEffFont(row, opts);
-    const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
+    const f = fvSizeFont(row);    const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
     return h < FV_ICON_MIN ? FV_ICON_MIN : (h > FV_ICON_MAX ? FV_ICON_MAX : h);
   }
   return fvPluginBig(row, opts) ? 46 : 23;

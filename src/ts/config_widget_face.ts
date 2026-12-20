@@ -149,6 +149,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function flNativeIconH(digitH: number): number {
     return digitH < FL_NATIVE_ICON_MIN_H ? FL_NATIVE_ICON_MIN_H : (digitH > FL_NATIVE_ICON_MAX_H ? FL_NATIVE_ICON_MAX_H : digitH);
   }
+  // The font a row is drawn in (= wl_effective_font): a stored font (0..16) is its own; the position default (31) is the column's default
+  // font, except for a row whose font only sets a SIZE (an icon alone, a bar, a line graph), which takes FL_FONT_SIZE_DEFAULT everywhere.
+  const FL_FONT_SIZE_DEFAULT = 12;   // WL_FONT_SIZE_DEFAULT: Leco 2XL 36, digits 25 px high
+  function flEffectiveFont(stored: number, columnDefault: number, sizeOnly: boolean): number {
+    return stored !== 31 ? stored : (sizeOnly ? FL_FONT_SIZE_DEFAULT : columnDefault);
+  }
   function flNativeIconW(base: number, h: number): number {
     const v = flDiv(base * h + flDiv(FL_ICON_H, 2), FL_ICON_H);
     return v < 1 ? 1 : v;
@@ -974,12 +980,17 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
     return font === FV_FONT_DEFAULT ? def : font;
   }
+  // The font of a row whose font only sets a size (an icon / image reading): its own, or Leco 2XL 36 (= FONT_SIZE_DEFAULT) for the default.
+  function fvSizeFont(row: any): number {
+    const f = parseInt(row.font, 10);
+    const font = (!isNaN(f) && ((f >= 0 && f <= 16) || f === FV_FONT_DEFAULT)) ? f : FV_FONT_DEFAULT;
+    return font === FV_FONT_DEFAULT ? 12 : font;
+  }
   // The height an icon / image reading is requested at and drawn at (= config_widget_dialog.ts readingIconPx, widget_layout_calc.c
   // wl_plugin_icon_h): the font's digit ink height, at least 23, at most 46; iconProperty icons 23 / 46; everything else 23.
   function fvPluginPx(row: any, opts: any): number {
     if (fvBitmapShape(row.sel)) {
-      const f = fvEffFont(row, opts);
-      const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
+      const f = fvSizeFont(row);    const h = (f >= 0 && f < FV_DIGIT_H.length) ? FV_DIGIT_H[f] : 0;
       return h < FV_ICON_MIN ? FV_ICON_MIN : (h > FV_ICON_MAX ? FV_ICON_MAX : h);
     }
     return fvPluginBig(row, opts) ? 46 : 23;
@@ -1406,10 +1417,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   // The font a row is drawn in: its own, or the list's default for FONT_DEFAULT (31).
-  function frEffectiveFont(e: any, ctx: FrCtx): number {
+  // sizeOnly: the font only sets a size (an icon alone, a bar, a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
+  function frEffectiveFont(e: any, ctx: FrCtx, sizeOnly?: boolean): number {
     const f = parseInt(e && e.font, 10);
-    if (!isNaN(f) && f >= 0 && f <= 16) { return f; }
-    return (ctx.defaultFont >= 0 && ctx.defaultFont <= 16) ? ctx.defaultFont : FR_DEFAULT_FONT;
+    const stored = (!isNaN(f) && f >= 0 && f <= 16) ? f : 31;
+    return flEffectiveFont(stored, (ctx.defaultFont >= 0 && ctx.defaultFont <= 16) ? ctx.defaultFont : FR_DEFAULT_FONT, !!sizeOnly);
   }
 
   // The extent of a multi-token unit (widget_text.c WidgetUnit_measure): every token as wide as its wider half, FL_UNIT_TOKEN_GAP
@@ -1444,12 +1456,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean, bars?: boolean):
       { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number; rvU: boolean; rvH: boolean } {
     if (e && Array.isArray(e.members)) { e = (ctx.fuse ? ctx.fuse(e) : null) || (e.members.length ? e.members[0] : null); }   // a fused hstack as a member: one plugin row
-    const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx);
     const o: any = {};
     for (const k in ctx.opts) { if (Object.prototype.hasOwnProperty.call(ctx.opts, k)) { o[k] = ctx.opts[k]; } }
     o.defaultFont = ctx.defaultFont;
     let fv = faceValue(e, ctx.now, o, ctx.cat);
     const bar = bars !== false && frBarOf(e, fv);
+    const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx, fv.iconOnly || bar || (bars !== false && frGraphOf(e, fv)));   // a size-only row (icon alone, bar, graph) defaults to Leco 2XL 36
     if (bar) { fv = frBarValue(e, fv, font); }
     else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
     const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,

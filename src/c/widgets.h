@@ -101,6 +101,9 @@ const Widget *Widgets_get(uint8_t id);
 // widget with an icon in WL_IDENT_ICONONLY mode): the layer draws it above the hands together
 // with the values, and draw_icon gives it the background shadow.
 bool Widgets_iconOnTop(const WidgetCtx *ctx);
+// Does the font of this row only set a SIZE: an icon alone (native ICONONLY or a plugin icon / image reading), a bar or a line
+// graph? Such a row's default font (31) is WL_FONT_SIZE_DEFAULT, not the column's. Needs ctx->id / ident / gfx.
+bool Widgets_sizeOnly(const WidgetCtx *ctx);
 
 // The unit label the widget shows beside its value right now (identifier mode UNIT and a non-empty label); false
 // otherwise (an icon, no identifier, no unit). An hstack group compares these to draw a shared unit once.

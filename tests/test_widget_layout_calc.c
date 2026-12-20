@@ -203,6 +203,16 @@ static void test_horizontal(void) {
 }
 
 // A horizontal bar's row is only as tall as the bar (widgets.c measure: ink_h = its thickness): no extra gap above it.
+// The font of a row: its own when stored, else the column's default, except a row whose font only sets a size (icon alone, bar, graph).
+static void test_effective_font(void) {
+  assert(wl_effective_font(5, 7, false) == 5 && wl_effective_font(5, 7, true) == 5);                         // a stored font wins
+  assert(wl_effective_font(WL_FONT_UNSET, 7, false) == 7 && wl_effective_font(WL_FONT_UNSET, 5, false) == 5);   // the column default
+  assert(wl_effective_font(WL_FONT_UNSET, 7, true) == WL_FONT_SIZE_DEFAULT);                                 // size only: the same in every column
+  assert(wl_effective_font(WL_FONT_UNSET, 5, true) == WL_FONT_SIZE_DEFAULT && WL_FONT_SIZE_DEFAULT == 12);
+  assert(wl_metrics(WL_FONT_SIZE_DEFAULT)->digit_h == 25);                                                  // 2XL Leco 36
+  assert(wl_native_icon_h(wl_metrics(WL_FONT_SIZE_DEFAULT)->digit_h) == 25);                                // an icon alone is 25 px
+}
+
 static void test_horizontal_bar_height(void) {
   WlItemDims d;
   memset(&d, 0, sizeof(d));
@@ -507,6 +517,7 @@ int main(void) {
   test_columns();
   test_horizontal();
   test_horizontal_bar_height();
+  test_effective_font();
   test_fraction();
   test_unit_tokens();
   test_inline_unit_baseline();

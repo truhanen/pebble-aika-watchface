@@ -241,20 +241,21 @@ test('face preview: a graph row measures its box (default width per column, ink 
   const key = dlg.selKey(dlg.cleanSel(GRAPH));
   const ctx = (extra) => Object.assign({ now: new Date(2026, 6, 4, 14, 5, 9), opts: { hour12: false, lang: 0, decimalSeparator: '.' }, cat: null, defaultFont: 5,
     measure: (t) => t.length * 8, headerText: () => '', centre: false }, extra || {});
-  const e = graphRow();
+  const e = graphRow({ font: 5 });   // M Gothic: digits 18 (the default font of a graph is 2XL Leco 36, see below)
   const r = fr.frMeasureRow(e, ctx(), -1, true);
   assert.ok(r.fv.gauge && r.fv.gauge.graph);
   assert.strictEqual(r.dims.valueW, 30);
   assert.strictEqual(r.dims.inkH, 18 + 5);
   assert.strictEqual(r.fv.series.sample, true);
   assert.strictEqual(fr.frMeasureRow(e, ctx({ centre: true }), -1, true).dims.valueW, 72);
-  assert.strictEqual(fr.frMeasureRow(graphRow({ gfx: { kind: 'graph', w: 100 } }), ctx(), -1, true).dims.valueW, 100);
+  assert.strictEqual(fr.frMeasureRow(graphRow({ font: 5, gfx: { kind: 'graph', w: 100 } }), ctx(), -1, true).dims.valueW, 100);
+  assert.strictEqual(fr.frMeasureRow(graphRow(), ctx(), -1, true).dims.inkH, 25 + 5, 'the default font (31) of a graph is 2XL Leco 36: digits 25 + the floor, in every column');
   const cat = { lg: {} };
   cat.lg[key] = { p: [0, 250, 125], n: 1 };
   const real = fr.frMeasureRow(e, ctx({ cat }), -1, true);
   assert.deepStrictEqual(real.fv.gauge.graph, { pts: [0, 250, 125], nowP: 1 });
   assert.strictEqual(real.fv.series.sample, false);
-  const col = fr.frBuildColumn([{ group: 'hstack', members: [graphRow(), plug(TEMP)] }], 2, ctx(), false, 0);
+  const col = fr.frBuildColumn([{ group: 'hstack', members: [graphRow({ font: 5 }), plug(TEMP)] }], 2, ctx(), false, 0);
   assert.ok(col.items.every((it) => !it.fv.gauge), 'Side by side shows numbers');
 });
 
@@ -263,7 +264,7 @@ test('face component: the graph is drawn as the watch does it (rows from the cur
   const key = dlg.selKey(dlg.cleanSel(GRAPH));
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
   cat.lg = {}; cat.lg[key] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3 };
-  const f = fh.mount({ catalogue: cat, lists: { left: [graphRow({ gfx: { kind: 'graph', w: 24 } })], right: [], center: [] } });
+  const f = fh.mount({ catalogue: cat, lists: { left: [graphRow({ font: 5, gfx: { kind: 'graph', w: 24 } })], right: [], center: [] } });
   const svg = f.svg().innerHTML;
   const h = fl.flGfxGraphHeight(fl.FL_METRICS ? fl.FL_METRICS[5].digitH : 18);
   assert.ok(/crispEdges/.test(svg));

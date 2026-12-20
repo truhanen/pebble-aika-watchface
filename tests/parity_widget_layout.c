@@ -21,6 +21,7 @@
 //   delim idx font
 //   gscale value min max span
 //   gwidth kind horizontal inkH column stored   (default and resolved width, bar height, graph height)
+//   efont stored columnDefault sizeOnly   (the resolved font)
 //   gauge len thick vertical battery fillPx
 #include <stdio.h>
 #include <string.h>
@@ -232,6 +233,12 @@ static void cmd_gauge(void) {
   printf("}\n");
 }
 
+static void cmd_efont(void) {
+  int st, def, so;
+  if (scanf("%d %d %d", &st, &def, &so) != 3) { return; }
+  printf("{\"cmd\":\"efont\",\"font\":%d}\n", wl_effective_font(st, def, so != 0));
+}
+
 int main(void) {
   char cmd[16];
   while (scanf("%15s", cmd) == 1) {
@@ -249,6 +256,7 @@ int main(void) {
     else if (!strcmp(cmd, "gwidth")) { cmd_gwidth(); }
     else if (!strcmp(cmd, "graph")) { cmd_graph(); }
     else if (!strcmp(cmd, "gauge")) { cmd_gauge(); }
+    else if (!strcmp(cmd, "efont")) { cmd_efont(); }
   }
   return 0;
 }

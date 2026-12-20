@@ -90,7 +90,7 @@ test('size bound: 32 readings of the largest icon stay under 32 KB with their ke
 });
 
 test('face value: the stored bitmap is used (size included), with a fallback', () => {
-  const row = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 31 };
+  const row = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 5 };
   const li = {}; li[keyOf(0)] = lv.packIcon(icon(ROWS));
   const lvv = {}; lvv[keyOf(0)] = { value: '@', unit: '' };
   const withIcon = fv.faceValue(row, NOW, O24, { lv: lvv, li });
@@ -124,7 +124,7 @@ test('face paths: ink and fill runs in their colours, clear pixels nothing', () 
 });
 
 test('face render: the slot is laid out by the bitmap size', () => {
-  const row = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 31 };
+  const row = { id: 'p', sel: dlg.cleanSel(SELS[0]), ident: 'icon', font: 5 };
   const li = {}; li[keyOf(0)] = lv.packIcon(icon(ROWS));
   const lvv = {}; lvv[keyOf(0)] = { value: '@', unit: '' };
   const ctx = (cat) => ({ now: NOW, opts: O24, cat, defaultFont: 5, measure: (t) => t.length * 8, headerText: () => '' });
@@ -246,7 +246,7 @@ test('colour preview: faceIconPaths draws the palette colours (clear and out-of-
 
 test('colour preview: the face value of an image reading carries the stored colour bitmap (palette included)', () => {
   const sel = { plugin: WEATHER, category: 'weather', item: 'location', property: 'photo', shape: 'image', px: 23 };
-  const row = { id: 'p', sel: dlg.cleanSel(sel), ident: 'icon', font: 31 };
+  const row = { id: 'p', sel: dlg.cleanSel(sel), ident: 'icon', font: 5 };
   const key = dlg.selKey(dlg.cleanSel(sel));
   const li = {}; li[key] = lv.packIcon(cimage([[1, 2], [3, 0]], CPAL));
   const lvv = {}; lvv[key] = { value: '@', unit: '' };

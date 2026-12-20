@@ -277,7 +277,7 @@ test('plugin row: boolean On / Off, series statistic and preset as sent', () => 
 test('plugin row: icons. An icon reading is the bitmap alone; an icon property follows the identifier', () => {
   const ic = prow(COND, 'iconly');
   const v = faceValue(ic, NOW, O24, catOf([[ic, { value: '@', unit: '' }]]));
-  assert.deepStrictEqual([v.value, v.icon, v.iconOnly, v.iconPx], ['', 'plugin', true, 23]);
+  assert.deepStrictEqual([v.value, v.icon, v.iconOnly, v.iconPx], ['', 'plugin', true, 25]);
   assert.strictEqual(faceValue(prow(COND, 'none'), NOW, O24, null).icon, 'plugin', 'an icon slot has nothing to switch');
   const withIcon = Object.assign({}, TEMP, { iconProperty: 'condition' });
   const r = prow(withIcon, 'icon');
@@ -304,9 +304,9 @@ test('plugin icon size: an icon reading takes the font digit height (23 at least
   assert.strictEqual(faceValue(prow(COND, 'icon', 7), NOW, O24, null).iconPx, 23, 'XL Bitham: 21 px of digit ink, 23 is the least');
   assert.strictEqual(faceValue(prow(COND, 'icon', 11), NOW, O24, null).iconPx, 30);
   assert.strictEqual(faceValue(prow(COND, 'icon', 16), NOW, O24, null).iconPx, 42);
-  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, Object.assign({ defaultFont: 11 }, O24), null).iconPx, 30);
-  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, Object.assign({ defaultFont: 5 }, O24), null).iconPx, 23);
-  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, O24, null).iconPx, 23, 'unknown default');
+  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, Object.assign({ defaultFont: 11 }, O24), null).iconPx, 25, 'an icon reading\'s font only sets the size: its default is 2XL Leco 36 (25 px), not the column\'s');
+  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, Object.assign({ defaultFont: 5 }, O24), null).iconPx, 25);
+  assert.strictEqual(faceValue(prow(COND, 'icon', 31), NOW, O24, null).iconPx, 25, 'unknown default');
   const big = prow(withIcon, 'icon', 11), small = prow(withIcon, 'icon', 5);
   assert.notStrictEqual(fv.faceSelKey(big, O24), fv.faceSelKey(small, O24));
   const cat = catOf([[big, { value: '21', unit: '' }]]);
@@ -356,7 +356,7 @@ const SENT = (recs) => packPluginData(recs);
 
 test('bake: last PluginData x selections -> { selKey: { value, unit } }', () => {
   const sels = [
-    { plugin: WEATHER, category: 'weather', item: 'location', property: 'condition', shape: 'icon' },
+    { plugin: WEATHER, category: 'weather', item: 'location', property: 'condition', shape: 'icon', px: 25 },   // an icon reading in the default font: 25 px
     { plugin: WEATHER, category: 'weather', item: 'location', property: 'temperature' },
     null,
     { plugin: 'P', category: 'calendar', item: 'event', property: 'starts_at', shape: 't' },

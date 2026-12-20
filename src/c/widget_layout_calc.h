@@ -198,6 +198,13 @@ int wl_plugin_icon_h(int digit_h);
 #define WL_NATIVE_ICON_MIN_H 12
 #define WL_NATIVE_ICON_MAX_H 46
 int wl_native_icon_h(int digit_h);
+
+// The font a row is drawn in. A stored font (0..16) is its own; the position default (31) is the column's default font, except
+// for a row whose font only sets a SIZE (an icon alone, a bar, a line graph: size_only), which takes WL_FONT_SIZE_DEFAULT
+// in every column (Leco 2XL 36, digits 25 px high) so the icon / bar / graph is big enough on its own.
+#define WL_FONT_SIZE_DEFAULT 12
+#define WL_FONT_UNSET 31
+int wl_effective_font(int stored, int column_default, bool size_only);
 // A dimension designed for the WL_ICON_H-high icon (base) scaled to height h, rounded, at least 1.
 int wl_native_icon_w(int base, int h);
 

@@ -57,7 +57,7 @@ test('equality covers plugin / category / item / instanceId / property / shape /
 test('a previous slot written in the phone form (shape "icon", no label) matches the row selection', () => {
   const rowSel = sel('condition', { shape: 'i', label: 'WEATHER Condition' });
   const prev = [null, { plugin: 'W', category: 'weather', item: 'location', property: 'condition', shape: 'icon' }];
-  const r = allocatePluginSlots([[], [prow(rowSel, 'icon')], []], prev);   // left edge: default M Gothic = 23 px
+  const r = allocatePluginSlots([[], [prow(rowSel, 'icon', 5)], []], prev);   // M Gothic = 23 px (the default font of an icon reading is 25 px, another slot)
   assert.strictEqual(r.lists[1][0].id, 145);
 });
 
@@ -67,7 +67,7 @@ test('selections are written in the phone form (plugins_parse round trip)', () =
   const parsed = parseSelections(serializeSelections(r.selections));
   assert.deepStrictEqual(parsed, [
     { plugin: 'W', category: 'weather', item: 'location', instanceId: 'u1', property: 'temperature', iconProperty: 'condition' },
-    { plugin: 'W', category: 'weather', item: 'location', property: 'condition', shape: 'icon' },
+    { plugin: 'W', category: 'weather', item: 'location', property: 'condition', shape: 'icon', px: 25 },   // font 31 of an icon reading: 2XL Leco 36
     { plugin: 'W', category: 'weather', item: 'location', property: 'starts_at', shape: 't' }]);
 });
 
@@ -150,7 +150,7 @@ test('first save after the update keeps the old slots (migration + allocation ro
   const old = [{ plugin: 'W', category: 'weather', item: 'location', property: 'temperature' }, null,
     { plugin: 'W', category: 'weather', item: 'location', property: 'condition', shape: 'icon' },
     { plugin: 'W', category: 'weather', item: 'location', property: 'high' }];
-  const stored = { WidgetList: [{ id: 143 + 4, ident: 'unit', font: 31 }, { id: 144, ident: 'icon', font: 31 }, { id: 146, ident: 'icon', font: 31 }] };
+  const stored = { WidgetList: [{ id: 143 + 4, ident: 'unit', font: 31 }, { id: 144, ident: 'icon', font: 31 }, { id: 146, ident: 'icon', font: 5 }] };   // the icon at M Gothic (23 px) keeps its slot
   migrateClaySettings(stored, parseSelections(JSON.stringify(old)));
   const r = allocatePluginSlots([[], stored.WidgetList, []], parseSelections(JSON.stringify(old)));
   assert.deepStrictEqual(r.lists[1].map((e) => e.id), [147, 144, 146], 'the same ids the 1.x list had');

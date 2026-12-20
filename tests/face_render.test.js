@@ -40,7 +40,7 @@ test('dims: value + unit, value + icon, icon only, value only, Empty', () => {
   const icon = dimsOf(row(2, 'icon'));
   assert.strictEqual(icon.iconW, 11); assert.strictEqual(icon.iconH, 18);   // battery in font 5 (digits 18): 14 x 23 scaled to 18 assert.strictEqual(icon.unitInline, false);
   const only = dimsOf(row(2, 'iconly'));
-  assert.strictEqual(only.inkH, 0); assert.strictEqual(only.valueW, 0); assert.strictEqual(only.iconW, 11); assert.strictEqual(only.iconH, 18);
+  assert.strictEqual(only.inkH, 0); assert.strictEqual(only.valueW, 0); assert.strictEqual(only.iconW, 15); assert.strictEqual(only.iconH, 25);   // an icon alone: font 31 = 2XL Leco 36 (digits 25), whatever the column
   const none = dimsOf(row(2, 'none'));
   assert.strictEqual(none.iconW, 0); assert.strictEqual(none.valueW, 16);
   const empty = dimsOf(row(0), ctx());
@@ -86,7 +86,7 @@ test('dims: a fraction unit and a plugin icon (23 px, and the font-fitted height
   assert.strictEqual(d.iconH, fl.flFractionLayout(0, 'c').h);
   const irow = { id: 'p', sel: Object.assign({}, sel, { shape: 'i' }), ident: 'icon', font: 31 };
   const small = dimsOf(irow, ctx({ cat }));
-  assert.deepStrictEqual([small.iconW, small.iconH, small.inkH], [23, 23, 0]);
+  assert.deepStrictEqual([small.iconW, small.iconH, small.inkH], [25, 25, 0]);   // an icon reading's font only sets its size: default 2XL Leco 36 (25 px)
   const big = dimsOf(Object.assign({}, irow, { font: 11 }), ctx({ cat }));
   assert.deepStrictEqual([big.iconW, big.iconH], [30, 30]);   // 2XL Bitham: digit ink 30 px
 });

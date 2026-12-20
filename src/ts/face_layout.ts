@@ -135,6 +135,12 @@ export function flTextIsShort(text: string): boolean {
 export function flNativeIconH(digitH: number): number {
   return digitH < FL_NATIVE_ICON_MIN_H ? FL_NATIVE_ICON_MIN_H : (digitH > FL_NATIVE_ICON_MAX_H ? FL_NATIVE_ICON_MAX_H : digitH);
 }
+// The font a row is drawn in (= wl_effective_font): a stored font (0..16) is its own; the position default (31) is the column's default
+// font, except for a row whose font only sets a SIZE (an icon alone, a bar, a line graph), which takes FL_FONT_SIZE_DEFAULT everywhere.
+export const FL_FONT_SIZE_DEFAULT = 12;   // WL_FONT_SIZE_DEFAULT: Leco 2XL 36, digits 25 px high
+export function flEffectiveFont(stored: number, columnDefault: number, sizeOnly: boolean): number {
+  return stored !== 31 ? stored : (sizeOnly ? FL_FONT_SIZE_DEFAULT : columnDefault);
+}
 export function flNativeIconW(base: number, h: number): number {
   const v = flDiv(base * h + flDiv(FL_ICON_H, 2), FL_ICON_H);
   return v < 1 ? 1 : v;

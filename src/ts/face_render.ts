@@ -13,7 +13,7 @@
    scripts/inline_widget_dialog.py (tests/face_inline_sync.test.js), after the face_layout and face_values
    blocks: it may use their names and its own (prefix fr / FR) only. Plain functions, no spread / destructuring. */
 
-import { FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLANK, FL_PLACE_HIDDEN, FL_PLACE_REPLACE,
+import { flEffectiveFont, FL_LEFT, FL_RIGHT, FL_CENTER, FL_METRICS, FL_PLACE_ALWAYS, FL_PLACE_BLANK, FL_PLACE_HIDDEN, FL_PLACE_REPLACE,
   FL_EDGE_INSET, FL_STRIP_W, FL_SCREEN_W, FL_SCREEN_H, FL_UNIT_FONT, FL_UNIT_TOKEN_GAP,
   FL_GROUP_VSTACK, FL_GROUP_HSTACK,
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
@@ -105,10 +105,11 @@ export function frCssFont(font: number): string {
 }
 
 // The font a row is drawn in: its own, or the list's default for FONT_DEFAULT (31).
-export function frEffectiveFont(e: any, ctx: FrCtx): number {
+// sizeOnly: the font only sets a size (an icon alone, a bar, a graph): its default is FL_FONT_SIZE_DEFAULT, not the column's (flEffectiveFont).
+export function frEffectiveFont(e: any, ctx: FrCtx, sizeOnly?: boolean): number {
   const f = parseInt(e && e.font, 10);
-  if (!isNaN(f) && f >= 0 && f <= 16) { return f; }
-  return (ctx.defaultFont >= 0 && ctx.defaultFont <= 16) ? ctx.defaultFont : FR_DEFAULT_FONT;
+  const stored = (!isNaN(f) && f >= 0 && f <= 16) ? f : 31;
+  return flEffectiveFont(stored, (ctx.defaultFont >= 0 && ctx.defaultFont <= 16) ? ctx.defaultFont : FR_DEFAULT_FONT, !!sizeOnly);
 }
 
 // The extent of a multi-token unit (widget_text.c WidgetUnit_measure): every token as wide as its wider half, FL_UNIT_TOKEN_GAP
@@ -143,12 +144,12 @@ function frUnitDims(fv: FaceValue, ctx: { measure: (text: string, font: number) 
 export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeader: boolean, bars?: boolean):
     { dims: FlDims; fv: FaceValue; font: number; headText: string; headFont: number; rvU: boolean; rvH: boolean } {
   if (e && Array.isArray(e.members)) { e = (ctx.fuse ? ctx.fuse(e) : null) || (e.members.length ? e.members[0] : null); }   // a fused hstack as a member: one plugin row
-  const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx);
   const o: any = {};
   for (const k in ctx.opts) { if (Object.prototype.hasOwnProperty.call(ctx.opts, k)) { o[k] = ctx.opts[k]; } }
   o.defaultFont = ctx.defaultFont;
   let fv = faceValue(e, ctx.now, o, ctx.cat);
   const bar = bars !== false && frBarOf(e, fv);
+  const font = fontOverride >= 0 ? fontOverride : frEffectiveFont(e, ctx, fv.iconOnly || bar || (bars !== false && frGraphOf(e, fv)));   // a size-only row (icon alone, bar, graph) defaults to Leco 2XL 36
   if (bar) { fv = frBarValue(e, fv, font); }
   else if (bars !== false && frGraphOf(e, fv)) { fv = frGraphValue(fv, e, font, ctx); }   // the graph replaces the number; its unit stays
   const d: FlDims = { valueFont: font, valueW: 0, inkH: 0, iconW: 0, iconH: 0, unitInline: false, valueDesc: false,

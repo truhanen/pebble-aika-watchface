@@ -670,3 +670,39 @@ test('live: dragging the widget dialog slider sends nothing (a draft until Done)
     assert.strictEqual(calls.length, 1, 'a Clay slider is applied after 500 ms of quiet');
   } finally { mock.timers.reset(); global.document = savedDoc; }
 });
+
+/***** Cancel next to Save, and the dialog's "send now" *****/
+
+// A page with a Save node (the fake DOM Cancel is inserted into); `P` = window.Pebble. Returns the clay mock, the
+// recorded document listeners, the Cancel button and the window.location.
+function renderCancel(P, widgetVals) {
+  const listeners = {};
+  const savedDoc = global.document;
+  global.document = Object.assign(makeDocument(), {
+    addEventListener: (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); },
+    createElement: (tag) => { const b = { tagName: tag, id: '', textContent: '', handlers: [], addEventListener(t, fn) { this.handlers.push(fn); } }; return b; }
+  });
+  global.window = { Pebble: P, location: { href: '' } };
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const clay = makeClay(widgetVals || [], {});
+  const save = { tagName: 'button' };
+  const node = { children: [save], querySelector: () => save, insertBefore(el, ref) { this.children.splice(this.children.indexOf(ref), 0, el); } };
+  clay.items.filter((it) => it.config.type === 'submit')[0].$element[0] = node;
+  clayConfigCustom.call(clay, {});
+  clay._handlers.AFTER_BUILD();
+  return { clay, listeners, node, save, cancel: node.children[0], loc: global.window.location, restore: () => { mock.timers.reset(); global.document = savedDoc; } };
+}
+
+test('the dialog\'s send-now event sends the pending change at once', async () => {
+  const calls = [];
+  const c = renderCancel({ sendMessage: (t, m) => { calls.push(m); return Promise.resolve({ ok: true }); } });
+  try {
+    c.clay.byKey['SettingLanguageID'].value = 4;
+    fire(c.clay, 'SettingLanguageID');
+    c.listeners.aikaLiveFlush.forEach((fn) => fn());
+    assert.strictEqual(calls.length, 1, 'no 500 ms wait');
+    mock.timers.tick(1000);
+    await flush();
+    assert.strictEqual(calls.length, 1, 'and not again');
+  } finally { c.restore(); }
+});

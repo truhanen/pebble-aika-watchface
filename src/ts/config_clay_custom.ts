@@ -328,10 +328,14 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
       if (it.messageKey) { it.on('change', schedule); }
     });
     // A Clay slider reports its change only on release; follow it while it is dragged (debounced). The widget
-    // dialog's sliders are a draft until Done: they never apply live (nothing is sent while dragging).
+    // dialog's sliders only apply on release (its own live preview, see the dialog's onLive): nothing is sent while dragging.
     if (typeof document !== 'undefined' && document.addEventListener) {
       document.addEventListener('input', (ev: any) => {
         if (ev && ev.target && ev.target.type === 'range' && !(ev.target.classList && ev.target.classList.contains('wd-num-slider'))) { schedule(); }
+      });
+      // The widget dialog applied (or took back) a change: send it now instead of after the page's own debounce.
+      document.addEventListener('aikaLiveFlush', () => {
+        if (timer !== null) { clearTimeout(timer); send(); }
       });
     }
   }

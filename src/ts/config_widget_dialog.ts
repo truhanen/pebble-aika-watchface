@@ -2543,7 +2543,10 @@ export function lastValueText(row: any, cat: any, def: number, valueOf2: any): s
 // current (a row), defaultFont, othersSels, faceValueOf(row) (optional: the face preview's value of a row, the fallback
 // of a Reading option's value), fetchReadings(plugin, category, item, done) (optional: asks the phone for the current
 // text of every reading of an item, done({instanceId: {property: text}}, instanceCount) -- at once or later, never when there is no
-// answer), onDone(row) }. Cancel / backdrop close without
+// answer), onDone(row), onLive(row) (optional: the draft as Done would apply it, called ~300 ms after each committed change -- a
+// chip, a dropdown pick, a text field's change, a slider's release, never while dragging -- and only when it differs from the last
+// one; the page applies it and the watch follows), onCancel() (optional: called by Cancel / backdrop, after an onLive, so the page puts
+// the row back and the watch returns to its previous look) }. Cancel / backdrop close without
 // calling onDone. Returns { close, overlay }.
 // Two steps: 1 = the picker (search + list, full height), 2 = the settings of the picked widget ("source" line with Change ›, the
 // rows in sections). An Empty row (a new widget) opens on step 1, every other row on step 2; picking an entry (the only way
@@ -2772,9 +2775,42 @@ export function openWidgetDialog(doc: any, p: any): any {
     return (a && h ? 'Alarm and header' : (a ? 'Alarm' : 'Header')) + ' will be removed';
   }
 
+  // Live preview: each committed change goes to onLive after LIVE_MS of quiet (the row as Done would hand it over; nothing while the
+  // draft is incomplete or no widget is picked), once per distinct row; Cancel hands the page onCancel when any was sent.
+  const LIVE_MS = 300;
+  const liveWin: any = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+  let liveTimer: any = null;
+  let liveSig = '';                     // the row last handed to onLive (at first: the row as it opened)
+  let liveSent = false;
+  function liveStop(): void {
+    if (liveTimer !== null && liveWin) { liveWin.clearTimeout(liveTimer); }
+    liveTimer = null;
+  }
+  function liveNow(): void {
+    liveTimer = null;
+    if (!overlay.parentNode || step !== 2 || doneEl.hasAttribute('disabled')) { return; }
+    const r = result();
+    const sig = JSON.stringify(r);
+    if (sig === liveSig) { return; }
+    liveSig = sig;
+    liveSent = true;
+    if (p.onLive) { p.onLive(r); }
+  }
+  function liveSoon(): void {
+    if (typeof p.onLive !== 'function' || !liveWin) { return; }
+    liveStop();
+    liveTimer = liveWin.setTimeout(liveNow, LIVE_MS);
+  }
   function close(): void {
+    liveStop();
     if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); }
     unlock();
+  }
+  // Cancel / backdrop: close; what the live preview applied is taken back.
+  function cancel(): void {
+    const undo = liveSent;
+    close();
+    if (undo && p.onCancel) { p.onCancel(); }
   }
 
   function renderList(): void {
@@ -2929,6 +2965,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   renderList();
   renderDetail();
   updateStatus();
+  liveSig = JSON.stringify(result());
   const curEl = listEl.querySelector('.wd-cur');
   if (step === 1 && curEl && curEl.scrollIntoView) { curEl.scrollIntoView({ block: 'center' }); }
 
@@ -2954,7 +2991,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   overlay.addEventListener('click', function(ev: any) {
     let t = ev.target;
     groupMsg = '';
-    if (t === overlay) { close(); return; }
+    if (t === overlay) { cancel(); return; }
     while (t && t !== overlay && !(t.classList && (t.classList.contains('wd-item') || t.classList.contains('wd-opt') || t.tagName === 'BUTTON'))) { t = t.parentNode; }
     // any tap other than on a dropdown field / option collapses an open dropdown
     const wasOpen = openDd !== '';
@@ -2972,9 +3009,10 @@ export function openWidgetDialog(doc: any, p: any): any {
       openDd = '';
       applyKey(key, t.getAttribute('data-val'));
       renderDetail();
+      liveSoon();
       return;
     }
-    if (t.classList.contains('wd-cancel')) { close(); return; }
+    if (t.classList.contains('wd-cancel')) { cancel(); return; }
     if (t.classList.contains('wd-change')) { showStep(1); return; }
     if (t.classList.contains('wd-link')) {
       if (t.parentNode.getAttribute('data-row') === 'asig2add') { secondOpen = true; renderDetail(); }
@@ -2983,7 +3021,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (t.classList.contains('wd-done')) {
       if (t.hasAttribute('disabled')) { return; }
       const done = result();
-      close();
+      close();   // (also drops a pending live preview: Done hands the row over itself)
       if (p.onDone) { p.onDone(done); }
       return;
     }
@@ -3011,6 +3049,7 @@ export function openWidgetDialog(doc: any, p: any): any {
       }
       renderList();
       showStep(2);
+      liveSoon();
       return;
     }
     if (t.classList.contains('wd-chip') && !t.hasAttribute('disabled')) {
@@ -3019,6 +3058,7 @@ export function openWidgetDialog(doc: any, p: any): any {
       if (drow.getAttribute('data-row') === 'gwith') { groupWith(t.getAttribute('data-val')); return; }
       applyKey(drow.getAttribute('data-row'), t.getAttribute('data-val'));
       renderDetail();
+      liveSoon();
     }
   });
   overlay.addEventListener('keydown', function(ev: any) {
@@ -3104,6 +3144,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) { renderDetail(); }   // shows the clamped number
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) { renderDetail(); }   // shows the number as stored
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) { renderDetail(); }   // shows the cleaned, cut text
+    if (ev.target && ev.target.classList && !ev.target.classList.contains('wd-search')) { liveSoon(); }   // a slider released, a field committed (never per input event)
   });
   return { close: close, overlay: overlay };
 }

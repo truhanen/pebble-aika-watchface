@@ -1366,12 +1366,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   function fontRow(row: any, defaultFont: number): any {
     if (!hasFontRow(row)) { return null; }
-    let defLabel = 'default';
-    if (!isNaN(defaultFont) && defaultFont >= 0 && defaultFont < FONT_OPTIONS.length) { defLabel += ' (' + FONT_OPTIONS[defaultFont] + ')'; }
-    const chips: any[] = [chip(String(FONT_DEFAULT), defLabel, row.font === FONT_DEFAULT)];
+    // No separate "default" item: the real font that is this column's default carries " (default)" and stands for font 31 (the row keeps
+    // following the column default); a stored explicit font equal to it shows as the same item (the stored number is kept until the user picks).
+    const def = (!isNaN(defaultFont) && defaultFont >= 0 && defaultFont < FONT_OPTIONS.length) ? defaultFont : 5;
+    const chips: any[] = [];
     for (let k = 0; k < FONT_PICKER_ORDER.length; k++) {
       const i = FONT_PICKER_ORDER[k];
-      chips.push(chip(String(i), FONT_OPTIONS[i], row.font === i));
+      if (i === def) { chips.push(chip(String(FONT_DEFAULT), FONT_OPTIONS[i] + ' (default)', row.font === FONT_DEFAULT || row.font === i)); }
+      else { chips.push(chip(String(i), FONT_OPTIONS[i], row.font === i)); }
     }
     return dropdownRow('font', 'Font', 'look', chips);
   }

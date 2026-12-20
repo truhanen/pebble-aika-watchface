@@ -201,16 +201,26 @@ test('the chips write the selection: instanceId, property + shape, iconProperty'
   assert.strictEqual(m.label(0), 'WEATHER Temperature · Helsinki');
 });
 
-test('Font chips are width-sorted with a "default" chip first (31); Shown as is stored', () => {
+test('Font dropdown: no separate "default" item; the real column-default font carries "(default)" and stores 31, other fonts store themselves', () => {
   const { m, d } = open([w(10)], { config: { defaultFont: 5 } });
   const chips = d.chips('font');
-  assert.strictEqual(chips[0], 'default (M Gothic)');
-  assert.deepStrictEqual(chips.slice(1), dlg.FONT_PICKER_ORDER.map((i) => dlg.FONT_OPTIONS[i]));
-  assert.deepStrictEqual(d.on('font'), ['default (M Gothic)']);
+  assert.deepStrictEqual(chips, dlg.FONT_PICKER_ORDER.map((i) => dlg.FONT_OPTIONS[i] + (i === 5 ? ' (default)' : '')));
+  assert.ok(!chips.some((c) => /^default/.test(c)));
+  assert.deepStrictEqual(d.on('font'), ['M Gothic (default)']);
   d.tap('font', '2XL Leco 36');
   d.tap('ident', 'Unit');
   d.done().click();
   assert.deepStrictEqual(m.value(), [{ id: 10, ident: 'unit', font: 12 }]);
+  const o = open([w(10, { font: 12 })], { config: { defaultFont: 5 } });
+  o.d.tap('font', 'M Gothic (default)');
+  o.d.tap('ident', 'Unit');
+  o.d.done().click();
+  assert.deepStrictEqual(o.m.value(), [{ id: 10, ident: 'unit', font: 31 }], 'picking the default item follows the column default again');
+  const e = open([w(10, { font: 5 })], { config: { defaultFont: 5 } });
+  assert.deepStrictEqual(e.d.on('font'), ['M Gothic (default)'], 'a stored explicit font equal to the default shows as that item');
+  const c = open([w(10)], { config: { defaultFont: 7 } });
+  assert.ok(c.d.chips('font').indexOf('XL Bitham (default)') !== -1, 'the centre column default is XL Bitham');
+  assert.deepStrictEqual(c.d.on('font'), ['XL Bitham (default)']);
 });
 
 // ------------------------------------------------------------------ identifier modes
@@ -641,12 +651,12 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
   const d = m.open(m.rows().length - 1);
   d.pick('WEATHER Weather: location');
   d.tap('reading', 'Condition: Icon');
-  d.tap('font', 'M Gothic');                                  // the same icon at 23 px: nothing new
+  d.tap('font', 'M Gothic (default)');                                  // the same icon at 23 px: nothing new
   assert.ok(!d.doneDisabled(), 'same size shares the slot');
   d.tap('font', '5XL Leco bold');                             // 42 px (the font's digit height): a 33rd slot
   assert.ok(d.doneDisabled(), 'the icon at 46 px needs its own slot');
   assert.ok(/32/.test(d.note()));
-  d.tap('font', 'M Gothic');
+  d.tap('font', 'M Gothic (default)');
   assert.ok(!d.doneDisabled());
   d.cancel();
   // pure model: overLimit resolves the row's px from its font and the list default
@@ -713,9 +723,8 @@ test('dropdown: closed shows the current choice and an arrow; open lists every o
 test('dropdown: the Font dropdown keeps the picker order and the default label; picking sets the font', () => {
   const { m, d } = open([plug(TEMP)]);
   const labels = d.chips('font');
-  assert.strictEqual(labels.length, 18);
-  assert.ok(/^default/.test(labels[0]));
-  assert.strictEqual(labels[1], '3XS Gothic');
+  assert.strictEqual(labels.length, 17);
+  assert.strictEqual(labels[0], '3XS Gothic');
   assert.ok(!d.ddOpen('font'), 'd.chips leaves it closed');
   d.tap('font', '2XL Leco 36');
   assert.deepStrictEqual(d.on('font'), ['2XL Leco 36']);

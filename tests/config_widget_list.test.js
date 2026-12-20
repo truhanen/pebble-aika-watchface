@@ -139,10 +139,10 @@ test('a plugin choice from the dialog is stored as {id:"p", sel}', () => {
   d.pick('WEATHER Weather: location');
   d.tap('which', 'Helsinki');
   d.tap('reading', 'High');
-  d.tap('font', 'M Gothic');
+  d.tap('font', 'M Gothic (default)');
   d.done().click();
   const v = m.value();
-  assert.deepStrictEqual(v, [{ id: 'p', ident: 'unit', font: 5, sel: {
+  assert.deepStrictEqual(v, [{ id: 'p', ident: 'unit', font: 31, sel: {
     plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-hki', instanceIdx: 1, property: 'high', shape: 'n',
     label: 'WEATHER High · Helsinki' } }]);
   assert.strictEqual(m.label(0), 'WEATHER High · Helsinki');

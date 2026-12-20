@@ -283,7 +283,7 @@ test('a font change on a bar row (every font, native, plugin and group member) k
   const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' };
   const rows = [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10, { ident: 'icon', gfx: { kind: 'bar', horiz: true } }),
     plug(sel, { ident: 'unit', gfx: { kind: 'bar', battery: true } })];
-  const names = ['3XS Gothic', 'M Gothic', 'M Leco', 'XL Bitham', '2XL Leco 36', '5XL Leco', '5XL Leco bold', 'default'];
+  const names = ['3XS Gothic', 'M Gothic (default)', 'M Leco', 'XL Bitham', '2XL Leco 36', '5XL Leco', '5XL Leco bold'];
   rows.forEach((row) => {
     names.forEach((name) => {
       const m = mount([row], { catalogue: SAMPLE_CATALOGUE });

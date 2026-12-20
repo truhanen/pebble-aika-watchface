@@ -896,6 +896,21 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   function isValueShape(shape: string): boolean {
     return VALUE_SHAPES.indexOf(shape) !== -1;
   }
+  // The longest instance name a position chip shows before the ellipsis.
+  const POSITION_NAME_MAX = 14;
+  // A position chip's label (Instance by Position): "1st Standup", the ordinal and the name of the instance listed at that position now
+  // (the catalogue's names; `order` = the instance ids in the phone's live listing order when the live readings have arrived), cut to POSITION_NAME_MAX characters with an ellipsis; just "3rd" for a position nothing is listed at.
+  function positionLabel(it: any, idx: number, order?: string[]): string {
+    const list = (it && Array.isArray(it.n)) ? it.n : [];
+    let at: any = list[idx];
+    if (order && order.length) {   // the live listing order (the keys of the live readings) says which instance is at each position now
+      at = undefined;
+      for (let k = 0; k < list.length; k++) { if (order[idx] !== undefined && list[k].i === order[idx]) { at = list[k]; } }
+    }
+    const nm = (at && typeof at.n === 'string') ? at.n : '';
+    const t = nm.length > POSITION_NAME_MAX ? nm.substring(0, POSITION_NAME_MAX - 1).replace(/\s+$/, '') + '…' : nm;
+    return t === '' ? ordinal(idx + 1) : ordinal(idx + 1) + ' ' + t;
+  }
   // The instance chip label: its name, else 1st / 2nd / ...
   function instanceLabel(it: any, idx: number): string {
     const list = (it && Array.isArray(it.n)) ? it.n : [];
@@ -1178,7 +1193,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.push({ key: 'wspan', label: '', group: 'what', kind: 'caption', text: spanCaption(it, property, win), chips: [] });   // one caption: the resulting window
     return out;
   }
-  function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boolean): any[] {
+  function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boolean, order?: string[]): any[] {
     let out: any[] = [];
     if (!row || row.id !== 'p') { return out; }
     const sel = row.sel;
@@ -1195,7 +1210,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       out.push(chipRow('wmode', 'Instance by', 'what', [chip('name', 'Name', !pos), chip('pos', 'Position', pos)]));
       if (pos) {   // the 1st, 2nd, 3rd ... the plugin lists now (it follows the list as the instances come and go)
         const cnt = Math.max(it.n.length, 5);
-        for (let i = 0; i < cnt; i++) { chips.push(chip('#' + i, ordinal(i + 1), i === sel.instanceIdx)); }
+        for (let i = 0; i < cnt; i++) { chips.push(chip('#' + i, positionLabel(it, i, order), i === sel.instanceIdx)); }
       } else {
         const cur = instanceIndex(it, sel.instanceId);
         for (let i = 0; i < it.n.length; i++) { chips.push(chip(it.n[i].i, instanceLabel(it, i), i === (cur === -1 ? 0 : cur))); }
@@ -2144,11 +2159,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   // What a dialog for a group member may show: `placement` = the Placement dropdown (a plain row, or member 0 of a vstack / hstack: the
   // placement of a group comes from that member; rotate / first members have none), `header` = the Header rows (every member but an
   // hstack's members 1.. : only member 0's header is drawn).
-  interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; bar?: boolean; centre?: boolean; reveal?: boolean; }
+  interface DetailOpts { placement: boolean; header: boolean; second?: boolean; groupWith?: boolean; bar?: boolean; centre?: boolean; reveal?: boolean; order?: string[]; }
   function detailRows(row: any, cat: any, defaultFont: number, alarmText?: string, entries?: any[], values?: any, opts?: DetailOpts): any[] {
     if (row.id === ROTATING) { return groupRows(row); }
     const barOk = !!(opts && opts.bar);   // Bar is offered: a plain row or a member of any group but Side by side
-    let out = pluginDetailRows(row, cat, values, barOk);
+    let out = pluginDetailRows(row, cat, values, barOk, opts && opts.order);
     const nr = nativeReadingRow(row, entries);
     if (nr) { out.push(nr); }
     if (row.id !== 'p') {   // a native widget with an icon: Value / Icon only
@@ -2744,6 +2759,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       ensureReadings();
       detailOpts.second = secondOpen;
       detailOpts.groupWith = canGroup && row.id !== 0 && row.id !== ROTATING;
+      detailOpts.order = (row.id === 'p' && row.sel.plugin && readings[readingsKey(row.sel)]) ? Object.keys(readings[readingsKey(row.sel)]) : undefined;
       const rows = detailRows(row, cat, p.defaultFont, plain ? alarmText : undefined, entries, readingValues(), detailOpts);
       let html = '';
       let lastGroup = '';

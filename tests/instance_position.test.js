@@ -54,9 +54,9 @@ test('the dialog: Instance by Name / Position; Position offers 1st, 2nd ... and 
   assert.deepStrictEqual(d.chips('wmode'), ['Name', 'Position']);
   assert.deepStrictEqual(d.chips('which'), ['Standup', 'Lunch', 'Review']);
   d.tap('wmode', 'Position');
-  assert.deepStrictEqual(d.on('which'), ['2nd'], 'where it was');
-  assert.deepStrictEqual(d.chips('which').slice(0, 3), ['1st', '2nd', '3rd']);
-  d.tap('which', '3rd');
+  assert.deepStrictEqual(d.on('which'), ['2nd Lunch'], 'where it was');
+  assert.deepStrictEqual(d.chips('which'), ['1st Standup', '2nd Lunch', '3rd Review', '4th', '5th'], 'the name of the instance at each position now; a free position just its ordinal');
+  d.tap('which', '3rd Review');
   d.done().click();
   const s = m.value()[0].sel;
   assert.strictEqual(s.instanceId, undefined);
@@ -81,4 +81,31 @@ test('Group with... Stacked on a multi-instance reading: member 2 is the NEXT po
   const td = t.open(0);
   td.overlay.querySelectorAll('.wd-drow[data-row="gwith"] .wd-chip').forEach((c) => { if (c.textContent === 'Take turns') { c.click(); } });
   assert.strictEqual(t.value()[0].members[1].sel.instanceId, 'ev-a');
+});
+
+test('position chips: long names are cut to 14 characters with an ellipsis; the live listing order moves the names', () => {
+  const it = { n: [{ i: 'a', n: 'Team meeting with the board' }, { i: 'b', n: 'Jyväskylä' }, { i: 'c', n: '12345678901234' }] };
+  assert.strictEqual(dlg.positionLabel(it, 0), '1st Team meeting…');
+  assert.strictEqual(dlg.positionLabel(it, 1), '2nd Jyväskylä');
+  assert.strictEqual(dlg.positionLabel(it, 2), '3rd 12345678901234', 'exactly 14: not cut');
+  assert.strictEqual(dlg.positionLabel(it, 3), '4th');
+  assert.strictEqual(dlg.positionLabel(null, 0), '1st');
+  // the live readings arrive in another order (b is first now): the labels follow it, and a position past the live list is a bare ordinal
+  assert.strictEqual(dlg.positionLabel(it, 0, ['b', 'c']), '1st Jyväskylä');
+  assert.strictEqual(dlg.positionLabel(it, 1, ['b', 'c']), '2nd 12345678901234');
+  assert.strictEqual(dlg.positionLabel(it, 2, ['b', 'c']), '3rd');
+  const r = dlg.pluginDetailRows(row({ instanceIdx: 0 }), CATALOGUE, undefined, false, ['ev-c', 'ev-a']).filter((x) => x.key === 'which')[0];
+  assert.deepStrictEqual(r.chips.map((c) => c.label), ['1st Review', '2nd Standup', '3rd', '4th', '5th']);
+});
+
+test('position chips: the open dialog keeps its state when live readings arrive, and the labels follow them', async () => {
+  const m = mount([row({ instanceIdx: 1 })], { catalogue: CATALOGUE });
+  m.dom.window.Pebble = { sendMessage: () => Promise.resolve({ ok: true, readings: { 'ev-b': { name: 'Lunch' }, 'ev-a': { name: 'Standup' } } }) };
+  const d = m.open(0);
+  assert.deepStrictEqual(d.chips('which').slice(0, 3), ['1st Standup', '2nd Lunch', '3rd Review']);
+  d.tap('which', '3rd Review');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepStrictEqual(d.on('which').length, 1, 'the chosen position is still chosen');
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.instanceIdx, 2);
 });

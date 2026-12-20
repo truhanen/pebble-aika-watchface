@@ -327,10 +327,11 @@ function clayConfigCustom(this: ClayConfigThis, minified: unknown): void {
     clayConfig.getAllItems().forEach((it) => {
       if (it.messageKey) { it.on('change', schedule); }
     });
-    // A slider reports its change only on release; follow it while it is dragged.
+    // A Clay slider reports its change only on release; follow it while it is dragged (debounced). The widget
+    // dialog's sliders are a draft until Done: they never apply live (nothing is sent while dragging).
     if (typeof document !== 'undefined' && document.addEventListener) {
       document.addEventListener('input', (ev: any) => {
-        if (ev && ev.target && ev.target.type === 'range') { schedule(); }
+        if (ev && ev.target && ev.target.type === 'range' && !(ev.target.classList && ev.target.classList.contains('wd-num-slider'))) { schedule(); }
       });
     }
   }

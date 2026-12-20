@@ -2367,6 +2367,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     function onStart(ev: any): void { startY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : 0; }
     function onMove(ev: any): void {
+      // A slider owns its drag (touch-action: none on it): cancelling the move here made the thumb stutter or lose the drag.
+      if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) { return; }
       const sc = scroller(ev.target);
       const y1 = ev.touches && ev.touches[0] ? ev.touches[0].clientY : startY;
       const dy = y1 - startY;   // > 0: the finger moves down = the content wants to scroll up
@@ -2897,8 +2899,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         // a slider moves its row by whole series steps; the text field follows (not rebuilt while dragging)
         const k = ev.target.getAttribute('data-row');
         row = applyDetail(row, k === 'start' ? 'startstep' : 'windowstep', ev.target.value, cat);
-        numSync(ev.target);
-        updateStatus();
+        numSync(ev.target);   // only the field and the caption move while dragging; the status line is refreshed on release (change)
         return;
       }
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) {
@@ -2938,6 +2939,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       }
     });
     overlay.addEventListener('change', function(ev: any) {
+      if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) { updateStatus(); }   // released
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) { renderDetail(); }   // shows the clamped number
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) { renderDetail(); }   // shows the number as stored
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) { renderDetail(); }   // shows the cleaned, cut text
@@ -4859,11 +4861,14 @@ const widgetListComponent = {
     '.wd-num-val{box-sizing:border-box;flex:0 0 auto;width:4.5rem;height:1.9rem;margin:0 .4rem .25rem 0;padding:0 .5rem;background:#1f1f1f;' +
       'color:#fff;border:none;border-radius:.3rem;font-size:16px}' +
     '.wd-num-slider{-webkit-appearance:none;appearance:none;background:transparent;flex:1 1 7rem;min-width:6rem;max-width:14rem;height:2.9rem;margin:0 .6rem .1rem 0;padding:0;' +
-      'cursor:pointer;touch-action:pan-y;accent-color:#ff4700}' +
+      'cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;outline:none;accent-color:#ff4700}' +
     '.wd-num-slider::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#767676}' +
-    '.wd-num-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:30px;height:30px;margin-top:-12px;border-radius:50%;background:#ff4700;border:2px solid #fff;box-sizing:border-box}' +
+    '.wd-num-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:30px;height:30px;margin-top:-12px;border-radius:50%;background:#ff4700;border:0;box-shadow:none}' +
     '.wd-num-slider::-moz-range-track{height:6px;border-radius:3px;background:#767676}' +
-    '.wd-num-slider::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#ff4700;border:2px solid #fff;box-sizing:border-box}' +
+    '.wd-num-slider::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#ff4700;border:0;box-shadow:none}' +
+    // keyboard focus: a soft accent halo around the thumb instead of a white ring
+    '.wd-num-slider:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(255,71,0,.35)}' +
+    '.wd-num-slider:focus-visible::-moz-range-thumb{box-shadow:0 0 0 5px rgba(255,71,0,.35)}' +
     '.wd-htext-val{box-sizing:border-box;flex:1 1 7rem;min-width:6rem;max-width:12rem;height:1.9rem;margin:0 .4rem .25rem 0;padding:0 .5rem;background:#1f1f1f;' +
       'color:#fff;border:none;border-radius:.3rem;font-size:16px}' +
     '.wd-alarm-val{box-sizing:border-box;flex:0 0 auto;width:6rem;height:1.9rem;margin:0 .4rem .25rem 0;padding:0 .5rem;background:#1f1f1f;' +

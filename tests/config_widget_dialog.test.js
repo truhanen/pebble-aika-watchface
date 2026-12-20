@@ -1270,3 +1270,20 @@ test('spanCaption: the window the Time span and Starts rows give, hours or days'
   assert.strictEqual(dlg.spanCaption(it, 'h', { hours: 6, back: 24 }), '−24 h … −18 h');
   assert.strictEqual(dlg.spanCaption(it, 'dly', { hours: 72 }), 'now … +3 d', 'a daily series counts days');
 });
+
+test('Window slider: a touch drag on the slider is never cancelled (it owns the drag), the status line is refreshed on release only', () => {
+  const { d } = open([plug(HOURLY)], { catalogue: quarterCatalogue() });
+  const sl = d.slider('window');
+  const Ev = d.overlay.ownerDocument.defaultView.Event;
+  const mv = new Ev('touchmove', { bubbles: true, cancelable: true });
+  mv.touches = [{ clientY: 140 }];
+  sl.dispatchEvent(mv);
+  assert.ok(!mv.defaultPrevented, 'touchmove on the slider passes through');
+  const note = d.overlay.querySelector('.wd-note');
+  note.textContent = 'sentinel';
+  d.slide('window', 5);
+  d.slide('window', 6);
+  assert.strictEqual(note.textContent, 'sentinel', 'no status work per input event');
+  sl.dispatchEvent(new Ev('change', { bubbles: true }));
+  assert.notStrictEqual(note.textContent, 'sentinel', 'refreshed once on release');
+});

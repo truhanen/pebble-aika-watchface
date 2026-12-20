@@ -2346,6 +2346,8 @@ function lockPageScroll(doc: any, overlay: any): () => void {
   }
   function onStart(ev: any): void { startY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : 0; }
   function onMove(ev: any): void {
+    // A slider owns its drag (touch-action: none on it): cancelling the move here made the thumb stutter or lose the drag.
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) { return; }
     const sc = scroller(ev.target);
     const y1 = ev.touches && ev.touches[0] ? ev.touches[0].clientY : startY;
     const dy = y1 - startY;   // > 0: the finger moves down = the content wants to scroll up
@@ -2876,8 +2878,7 @@ export function openWidgetDialog(doc: any, p: any): any {
       // a slider moves its row by whole series steps; the text field follows (not rebuilt while dragging)
       const k = ev.target.getAttribute('data-row');
       row = applyDetail(row, k === 'start' ? 'startstep' : 'windowstep', ev.target.value, cat);
-      numSync(ev.target);
-      updateStatus();
+      numSync(ev.target);   // only the field and the caption move while dragging; the status line is refreshed on release (change)
       return;
     }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) {
@@ -2917,6 +2918,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     }
   });
   overlay.addEventListener('change', function(ev: any) {
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) { updateStatus(); }   // released
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) { renderDetail(); }   // shows the clamped number
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) { renderDetail(); }   // shows the number as stored
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) { renderDetail(); }   // shows the cleaned, cut text

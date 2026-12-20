@@ -652,3 +652,21 @@ test('hand presets: Tiny and Short turn the off-screen toggle off; Long hour doe
   const off = fresh({ SettingHourLengthPct: 45, SettingMinuteLengthPct: 45, SettingMinuteOffscreen: false });
   assert.strictEqual(off.byId['hand-length-preset'].value, 'tiny');
 });
+
+test('live: dragging the widget dialog slider sends nothing (a draft until Done); a Clay slider still follows, debounced', () => {
+  const listeners = [];
+  const savedDoc = global.document;
+  global.document = Object.assign(makeDocument(), { addEventListener: (t, fn) => { if (t === 'input') { listeners.push(fn); } } });
+  const calls = [];
+  const c = renderLive({ sendMessage: (t, m) => { calls.push(m); return Promise.resolve({ ok: true }); } });
+  try {
+    assert.strictEqual(listeners.length, 1);
+    const dlgSlider = { type: 'range', classList: { contains: (n) => n === 'wd-num-slider' } };
+    for (let i = 0; i < 5; i++) { listeners[0]({ target: dlgSlider }); mock.timers.tick(200); }
+    mock.timers.tick(600);
+    assert.strictEqual(calls.length, 0, 'no live apply while dragging the dialog slider');
+    listeners[0]({ target: { type: 'range', classList: { contains: () => false } } });
+    mock.timers.tick(500);
+    assert.strictEqual(calls.length, 1, 'a Clay slider is applied after 500 ms of quiet');
+  } finally { mock.timers.reset(); global.document = savedDoc; }
+});

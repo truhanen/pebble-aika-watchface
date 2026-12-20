@@ -1331,3 +1331,80 @@ test('Size row: an icon alone, a bar, a graph and an icon reading have a "Size" 
   assert.deepStrictEqual(dlg.sizeChoices().map((i) => dlg.FONT_DIGIT_H[i]), [9, 11, 14, 15, 18, 20, 21, 22, 25, 27, 29, 30, 42]);
 });
 
+// ------------------------------------------------------------ crossing between a font row and a size row
+
+test('Show as: Number -> Icon only / Bar and back resets the font to the default of the new kind; switching back before Done restores the original', () => {
+  const stored = (o) => { o.d.done().click(); return o.m.value()[0].font; };
+  // a number in M Gothic -> Icon only: size default (31), a size row; back to the value: the M Gothic it had
+  let o = open([{ id: 10, ident: 'icon', font: 5 }], { config: { defaultFont: 7 } });
+  assert.deepStrictEqual(o.d.on('font'), ['M Gothic']);
+  o.d.tap('shape', 'Icon only');
+  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)'], 'the icon starts at the default size, not the number\'s font');
+  o.d.tap('shape', 'Number');
+  assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'back before Done: the original font');
+  assert.strictEqual(stored(o), 5);
+  // Icon only stays Icon only: the stored font is 31
+  o = open([{ id: 10, ident: 'icon', font: 5 }], { config: { defaultFont: 7 } });
+  o.d.tap('shape', 'Icon only');
+  assert.strictEqual(stored(o), 31);
+  // Number -> Bar -> Icon only (same kind: the size is kept) -> Number
+  o = open([{ id: 2, ident: 'none', font: 5 }], { config: { defaultFont: 7 } });
+  o.d.tap('shape', 'Bar');
+  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)']);
+  o.d.tap('font', 'S 14');
+  o.d.tap('shape', 'Icon only');
+  assert.deepStrictEqual(o.d.on('font'), ['S 14'], 'Bar <-> Icon only keeps the size');
+  o.d.tap('shape', 'Number');
+  assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'back to a number: its own font, not the size');
+  o.d.tap('shape', 'Bar');
+  assert.deepStrictEqual(o.d.on('font'), ['S 14'], 'and the size the bar had');
+  // an explicit font of a number row with the default column font: a size row never inherits it
+  o = open([{ id: 2, ident: 'none', font: 15 }], { config: { defaultFont: 7 } });
+  o.d.tap('shape', 'Bar');
+  assert.strictEqual(stored(o), 31);
+  // a bar -> Number: the column default (31), not the size
+  o = open([{ id: 2, ident: 'none', font: 15, gfx: { kind: 'bar' } }], { config: { defaultFont: 5 } });
+  o.d.tap('shape', 'Number');
+  assert.deepStrictEqual(o.d.on('font'), ['M Gothic (default)']);
+  assert.strictEqual(stored(o), 31);
+  // number -> text keeps the font (one kind)
+});
+
+test('Change >: another widget or reading of the other kind resets the font; of the same kind keeps it; switching back restores it', () => {
+  const COND = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'condition', shape: 'i' };
+  const o = open([{ id: 10, ident: 'icon', font: 5 }], { config: { defaultFont: 7 } });
+  o.d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'a number reading of the plugin: still a font row, M Gothic kept');
+  o.d.tap('reading', 'Condition: Icon');
+  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)'], 'an icon reading starts at the default size');
+  o.d.tap('font', 'L 20');
+  o.d.pick('HEALTH steps');
+  assert.deepStrictEqual(o.d.on('font'), ['M Gothic'], 'back to a font row before Done: the original font');
+  o.d.pick('WEATHER Weather: location');
+  o.d.tap('reading', 'Condition: Icon');
+  assert.deepStrictEqual(o.d.on('font'), ['L 20'], 'the size it had as an icon');
+  // an icon row (size 25 default) picking a number widget: the column default
+  const p = open([plug(COND, 'icon', 31)], { config: { defaultFont: 5 } });
+  p.d.pick('HEALTH steps');
+  assert.deepStrictEqual(p.d.on('font'), ['M Gothic (default)']);
+  p.d.done().click();
+  assert.strictEqual(p.m.value()[0].font, 31);
+  // same kind: an icon at 18 changes to another icon reading and keeps its size
+  const q = open([plug(COND, 'icon', 5)], { config: { defaultFont: 7 } });
+  assert.deepStrictEqual(q.d.on('font'), ['M 18']);
+  q.d.pick('WEATHER Weather: location');
+  assert.deepStrictEqual(q.d.on('font'), ['M 18']);
+});
+
+test('Group with…: a member copy keeps the kind of its source (no font reset), and a size row has no font row to cross', () => {
+  const o = open([{ id: 2, ident: 'none', font: 15, gfx: { kind: 'bar' } }], { config: { defaultFont: 5 } });
+  assert.deepStrictEqual(o.d.on('font'), ['5XL 42']);
+  assert.ok(dlg.sizeOnlyRow(dlg.applyDetail({ id: 2, ident: 'none', font: 15, gfx: { kind: 'bar' } }, 'ident', 'icon', null)));
+  // the member of a group made from a plugin reading by nextUnusedReading may cross to another kind: applyDetail resets then
+  const num = dlg.applyDetail({ id: 10, ident: 'icon', font: 15 }, 'shape', 'iconly', null);
+  assert.strictEqual(num.font, 31, 'a number row turned into Icon only by applyDetail has the default size');
+  const back = dlg.applyDetail(num, 'shape', 'v', null);
+  assert.strictEqual(back.font, 31);
+  const same = dlg.applyDetail({ id: 10, ident: 'iconly', font: 15 }, 'ident', 'iconly', null);
+  assert.strictEqual(same.font, 15);
+});

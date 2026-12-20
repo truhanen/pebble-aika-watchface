@@ -2175,7 +2175,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
   }
   // The row after tapping a chip of a detail row.
+  // A row that changes between a FONT row (number, text) and a SIZE row (icon alone, bar, graph, icon / image reading) takes the default
+  // of the new kind (31: 2XL Leco 36 for a size row, the column's font for a font row): the font of the old kind is not a size of the new.
+  // Staying in one kind (Bar <-> Icon only, number <-> text) keeps it. Every change of a row goes through here (the dialog, Group with…).
   function applyDetail(row: any, key: string, value: string, cat: any): any {
+    const r = applyDetailRaw(row, key, value, cat);
+    if (key !== 'font' && sizeOnlyRow(row) !== sizeOnlyRow(r)) { r.font = FONT_DEFAULT; }
+    return r;
+  }
+  function applyDetailRaw(row: any, key: string, value: string, cat: any): any {
     const r = copyRow(row);
     if (key === 'font') { r.font = normFont(value); return r; }
     if (key === 'gtype') { if (GROUP_TYPES.indexOf(value) !== -1) { r.group = value; } return r; }
@@ -2513,6 +2521,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     let heldIcon = '';                     // the icon property of a statistic switched to Graph (a graph has none)
     let heldStat: any = null;              // the statistic of a series row switched to Graph: Statistic restores it
     let heldGraph: any = null;             // {graph, w}: the graph settings of a row switched back to the statistic (or bar): Graph restores them
+    const heldFonts: any = {};             // 'font' | 'size' -> the font the row had as that kind of row (number / text, or a size row) before it crossed to the other
     let heldGfx: any = null;               // the bar settings of a row switched back to a number (or to a reading with no bar): Bar restores them
     let alarmText = row.alarm ? String(row.alarm.value) : '';
     let query = '';
@@ -2627,6 +2636,15 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       return (a.sel.plugin || '') === (b.sel.plugin || '') && a.sel.category === b.sel.category && a.sel.item === b.sel.item &&
         (a.sel.instanceId || '') === (b.sel.instanceId || '') && a.sel.property === b.sel.property && normShape(a.sel.shape) === normShape(b.sel.shape);
     }
+    // A row that crossed between a font row and a size row has the default of its new kind (31), or the font it had as that kind
+    // earlier in this dialog (switching back restores it).
+    function noteFontKind(prev: any): void {
+      const a = sizeOnlyRow(prev), b = sizeOnlyRow(row);
+      if (a === b) { return; }
+      heldFonts[a ? 'size' : 'font'] = prev.font;
+      const back = heldFonts[b ? 'size' : 'font'];
+      row.font = back !== undefined ? back : FONT_DEFAULT;
+    }
     function applyKey(key: string, value: string): void {
       const prev = row;
       if (key === 'shape' && (value === 'bar' || value === 'graph') && !row.gfx && (gfxCapable(row) || isGraphRow(row)) && typeof p.othersBars === 'number' && p.othersBars >= GFX_MAX_BARS) {
@@ -2634,6 +2652,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         return;
       }
       row = applyDetail(row, key, value, cat);
+      if (key !== 'font') { noteFontKind(prev); }
       if (prev.gfx && prev.gfx.kind === 'bar' && (!row.gfx || row.gfx.kind !== 'bar')) { heldGfx = prev.gfx; }
       if (key === 'reading' || key === 'nreading') {
         if (heldGfx) { delete heldGfx.min; delete heldGfx.max; }
@@ -2897,6 +2916,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
               const prevRow = copyRow(row);
               if (replaced) { if (origRow.header) { prevRow.header = JSON.parse(JSON.stringify(origRow.header)); } else { delete prevRow.header; } }   // the header it had before any pick
               row = rowForEntry(entries[i], prevRow, cat);
+              noteFontKind(prevRow);
               replaced = origRow.id !== 0;
               if (replaced && sameReading(row, origRow)) {   // picked the widget it was: its alarm is not lost after all
                 if (origRow.alarm) { row.alarm = JSON.parse(JSON.stringify(origRow.alarm)); }

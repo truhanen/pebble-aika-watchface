@@ -1364,16 +1364,21 @@ export function sizeChoices(): number[] {
   out.sort(function (a: number, b: number): number { return FONT_DIGIT_H[a] - FONT_DIGIT_H[b]; });
   return out;
 }
-// The Size label of a font (a size-only row): its digit height in px, "25 px".
+// The Size row's letter symbols, by digit height (px): the T-shirt size of the font that has that height, as the fonts are named
+// (3XS Gothic 9, XS Gothic 11, S Gothic 14, M Gothic 18, L Droid serif 20, XL Bitham 21, 2XL Leco 36 25, 3XL Leco 29, 5XL Leco 42);
+// a height no font name covers takes the next smaller size with a "+" (S Roboto 15 = S+, XL Leco 22 = XL+, 2XL Leco 38 27 = 2XL+),
+// and 30 (2XL Bitham, taller than 3XL Leco) is 4XL.
+export const SIZE_SYMBOLS: any = { 9: '3XS', 11: 'XS', 14: 'S', 15: 'S+', 18: 'M', 20: 'L', 21: 'XL', 22: 'XL+', 25: '2XL', 27: '2XL+', 29: '3XL', 30: '4XL', 42: '5XL' };
+// The Size label of a font (a size-only row): the symbol and the digit height, "2XL 25"; no unit.
 export function sizeLabel(f: number): string {
   const h = (f >= 0 && f < FONT_DIGIT_H.length) ? FONT_DIGIT_H[f] : 0;
-  return h + ' px';
+  return (SIZE_SYMBOLS[h] || '') + ' ' + h;
 }
 export function fontRow(row: any, defaultFont: number): any {
   if (!hasFontRow(row)) { return null; }
   // No separate "default" item: the real font that is this column's default carries " (default)" and stands for font 31 (the row keeps
   // following the column default); a stored explicit font equal to it shows as the same item (the stored number is kept until the user picks).
-  if (sizeOnlyRow(row)) {   // a Size row: the digit heights in px; the default is FONT_SIZE_DEFAULT's height whatever the column
+  if (sizeOnlyRow(row)) {   // a Size row: the digit heights as letter symbol + number; the default is FONT_SIZE_DEFAULT's height whatever the column
     const chips: any[] = [];
     const cur = row.font === FONT_DEFAULT ? FONT_SIZE_DEFAULT : row.font;
     const ch = sizeChoices();

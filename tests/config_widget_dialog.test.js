@@ -651,13 +651,13 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
   const d = m.open(m.rows().length - 1);
   d.pick('WEATHER Weather: location');
   d.tap('reading', 'Condition: Icon');
-  assert.deepStrictEqual(d.on('font'), ['25 px (default)'], 'an icon reading has a Size row: the default is 2XL Leco 36 (25 px)');
-  d.tap('font', '18 px');                                     // M Gothic: the same icon at 23 px: nothing new
+  assert.deepStrictEqual(d.on('font'), ['2XL 25 (default)'], 'an icon reading has a Size row: the default is 2XL Leco 36 (25 px)');
+  d.tap('font', 'M 18');                                     // M Gothic: the same icon at 23 px: nothing new
   assert.ok(!d.doneDisabled(), 'same size shares the slot');
-  d.tap('font', '42 px');                                     // 5XL Leco: 42 px (the font's digit height): a 33rd slot
+  d.tap('font', '5XL 42');                                     // 5XL Leco: 42 px (the font's digit height): a 33rd slot
   assert.ok(d.doneDisabled(), 'the icon at 46 px needs its own slot');
   assert.ok(/32/.test(d.note()));
-  d.tap('font', '18 px');
+  d.tap('font', 'M 18');
   assert.ok(!d.doneDisabled());
   d.cancel();
   // pure model: overLimit resolves the row's px from its font and the list default
@@ -1301,25 +1301,25 @@ test('Window slider: a touch drag on the slider is never cancelled (it owns the 
 
 // ------------------------------------------------------------ Size row (a font that only sets a size)
 
-test('Size row: an icon alone, a bar, a graph and an icon reading have a "Size" row in px (the digit heights), default 25 px, instead of Font', () => {
+test('Size row: an icon alone, a bar, a graph and an icon reading have a "Size" row as letter + number (the digit heights), default 2XL 25, instead of Font', () => {
   const rw = (id, extra) => Object.assign({ id, ident: 'icon', font: 31 }, extra);
-  const sizes = ['9 px', '11 px', '14 px', '15 px', '18 px', '20 px', '21 px', '22 px', '25 px (default)', '27 px', '29 px', '30 px', '42 px'];
+  const sizes = ['3XS 9', 'XS 11', 'S 14', 'S+ 15', 'M 18', 'L 20', 'XL 21', 'XL+ 22', '2XL 25 (default)', '2XL+ 27', '3XL 29', '4XL 30', '5XL 42'];
   // native Icon only
   let o = open([rw(2, { ident: 'iconly' })], { config: { defaultFont: 5 } });
   assert.deepStrictEqual(o.d.chips('font'), sizes);
-  assert.deepStrictEqual(o.d.on('font'), ['25 px (default)'], 'the default is 2XL Leco 36 whatever the column');
-  o.d.tap('font', '18 px');
+  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)'], 'the default is 2XL Leco 36 whatever the column');
+  o.d.tap('font', 'M 18');
   o.d.done().click();
   assert.strictEqual(o.m.value()[0].font, 5, '18 px stores the first font with that digit height (M Gothic)');
   // the centre column too, and picking the default stores 31
   o = open([rw(2, { ident: 'iconly', font: 5 })], { config: { defaultFont: 7 } });
-  assert.deepStrictEqual(o.d.on('font'), ['18 px']);
-  o.d.tap('font', '25 px (default)');
+  assert.deepStrictEqual(o.d.on('font'), ['M 18']);
+  o.d.tap('font', '2XL 25 (default)');
   o.d.done().click();
   assert.strictEqual(o.m.value()[0].font, 31);
   // a stored explicit 2XL Leco 36 shows as the default item
   o = open([rw(2, { ident: 'iconly', font: 12 })], { config: { defaultFont: 5 } });
-  assert.deepStrictEqual(o.d.on('font'), ['25 px (default)']);
+  assert.deepStrictEqual(o.d.on('font'), ['2XL 25 (default)']);
   // a bar and a number: Font for the number, Size for the bar
   o = open([rw(2, { ident: 'none', gfx: { kind: 'bar' } })], { config: { defaultFont: 5 } });
   assert.deepStrictEqual(o.d.chips('font'), sizes);
@@ -1330,3 +1330,4 @@ test('Size row: an icon alone, a bar, a graph and an icon reading have a "Size" 
   assert.ok(dlg.sizeOnlyRow({ id: 2, ident: 'iconly' }) && dlg.sizeOnlyRow({ gfx: { kind: 'graph' } }) && !dlg.sizeOnlyRow({ ident: 'unit' }));
   assert.deepStrictEqual(dlg.sizeChoices().map((i) => dlg.FONT_DIGIT_H[i]), [9, 11, 14, 15, 18, 20, 21, 22, 25, 27, 29, 30, 42]);
 });
+

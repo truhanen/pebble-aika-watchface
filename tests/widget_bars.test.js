@@ -290,7 +290,7 @@ test('a font change on a bar row (every font, native, plugin and group member) k
   const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'temperature', shape: 'n' };
   const rows = [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10, { ident: 'icon', gfx: { kind: 'bar', horiz: true } }),
     plug(sel, { ident: 'unit', gfx: { kind: 'bar', battery: true } })];
-  const names = ['9 px', '14 px', '18 px', '21 px', '25 px (default)', '30 px', '42 px'];   // a bar's font only sets a size: the Size row
+  const names = ['3XS 9', 'S 14', 'M 18', 'XL 21', '2XL 25 (default)', '4XL 30', '5XL 42'];   // a bar's font only sets a size: the Size row
   rows.forEach((row) => {
     names.forEach((name) => {
       const m = mount([row], { catalogue: SAMPLE_CATALOGUE });
@@ -306,7 +306,7 @@ test('a font change on a bar row (every font, native, plugin and group member) k
   });
   const g = mount([{ group: 'vstack', members: [w(2, { ident: 'none', gfx: { kind: 'bar' } }), w(10)] }], { catalogue: SAMPLE_CATALOGUE });
   const gd = g.openMember(0, 0);
-  gd.tap('font', '21 px');
+  gd.tap('font', 'XL 21');
   gd.done().click();
   assert.deepStrictEqual(g.value()[0].members[0].gfx, { kind: 'bar' });
 });

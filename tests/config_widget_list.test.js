@@ -44,9 +44,9 @@ test('the summary of a size-only row (bar, icon alone, icon reading) shows the S
   const m = mount([{ id: 2, ident: 'none', font: 31, gfx: { kind: 'bar' } }, { id: 10, ident: 'none', font: 5, gfx: { kind: 'bar', horiz: true } },
     { id: 2, ident: 'iconly', font: 15 }, { id: 10, ident: 'icon', font: 31 }], { config: { defaultFont: 7 } });
   const fnt = (i) => m.root.querySelectorAll('.wl-row > .wl-main .wl-fnt')[i];
-  assert.deepStrictEqual([0, 1, 2, 3].map((i) => fnt(i).textContent.trim()).slice(0, 3), ['25 px', '18 px', '42 px']);
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => fnt(i).textContent.trim()).slice(0, 3), ['2XL 25', 'M 18', '5XL 42']);
   assert.ok(fnt(0).classList.contains('wl-def'));
-  assert.strictEqual(fnt(0).title, 'Size: 25 px');
+  assert.strictEqual(fnt(0).title, 'Size: 2XL 25');
   assert.strictEqual(fnt(3).textContent, 'XL B', 'a number with an icon keeps the font label');
 });
 

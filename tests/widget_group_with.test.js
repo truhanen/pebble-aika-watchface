@@ -18,6 +18,10 @@ const HDR = { parts: ['cat'], font: 0 };
 const fire = (m, sel, v) => { const s = m.root.querySelector(sel); s.value = v; s.dispatchEvent(new m.dom.window.Event('change', { bubbles: true })); };
 const props = (e) => e.sel.property;
 
+const TYPE_NAME = { rotate: 'Take turns', vstack: 'Stacked', hstack: 'Side by side', first: 'Swap on alarm' };
+// the group's type is changed from its summary button: open the dialog, tap the Type chip
+const setGroupTypeVia = (m, type) => { const d = m.open(0); d.tap('gtype', TYPE_NAME[type]); d.done().click(); };
+
 test('Group with…: offered on a top-level widget only, with the four friendly types', () => {
   const m = mount([w(2), grp('rotate', [w(2), w(10)]), w(0)], { catalogue: SAMPLE_CATALOGUE });
   const d = m.open(0);
@@ -166,19 +170,20 @@ test('other group types show no roles or warnings', () => {
   assert.strictEqual(m.root.querySelectorAll('.wl-mrole').length, 0);
 });
 
-test('group editor: friendly type names, a line saying what the type does, Separator with a live sample', () => {
+test('group editor: no Type select or explanation inline (the dialog has them), Separator with a live sample', () => {
   const m = mount([grp('hstack', [w(2), w(10)], { delim: 5 })], { catalogue: SAMPLE_CATALOGUE });
-  const opts = Array.from(m.root.querySelectorAll('.wl-gtype option')).map((o) => o.textContent);
-  assert.deepStrictEqual(opts, ['Take turns', 'Stacked', 'Side by side', 'Swap on alarm']);
-  assert.strictEqual(m.root.querySelector('.wl-gexpl').textContent, dlg.GROUP_TYPE_HINT.hstack);
-  assert.strictEqual(m.root.querySelectorAll('.wl-intlbl')[1].textContent, 'Separator');
+  assert.strictEqual(m.root.querySelector('.wl-gtype'), null);
+  assert.strictEqual(m.root.querySelector('.wl-gexpl'), null);
+  assert.deepStrictEqual(Array.from(m.root.querySelectorAll('.wl-intlbl')).map((e) => e.textContent), ['Separator']);
+  const dg = m.open(0);
+  assert.deepStrictEqual(dg.chips('gtype'), ['Take turns', 'Stacked', 'Side by side', 'Swap on alarm']);
+  dg.done().click();
   assert.strictEqual(m.root.querySelector('.wl-dsample').textContent, '3:8');
   fire(m, '.wl-delim', '3');
   assert.strictEqual(m.root.querySelector('.wl-dsample').textContent, '3|8');
   fire(m, '.wl-delim', '1');
   assert.strictEqual(m.root.querySelector('.wl-dsample').textContent, '3 8');
-  fire(m, '.wl-gtype', 'rotate');
-  assert.strictEqual(m.root.querySelector('.wl-gexpl').textContent, dlg.GROUP_TYPE_HINT.rotate);
+  setGroupTypeVia(m, 'rotate');
   assert.strictEqual(m.root.querySelector('.wl-dsample'), null);
 });
 
@@ -214,12 +219,12 @@ test('Ungroup keeps member 1 as a plain widget in the slot', () => {
 
 test('switching to Side by side hides the later members\' headers but keeps them: switching back restores them', () => {
   const m = mount([grp('vstack', [w(2, { header: HDR }), w(10, { header: { parts: ['name'], font: 1 } })])], { catalogue: SAMPLE_CATALOGUE });
-  fire(m, '.wl-gtype', 'hstack');
+  setGroupTypeVia(m, 'hstack');
   assert.deepStrictEqual(m.value()[0].members[1].header, { parts: ['name'], font: 1 }, 'the stored value keeps it (the phone leaves it out of the payload)');
   const d = m.openMember(0, 1);
   assert.ok(d.rowKeys().indexOf('header') === -1, 'no Header row on member 2 of a side by side group');
   d.done().click();
-  fire(m, '.wl-gtype', 'vstack');
+  setGroupTypeVia(m, 'vstack');
   assert.deepStrictEqual(m.value()[0].members[1].header, { parts: ['name'], font: 1 }, 'back again: the header is there');
 });
 

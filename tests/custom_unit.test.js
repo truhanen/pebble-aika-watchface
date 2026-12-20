@@ -224,7 +224,7 @@ test('"Only on shake" for the unit still applies to a custom unit', () => {
 test('group panel: a Side by side has no Unit field any more; an older group unit moves to the last member (as a custom Unit) when stored', () => {
   const { m } = open([grp('hstack', [w(10), w(2)])]);
   assert.strictEqual(m.doc.querySelector('.wl-gunit'), null);
-  assert.strictEqual(m.root.querySelectorAll('.wl-intlbl').length, 2, 'Type and Separator only');
+  assert.strictEqual(m.root.querySelectorAll('.wl-intlbl').length, 1, 'Separator only');
   const s = mount([grp('hstack', [w(10, { ident: 'icon' }), w(2, { ident: 'icon' })], { unitText: 'mm' })], { catalogue: SAMPLE_CATALOGUE });
   const v = s.value()[0];
   assert.strictEqual(v.unitText, undefined, 'the group has none');

@@ -12,11 +12,9 @@ const { applyWidgetLists } = require('../src/pkjs/config_apply');
 const nat = (id, extra) => Object.assign({ id, ident: 'icon', font: 31 }, extra || {});
 const hd = (part) => ({ parts: [part], font: 0 });
 const memStore = () => { const m = {}; return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
-const setType = (m, type) => {
-  const sel = m.root.querySelector('.wl-gtype');
-  sel.value = type;
-  sel.dispatchEvent(new m.dom.window.Event('change', { bubbles: true }));
-};
+const TYPE_NAME = { rotate: 'Take turns', vstack: 'Stacked', hstack: 'Side by side', first: 'Swap on alarm' };
+// the group's type is changed from its summary button: open the dialog, tap the Type chip
+const setType = (m, type) => { const d = m.open(0); d.tap('gtype', TYPE_NAME[type]); d.done().click(); };
 
 const group = (type) => ({ group: type, interval: 3, delim: type === 'hstack' ? 2 : undefined,
   members: [nat(2, { header: hd('name') }), nat(10, { header: hd('cat') }), nat(12, { header: hd('name') })] });

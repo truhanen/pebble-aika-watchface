@@ -15,6 +15,10 @@ const AL = { op: 'lt', value: 20, highlight: true };
 const grp = (group, members, extra) => Object.assign({ group, interval: 3, members }, extra || {});
 const fire = (m, sel, v) => { const s = m.root.querySelector(sel); s.value = v; s.dispatchEvent(new m.dom.window.Event('change', { bubbles: true })); };
 
+const TYPE_NAME = { rotate: 'Take turns', vstack: 'Stacked', hstack: 'Side by side', first: 'Swap on alarm' };
+// the group's type is changed from its summary button: open the dialog, tap the Type chip
+const setGroupTypeVia = (m, type) => { const d = m.open(0); d.tap('gtype', TYPE_NAME[type]); d.done().click(); };
+
 test('opening a member of a migrated "first" group and pressing Done keeps its alarm and header (the default Bluetooth row)', () => {
   const left = defaultWidgetLists().left;
   const idx = left.findIndex((e) => e.group === 'first');
@@ -66,7 +70,7 @@ test('each group row is labelled by its type; options per type: interval (rotate
   assert.ok(!g(2).querySelector('.wl-int') && g(2).querySelector('.wl-delim'));
   assert.strictEqual(g(2).querySelector('.wl-delim').value, '5');
   assert.ok(g(3).querySelector('.wl-int'));
-  [0, 1, 2, 3].forEach((i) => assert.ok(g(i).querySelector('.wl-gtype')));
+  [0, 1, 2, 3].forEach((i) => assert.ok(!g(i).querySelector('.wl-gtype'), 'no inline Type select'));
 });
 
 test('the Group entry: the Type chips make a group of that type; an existing group keeps its members when the type changes', () => {
@@ -80,15 +84,15 @@ test('the Group entry: the Type chips make a group of that type; an existing gro
   assert.strictEqual(v.group, 'hstack');
   assert.strictEqual(v.members.length, 2);
   assert.strictEqual(v.members[0].id, 10, 'the widget it was is the first member');
-  // another type through the row's select: members stay, the delimiter is dropped, an hstack's later headers are kept hidden
+  // another type through the group's dialog (its summary button): members stay, the delimiter is dropped, an hstack's later headers are kept hidden
   m.value()[0].members[1].header = { parts: ['cat'], font: 0 };
-  fire(m, '.wl-gtype', 'vstack');
+  setGroupTypeVia(m, 'vstack');
   assert.strictEqual(m.value()[0].group, 'vstack');
   assert.strictEqual(m.value()[0].members.length, 2);
-  fire(m, '.wl-gtype', 'hstack');
+  setGroupTypeVia(m, 'hstack');
   fire(m, '.wl-delim', '3');
   assert.strictEqual(m.value()[0].delim, 3);
-  fire(m, '.wl-gtype', 'rotate');
+  setGroupTypeVia(m, 'rotate');
   assert.strictEqual(m.value()[0].delim, undefined);
   // reopening the group's dialog shows its type
   const d2 = m.open(0);

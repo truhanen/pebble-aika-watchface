@@ -4,8 +4,7 @@
 /* Clay custom component "widgetList": a reorderable list of widget slots. Each row is a
    one-line summary (label, compact font, identifier, up / down / remove); tapping the label
    opens the widget picker dialog (config_widget_dialog.ts, inlined below) where the widget,
-   its plugin reading, font and identifier are chosen. A group row (type: rotate, vstack, hstack, first) has a type <select>,
-   its options (an interval, or the hstack's delimiter) and member rows (move, remove) that open the same dialog. The component value is an
+   its plugin reading, font and identifier are chosen. A group row (type: rotate, vstack, hstack, first) has its options (an interval, or the hstack's delimiter) and member rows (move, remove) that open the same dialog. The component value is an
    array of slot objects:
      { id, ident, font }                                  native widget
      { id: 'p', sel: {plugin, category, item, instanceId?, property, shape, iconProperty?,
@@ -3736,11 +3735,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     { code: 5, label: '5 min' },
   ];
 
-  // The group types as the type <select> and the row summaries name them.
+  // The group types as the row summaries name them.
   const GROUP_LABELS: { [t: string]: string } = {
     rotate: '🔁 Take turns', vstack: '☰ Stacked', hstack: '⇄ Side by side', first: '⚠ Swap on alarm'
   };
-  const GROUP_SELECT_LABELS: { [t: string]: string } = GROUP_TYPE_LABEL;
   // The hstack delimiter presets (index = the payload's delimiter, widget_list_payload.ts DELIM_COUNT).
   const DELIM_OPTIONS: string[] = ['/  slash', '␣  space', '–  dash', '|  bar', '·  dot', ':  colon', ',  comma', '…  ellipsis'];
   const DELIM_CHARS: string[] = ['/', ' ', '–', '|', '·', ':', ',', '…'];
@@ -4056,20 +4054,14 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       '</div></div>';
   }
 
-  // The options of a group: its type (with what it does), then what that type has (an interval for take turns / swap on alarm, the
+  // The options of a group (its type is changed from the summary button): what that type has (an interval for take turns / swap on alarm, the
   // separator for side by side), the members, "+ Add member (n/6)" and Ungroup.
   function groupHtml(slot: any, opts: any, cat: any): string {
     const type = groupTypeOf(slot);
     const members: any[] = Array.isArray(slot.members) ? slot.members : [];
     let mem = '';
     for (let i = 0; i < members.length; i++) { mem += memberHtml(members[i], opts, cat, i, members.length, type); }
-    let typeOpts = '';
-    for (let t = 0; t < GROUP_TYPES.length; t++) {
-      typeOpts += '<option value="' + GROUP_TYPES[t] + '"' + (GROUP_TYPES[t] === type ? ' selected' : '') + '>' + GROUP_SELECT_LABELS[GROUP_TYPES[t]] + '</option>';
-    }
-    let html = '<div class="wl-group">' +
-      '<div class="wl-introw"><span class="wl-intlbl">Type</span><select class="wl-gtype">' + typeOpts + '</select><span class="wl-dph"></span></div>' +
-      '<div class="wl-gexpl">' + esc(GROUP_TYPE_HINT[type]) + '</div>';
+    let html = '<div class="wl-group">';
     if (type === 'rotate' || type === 'first') {
       const iv = (typeof slot.interval === 'number') ? slot.interval : DEFAULT_INTERVAL;
       html += '<div class="wl-introw"><span class="wl-intlbl">' + (type === 'first' ? 'Rotate every' : 'Every') + '</span>' +
@@ -4637,7 +4629,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (!t || t.tagName !== 'SELECT') { return; }
     const row = topRowOf(t);
     const idx = row ? rowIndexOf(row) : -1;
-    if (t.classList.contains('wl-gtype')) { if (idx !== -1) { setGroupType(idx, t.value); } return; }
     if (t.classList.contains('wl-delim')) { if (idx !== -1) { setDelimOf(idx, t.value); } return; }
     if (!t.classList.contains('wl-int')) { return; }
     if (idx !== -1) { setIntervalOf(idx, t.value); }
@@ -4704,7 +4695,6 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       const t = ev.target as HTMLSelectElement;
       if (!t || t.tagName !== 'SELECT') { return; }
       if (t.classList.contains('wl-int')) { setIntervalOf(idx, t.value); }
-      else if (t.classList.contains('wl-gtype')) { setGroupType(idx, t.value); }
       else if (t.classList.contains('wl-delim')) { setDelimOf(idx, t.value); }
     };
   }
@@ -4803,8 +4793,7 @@ const widgetListComponent = {
       'border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-mems{margin:0 0 0 -12px;padding:0 0 0 20px}' +
     '.wl-mem{margin:0 0 6px 0}' +
-    '.wl-gtype,.wl-delim{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
-    '.wl-gexpl{margin:-2px 0 6px calc(5.6rem + 16px);color:#c8c8c8;font-size:.72rem;line-height:1.25}' +
+    '.wl-delim{flex:1 1 auto;min-width:0;height:2.6rem;background-color:#767676;color:#fff;border:none;border-radius:0.3rem;padding:0 0.5rem;color-scheme:dark}' +
     '.wl-dsample{flex:0 0 3.2rem;box-sizing:border-box;margin-left:8px;text-align:center;padding:.2rem .4rem;background:#1f1f1f;color:#fff;border-radius:.3rem;font-size:.85rem}' +
     '.wl-dph{flex:0 0 3.2rem;margin-left:8px;visibility:hidden}' +
     '.wl-mrole{margin:0 0 2px 2px;font-size:.7rem;color:#c8c8c8}' +

@@ -501,7 +501,7 @@ void WidgetLayer_drawIcons(GContext *ctx) {
     const Placed *p = &s_placed[i];
     if (!p->hidden && p->head && head_draw(p) == RV_BELOW) {
       WidgetText_drawAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
-                                p->head_box.origin.y + wl_header_baseline(p->head->font));
+                                p->head_box.origin.y + wl_header_baseline(p->head->font, p->head->text));
     }
   }
   for (int i = 0; i < s_placed_count; i++) {
@@ -568,7 +568,7 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
     WidgetText_setShadowScene(&s_scene, i);
     if (p->head && head_draw(p) == RV_ABOVE) {
       WidgetText_drawShadowedAtBaseline(ctx, p->head->text, p->head->font, p->head_box.origin.x,
-                                        p->head_box.origin.y + wl_header_baseline(p->head->font),
+                                        p->head_box.origin.y + wl_header_baseline(p->head->font, p->head->text),
                                         theme.timeColor, theme.timeBgColor);
     }
     if (p->has_icon && p->is_unit && unit_draw(p) == RV_ABOVE) {

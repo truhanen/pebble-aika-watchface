@@ -377,7 +377,7 @@ static void test_header(void) {
   assert(wl_header_height(0, "Battery") == m0->desc_bottom - m0->cap_top);   // y descends
   assert(wl_header_height(0, "Heart") == m0->base - m0->cap_top);
   assert(wl_header_height(0, "Heart") == 9 && wl_header_height(0, "Steps") == 11);
-  assert(wl_header_baseline(0) == m0->base - m0->cap_top);
+  assert(wl_header_baseline(0, "Heart") == m0->base - m0->cap_top);
   assert(wl_header_height(5, "Heart") == wl_metrics(5)->base - wl_metrics(5)->cap_top);
 
   // an item with a header: the extent grows by head_h + gap above the ink; no header: untouched

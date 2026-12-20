@@ -145,7 +145,7 @@ test('fractions and header heights match the C code', { skip: !HAVE_GCC && 'no g
   const labels = ['BTC/USD', 'c/kWh', 'mm/h', 'USD', '/x', 'x/', 'EUR/USD', 'a/b/c', 'km/h'];
   let input = labels.map((l) => 'frac ' + l + '\n').join('');
   const texts = [];
-  for (let f = 0; f < 17; f++) { for (const t of ['Temp', 'Battery', 'Wind', 'ABC', 'x']) { texts.push([f, t]); } }
+  for (let f = 0; f < 17; f++) { for (const t of ['Temp', 'Battery', 'Wind', 'ABC', 'x', '123', 'W-%']) { texts.push([f, t]); } }
   input += texts.map((x) => 'hdr ' + x[0] + ' ' + x[1] + '\n').join('');
   const out = runC(input);
   labels.forEach((l, i) => {
@@ -156,7 +156,7 @@ test('fractions and header heights match the C code', { skip: !HAVE_GCC && 'no g
   });
   texts.forEach((x, i) => {
     assert.deepStrictEqual(out[labels.length + i],
-      { cmd: 'hdr', h: fl.flHeaderHeight(x[0], x[1]), baseline: fl.flHeaderBaseline(x[0]) }, x.join(' '));
+      { cmd: 'hdr', h: fl.flHeaderHeight(x[0], x[1]), baseline: fl.flHeaderBaseline(x[0], x[1]) }, x.join(' '));
   });
 });
 

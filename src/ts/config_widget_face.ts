@@ -168,16 +168,26 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return v < 1 ? 1 : v;
   }
 
+  // wl_header_rise: rows the letters rise above the capital tops (lower-case ascenders taller than the capitals).
+  function flHeaderRise(font: number, text: string): number {
+    if (!text) { return 0; }
+    const letter = flTextHasLetter(text);
+    if (!letter && !/[0-9]/.test(text)) { return 0; }
+    const m = flMetrics(font);
+    const r = m.capTop - m.digitTop + (letter ? m.asc : 0);
+    return r > 0 ? r : 0;
+  }
+
   function flHeaderHeight(font: number, text: string): number {
     if (!text) { return 0; }
     const m = flMetrics(font);
     const bottom = flTextHasDescender(text) ? m.descBottom : m.base;
-    return bottom - m.capTop;
+    return bottom - m.capTop + flHeaderRise(font, text);
   }
 
-  function flHeaderBaseline(font: number): number {
+  function flHeaderBaseline(font: number, text: string): number {
     const m = flMetrics(font);
-    return m.base - m.capTop;
+    return m.base - m.capTop + flHeaderRise(font, text);
   }
 
   function headRoom(d: FlDims): number {
@@ -2124,7 +2134,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     if (it.empty || it.hidden || (it.fv && it.fv.blank)) {
       let hd = '';
       if (!it.empty && !it.hidden && p.hasHead && it.headText !== '' && frRevealShows(!!state.revealOn, !!it.rvHead, !!state.shake)) {   // a blank plugin value keeps its header
-        hd = textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont), it.headFont, fg);
+        hd = textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont, it.headText), it.headFont, fg);
       }
       return hd + '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="3" fill="none" stroke="' + fg +
         '" stroke-opacity=".4" stroke-dasharray="3 2"/>';
@@ -2136,7 +2146,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const showUnit = frRevealShows(!!state.revealOn, !!it.rvUnit, !!state.shake);
     const showHead = frRevealShows(!!state.revealOn, !!it.rvHead, !!state.shake);
     if (p.hasHead && it.headText !== '' && showHead) {   // above the highlight boxes (drawn first), in the foreground colour
-      g += textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont), it.headFont, fg);
+      g += textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont, it.headText), it.headFont, fg);
     }
     if (fv.gauge) {   // a bar instead of the number
       g += gaugeSvg(fv.gauge, p.valueX, p.valueY + p.valueH - fv.gauge.h, hl ? afg : fg, hl ? abg : bg);   // on the digit baseline: a horizontal bar is thinner than the row

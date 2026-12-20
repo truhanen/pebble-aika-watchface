@@ -114,16 +114,28 @@ static bool text_is_short(const char *text) {
   return true;
 }
 
+// Rows the header's letters rise above the capital tops: the lower-case ascenders of Roboto, Bitham 30 (1),
+// Droid serif (2) and Bitham 42 (3) are taller than the capitals; asc is measured from the digit top.
+int wl_header_rise(int font, const char *text) {
+  if (!text) { return 0; }
+  bool letter = wl_text_has_letter(text), digit = false;
+  for (const char *p = text; *p; p++) { if (*p >= '0' && *p <= '9') { digit = true; } }
+  if (!letter && !digit) { return 0; }
+  const WidgetFontMetrics *m = wl_metrics(font);
+  int r = m->cap_top - m->digit_top + (letter ? m->asc : 0);   // the digits too (Bitham 42's rise 1 above its capitals)
+  return r > 0 ? r : 0;
+}
+
 int wl_header_height(int font, const char *text) {
   if (!text || !text[0]) { return 0; }
   const WidgetFontMetrics *m = wl_metrics(font);
   int bottom = wl_text_has_descender(text) ? m->desc_bottom : m->base;
-  return bottom - m->cap_top;
+  return bottom - m->cap_top + wl_header_rise(font, text);
 }
 
-int wl_header_baseline(int font) {
+int wl_header_baseline(int font, const char *text) {
   const WidgetFontMetrics *m = wl_metrics(font);
-  return m->base - m->cap_top;
+  return m->base - m->cap_top + wl_header_rise(font, text);
 }
 
 // The room a header takes above the ink / icon.

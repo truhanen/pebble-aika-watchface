@@ -84,12 +84,15 @@ typedef struct {
 } WlItemDims;
 
 // The header line (docs/widget_contract.md): small text in header font `font` above the value. Its box runs from the
-// capital tops (the font's cap_top) down to the baseline (base), plus the descenders (desc_bottom) when the
+// capital tops (the font's cap_top, less wl_header_rise) down to the baseline (base), plus the descenders (desc_bottom) when the
 // text has one (wl_text_has_descender) so they never reach the value; 0 for an empty text. The metrics are those of
 // the primary font; a fallback glyph (a character the font lacks) is not measured.
 int wl_header_height(int font, const char *text);
-// Row of the header's baseline relative to the top of its box (the capital tops).
-int wl_header_baseline(int font);
+// Rows the text's letters rise above the capital tops (0 without a letter); the box starts that far above them, so the drawn ink
+// never leaves it (a Stacked member's header never reaches into the value above).
+int wl_header_rise(int font, const char *text);
+// Row of the header's baseline relative to the top of its box (the capital tops, less the rise).
+int wl_header_baseline(int font, const char *text);
 
 // Vertical extent [top, bottom) of everything the item draws (value glyphs with
 // descenders, inline unit with its descender, fraction, icon, and the header with its gap, which sits ABOVE

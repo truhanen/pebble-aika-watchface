@@ -99,7 +99,7 @@ static void cmd_hdr(void) {
   int font;
   char text[64];
   if (scanf("%d %63s", &font, text) != 2) { return; }
-  printf("{\"cmd\":\"hdr\",\"h\":%d,\"baseline\":%d}\n", wl_header_height(font, text), wl_header_baseline(font));
+  printf("{\"cmd\":\"hdr\",\"h\":%d,\"baseline\":%d}\n", wl_header_height(font, text), wl_header_baseline(font, text));
 }
 
 static void cmd_nicon(void) {

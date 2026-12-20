@@ -154,16 +154,26 @@ export function flNativeIconW(base: number, h: number): number {
   return v < 1 ? 1 : v;
 }
 
+// wl_header_rise: rows the letters rise above the capital tops (lower-case ascenders taller than the capitals).
+export function flHeaderRise(font: number, text: string): number {
+  if (!text) { return 0; }
+  const letter = flTextHasLetter(text);
+  if (!letter && !/[0-9]/.test(text)) { return 0; }
+  const m = flMetrics(font);
+  const r = m.capTop - m.digitTop + (letter ? m.asc : 0);
+  return r > 0 ? r : 0;
+}
+
 export function flHeaderHeight(font: number, text: string): number {
   if (!text) { return 0; }
   const m = flMetrics(font);
   const bottom = flTextHasDescender(text) ? m.descBottom : m.base;
-  return bottom - m.capTop;
+  return bottom - m.capTop + flHeaderRise(font, text);
 }
 
-export function flHeaderBaseline(font: number): number {
+export function flHeaderBaseline(font: number, text: string): number {
   const m = flMetrics(font);
-  return m.base - m.capTop;
+  return m.base - m.capTop + flHeaderRise(font, text);
 }
 
 function headRoom(d: FlDims): number {

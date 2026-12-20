@@ -168,12 +168,16 @@ int main(void) {
         for (int var = 0; var < 8; var++) {
           WlItemDims m[3];
           int font[3] = { fa, fb, (fa + fb) % WL_FONT_COUNT };
+          int hfont[3];
+          const char *htext[3];
           for (int i = 0; i < 3; i++) {
             memset(&m[i], 0, sizeof m[i]);
             m[i].value_font = font[i]; m[i].value_w = 40; m[i].ink_h = wl_metrics(font[i])->digit_h;
             m[i].value_asc = (var >> i) & 1;           // "4.3k"
             m[i].value_desc = ((var + i) & 3) == 0;    // "gy"
-            if (((var >> 1) + i) % 3 == 0) { m[i].head_h = wl_header_height(1 + (i % 3), "Pulse"); m[i].head_w = 30; }
+            hfont[i] = (i * 5 + var * 3 + fa) % WL_FONT_COUNT;                         // any header font: Roboto / Bitham / Droid letters rise above their capitals
+            htext[i] = ((var + i) & 1) ? "Pulse gy" : "123";                           // with letters (rise, descenders) and without
+            if (((var >> 1) + i) % 3 == 0) { m[i].head_h = wl_header_height(hfont[i], htext[i]); m[i].head_w = 30; }
           }
           GlVStack vs;
           gl_vstack_layout(m, 3, &vs);
@@ -184,7 +188,16 @@ int main(void) {
             WlVPlace vp;
             wl_place_v(&m[i], vs.height[i], &vp);
             int top = vp.ink_top - (m[i].value_asc ? fm->asc : 0);                           // the drawn rows of the value ...
-            if (m[i].head_h > 0) { top = vp.head_top; }                                       // ... or of its header, above the ink
+            if (m[i].head_h > 0) {                                                            // ... or of its header, above the ink: the TRUE ink rows of the header
+              const WidgetFontMetrics *hm = wl_metrics(hfont[i]);                             // (the text box's top = baseline - base; letters rise above the capitals, descenders hang below base)
+              int box_top = vp.head_top + wl_header_baseline(hfont[i], htext[i]) - hm->base;
+              int rise_top = hm->digit_top - (wl_text_has_letter(htext[i]) ? hm->asc : 0);                 // the measured top of letters / digits
+              int ink_top = box_top + (rise_top < hm->cap_top ? rise_top : hm->cap_top);
+              int ink_bot = box_top + (wl_text_has_descender(htext[i]) ? hm->desc_bottom : hm->base);
+              assert(ink_top >= vp.head_top && ink_bot <= vp.head_top + m[i].head_h);        // the ink stays in the header's box ...
+              assert(vp.head_top + m[i].head_h + WL_HEAD_GAP <= vp.ink_top);                  // ... which ends above the value's room
+              top = ink_top;
+            }
             int bottom = vp.ink_top + (m[i].value_desc && fm->desc_bottom - fm->digit_top > m[i].ink_h ? fm->desc_bottom - fm->digit_top : m[i].ink_h);
             assert(top >= 0 && bottom <= vs.height[i]);                                       // inside its own row
             assert(vs.top[i] + top >= prev_bottom);                                           // so below the previous member's last drawn row

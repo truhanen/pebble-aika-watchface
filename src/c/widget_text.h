@@ -27,11 +27,6 @@ void WidgetText_drawValue(GContext *ctx, const char *text, int font, int x, int 
 void WidgetText_drawShadowedAtBaseline(GContext *ctx, const char *text, int font, int x, int baseline,
                                        GColor fg, GColor bg);
 
-// Limits the vertical reach of the NEXT values' shadows (WidgetText_drawShadowedAtBaseline / drawValue): rows the ring may be
-// shifted up / down. A Stacked member touches its neighbours, so a ring shifted into them would erase the next header's top rows
-// (wl_halo_room). WL_HALO_FREE (the default) = no limit.
-void WidgetText_setHaloRoom(int up, int down);
-
 // Frame context for skipping shadows that cannot change a pixel: the hands and the widget
 // boxes, and the item whose widget is drawn next. NULL = every shadow is drawn.
 void WidgetText_setShadowScene(const SsScene *scene, int self);

@@ -306,7 +306,7 @@ static WlItemDims bpm_dims(void) {
   return d;
 }
 
-#define INK_PARITY_SUM 1963053L   // the sum below; the TS port's, in tests/face_layout_parity.test.js, equals it
+#define INK_PARITY_SUM 1954876L   // the sum below; the TS port's, in tests/face_layout_parity.test.js, equals it
 static void test_descender_extent(void) {
   assert(wl_text_has_descender("bpm") && wl_text_has_descender("Aug") && wl_text_has_descender("1,5"));
   assert(wl_text_has_descender("steps"));
@@ -318,7 +318,7 @@ static void test_descender_extent(void) {
   assert(wl_text_accent_top(0, "\xc3\x84") == 2);                  // Gothic 3x-small: fallback Gothic 2x-small, same baseline, top row 2
   assert(wl_text_accent_top(6, "\xc3\x84") == 20 - 24 + 6);        // Leco medium: fallback Gothic small (base 24, accents' top row 6)
   assert(wl_text_rise(0, "Thu") == 0 && wl_text_rise(0, "\xc3\x84") == 3 && wl_text_rise(4, "4.3k") == 1);
-  assert(wl_header_rise(0, "\xc3\x85land") == 3 && wl_header_rise(0, "Boxing Day") == 0);
+  assert(wl_header_rise(0, "\xc3\x85land") == 0 && wl_header_rise(0, "Boxing Day") == 0 && wl_header_rise(7, "A") == 1 && wl_header_rise(11, "1") == 3);   // from the font alone; the accents are left out
   assert(wl_text_low(0, "Thu") == 0 && wl_text_low(0, "Gym") == 16 && wl_text_low(6, "q") == 23 && wl_text_low(6, "g") == 23);   // Leco's descender glyphs reach 23, not the flat g's 20
   assert(wl_text_low(7, "\xc3\xa7") == 30 - 28 + 35);              // Bitham 30: the cedilla comes from the Droid serif fallback
   {
@@ -333,17 +333,34 @@ static void test_descender_extent(void) {
     }
     assert(sum == INK_PARITY_SUM);
   }
-  // a Stacked member's shadow room: the rows between its ink and the touching neighbours; WL_HALO_FREE for the last / first / a headed one
+  // the font-metric spacing: tallest row, rise above the lower-case line, descender depth; the header's box is the same whatever its text
   {
-    WlItemDims m = { 2, 40, 11, 0, 0, false, false, false, 0, 0, false, true };   // Gothic x-small "Thu"
-    int up, down;
-    wl_halo_room(&m, 5, 16, true, true, &up, &down);
-    assert(up == 5 && down == 0);                  // ink rows 5..15 of a 16 row slot: nothing below, 5 above
-    wl_halo_room(&m, 5, 16, false, false, &up, &down);
-    assert(up == WL_HALO_FREE && down == WL_HALO_FREE);
-    m.head_h = 9;
-    wl_halo_room(&m, 5, 16, true, true, &up, &down);
-    assert(up == WL_HALO_FREE && down == 0);       // its own header lies above (the WL_HEAD_GAP is the shadow's reach)
+    assert(wl_font_top(0) == 5 && wl_font_rise(0) == 2 && wl_font_depth(0) == 2);     // Gothic 3x-small: capitals 5, x-height row 7, descenders to row 16
+    assert(wl_font_top(2) == 7 && wl_font_rise(2) == 3 && wl_font_depth(2) == 3);     // Gothic x-small
+    assert(wl_font_top(7) == 8 && wl_font_rise(7) == 6 && wl_font_depth(7) == 5);     // Bitham 30: letters rise 1 above the capitals
+    assert(wl_line_gap(0, 2, 0) == 5 && wl_line_gap(2, 0, WL_SHADOW_ROOM) == 7);      // a 3XS header over an XS value; an XS value over a 3XS header
+    assert(wl_header_height(0, "Boxing Day") == 11 && wl_header_height(0, "Christmas Day") == 11 && wl_header_height(0, "") == 0);
+    assert(wl_header_height(0, "\xc3\x85land") == 11);                               // accents do not widen it
+    // a headed text value: the header's lowest row lies right above the font's tallest row (no WL_HEAD_GAP); a bar / icon keeps the gap
+    WlItemDims m = { 2, 40, 11, 0, 0, false, false, false, 11, 30 };
+    m.value_text = true;
+    int t, b;
+    wl_item_extent(&m, &t, &b);
+    assert(t == -(11 + 0));
+    m.value_font = 4;                                                                 // Roboto: letters rise 1 above the digits
+    wl_item_extent(&m, &t, &b);
+    assert(t == -(11 + 1));
+    m.value_text = false;
+    wl_item_extent(&m, &t, &b);
+    assert(t == -(11 + WL_HEAD_GAP));
+    // a Stacked member always reaches the font's tallest row and its descenders, whatever the text says
+    WlItemDims s1 = { 4, 40, 15, 0, 0, false, false, false, 0, 0, false, false, 0, 0, true, true };
+    wl_item_extent(&s1, &t, &b);
+    assert(t == -1 && b == 26 - 6);
+    s1.value_asc = true; s1.value_desc = true; s1.value_rise = 3; s1.value_drop = 25;
+    int t2, b2;
+    wl_item_extent(&s1, &t2, &b2);
+    assert(t2 == t && b2 == b);
   }
 
   WlItemDims d = bpm_dims();
@@ -407,13 +424,13 @@ static void test_descender_extent(void) {
 // Headers: the line above a value (wl_header_*, WlItemDims.head_h / head_w, a taller unit top-aligned, wl_header_x).
 static void test_header(void) {
   const WidgetFontMetrics *m0 = wl_metrics(0);
-  // the height: capital tops to the baseline, down to the descender line when the text has one; 0 = no text
+  // the height: capital tops (the font's tallest row) down to the descender line, whatever the text (the line has room for the descenders); 0 = no text
   assert(wl_header_height(0, "") == 0 && wl_header_height(0, NULL) == 0);
   assert(wl_header_height(0, "Battery") == m0->desc_bottom - m0->cap_top);   // y descends
-  assert(wl_header_height(0, "Heart") == m0->base - m0->cap_top);
-  assert(wl_header_height(0, "Heart") == 9 && wl_header_height(0, "Steps") == 11);
+  assert(wl_header_height(0, "Heart") == m0->desc_bottom - m0->cap_top);     // no descender in the text: the same box
+  assert(wl_header_height(0, "Heart") == 11 && wl_header_height(0, "Steps") == 11);
   assert(wl_header_baseline(0, "Heart") == m0->base - m0->cap_top);
-  assert(wl_header_height(5, "Heart") == wl_metrics(5)->base - wl_metrics(5)->cap_top);
+  assert(wl_header_height(5, "Heart") == wl_metrics(5)->desc_bottom - wl_metrics(5)->cap_top);
 
   // an item with a header: the extent grows by head_h + gap above the ink; no header: untouched
   WlItemDims plain = { 5, 30, 18, 0, 0, false, false, false, 0, 0 };

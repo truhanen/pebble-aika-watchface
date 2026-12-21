@@ -736,6 +736,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
   } else if (!only && d->value && d->value(c, buf, sizeof(buf))) {
     out->value_w = (int16_t)WidgetText_width(buf, c->font);
     out->value_desc = wl_text_has_descender(buf);
+    out->value_text = true;
     out->value_asc = wl_text_has_letter(buf);
     out->value_rise = (int8_t)wl_text_rise(c->font, buf);
     { int low = wl_text_low(c->font, buf); out->value_drop = (int8_t)(low > 0 ? low - wl_metrics(c->font)->digit_top : 0); }

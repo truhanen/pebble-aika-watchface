@@ -63,8 +63,6 @@ typedef struct {
   const char *delim;       // an hstack delimiter: this text drawn at value_box in ctx.font (no widget)
   bool is_unit;            // the icon box holds a unit label (not an icon): the shake reveal decides where it is drawn
   uint8_t rv;              // REVEAL_UNIT / REVEAL_HEADER: that part shows only on a shake
-  bool halo_set;           // halo_up / halo_down apply (a Stacked member); otherwise the shadow is free
-  int8_t halo_up, halo_down;   // rows the value's shadow may reach up / down (wl_halo_room): a Stacked member touches its neighbours
 } Placed;
 
 _Static_assert(MAX_WIDGET_SLOTS <= AP_MAX_SLOTS, "alarm_place.h holds one column");
@@ -117,7 +115,7 @@ void WidgetLayer_reload(void) {
 // head = the widget's header (NULL = none): its height and width in its own font go into the dims.
 static WlItemDims dims_of(const WidgetCtx *c, const WidgetSize *s, const HeaderRec *head) {
   WlItemDims d = { c->font, s->value_w, s->ink_h, s->icon_w, s->icon_h, s->unit_inline,
-                   s->value_desc, s->unit_desc, 0, 0, s->unit_top, s->value_asc, s->value_drop, s->value_rise };
+                   s->value_desc, s->unit_desc, 0, 0, s->unit_top, s->value_asc, s->value_drop, s->value_rise, s->value_text, false };
   if (head) {
     d.head_h = wl_header_height(head->font, head->text);
     d.head_w = d.head_h > 0 ? WidgetText_width(head->text, head->font) : 0;
@@ -230,6 +228,7 @@ static void resolve_slot(int pos, int idx, const WidgetSlot *slot, int sod, Acti
       WlItemDims dims[MAX_GROUP_MEMBERS];
       for (int m = 0; m < slot->count; m++) {
         make_member(pos, slot, idx, m, true, true, &a->list[m]);
+        a->list[m].dims.stack = true;   // font-metric extent: a row never moves with its text
         dims[m] = a->list[m].dims;
       }
       a->slot_h = (int16_t)gl_group_height(WL_GROUP_VSTACK, dims, slot->count);
@@ -341,7 +340,7 @@ static void push(const Placed *src, int slot_top, int slot_h) {
 
 // Place a member whose slot is slot_h high from slot_top (wl_place_v keeps everything it draws, descenders
 // included, inside the slot; a widget without a value is centred as it is).
-static void place_member(const Member *mem, bool hidden, int pos, int screen_w, int slot_top, int slot_h, bool above, bool below) {
+static void place_member(const Member *mem, bool hidden, int pos, int screen_w, int slot_top, int slot_h) {
   WlHPlace hp;
   wl_place_h((WlPosition)pos, screen_w, CF_STRIP_W, mem->size.value_w, mem->size.icon_w, &hp);
   WlVPlace vp;
@@ -354,13 +353,6 @@ static void place_member(const Member *mem, bool hidden, int pos, int screen_w, 
   p.has_value = mem->size.value_w > 0;
   p.has_icon = mem->size.icon_w > 0;
   p.rv = mem->rv;
-  {
-    int up, down;
-    wl_halo_room(&mem->dims, vp.ink_top, slot_h, above, below, &up, &down);
-    p.halo_set = true;
-    p.halo_up = (int8_t)up;
-    p.halo_down = (int8_t)down;
-  }
   {
     char unit[24];
     p.is_unit = p.has_icon && !Widgets_iconOnTop(&mem->ctx) && Widgets_unitText(&mem->ctx, unit, sizeof(unit));
@@ -452,12 +444,12 @@ static void place(const Active *a, int pos, int screen_w, int slot_top, int slot
     for (int i = 0; i < a->n; i++) { dims[i] = a->list[i].dims; }
     gl_vstack_layout(dims, a->n, &vs);
     for (int i = 0; i < a->n; i++) {
-      place_member(&a->list[i], a->hidden, pos, screen_w, slot_top + vs.top[i], vs.height[i], i > 0, i < a->n - 1);
+      place_member(&a->list[i], a->hidden, pos, screen_w, slot_top + vs.top[i], vs.height[i]);
     }
   } else if (a->kind == A_HSTACK) {
     place_hstack(a, pos, screen_w, slot_top, slot_h);
   } else {
-    place_member(&a->m, a->hidden, pos, screen_w, slot_top, slot_h, false, false);
+    place_member(&a->m, a->hidden, pos, screen_w, slot_top, slot_h);
   }
 }
 
@@ -559,7 +551,6 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
     WidgetText_setShadowScene(&s_scene, i);
     // alarm colours only on the highlighted part: the value, or an icon-only widget's icon
     Widgets_setAlarmColors(p->highlight);
-    WidgetText_setHaloRoom(p->halo_set ? p->halo_up : WL_HALO_FREE, p->halo_set ? p->halo_down : WL_HALO_FREE);
     if (p->delim) {
       Widgets_drawText(ctx, p->delim, p->ctx.font, p->value_box);
     } else if (p->has_value) {
@@ -570,7 +561,6 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
     }
   }
   Widgets_setAlarmColors(false);
-  WidgetText_setHaloRoom(WL_HALO_FREE, WL_HALO_FREE);
   // The reveal: every unit and header (the "only on shake" ones and the always-on ones) above the hands and the values,
   // in the face colours with the theme-background shadow of a value.
   for (int i = 0; i < s_placed_count; i++) {

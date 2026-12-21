@@ -64,6 +64,8 @@ export const FL_METRICS = [
 export interface FlDims {
   valueFont: number; valueW: number; inkH: number; iconW: number; iconH: number;
   unitInline: boolean; valueDesc: boolean; unitDesc: boolean; headH: number; headW: number; valueAsc?: boolean; valueRise?: number; valueDrop?: number;
+  valueText?: boolean;   // WlItemDims.value_text: the value is text in valueFont (a header sits at the font's tallest row above it)
+  stack?: boolean;       // WlItemDims.stack: a Stacked member, its extent from the font metrics alone
   unitTop?: boolean;   // the icon / unit box is on the value box's bottom, its baseline the box's (a line graph's unit)
 }
 export interface FlItemIn { dims: FlDims; slotH?: number; }
@@ -196,24 +198,37 @@ export function flNativeIconW(base: number, h: number): number {
   return v < 1 ? 1 : v;
 }
 
-// wl_header_rise: rows the letters rise above the capital tops (lower-case ascenders taller than the capitals).
+// wl_font_top / wl_font_rise / wl_font_depth: the font's tallest ink row (letters and digits, accents not counted), its rise above the
+// lower-case line (xTop) and the descenders' depth below the baseline. Spacing comes from these alone, never from the text.
+export function flFontTop(font: number): number {
+  const m = flMetrics(font);
+  const t = m.digitTop - m.asc;
+  return m.capTop < t ? m.capTop : t;
+}
+export function flFontRise(font: number): number {
+  const r = flMetrics(font).xTop - flFontTop(font);
+  return r > 0 ? r : 0;
+}
+export function flFontDepth(font: number): number {
+  const d = flMetrics(font).descBottom - flMetrics(font).base;
+  return d > 0 ? d : 0;
+}
+export const FL_SHADOW_ROOM = 2;   // WL_SHADOW_ROOM
+// wl_line_gap: from the upper line's baseline to the lower line's lower-case line.
+export function flLineGap(upperFont: number, lowerFont: number, shadow: number): number {
+  return flFontDepth(upperFont) + flFontRise(lowerFont) + shadow;
+}
+
+// wl_header_rise: rows the letters rise above the capital tops (lower-case ascenders taller than the capitals); from the font alone.
 export function flHeaderRise(font: number, text: string): number {
   if (!text) { return 0; }
-  const letter = flTextHasLetter(text);
-  if (!letter && !/[0-9]/.test(text) && flTextAccentTop(font, text) === FL_NO_INK) { return 0; }
-  const m = flMetrics(font);
-  let r = m.capTop - m.digitTop + (letter ? m.asc : 0);
-  const a = flTextAccentTop(font, text);   // the accents of A-umlaut, A-ring, E-acute ... (fallback font) rise above the capitals
-  if (a !== FL_NO_INK && m.capTop - a > r) { r = m.capTop - a; }
+  const r = flMetrics(font).capTop - flFontTop(font);
   return r > 0 ? r : 0;
 }
 
 export function flHeaderHeight(font: number, text: string): number {
   if (!text) { return 0; }
-  const m = flMetrics(font);
-  const low = flTextLow(font, text);
-  const bottom = low > m.base ? low : m.base;   // the descenders (the fallback font's cedilla too) reach below the baseline
-  return bottom - m.capTop + flHeaderRise(font, text);
+  return flMetrics(font).base - flFontTop(font) + flFontDepth(font);
 }
 
 export function flHeaderBaseline(font: number, text: string): number {
@@ -221,11 +236,15 @@ export function flHeaderBaseline(font: number, text: string): number {
   return m.base - m.capTop + flHeaderRise(font, text);
 }
 
-// The gap is FL_HEAD_GAP, or more when the value's accents rise higher (valueRise): they never reach the header.
+function textValue(d: FlDims): boolean {
+  return !!d.valueText && d.valueW > 0 && d.inkH > 0;
+}
+
+// The header's room: its box plus the rows the value font's tallest row lies above the digit ink top (FL_HEAD_GAP for a bar / graph / icon).
 function headRoom(d: FlDims): number {
   if (d.headH <= 0) { return 0; }
-  const vr = d.valueRise || 0;
-  return d.headH + (vr > FL_HEAD_GAP ? vr : FL_HEAD_GAP);
+  const gap = textValue(d) ? flMetrics(d.valueFont).digitTop - flFontTop(d.valueFont) : FL_HEAD_GAP;
+  return d.headH + gap;
 }
 
 function iconTopOnInk(d: FlDims): number {
@@ -256,9 +275,10 @@ export function flItemExtent(d: FlDims): { top: number; bottom: number } {
   let t = 0, b = 0;
   if (d.inkH > 0) {
     b = d.inkH;
-    if (d.valueW > 0 && (d.valueDesc || (d.valueDrop || 0) > 0)) {
+    const metric = !!d.stack && textValue(d);
+    if (d.valueW > 0 && (metric || d.valueDesc || (d.valueDrop || 0) > 0)) {
       const m = flMetrics(d.valueFont);
-      const db = (d.valueDrop || 0) > 0 ? (d.valueDrop || 0) : m.descBottom - m.digitTop;
+      const db = ((d.valueDrop || 0) > 0 && !metric) ? (d.valueDrop || 0) : m.descBottom - m.digitTop;
       if (db > b) { b = db; }
     }
     if (d.iconW > 0 && d.iconH > 0) {
@@ -269,7 +289,10 @@ export function flItemExtent(d: FlDims): { top: number; bottom: number } {
   } else if (d.iconH > 0) {
     b = iconBottom(d, 0);
   }
-  if (d.inkH > 0 && d.valueW > 0 && (d.valueAsc || (d.valueRise || 0) > 0)) {
+  if (d.stack && textValue(d)) {
+    const asc = flMetrics(d.valueFont).digitTop - flFontTop(d.valueFont);
+    if (-asc < t) { t = -asc; }
+  } else if (d.inkH > 0 && d.valueW > 0 && (d.valueAsc || (d.valueRise || 0) > 0)) {
     let asc = d.valueAsc ? flMetrics(d.valueFont).asc : 0;
     if ((d.valueRise || 0) > asc) { asc = d.valueRise || 0; }
     if (-asc < t) { t = -asc; }
@@ -473,7 +496,7 @@ export const FL_GROUP_ROTATE = 0;    // WL_GROUP_*
 export const FL_GROUP_VSTACK = 1;
 export const FL_GROUP_HSTACK = 2;
 export const FL_GROUP_FIRST = 3;
-export const FL_VSTACK_GAP = 0;      // GL_VSTACK_GAP: the members' extents carry the room around the ink
+export const FL_VSTACK_GAP = FL_SHADOW_ROOM;   // GL_VSTACK_GAP: the 2 px of the upper value's shadow; the members' font-metric extents carry the rest
 export const FL_DELIM_PAD = 0;       // GL_DELIM_PAD
 export const FL_MAX_MEMBERS = 6;
 export const FL_DELIM_COUNT = 8;

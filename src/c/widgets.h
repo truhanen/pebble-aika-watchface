@@ -86,6 +86,7 @@ typedef struct {
   bool value_asc;     // the value text has a letter: it rises above the digits' ink (wl_text_has_letter)
   int8_t value_drop;  // rows from the digit ink top to the lowest ink row of the value (wl_text_low), 0 = none
   int8_t value_rise;  // rows the value's ink rises above the digits' ink in all, accents included (wl_text_rise)
+  bool value_text;    // the value is a text / number drawn in the value font (not a bar, a graph or an icon): its font's metrics set a header's gap and a Stacked member's extent
 } WidgetSize;
 
 // A widget is drawn in two passes: draw_icon happens below the clock hands (above them

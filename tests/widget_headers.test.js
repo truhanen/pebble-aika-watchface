@@ -418,13 +418,13 @@ test('applyWidgetLists: a custom text reaches WidgetHeaders as UTF-8', () => {
   assert.deepStrictEqual(r.dict.WidgetHeaders, SLOT_HDR(1, 0, 2, 'Askeleet \u00e4'));
 });
 
-test('face_layout: a custom header with accented / fallback-font characters sizes like the watch (only g j p q y , ; ( ) descend, as wl_text_has_descender)', () => {
+test('face_layout: a custom header is sized from its font alone: accents and descenders do not change it (the box always has the descender room)', () => {
   const fl = require('../src/pkjs/face_layout');
   const m = fl.flMetrics(0);
-  const rise = fl.flHeaderRise(0, 'Järvi Öå €');
-  assert.strictEqual(rise, 3, 'the accents (fallback Gothic 14 bold: top ink row 2) rise 3 rows above the capitals');
-  assert.strictEqual(fl.flHeaderHeight(0, 'Järvi Öå €'), m.base - m.capTop + rise, 'no descender: to the baseline, from the accents\' top');
-  assert.strictEqual(fl.flHeaderHeight(0, 'Järvi pää'), m.descBottom - m.capTop + rise, 'a latin p descends');
-  assert.strictEqual(fl.flHeaderHeight(0, 'Çalı'), m.descBottom - m.capTop + rise, 'a c-cedilla descends like a g');
+  assert.strictEqual(fl.flHeaderRise(0, 'Järvi Öå €'), 0, 'the accents are left out of the rise');
+  for (const t of ['Järvi Öå €', 'Järvi pää', 'Çalı', 'Heart', 'x']) {
+    assert.strictEqual(fl.flHeaderHeight(0, t), m.descBottom - m.capTop, t);
+  }
   assert.strictEqual(fl.flHeaderHeight(0, ''), 0);
 });
+

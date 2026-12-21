@@ -12,11 +12,11 @@
 
 #define GL_MAX_MEMBERS MAX_GROUP_MEMBERS
 
-// Px between two stacked members of a vstack: none. The column's own rows are spread "space-between"
-// (wl_column_layout), a gap that is 0 when the column is exactly full and negative when it is over-full, so a
-// stack inside one slot is packed: each member's extent (value glyphs with descenders, unit, header and its gap)
-// already carries the room around its ink.
-#define GL_VSTACK_GAP 0
+// Px between two stacked members of a vstack: WL_SHADOW_ROOM, the room of the upper value's background shadow (the 2 px ring).
+// A member's extent is made from its FONT metrics alone (WlItemDims.stack: the value reaches wl_font_depth below its baseline, its
+// tallest row wl_font_rise above its lower-case line; a header's box the same), so the distance from the upper line's baseline to the
+// lower line's lower-case line is wl_line_gap(upper font, lower font, WL_SHADOW_ROOM) for every pair of lines, whatever the texts.
+#define GL_VSTACK_GAP WL_SHADOW_ROOM
 // Px between a value / unit and the delimiter beside it in an hstack (the delimiter glyph's own advance is the
 // rest; the space delimiter is all advance).
 #define GL_DELIM_PAD 0

@@ -100,12 +100,6 @@ static const int8_t SHADOW_THICK[][2] = {
 // it cannot change a pixel (shadow_skip_calc.h). NULL scene = always draw.
 static const SsScene *s_scene;
 static int s_self;
-static int s_halo_up = WL_HALO_FREE, s_halo_down = WL_HALO_FREE;
-
-void WidgetText_setHaloRoom(int up, int down) {
-  s_halo_up = up;
-  s_halo_down = down;
-}
 
 void WidgetText_setShadowScene(const SsScene *scene, int self) {
   s_scene = scene;
@@ -136,7 +130,6 @@ void WidgetText_drawShadowedAtBaseline(GContext *ctx, const char *text, int font
                       wl_metrics(pt.run[i].font_idx)->desc_bottom + 3);
     if (WidgetShadow_needed(ink, thin ? 1 : 2, true)) {
       for (int k = 0; k < count; k++) {
-        if (offs[k][1] > s_halo_down || offs[k][1] < -s_halo_up) { continue; }   // would reach into a touching neighbour
         draw_run(ctx, &pt, i, rx + offs[k][0], offs[k][1]);
       }
     }

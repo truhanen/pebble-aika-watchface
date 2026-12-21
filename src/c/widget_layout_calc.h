@@ -93,7 +93,22 @@ typedef struct {
   bool value_asc;       // the value text has a letter (wl_text_has_letter): it rises metrics->asc rows above the digit ink top ("4.3k", a text)
   int value_drop;       // rows from the digit ink top to the value's lowest ink row (wl_text_low - digit_top), the fallback font's cedilla included; 0 = unknown, value_desc then counts
   int value_rise;       // rows the value's ink rises above the digit ink top in all (wl_text_rise: letters and accents); 0 = unknown, value_asc then counts
+  bool value_text;      // the value is text drawn in value_font (not a bar, a graph, an icon): a header above it sits at the font's tallest letter row (wl_font_rise), not WL_HEAD_GAP above the ink
+  bool stack;           // a member of a Stacked group: the extent comes from the FONT metrics alone (the value always reaches wl_font_rise above and wl_font_depth below its baseline), never from the text (value_asc / value_desc / value_rise / value_drop are ignored)
 } WlItemDims;
+
+// --- font-metric spacing (Stacked groups, headers) ---
+// Every line of text has a baseline (base) and a lower-case line (x_top); the spacing between lines comes from the fonts alone, never
+// from the text drawn. The tallest ink row of a font is wl_font_top = min(cap_top, digit_top - asc) (accents of A-umlaut / A-ring / E-acute
+// are NOT counted: they may reach into the gap above); wl_font_rise = rows it lies above the lower-case line (x_top), wl_font_depth =
+// rows the descenders (desc_bottom) hang below the baseline.
+int wl_font_top(int font);
+int wl_font_rise(int font);    // wl_metrics(font)->x_top - wl_font_top(font): ascender / capital rise above the lower-case line
+int wl_font_depth(int font);   // desc_bottom - base
+// The distance from the upper line's baseline to the lower line's lower-case line: the upper font's descender depth plus the lower
+// font's rise, plus `shadow` px (WL_SHADOW_ROOM between two members of a Stacked group; 0 between a header and its own value).
+#define WL_SHADOW_ROOM 2
+int wl_line_gap(int upper_font, int lower_font, int shadow);
 
 // The header line (docs/widget_contract.md): small text in header font `font` above the value. Its box runs from the
 // capital tops (the font's cap_top, less wl_header_rise) down to the baseline (base), plus the descenders (desc_bottom) when the
@@ -105,14 +120,6 @@ int wl_header_height(int font, const char *text);
 int wl_header_rise(int font, const char *text);
 // Row of the header's baseline relative to the top of its box (the capital tops, less the rise).
 int wl_header_baseline(int font, const char *text);
-
-// The room around the value of a member of a vstack for its background shadow (the 1-2 px ring in the background colour that
-// separates a value from the hands): the rows free above its drawn ink (value_asc / value_rise included) up to the previous
-// member, and below it down to the next one, given the member's row (slot_h, ink_top from wl_place_v). Members TOUCH, so a shadow
-// shifted further would erase the next header's top rows / the previous value's last rows. `above` / `below`: a member touches
-// the one above (a header of its own keeps the WL_HEAD_GAP, no limit) / below. WL_HALO_FREE = no limit.
-#define WL_HALO_FREE 99
-void wl_halo_room(const WlItemDims *d, int ink_top, int slot_h, bool above, bool below, int *up, int *down);
 
 // Vertical extent [top, bottom) of everything the item draws (value glyphs with
 // descenders, inline unit with its descender, fraction, icon, and the header with its gap, which sits ABOVE

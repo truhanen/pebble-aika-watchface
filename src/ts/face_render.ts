@@ -162,6 +162,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     } else if (fv.value !== '') {
       d.valueW = ctx.measure(fv.value, font);
       d.valueDesc = flTextHasDescender(fv.value);
+      d.valueText = true;
       d.valueAsc = flTextHasLetter(fv.value);
       d.valueRise = flTextRise(font, fv.value);
       d.valueDrop = flTextLow(font, fv.value) > 0 ? flTextLow(font, fv.value) - FL_METRICS[frFontNo(font)].digitTop : 0;
@@ -426,7 +427,7 @@ export function frBuildColumn(slots: any[], pos: number, ctx: FrCtx, simulate: b
       col.push({ dims: rs[shown].dims, slotH: flSlotHeight(dims) });
     } else if (type === 'vstack') {
       const rs: any[] = [], dims: FlDims[] = [];
-      for (let m = 0; m < s.members.length; m++) { const r = frMeasureRow(s.members[m], ctx, -1, true); rs.push(r); dims.push(r.dims); }
+      for (let m = 0; m < s.members.length; m++) { const r = frMeasureRow(s.members[m], ctx, -1, true); r.dims.stack = true; rs.push(r); dims.push(r.dims); }
       lead = s.members[0];
       bs.push({ type: type, rs: rs, mem: s.members, dims: dims });
       col.push({ dims: rs[0].dims, slotH: flGroupHeight(FL_GROUP_VSTACK, dims) });

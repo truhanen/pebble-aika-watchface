@@ -160,134 +160,97 @@ int main(void) {
       assert(strcmp(gl_delim_text(-1, f), "/") == 0 && strcmp(gl_delim_text(8, f), "/") == 0);
     }
   }
-  // --- a vstack's members never overlap: the rows touch, and what each draws (header, the letters' rise above the digits, the digits,
-  //     descenders) stays inside its own row, for every pair of fonts, with and without a header, letters, descenders ---
+  // --- a vstack's spacing comes from the FONT metrics alone (docs/widget_contract.md, "Stacked spacing"): for every font pair, with and
+  //     without headers, the TRUE ink rows of the texts below (descenders, capitals, lower-case ascenders, digits; accents are left out of
+  //     the gaps) found from the measured metrics alone never overlap between members, the value's 2 px shadow ring never reaches a
+  //     neighbouring member (it may cut into its OWN header's descender rows), the distance from a line's baseline to the next line's
+  //     lower-case line is wl_line_gap (the shadow's 2 px only between members), and changing a text moves nothing ---
   {
-    for (int fa = 0; fa < WL_FONT_COUNT; fa++) {
-      for (int fb = 0; fb < WL_FONT_COUNT; fb++) {
-        for (int var = 0; var < 8; var++) {
-          WlItemDims m[3];
-          int font[3] = { fa, fb, (fa + fb) % WL_FONT_COUNT };
-          int hfont[3];
-          const char *htext[3];
-          for (int i = 0; i < 3; i++) {
-            memset(&m[i], 0, sizeof m[i]);
-            m[i].value_font = font[i]; m[i].value_w = 40; m[i].ink_h = wl_metrics(font[i])->digit_h;
-            m[i].value_asc = (var >> i) & 1;           // "4.3k"
-            m[i].value_desc = ((var + i) & 3) == 0;    // "gy"
-            hfont[i] = (i * 5 + var * 3 + fa) % WL_FONT_COUNT;                         // any header font: Roboto / Bitham / Droid letters rise above their capitals
-            htext[i] = ((var + i) & 1) ? "Pulse gy" : "123";                           // with letters (rise, descenders) and without
-            if (((var >> 1) + i) % 3 == 0) { m[i].head_h = wl_header_height(hfont[i], htext[i]); m[i].head_w = 30; }
-          }
-          GlVStack vs;
-          gl_vstack_layout(m, 3, &vs);
-          assert(vs.top[1] == vs.top[0] + vs.height[0] && vs.top[2] == vs.top[1] + vs.height[1]);   // consecutive rows touch
-          int prev_bottom = 0;
-          for (int i = 0; i < 3; i++) {
-            const WidgetFontMetrics *fm = wl_metrics(font[i]);
-            WlVPlace vp;
-            wl_place_v(&m[i], vs.height[i], &vp);
-            int top = vp.ink_top - (m[i].value_asc ? fm->asc : 0);                           // the drawn rows of the value ...
-            if (m[i].head_h > 0) {                                                            // ... or of its header, above the ink: the TRUE ink rows of the header
-              const WidgetFontMetrics *hm = wl_metrics(hfont[i]);                             // (the text box's top = baseline - base; letters rise above the capitals, descenders hang below base)
-              int box_top = vp.head_top + wl_header_baseline(hfont[i], htext[i]) - hm->base;
-              int rise_top = hm->digit_top - (wl_text_has_letter(htext[i]) ? hm->asc : 0);                 // the measured top of letters / digits
-              int ink_top = box_top + (rise_top < hm->cap_top ? rise_top : hm->cap_top);
-              int ink_bot = box_top + (wl_text_has_descender(htext[i]) ? hm->desc_bottom : hm->base);
-              assert(ink_top >= vp.head_top && ink_bot <= vp.head_top + m[i].head_h);        // the ink stays in the header's box ...
-              assert(vp.head_top + m[i].head_h + WL_HEAD_GAP <= vp.ink_top);                  // ... which ends above the value's room
-              top = ink_top;
-            }
-            int bottom = vp.ink_top + (m[i].value_desc && fm->desc_bottom - fm->digit_top > m[i].ink_h ? fm->desc_bottom - fm->digit_top : m[i].ink_h);
-            assert(top >= 0 && bottom <= vs.height[i]);                                       // inside its own row
-            assert(vs.top[i] + top >= prev_bottom);                                           // so below the previous member's last drawn row
-            prev_bottom = vs.top[i] + bottom;
-          }
-        }
-      }
-    }
-  }
-
-  // --- a vstack of TEXT members (a calendar's start times and event names): the TRUE ink rows of values and headers, found from the
-  //     measured metrics alone (not through the layout's own helpers), never intersect those of the neighbour, for every pair of
-  //     value font and header font, with fallback-font accents (A-umlaut, A-ring ... come from the fallback font on the primary's
-  //     baseline), c-cedilla / o-slash and the descenders Leco's flat g hides; the background shadow stays out of the neighbours ---
-  {
-    const char *vals[] = { "Thu", "9:30", "Lääkäri", "Gym yoga", "ÄÖ Team", "Jyväskylä trip", "Çay 1,5", "Fri 9:30" };
-    const char *heads[] = { "Christmas Day", "Boxing Day", "Åland gy", "Äpple", "123", "Team meeting" };
+    const char *vals[] = { "Thu", "9:30", "Gym yoga", "Fri 9:30", "Pay (q)", "1,5 kg", "12" };
+    const char *heads[] = { "Christmas Day", "Boxing Day", "Pug quay", "123", "Team meeting", "Aj" };
     int nv = (int)(sizeof vals / sizeof vals[0]), nh = (int)(sizeof heads / sizeof heads[0]);
     for (int fa = 0; fa < WL_FONT_COUNT; fa++) {
       for (int hf = 0; hf < WL_FONT_COUNT; hf++) {
-        for (int var = 0; var < nv * nh; var++) {
-          WlItemDims m[3];
-          const char *vt[3], *ht[3];
-          int vf[3] = { fa, (fa + 3) % WL_FONT_COUNT, (fa + 7) % WL_FONT_COUNT };
-          for (int i = 0; i < 3; i++) {
-            vt[i] = vals[(var + i * 3) % nv];
-            ht[i] = heads[(var / nv + i) % nh];
-            memset(&m[i], 0, sizeof m[i]);
-            m[i].value_font = vf[i]; m[i].value_w = 40; m[i].ink_h = wl_metrics(vf[i])->digit_h;
-            m[i].value_asc = wl_text_has_letter(vt[i]);
-            m[i].value_desc = wl_text_has_descender(vt[i]);
-            m[i].value_rise = wl_text_rise(vf[i], vt[i]);
-            { int low = wl_text_low(vf[i], vt[i]); m[i].value_drop = low > 0 ? low - wl_metrics(vf[i])->digit_top : 0; }
-            if (!(var % 5 == i)) { m[i].head_h = wl_header_height(hf, ht[i]); m[i].head_w = 30; }   // one member in five has none
-          }
-          GlVStack vs;
-          gl_vstack_layout(m, 3, &vs);
-          int prev_bottom = 0;
-          for (int i = 0; i < 3; i++) {
-            const WidgetFontMetrics *P = wl_metrics(vf[i]), *F = wl_metrics(P->fallback);
-            WlVPlace vp;
-            wl_place_v(&m[i], vs.height[i], &vp);
-            // the value's true ink rows (relative to the row top): digits / capitals from digit_top to base, ASCII letters rise asc above
-            // the digits, a non-ASCII character is drawn by the fallback font on the primary's baseline (its own top / descent)
-            int top = vp.ink_top, bottom = vp.ink_top + P->digit_h;
-            for (const char *c = vt[i]; *c; c++) {
-              unsigned char u = (unsigned char)*c;
-              if (u < 0x80) {
+        int hfs[3] = { hf, (hf + 5) % WL_FONT_COUNT, (hf + 11) % WL_FONT_COUNT };
+        int vf[3] = { fa, (fa + 3) % WL_FONT_COUNT, (fa + 7) % WL_FONT_COUNT };
+        for (int hmask = 0; hmask < 8; hmask++) {
+          GlVStack ref;
+          WlVPlace refvp[3];
+          for (int var = 0; var < nv * nh; var++) {
+            WlItemDims m[3];
+            const char *vt[3], *ht[3];
+            for (int i = 0; i < 3; i++) {
+              vt[i] = vals[(var + i * 3) % nv];
+              ht[i] = heads[(var / nv + i) % nh];
+              memset(&m[i], 0, sizeof m[i]);
+              m[i].value_font = vf[i]; m[i].value_w = 40; m[i].ink_h = wl_metrics(vf[i])->digit_h;
+              m[i].value_text = true; m[i].stack = true;
+              m[i].value_asc = wl_text_has_letter(vt[i]);            // what the text would have said: ignored by a Stacked member
+              m[i].value_desc = wl_text_has_descender(vt[i]);
+              m[i].value_rise = wl_text_rise(vf[i], vt[i]);
+              { int low = wl_text_low(vf[i], vt[i]); m[i].value_drop = low > 0 ? low - wl_metrics(vf[i])->digit_top : 0; }
+              if ((hmask >> i) & 1) { m[i].head_h = wl_header_height(hfs[i], ht[i]); m[i].head_w = 30; }
+            }
+            GlVStack vs;
+            gl_vstack_layout(m, 3, &vs);
+            WlVPlace vps[3];
+            for (int i = 0; i < 3; i++) { wl_place_v(&m[i], vs.height[i], &vps[i]); }
+            if (var == 0) {
+              ref = vs;
+              for (int i = 0; i < 3; i++) { refvp[i] = vps[i]; }
+            } else {   // another text: nothing moves
+              for (int i = 0; i < 3; i++) {
+                assert(vs.top[i] == ref.top[i] && vs.height[i] == ref.height[i]);
+                assert(vps[i].ink_top == refvp[i].ink_top && vps[i].head_top == refvp[i].head_top);
+              }
+              assert(vs.total == ref.total);
+            }
+            int prev_bottom = -1000;
+            int prev_base = 0, prev_font = 0;
+            for (int i = 0; i < 3; i++) {
+              const WidgetFontMetrics *P = wl_metrics(vf[i]);
+              WlVPlace vp = vps[i];
+              // the value's true ink rows (relative to the row top): digits from digit_top, letters up to asc above, descenders to desc_bottom
+              int top = vp.ink_top, bottom = vp.ink_top + P->digit_h;
+              for (const char *c = vt[i]; *c; c++) {
+                unsigned char u = (unsigned char)*c;
                 if ((u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z')) { if (vp.ink_top - P->asc < top) { top = vp.ink_top - P->asc; } }
                 if (strchr("gjpqy,;()", u) && vp.ink_top - P->digit_top + P->desc_bottom > bottom) { bottom = vp.ink_top - P->digit_top + P->desc_bottom; }
-              } else if (u >= 0xC0) {   // the lead byte of a two-byte character
-                int t = vp.ink_top - P->digit_top + P->base - F->base + F->acc_top;
-                if (t < top) { top = t; }
-                unsigned char n = (unsigned char)c[1];
-                if ((u == 0xC3 && (n == 0x87 || n == 0xA7 || n == 0x98 || n == 0xB8)) &&   // C-cedilla c-cedilla O-slash o-slash
-                    vp.ink_top - P->digit_top + P->base - F->base + F->desc_bottom > bottom) { bottom = vp.ink_top - P->digit_top + P->base - F->base + F->desc_bottom; }
               }
-            }
-            int rtop = top, rbot = bottom;
-            if (m[i].head_h > 0) {   // the header's true ink rows (own font hf): the box top = baseline - base; capitals / digits / letters / accents
-              const WidgetFontMetrics *H = wl_metrics(hf), *HF = wl_metrics(H->fallback);
-              int box_top = vp.head_top + wl_header_baseline(hf, ht[i]) - H->base;
-              int ht_top = box_top + H->cap_top, ht_bot = box_top + H->base;
-              for (const char *c = ht[i]; *c; c++) {
-                unsigned char u = (unsigned char)*c;
-                if (u < 0x80) {
+              int val_top = top, val_baseline = vp.ink_top - P->digit_top + P->base;
+              int row_top = top, lower_font = vf[i], lower_x = vp.ink_top - P->digit_top + P->x_top;
+              if (m[i].head_h > 0) {   // the header's true ink rows: the box top = baseline - base; capitals / digits / letters, descenders
+                const WidgetFontMetrics *H = wl_metrics(hfs[i]);
+                int box_top = vp.head_top + wl_header_baseline(hfs[i], ht[i]) - H->base;
+                int ht_top = box_top + H->cap_top, ht_bot = box_top + H->base;
+                for (const char *c = ht[i]; *c; c++) {
+                  unsigned char u = (unsigned char)*c;
                   if ((u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z') || (u >= '0' && u <= '9')) {
                     int t = box_top + H->digit_top - ((u > '9') ? H->asc : 0);
                     if (t < ht_top) { ht_top = t; }
                   }
                   if (strchr("gjpqy,;()", u) && box_top + H->desc_bottom > ht_bot) { ht_bot = box_top + H->desc_bottom; }
-                } else if (u >= 0xC0) {
-                  int t = box_top + H->base - HF->base + HF->acc_top;
-                  if (t < ht_top) { ht_top = t; }
                 }
+                assert(ht_top >= vp.head_top && ht_bot <= vp.head_top + m[i].head_h);        // the header ink stays in its box ...
+                assert(ht_bot <= val_top);                                                    // ... above the value's ink, never overlapping it
+                // header baseline -> its own value's lower-case line: the header's descender depth + the value's rise, no shadow room
+                int hbase = box_top + H->base;
+                assert(vp.ink_top - P->digit_top + P->x_top - hbase == wl_line_gap(hfs[i], vf[i], 0));
+                assert(val_top - 2 >= vs.top[i] - vs.top[i]);                                 // the value's ring stays out of the row above (it may cut its own header)
+                row_top = ht_top; lower_font = hfs[i];
+                lower_x = hbase - H->base + H->x_top;
               }
-              assert(ht_top >= vp.head_top && ht_bot <= vp.head_top + m[i].head_h);   // the header ink stays in its box ...
-              assert(ht_bot <= top);                                                      // ... which ends above the value's top (accents and letters included)
-              rtop = ht_top;
+              assert(row_top >= 0 && bottom <= vs.height[i]);                                 // inside its own row
+              if (i > 0) {
+                // value baseline -> the next line's lower-case line: the descender depth + the rise + the shadow's 2 px
+                assert(vs.top[i] + lower_x - prev_base == wl_line_gap(prev_font, lower_font, 2));
+                assert(vs.top[i] + row_top >= prev_bottom + 2);                                // the previous value's ring (2 rows below its ink) ends above this member
+                if (m[i].head_h <= 0) { assert(vs.top[i] + val_top - 2 >= prev_bottom); }     // and this value's ring does not reach the previous member
+              }
+              prev_bottom = vs.top[i] + bottom;
+              prev_base = vs.top[i] + val_baseline;
+              prev_font = vf[i];
             }
-            assert(rtop >= 0 && rbot <= vs.height[i]);                                  // inside its own row
-            assert(vs.top[i] + rtop >= prev_bottom);                                    // below the previous member's last ink row (touching is fine)
-            prev_bottom = vs.top[i] + rbot;
-            // the shadow ring (reach 2): limited so it never enters the next member's row, nor the previous one's when no header lies between
-            int up, down;
-            wl_halo_room(&m[i], vp.ink_top, vs.height[i], i > 0, i < 2, &up, &down);
-            int reach_dn = down < 2 ? down : 2, reach_up = up < 2 ? up : 2;
-            if (i < 2) { assert(rbot + reach_dn <= vs.height[i]); }
-            if (i > 0 && m[i].head_h <= 0) { assert(top - reach_up >= 0); }
-            if (i == 2) { assert(down == WL_HALO_FREE); }
           }
         }
       }

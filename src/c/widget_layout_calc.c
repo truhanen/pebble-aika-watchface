@@ -153,26 +153,39 @@ static bool text_is_short(const char *text) {
   return true;
 }
 
-// Rows the header's letters rise above the capital tops: the lower-case ascenders of Roboto, Bitham 30 (1),
-// Droid serif (2) and Bitham 42 (3) are taller than the capitals; asc is measured from the digit top.
-int wl_header_rise(int font, const char *text) {
-  if (!text) { return 0; }
-  bool letter = wl_text_has_letter(text), digit = false;
-  for (const char *p = text; *p; p++) { if (*p >= '0' && *p <= '9') { digit = true; } }
-  if (!letter && !digit && wl_text_accent_top(font, text) == WL_NO_INK) { return 0; }
+int wl_font_top(int font) {
   const WidgetFontMetrics *m = wl_metrics(font);
-  int r = m->cap_top - m->digit_top + (letter ? m->asc : 0);   // the digits too (Bitham 42's rise 1 above its capitals)
-  int a = wl_text_accent_top(font, text);   // the accents of A-umlaut, A-ring, E-acute ... (fallback font) rise above the capitals
-  if (a != WL_NO_INK && m->cap_top - a > r) { r = m->cap_top - a; }
+  int t = m->digit_top - m->asc;   // the letters (ascenders, capitals) and digits: asc is measured from the digit top
+  return m->cap_top < t ? m->cap_top : t;
+}
+
+int wl_font_rise(int font) {
+  int r = wl_metrics(font)->x_top - wl_font_top(font);
   return r > 0 ? r : 0;
 }
 
+int wl_font_depth(int font) {
+  const WidgetFontMetrics *m = wl_metrics(font);
+  int d = m->desc_bottom - m->base;
+  return d > 0 ? d : 0;
+}
+
+int wl_line_gap(int upper_font, int lower_font, int shadow) {
+  return wl_font_depth(upper_font) + wl_font_rise(lower_font) + shadow;
+}
+
+// Rows the header's tallest letters / digits rise above the capital tops (Roboto, Bitham 30 / 42, Droid serif: the lower-case
+// ascenders are taller than the capitals). From the font alone: the text only decides whether there is a header (NULL = none).
+int wl_header_rise(int font, const char *text) {
+  if (!text || !text[0]) { return 0; }
+  int r = wl_metrics(font)->cap_top - wl_font_top(font);
+  return r > 0 ? r : 0;
+}
+
+// The box runs from the tallest row of the font down to the lowest descender row, whatever the text (accents are not counted).
 int wl_header_height(int font, const char *text) {
   if (!text || !text[0]) { return 0; }
-  const WidgetFontMetrics *m = wl_metrics(font);
-  int low = wl_text_low(font, text);
-  int bottom = low > m->base ? low : m->base;   // the descenders (the fallback font's cedilla too) reach below the baseline
-  return bottom - m->cap_top + wl_header_rise(font, text);
+  return wl_metrics(font)->base - wl_font_top(font) + wl_font_depth(font);
 }
 
 int wl_header_baseline(int font, const char *text) {
@@ -180,11 +193,18 @@ int wl_header_baseline(int font, const char *text) {
   return m->base - m->cap_top + wl_header_rise(font, text);
 }
 
-// The room a header takes above the ink / icon.
-// The gap is WL_HEAD_GAP, or more when the value's accents rise higher (A-umlaut, A-ring in the fallback font): they never reach the header.
+// True when the item's value is text in its font: a header then ends where the font's tallest letters start.
+static bool text_value(const WlItemDims *d) {
+  return d->value_text && d->value_w > 0 && d->ink_h > 0;
+}
+
+// The room a header takes above the ink / icon: its box plus the rows the value's tallest letters rise above the digit ink top, so
+// the header's lowest descender row lies right above the tallest row of the value's font: baseline to lower-case line
+// is the header's descender depth plus the value's rise (wl_line_gap with no shadow). Any other value (a bar, a graph, an icon)
+// keeps WL_HEAD_GAP. The text never changes it; accents may reach into it.
 static int head_room(const WlItemDims *d) {
   if (d->head_h <= 0) { return 0; }
-  int gap = d->value_rise > WL_HEAD_GAP ? d->value_rise : WL_HEAD_GAP;
+  int gap = text_value(d) ? wl_metrics(d->value_font)->digit_top - wl_font_top(d->value_font) : WL_HEAD_GAP;
   return d->head_h + gap;
 }
 
@@ -220,9 +240,10 @@ void wl_item_extent(const WlItemDims *d, int *top, int *bottom) {
   int t = 0, b = 0;
   if (d->ink_h > 0) {
     b = d->ink_h;
-    if (d->value_w > 0 && (d->value_desc || d->value_drop > 0)) {
+    bool metric = d->stack && text_value(d);   // a Stacked member: the font's metrics, not the text
+    if (d->value_w > 0 && (metric || d->value_desc || d->value_drop > 0)) {
       const WidgetFontMetrics *m = wl_metrics(d->value_font);
-      int db = d->value_drop > 0 ? d->value_drop : m->desc_bottom - m->digit_top;
+      int db = (d->value_drop > 0 && !metric) ? d->value_drop : m->desc_bottom - m->digit_top;
       if (db > b) { b = db; }
     }
     if (d->icon_w > 0 && d->icon_h > 0) {
@@ -233,7 +254,10 @@ void wl_item_extent(const WlItemDims *d, int *top, int *bottom) {
   } else if (d->icon_h > 0) {
     b = icon_bottom(d, 0);
   }
-  if (d->ink_h > 0 && d->value_w > 0 && (d->value_asc || d->value_rise > 0)) {
+  if (d->stack && text_value(d)) {
+    int asc = wl_metrics(d->value_font)->digit_top - wl_font_top(d->value_font);   // the font's tallest row, whatever the text
+    if (-asc < t) { t = -asc; }
+  } else if (d->ink_h > 0 && d->value_w > 0 && (d->value_asc || d->value_rise > 0)) {
     int asc = d->value_asc ? wl_metrics(d->value_font)->asc : 0;
     if (d->value_rise > asc) { asc = d->value_rise; }
     if (-asc < t) { t = -asc; }
@@ -265,21 +289,6 @@ void wl_place_v(const WlItemDims *d, int slot_h, WlVPlace *out) {
     out->icon_top = (int16_t)origin;
   }
   out->head_top = (int16_t)(origin - room);
-}
-
-void wl_halo_room(const WlItemDims *d, int ink_top, int slot_h, bool above, bool below, int *up, int *down) {
-  int rise = d->value_asc ? wl_metrics(d->value_font)->asc : 0;
-  if (d->value_rise > rise) { rise = d->value_rise; }
-  int bottom = d->ink_h;
-  if (d->value_desc || d->value_drop > 0) {
-    const WidgetFontMetrics *m = wl_metrics(d->value_font);
-    int db = d->value_drop > 0 ? d->value_drop : m->desc_bottom - m->digit_top;
-    if (db > bottom) { bottom = db; }
-  }
-  *up = (above && d->head_h <= 0) ? ink_top - rise : WL_HALO_FREE;
-  *down = below ? slot_h - (ink_top + bottom) : WL_HALO_FREE;
-  if (*up < 0) { *up = 0; }
-  if (*down < 0) { *down = 0; }
 }
 
 void wl_column_layout(const int16_t *heights, int n, int top, int bottom, int16_t *ys) {

@@ -155,6 +155,7 @@ test('preview: a vstack draws every member in its own row, the slot is as high a
   const frame = col.items.filter((i) => i.hitOnly);
   assert.strictEqual(frame.length, 1);
   const d = [fr.frMeasureRow(w(2, { header: { parts: ['cat'], font: 0 } }), ctx(), -1, true).dims, fr.frMeasureRow(w(10), ctx(), -1, true).dims];
+  d.forEach((x) => { x.stack = true; });   // a Stacked member's extent comes from its font
   assert.strictEqual(frame[0].box.h, fl.flGroupHeight(fl.FL_GROUP_VSTACK, d));
   assert.strictEqual(parts[0].headText, 'Hdr');
 });

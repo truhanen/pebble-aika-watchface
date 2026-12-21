@@ -149,6 +149,7 @@ test('a plugin choice from the dialog is stored as {id:"p", sel}', () => {
   const m = mount([w(10)], { catalogue: SAMPLE_CATALOGUE });
   const d = m.open(0);
   d.pick('WEATHER Weather: location');
+  d.tap('wmode', 'Name');
   d.tap('which', 'Helsinki');
   d.tap('reading', 'High');
   d.tap('font', 'M Gothic (default)');

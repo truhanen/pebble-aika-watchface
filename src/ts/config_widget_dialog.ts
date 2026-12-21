@@ -1058,7 +1058,7 @@ function copyRow(row: any): any {
   if (row.id === ROTATING) { out.group = GROUP_TYPES.indexOf(row.group) !== -1 ? row.group : 'rotate'; }   // the Group entry: the type to make
   return out;
 }
-// The row after picking an entry: a plugin entry starts on its first instance and first
+// The row after picking an entry: a plugin entry starts By Position (1st instance) and first
 // reading; font is kept, the identifier resets to the widget's default.
 export function rowForEntry(entry: any, prev: any, cat: any): any {
   if (entry.kind === 'native') {
@@ -1086,7 +1086,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
   const sel: any = { plugin: entry.plugin, category: entry.category, item: entry.item,
     property: first ? first.property : '', shape: first ? first.shape : 'n' };
   if (sel.shape === 's') { sel.stat = defaultStat(entry.it, sel.property); }
-  if (entry.it.m && entry.it.n && entry.it.n.length) { sel.instanceId = entry.it.n[0].i; sel.instanceIdx = 0; }
+  if (entry.it.m && entry.it.n && entry.it.n.length) { sel.instanceIdx = 0; }   // By Position, 1st (no instanceId)
   const r: any = { id: 'p', sel: sel, ident: 'icon', font: normFont(prev.font) };
   r.ident = defaultIdentOf(r);
   sel.label = selLabel(sel, cat);
@@ -2360,9 +2360,9 @@ function applyDetailRaw(row: any, key: string, value: string, cat: any, centre: 
       delete sel.instanceId; delete sel.instanceIdx; delete sel.property2; delete sel.shape2; delete sel.iconProperty; delete sel.fmt;
     } else if (stackBase(sel.property) !== '') {
       // nothing more
-    } else if (!sel.instanceId) {   // back from Count: the first instance, as a new pick starts
+    } else if (!sel.instanceId && typeof sel.instanceIdx !== 'number') {   // back from Count: By Position 1st, as a new pick starts
       const cit = findItem(cat, sel.plugin, sel.category, sel.item);
-      if (cit && cit.m && cit.n && cit.n.length) { sel.instanceId = cit.n[0].i; sel.instanceIdx = 0; }
+      if (cit && cit.m && cit.n && cit.n.length) { sel.instanceIdx = 0; }
     }
     r.ident = resolveIdentOf(r, r.ident);
     retuneGfx(r);
@@ -2693,11 +2693,11 @@ export function openWidgetDialog(doc: any, p: any): any {
     }
   }
   // The same widget and reading (a native id, or a plugin item's instance, reading and shape).
-  function sameReading(a: any, b: any): boolean {
+  function sameReading(a: any, b: any, anyInstance?: boolean): boolean {
     if (a.id !== b.id) { return false; }
     if (a.id !== 'p') { return true; }
     return (a.sel.plugin || '') === (b.sel.plugin || '') && a.sel.category === b.sel.category && a.sel.item === b.sel.item &&
-      (a.sel.instanceId || '') === (b.sel.instanceId || '') && a.sel.property === b.sel.property && normShape(a.sel.shape) === normShape(b.sel.shape);
+      (anyInstance || (a.sel.instanceId || '') === (b.sel.instanceId || '')) && a.sel.property === b.sel.property && normShape(a.sel.shape) === normShape(b.sel.shape);
   }
   // A row that crossed between a font row and a size row has the default of its new kind (31), or the font it had as that kind
   // earlier in this dialog (switching back restores it).
@@ -3036,7 +3036,12 @@ export function openWidgetDialog(doc: any, p: any): any {
             row = rowForEntry(entries[i], prevRow, cat);
             noteFontKind(prevRow);
             replaced = origRow.id !== 0;
-            if (replaced && sameReading(row, origRow)) {   // picked the widget it was: its alarm is not lost after all
+            if (replaced && sameReading(row, origRow, true)) {   // picked the widget it was: its alarm is not lost after all
+              if (row.id === 'p') {   // and its instance (by name or by position) is the one it had
+                delete row.sel.instanceId; delete row.sel.instanceIdx;
+                if (origRow.sel.instanceId) { row.sel.instanceId = origRow.sel.instanceId; }
+                if (typeof origRow.sel.instanceIdx === 'number') { row.sel.instanceIdx = origRow.sel.instanceIdx; }
+              }
               if (origRow.alarm) { row.alarm = JSON.parse(JSON.stringify(origRow.alarm)); }
               replaced = false;
             }

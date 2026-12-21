@@ -102,7 +102,8 @@ test('dialog: Count is the last Reading of a multi-instance item, "Count: N" fro
   d2.tap('reading', 'Temperature');
   assert.ok(d2.rowKeys().indexOf('which') !== -1, 'Which is back');
   d2.done().click();
-  assert.strictEqual(m.value()[0].sel.instanceId, 'u-jkl', 'the first instance again');
+  assert.strictEqual(m.value()[0].sel.instanceId, undefined);
+  assert.strictEqual(m.value()[0].sel.instanceIdx, 0, 'the first instance again, By Position');
 });
 
 test('Count is alarmable like a number (kind n) and a native Count header text is its name', () => {

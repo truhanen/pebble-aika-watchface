@@ -340,7 +340,8 @@ test('the dialog: Stack reading per icon property of a multi-instance item, and 
   // back to an ordinary reading: the stack is gone and the first instance is picked again
   const back = dlg.applyDetail(r2, 'reading', 'title|x', cat);
   assert.strictEqual(back.sel.stack, undefined);
-  assert.strictEqual(back.sel.instanceId, 'a');
+  assert.strictEqual(back.sel.instanceId, undefined);
+  assert.strictEqual(back.sel.instanceIdx, 0, 'By Position, 1st');
   // an icon row is "icon only": nothing to choose, no Beside value row
   assert.strictEqual(dlg.identRow(r), null);
   assert.deepStrictEqual(dlg.identModesOf(r), []);

@@ -141,6 +141,9 @@ test('Which: only for multi-instance items, labelled by name else 1st / 2nd', ()
   d.pick('WEATHER Weather: location');
   assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'font', 'ident','rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   assert.deepStrictEqual(d.allRowKeys().slice(-2), ['refresh', 'trim'], 'Refresh and Drop leading digits live in OTHER');
+  assert.deepStrictEqual(d.chips('which').slice(0, 2), ['1st Jyväskylä', '2nd Helsinki'], 'a new pick is By Position');
+  assert.deepStrictEqual(d.on('which'), ['1st Jyväskylä']);
+  d.tap('wmode', 'Name');
   assert.deepStrictEqual(d.chips('which'), ['Jyväskylä', 'Helsinki']);
   assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
   d.pick('PHONE Phone: phone state');
@@ -149,6 +152,7 @@ test('Which: only for multi-instance items, labelled by name else 1st / 2nd', ()
   cat.c[0].p[0].i[0].n = [{ i: 'a', n: '' }, { i: 'b', n: '' }, { i: 'c', n: '' }];
   const o = open([w(0)], { catalogue: cat });
   o.d.pick('WEATHER Weather: location');
+  o.d.tap('wmode', 'Name');
   assert.deepStrictEqual(o.d.chips('which'), ['1st', '2nd', '3rd']);
 });
 
@@ -182,13 +186,14 @@ test('picking a different pair resets to the first instance and first reading; t
   assert.deepStrictEqual(d.on('reading'), ['Low']);
   d.pick('PHONE Phone: phone state');
   d.pick('WEATHER Weather: location');
-  assert.deepStrictEqual(d.on('which'), ['Jyväskylä']);
+  assert.deepStrictEqual(d.on('which'), ['1st Jyväskylä']);
   assert.deepStrictEqual(d.on('reading'), ['Temperature']);
 });
 
 test('the chips write the selection: instanceId, property + shape, iconProperty', () => {
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
+  d.tap('wmode', 'Name');
   d.tap('which', 'Helsinki');
   d.tap('icon', 'Condition');
   d.done().click();
@@ -432,6 +437,7 @@ test('Reading lists the series property labelled "series"; picking it adds Funct
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
   assert.ok(d.rowKeys().indexOf('fn') === -1 && d.rowKeys().indexOf('window') === -1, 'only for series readings');
+  d.tap('wmode', 'Name');
   d.tap('reading', 'Hourly temperature: Series');
   assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'fn', 'window', 'wspan', 'font', 'ident','rvunit', 'icon', 'dp', 'header', 'aop', 'refresh', 'trim']);
   assert.deepStrictEqual(d.chips('fn'), ['Highest', 'Lowest', 'Average', 'Total', 'Value at']);
@@ -651,6 +657,7 @@ test('limit: an icon reading at 23 and at 42 px are two of the 32; Done is disab
   assert.strictEqual(dlg.collectSels([m.value()], [5]).length, 32);
   const d = m.open(m.rows().length - 1);
   d.pick('WEATHER Weather: location');
+  d.tap('wmode', 'Name');
   d.tap('reading', 'Condition: Icon');
   assert.strictEqual(d.numInput('ih').value, '25', 'an icon reading has a Height row: the default is 25');
   assert.strictEqual(d.rowKeys().indexOf('font'), -1, 'and no font row');
@@ -1147,12 +1154,13 @@ test('the dialog stores the position of the chosen instance (default row, Which 
   const { m, d } = open();
   d.pick('WEATHER Weather: location');
   d.done().click();
-  assert.strictEqual(m.value()[0].sel.instanceId, 'u-jkl');
+  assert.strictEqual(m.value()[0].sel.instanceId, undefined, 'a new pick is By Position');
   assert.strictEqual(m.value()[0].sel.instanceIdx, 0);
   const o = open([m.value()[0]]);
-  o.d.tap('which', 'Helsinki');
+  o.d.tap('which', '2nd Helsinki');
   o.d.done().click();
   assert.strictEqual(o.m.value()[0].sel.instanceIdx, 1);
+  assert.strictEqual(o.m.value()[0].sel.instanceId, undefined);
   assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: 2 }).instanceIdx, 2);
   assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceId: 'a', instanceIdx: -1 }).instanceIdx, undefined);
   assert.strictEqual(dlg.cleanSel({ category: 'c', item: 'i', property: 'p', instanceIdx: 2 }).instanceIdx, 2, 'no instanceId: by position');
@@ -1477,4 +1485,18 @@ test('Group with…: a member copy keeps the kind of its source; a bar and an ic
   const sel = { plugin: WEATHER, category: 'weather', item: 'location', instanceId: 'u-jkl', property: 'hourly_temperature', shape: 's', stat: { fn: 'avg', hours: 6 } };
   const g = dlg.applyDetail({ id: 'p', sel, ident: 'none', font: 15 }, 'shape', 'graph', { c: [] });
   assert.strictEqual(g.font, 31);
+});
+
+test('By Position is the default for a new multi-instance widget; a stored by-name row stays by name', () => {
+  const es = dlg.buildEntries([], SAMPLE_CATALOGUE, false);
+  const r = dlg.rowForEntry(es.find((e) => e.kind === 'plugin' && e.item === 'location'), nat(0), SAMPLE_CATALOGUE);
+  assert.strictEqual(r.sel.instanceId, undefined);
+  assert.strictEqual(r.sel.instanceIdx, 0);
+  const { m, d } = open([plug(TEMP)]);
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.instanceId, 'u-jkl', 'existing by-name row unchanged on open / Done');
+  const c = open([plug(TEMP)]);
+  c.d.pick('WEATHER Weather: location');
+  c.d.done().click();
+  assert.strictEqual(c.m.value()[0].sel.instanceId, 'u-jkl', 'the same item re-picked keeps its row');
 });

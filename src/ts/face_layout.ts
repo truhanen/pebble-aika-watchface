@@ -745,7 +745,7 @@ export function flGfxGraphTickRect(tickX: number, boxH: number): FlRect {
 export interface FlRect { x: number; y: number; w: number; h: number; }
 
 // ---- the axis ticks of a line graph (widget_graphic_calc.c gfx_time_ticks / gfx_value_ticks and their rects)
-export const FL_GFX_TICK_LEN = 4;
+export const FL_GFX_TICK_LEN = 3;
 export const FL_GFX_TICK_THICK = 2;
 export const FL_GFX_TICK_NOW_THICK = 3;
 export const FL_GFX_TICK_Y_SCALE = 64;

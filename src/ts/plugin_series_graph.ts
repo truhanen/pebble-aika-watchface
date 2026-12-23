@@ -15,7 +15,7 @@ export const GRAPH_GAP = 255;            // = PLUGIN_SERIES_GAP
 export const GRAPH_NOW_NONE = 255;       // = PLUGIN_SERIES_NONE: now is outside the window
 export const GRAPH_DEFAULT_HOURS = 24;
 export const GRAPH_MAX_HOURS = 744;      // 31 days, as the statistic windows
-export const GRAPH_TICK_STEPS_MIN = [1, 5, 10, 30, 60, 120, 360, 720];   // the default time steps, in minutes
+export const GRAPH_TICK_STEPS_MIN = [1, 5, 10, 30, 60, 120, 360, 720, 1440, 7200, 14400];   // the default time steps, in minutes
 export const GRAPH_TICK_VALUE_DEFAULT = 5;   // the default value step, in the reading's unit
 export const GRAPH_TICK_X_SCALE = 256;   // x tick positions: 1/256 point units
 export const GRAPH_TICK_Y_SCALE = 64;    // y tick positions: 1/64 level units (= GFX_TICK_Y_SCALE)
@@ -54,10 +54,11 @@ export function cleanGraph(raw: any): GraphSpec {
   return out;
 }
 
-// The default time step of a window of `hours`: the smallest that gives at most 6 steps in it, else 12 h. Minutes.
+// The default time step of a window of `hours`: the smallest that gives at most 7 steps in it (so a week has daily ticks and
+// the longest window, 31 days, 5-day ones: a default never runs together into a bar). Minutes.
 export function defaultTickMinutes(hours: number): number {
   for (let i = 0; i < GRAPH_TICK_STEPS_MIN.length; i++) {
-    if (hours * 60 / GRAPH_TICK_STEPS_MIN[i] <= 6 + 1e-9) { return GRAPH_TICK_STEPS_MIN[i]; }
+    if (hours * 60 / GRAPH_TICK_STEPS_MIN[i] <= 7 + 1e-9) { return GRAPH_TICK_STEPS_MIN[i]; }
   }
   return GRAPH_TICK_STEPS_MIN[GRAPH_TICK_STEPS_MIN.length - 1];
 }

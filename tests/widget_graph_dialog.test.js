@@ -292,12 +292,12 @@ test('face preview: a graph row measures its box (default width per column, ink 
   const e = graphRow({ font: 5 });   // M Gothic: digits 18 (the default font of a graph is 2XL Leco 36, see below)
   const r = fr.frMeasureRow(e, ctx(), -1, true);
   assert.ok(r.fv.gauge && r.fv.gauge.graph);
-  assert.strictEqual(r.dims.valueW, 30 + 8);
-  assert.strictEqual(r.dims.inkH, 18 + 5 + 4);
+  assert.strictEqual(r.dims.valueW, 30 + 6);
+  assert.strictEqual(r.dims.inkH, 18 + 5 + 3);
   assert.strictEqual(r.fv.series.sample, true);
-  assert.strictEqual(fr.frMeasureRow(e, ctx({ centre: true }), -1, true).dims.valueW, 72 + 8);
-  assert.strictEqual(fr.frMeasureRow(graphRow({ font: 5, gfx: { kind: 'graph', w: 100 } }), ctx(), -1, true).dims.valueW, 100 + 8);
-  assert.strictEqual(fr.frMeasureRow(graphRow(), ctx(), -1, true).dims.inkH, 25 + 5 + 4, 'the default font (31) of a graph is 2XL Leco 36: digits 25 + the floor, in every column');
+  assert.strictEqual(fr.frMeasureRow(e, ctx({ centre: true }), -1, true).dims.valueW, 72 + 6);
+  assert.strictEqual(fr.frMeasureRow(graphRow({ font: 5, gfx: { kind: 'graph', w: 100 } }), ctx(), -1, true).dims.valueW, 100 + 6);
+  assert.strictEqual(fr.frMeasureRow(graphRow(), ctx(), -1, true).dims.inkH, 25 + 5 + 3, 'the default font (31) of a graph is 2XL Leco 36: digits 25 + the floor, in every column');
   const cat = { lg: {} };
   cat.lg[key] = { p: [0, 250, 125], n: 1 };
   const real = fr.frMeasureRow(e, ctx({ cat }), -1, true);
@@ -307,8 +307,8 @@ test('face preview: a graph row measures its box (default width per column, ink 
   delete cat.lg[key].t;
   // Off takes the room away
   const off = (tickT, tickV) => fr.frMeasureRow(graphRow({ font: 5 }, Object.assign({}, GRAPH, { graph: { hours: 12, tickT, tickV } })), ctx(), -1, true).dims;
-  assert.deepStrictEqual([off(0, undefined).valueW, off(0, undefined).inkH], [38, 23]);
-  assert.deepStrictEqual([off(undefined, 0).valueW, off(undefined, 0).inkH], [30, 27]);
+  assert.deepStrictEqual([off(0, undefined).valueW, off(0, undefined).inkH], [36, 23]);
+  assert.deepStrictEqual([off(undefined, 0).valueW, off(undefined, 0).inkH], [30, 26]);
   assert.strictEqual(real.fv.series.sample, false);
   const col = fr.frBuildColumn([{ group: 'hstack', members: [graphRow({ font: 5 }), plug(TEMP)] }], 2, ctx(), false, 0);
   assert.ok(col.items.every((it) => !it.fv.gauge), 'Side by side shows numbers');
@@ -326,13 +326,13 @@ test('face component: the graph is drawn as the watch does it (rows from the cur
   const t = fl.flGfxGraphTickRect(fl.flGfxGraphTickX(3, 7, 24), h);
   assert.ok(svg.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') !== -1, 'the 1 x 2 notch');
   f.close();
-  // ticks on: the plot 4 px in, value ticks left and right of it, time ticks below with the 3 px one at now, no notch
+  // ticks on: the plot 3 px in, value ticks left and right of it, time ticks below with the 3 px one at now, no notch
   cat.lg[key] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3, t: [256, 512, 0, 8000] };
   const g = fh.mount({ catalogue: cat, lists: { left: [graphRow({ font: 5, gfx: { kind: 'graph', w: 24 } })], right: [], center: [] } });
   const s = g.svg().innerHTML;
-  assert.ok(s.indexOf('<rect x="-4" y="' + fl.flGfxGraphTop(0, h) + '" width="4" height="2"') !== -1, 'left value tick');
-  assert.ok(s.indexOf('<rect x="24" y="0" width="4" height="2"') !== -1, 'right value tick at the top');
-  assert.ok(s.indexOf('<rect x="11" y="' + h + '" width="3" height="4"') !== -1, 'the now tick (point 3 = column 12)');
+  assert.ok(s.indexOf('<rect x="-3" y="' + fl.flGfxGraphTop(0, h) + '" width="3" height="2"') !== -1, 'left value tick');
+  assert.ok(s.indexOf('<rect x="24" y="0" width="3" height="2"') !== -1, 'right value tick at the top');
+  assert.ok(s.indexOf('<rect x="11" y="' + h + '" width="3" height="3"') !== -1, 'the now tick (point 3 = column 12)');
   assert.ok(s.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') === -1, 'no notch');
   g.close();
 });

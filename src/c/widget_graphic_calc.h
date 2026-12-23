@@ -99,7 +99,7 @@ GfxRect gauge_fill_rect(const GaugeGeo *g, int fill_px);
 
 /* Axis ticks: drawn OUTSIDE the plot in the text colour, on the left and right of it (value ticks) and below it (time ticks).
    The widget box grows by the room of each axis that is on; the plot keeps its size. */
-#define GFX_TICK_LEN        4       // px a tick sticks out from the plot
+#define GFX_TICK_LEN        3       // px a tick sticks out from the plot
 #define GFX_TICK_THICK      2       // px
 #define GFX_TICK_NOW_THICK  3       // the time tick at now
 #define GFX_TICK_Y_SCALE    64      // value tick positions are in 1/64 level units (0..GFX_GRAPH_TOP * 64)

@@ -423,9 +423,9 @@ function fvSampleTicks(graph: any): number[] {
   const hours = g.hours > 0 ? g.hours : 24;
   let tt = g.tickT;
   if (tt === undefined) {
-    const steps = [1, 5, 10, 30, 60, 120, 360];
-    tt = 720;
-    for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 6 + 1e-9) { tt = steps[i]; break; } }
+    const steps = [1, 5, 10, 30, 60, 120, 360, 720, 1440, 7200];
+    tt = 14400;
+    for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 7 + 1e-9) { tt = steps[i]; break; } }
   }
   const out = [0, 0, 0, 0];
   if (tt > 0) {

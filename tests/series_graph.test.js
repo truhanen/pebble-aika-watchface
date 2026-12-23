@@ -229,9 +229,9 @@ const G24 = { hours: 24 };
 const gt = (g, o) => G.graphTicks(Object.assign({}, G24, g), o.n, o.total || o.n, o.step || H, o.ci === undefined ? 0 : o.ci,
   o.nowP === undefined ? 0 : o.nowP, o.lo === undefined ? 0 : o.lo, o.hi === undefined ? 20 : o.hi);
 
-test('defaultTickMinutes: the smallest step with at most 6 in the window, else 12 h; the dialog agrees', () => {
+test('defaultTickMinutes: the smallest step with at most 7 in the window, up to 10 days; the dialog agrees', () => {
   const dlg = require('../src/pkjs/config_widget_dialog');
-  const table = [[1 / 60, 1], [0.1, 1], [0.5, 5], [1, 10], [3, 30], [6, 60], [12, 120], [13, 360], [24, 360], [36, 360], [48, 720], [72, 720], [168, 720], [744, 720]];
+  const table = [[1 / 60, 1], [0.1, 1], [0.5, 5], [1, 10], [3, 30], [6, 60], [12, 120], [13, 120], [15, 360], [24, 360], [36, 360], [48, 720], [72, 720], [84, 720], [96, 1440], [168, 1440], [336, 7200], [744, 7200]];
   table.forEach(([hours, min]) => {
     assert.strictEqual(G.defaultTickMinutes(hours), min, hours + ' h');
     assert.strictEqual(dlg.graphTickDefault(hours), min, 'dialog ' + hours);
@@ -303,4 +303,19 @@ test('value ticks: the multiples of the step inside the shown range, negative an
   assert.deepStrictEqual(v(0, 1e9, 1e-3), [0, 1], 'dense: the smallest pitch (one bar on the watch)');
   assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3 }).ticks.slice(2), [0, 0], 'a constant auto series has no range');
   assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3, min: 0, max: 10 }).ticks.slice(2), [0, 8000]);
+});
+
+test('the default time step never makes the time axis one bar, at any window length and the default widths', () => {
+  const fl = require('../src/pkjs/face_layout');
+  for (let hours = 1; hours <= 744; hours++) {
+    const n = Math.min(96, Math.max(2, hours));
+    const t = G.graphTicks({ hours }, n, Math.max(2, hours), hours < 2 ? 1800 : 3600, 0, 0, 0, 0);
+    [30, 72].forEach((w) => { assert.strictEqual(fl.flGfxTimeTicks(t[0], t[1], n, w).bar, false, hours + ' h at ' + w + ' px'); });
+  }
+});
+
+test('time steps in days: written and typed', () => {
+  const dlg = require('../src/pkjs/config_widget_dialog');
+  assert.deepStrictEqual([1440, 7200, 2160, 60, 30].map(dlg.tickTimeText), ['1 d', '5 d', '36 h', '1 h', '30 min']);
+  assert.deepStrictEqual(['2 d', '1.5 days', '5', '12h'].map((s) => dlg.parseTickTime(s, 1440)), [2880, 2160, 7200, 720]);
 });

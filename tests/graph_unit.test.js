@@ -69,10 +69,10 @@ test('preview: the graph keeps its unit, its baseline on the graph box bottom be
   const m = fr.frMeasureRow(row, c, -1, true);
   assert.strictEqual(m.fv.mode, 'unit');
   assert.strictEqual(m.fv.unit, '°C');
-  assert.deepStrictEqual([m.dims.valueW, m.dims.iconW, m.dims.unitTop, m.dims.unitLift], [40 + 8, 16, true, 4], 'the box has the tick room');
+  assert.deepStrictEqual([m.dims.valueW, m.dims.iconW, m.dims.unitTop, m.dims.unitLift], [40 + 6, 16, true, 3], 'the box has the tick room');
   const col = fr.frBuildColumn([row], fl.FL_LEFT, c, false, 0);
   const p = col.items[0].placed;
-  assert.strictEqual(p.iconY, p.valueY + p.valueH - 4 - fl.FL_METRICS[0].digitH, 'the unit digit bottoms on the PLOT bottom, not on the time tick ends');
+  assert.strictEqual(p.iconY, p.valueY + p.valueH - 3 - fl.FL_METRICS[0].digitH, 'the unit digit bottoms on the PLOT bottom, not on the time tick ends');
   // time ticks off: no room below, the baseline on the box bottom
   const flat = graphRow({ gfx: { kind: 'graph', w: 40 } });
   flat.sel = Object.assign({}, flat.sel, { graph: Object.assign({}, flat.sel.graph, { tickT: 0 }) });
@@ -101,7 +101,7 @@ test('preview: rows, headers and Stacked groups around a graph use the grown box
   const items = fr.frBuildColumn([row, { group: 'vstack', members: [row, row] }, row], fl.FL_LEFT, c, false, 0).items.filter((it) => it.fv && it.fv.gauge);
   assert.strictEqual(items.length, 4);
   const boxes = items.map((it) => it.placed).map((p) => ({ top: p.hasHead ? p.headY : p.valueY, bottom: p.valueY + p.valueH, h: p.valueH }));
-  boxes.forEach((b) => assert.strictEqual(b.h, fl.flGfxGraphHeight(fl.FL_METRICS[12].digitH) + 4));
+  boxes.forEach((b) => assert.strictEqual(b.h, fl.flGfxGraphHeight(fl.FL_METRICS[12].digitH) + 3));
   boxes.sort((a, b) => a.top - b.top);
   for (let i = 1; i < boxes.length; i++) { assert.ok(boxes[i].top >= boxes[i - 1].bottom, 'row ' + i + ' starts below the ticks of the one above'); }
 });

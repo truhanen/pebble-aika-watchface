@@ -693,7 +693,7 @@ static const GfxRec *graph_of(const WidgetCtx *c, const WidgetDesc *d) {
 }
 
 // A graph's box: the PLOT (the stored / default width for its column, the font's digit ink height plus the floor) plus the room of the
-// axes whose ticks are on (the record's flags, whatever the data): 4 px left and right, 4 px below.
+// axes whose ticks are on (the record's flags, whatever the data): 3 px left and right, 3 px below.
 static void graph_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
   int ink_h = WidgetText_inkHeight(c->font);
   *w = gfx_resolve_width(GFXC_GRAPH, r->width, c->column) + gfx_graph_ticks_w((r->flags & GFX_FLAG_TICKS_V) != 0);

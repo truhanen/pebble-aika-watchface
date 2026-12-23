@@ -187,7 +187,7 @@ int main(void) {
     assert(t.x == tx && t.w == 1 && t.h == GFX_GRAPH_TICK_H && t.y + t.h == 28 && t.y == 28 - GFX_GRAPH_FLOOR);   // the whole floor band
   }
   // the room of the tick axes
-  assert(gfx_graph_ticks_w(true) == 8 && gfx_graph_ticks_w(false) == 0 && gfx_graph_ticks_h(true) == 4 && gfx_graph_ticks_h(false) == 0);
+  assert(gfx_graph_ticks_w(true) == 6 && gfx_graph_ticks_w(false) == 0 && gfx_graph_ticks_h(true) == 3 && gfx_graph_ticks_h(false) == 0);
   // time ticks: 25 points in 49 columns (2 columns a point), a tick every 6 points (12 columns), now = point 8 -> x0 = 2 points
   {
     const GfxTickRun t = gfx_time_ticks(2 * 256, 6 * 256, 25, 49);
@@ -195,7 +195,7 @@ int main(void) {
     GfxRect a = gfx_time_tick_rect(&t, 0, 8, 25, 49, 30);
     assert(a.x == 4 && a.y == 30 && a.w == GFX_TICK_THICK && a.h == GFX_TICK_LEN);
     GfxRect now = gfx_time_tick_rect(&t, 1, 8, 25, 49, 30);                    // point 8 = column 16: 3 px around it
-    assert(now.x == 15 && now.w == GFX_TICK_NOW_THICK && now.y == 30 && now.h == 4);
+    assert(now.x == 15 && now.w == GFX_TICK_NOW_THICK && now.y == 30 && now.h == GFX_TICK_LEN);
     assert(gfx_time_tick_rect(&t, 3, 8, 25, 49, 30).x == 40);                  // point 20
     assert(gfx_time_tick_rect(&t, 4, 8, 25, 49, 30).w == 0);
     // now outside the window: the grid stays, no thick tick
@@ -221,7 +221,7 @@ int main(void) {
     const GfxTickRun edge = gfx_time_ticks(0, 256, 25, 49);        // exactly 2 columns apart: touching
     assert(edge.bar && edge.count == 25);
     GfxRect r = gfx_time_tick_rect(&edge, 0, GFX_GRAPH_NOW_NONE, 25, 49, 30);
-    assert(r.x == 0 && r.w == 49 && r.y == 30 && r.h == 4 && gfx_time_tick_rect(&edge, 1, 255, 25, 49, 30).w == 0);
+    assert(r.x == 0 && r.w == 49 && r.y == 30 && r.h == GFX_TICK_LEN && gfx_time_tick_rect(&edge, 1, 255, 25, 49, 30).w == 0);
     assert(!gfx_time_ticks(0, 257, 25, 49).bar);
     const GfxTickRun one = gfx_time_ticks(0, 1, 96, 120);          // thousands of ticks: still one rect
     assert(one.bar && one.count > 24000 && gfx_time_tick_rect(&one, 0, 0, 96, 120, 30).w == 120);

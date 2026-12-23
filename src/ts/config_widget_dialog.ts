@@ -287,24 +287,29 @@ export function cleanGraph(raw: any): any {
   if (tv >= 0 && tv <= 1e9) { out.tickV = tv; }
   return out;
 }
-// The default time step of a graph window in minutes: the smallest giving at most 6 steps, else 12 h. KEEP IN SYNC with
+// The default time step of a graph window in minutes: the smallest giving at most 7 steps (the longest window, 31 days, has 5 d). KEEP IN SYNC with
 // plugin_series_graph.ts defaultTickMinutes.
 export function graphTickDefault(hours: number): number {
-  const steps = [1, 5, 10, 30, 60, 120, 360, 720];
-  for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 6 + 1e-9) { return steps[i]; } }
+  const steps = [1, 5, 10, 30, 60, 120, 360, 720, 1440, 7200, 14400];
+  for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 7 + 1e-9) { return steps[i]; } }
   return steps[steps.length - 1];
 }
+// The unit a plain number typed as a time step is read in, in minutes: the one the default is written in.
+function tickUnit(hours: number): number {
+  const d = graphTickDefault(hours);
+  return d >= 1440 ? 1440 : (d >= 60 ? 60 : 1);
+}
 export const GRAPH_TICK_V_DEFAULT = 5;   // = plugin_series_graph.ts GRAPH_TICK_VALUE_DEFAULT
-// A time step as text: whole hours in "h", else minutes.
-export function tickTimeText(min: number): string { return min % 60 === 0 ? (min / 60) + ' h' : min + ' min'; }
-// A typed time step -> minutes (0 = off), NaN = not one: "30 min", "30m", "2 h", "1.5h", "off"; a plain number is in `unitMin` (the
-// unit the default is written in: 60 = hours, 1 = minutes).
+// A time step as text: whole days in "d", whole hours in "h", else minutes.
+export function tickTimeText(min: number): string { return min >= 1440 && min % 1440 === 0 ? (min / 1440) + ' d' : (min % 60 === 0 ? (min / 60) + ' h' : min + ' min'); }
+// A typed time step -> minutes (0 = off), NaN = not one: "30 min", "30m", "2 h", "1.5h", "5 d", "off"; a plain number is in `unitMin` (the
+// unit the default is written in: 1440 = days, 60 = hours, 1 = minutes).
 export function parseTickTime(raw: any, unitMin: number): number {
   const s = String(raw).replace(/^\s+|\s+$/g, '').toLowerCase();
   if (s === 'off') { return 0; }
-  const m = /^([0-9]*[.,]?[0-9]+)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)?$/.exec(s);
+  const m = /^([0-9]*[.,]?[0-9]+)\s*(d|day|days|h|hr|hrs|hour|hours|m|min|mins|minute|minutes)?$/.exec(s);
   if (!m) { return NaN; }
-  const v = parseFloat(m[1].replace(',', '.')) * (m[2] ? (m[2].charAt(0) === 'h' ? 60 : 1) : unitMin);
+  const v = parseFloat(m[1].replace(',', '.')) * (m[2] ? (m[2].charAt(0) === 'd' ? 1440 : (m[2].charAt(0) === 'h' ? 60 : 1)) : unitMin);
   return v === 0 ? 0 : Math.max(1, Math.round(Math.min(v, STAT_MAX_HOURS * 60)));
 }
 // A plain decimal number (a number, or text of digits with a '.' or ',' point and an optional leading minus: the generic
@@ -1375,7 +1380,7 @@ export function graphRows(row: any, centre: boolean): any[] {
   const width: any = chipRow('gpwidth', 'Width', 'look', [chip('auto', 'Auto', w === 0)]);
   width.number = true; width.unit = 'px'; width.min = GFX_GRAPH_W_MIN; width.max = GFX_GRAPH_W_MAX; width.text = w ? String(w) : '';
   width.placeholder = String(centre ? GFX_GRAPH_W_CENTRE : GFX_GRAPH_W_EDGE);
-  const tickT: any = { key: 'gtickt', label: 'Time ticks', group: 'what', kind: 'chips', unit: '', hint: 'Step, e.g. 30 min or 2 h',
+  const tickT: any = { key: 'gtickt', label: 'Time ticks', group: 'what', kind: 'chips', unit: '', hint: 'Step, e.g. 30 min, 2 h or 1 d',
     fields: [{ id: 'step', label: '', aria: 'Time tick step', inputmode: 'text', text: gr.tickT > 0 ? tickTimeText(gr.tickT) : '',
       placeholder: tickTimeText(graphTickDefault(gr.hours)) + ' (default)' }],
     chips: [chip('auto', 'Default', gr.tickT === undefined), chip('off', 'Off', gr.tickT === 0)] };
@@ -2335,7 +2340,7 @@ function applyDetailRaw(row: any, key: string, value: string, cat: any, centre: 
     const txt = String(value).replace(/^\s+|\s+$/g, '');
     if (txt === '' || txt === 'auto') { delete gr[f]; }
     else {
-      const n = key === 'gtickt' ? parseTickTime(txt, graphTickDefault(gr.hours) >= 60 ? 60 : 1) : (txt === 'off' ? 0 : parseNumber(txt));
+      const n = key === 'gtickt' ? parseTickTime(txt, tickUnit(gr.hours)) : (txt === 'off' ? 0 : parseNumber(txt));
       if (n >= 0 && n <= 1e9) { gr[f] = n; }
     }
     r.sel.graph = gr;

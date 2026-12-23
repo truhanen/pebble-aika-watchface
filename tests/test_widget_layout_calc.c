@@ -506,12 +506,12 @@ static void test_header(void) {
 
   // unit_lift (time ticks under the plot): the baseline stays on the PLOT's bottom, the box's bottom less the lift
   {
-    WlItemDims gl = { 5, 38, 27, 14, 9, true, false, false, 0, 0, true };
-    gl.unit_lift = 4;
+    WlItemDims gl = { 5, 36, 26, 14, 9, true, false, false, 0, 0, true };
+    gl.unit_lift = 3;
     wl_place_v(&gl, wl_item_height(&gl), &vp);
     assert(vp.icon_top - vp.ink_top + u->digit_h == 23);
     wl_item_extent(&gl, &t, &b);
-    assert(t == 0 && b == 27);
+    assert(t == 0 && b == 26);
     gl.unit_inline = false; gl.icon_h = 14;
     wl_place_v(&gl, wl_item_height(&gl), &vp);
     assert(vp.icon_top - vp.ink_top + 14 == 23);

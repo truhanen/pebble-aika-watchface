@@ -39,18 +39,18 @@ test('bakeSeriesMeta: item.sm for the recorded series properties of that plugin 
   assert.strictEqual(cat.c[0].p[0].i[1].sm, undefined, 'another item has none');
   assert.deepStrictEqual(dlg.seriesMeta(it, 'daily_high'), [86400, 10]);
   assert.strictEqual(dlg.windowUnit(it, 'daily_high'), 'd');
-  assert.strictEqual(dlg.windowMax(it, 'daily_high'), 10);
+  assert.strictEqual(dlg.windowMax(it, 'daily_high'), 14);
   assert.strictEqual(dlg.windowUnit(it, 'hourly'), 'h');
   assert.strictEqual(dlg.windowMax(it, 'hourly'), 48);
   bakeSeriesMeta(cat, null);   // nothing recorded: no change, no throw
 });
 
-test('windowMax: capped at 31 days / 744 h; sub-hour series count in their own steps (decimal hours); unknown = 14 d / 48 h', () => {
+test('windowMax: at least 48 h / 14 d, at most 31 days / 744 h; sub-hour series count in their own steps (decimal hours); unknown = 14 d / 48 h', () => {
   const it = { sm: { a: [86400, 90], b: [900, 4 * 24 * 40], c: [900, 2], d: [86400, 2] } };
   assert.strictEqual(dlg.windowMax(it, 'a'), 31);
   assert.strictEqual(dlg.windowMax(it, 'b'), 744);
-  assert.strictEqual(dlg.windowMax(it, 'c'), 0.5, 'half an hour of data: 2 steps of 0.25 h');
-  assert.strictEqual(dlg.windowMax(it, 'd'), 2);
+  assert.strictEqual(dlg.windowMax(it, 'c'), 48, 'what was offered last is no limit');
+  assert.strictEqual(dlg.windowMax(it, 'd'), 14);
   assert.strictEqual(dlg.windowMax(it, 'daily_x'), 14);
   assert.strictEqual(dlg.windowMax(it, 'x'), 48);
   assert.strictEqual(dlg.windowMax(null, 'x'), 48);
@@ -79,15 +79,21 @@ test('seriesPastPoints: whole points before the current step, rounded down to wh
 test('bake + Window max: the Window counts the future points only (count - past); the past is kept in sm', () => {
   const cat = buildCatalogue([{ uuid: 'u1', name: 'W', sources: [{ category: 'weather', items: ['location'],
     properties: { hourly: ['series.numericValue'], daily: ['series.numericValue'] } }] }]);
-  let j = recordSeriesMeta(null, 'u1|weather|location|hourly', 3600, 48, 30);
+  let j = recordSeriesMeta(null, 'u1|weather|location|hourly', 3600, 90, 30);
   j = recordSeriesMeta(j, 'u1|weather|location|daily', 86400, 10);
   bakeSeriesMeta(cat, j);
   const it = cat.c[0].p[0].i[0];
-  assert.deepStrictEqual(it.sm, { hourly: [3600, 48, 30], daily: [86400, 10] });
-  assert.strictEqual(dlg.windowSteps(it, 'hourly'), 18);
-  assert.strictEqual(dlg.windowMax(it, 'hourly'), 18);
+  assert.deepStrictEqual(it.sm, { hourly: [3600, 90, 30], daily: [86400, 10] });
+  assert.strictEqual(dlg.windowSteps(it, 'hourly'), 60);
+  assert.strictEqual(dlg.windowMax(it, 'hourly'), 60);
   assert.strictEqual(dlg.seriesPast(it, 'hourly'), 30);
   assert.strictEqual(dlg.seriesPast(it, 'daily'), 0);
-  assert.strictEqual(dlg.windowMax(it, 'daily'), 10);
-  assert.strictEqual(dlg.windowMax({ sm: { x: [3600, 5, 9] } }, 'x'), 5, 'a past not below the count is ignored');
+  assert.strictEqual(dlg.windowMax(it, 'daily'), 14);
+  assert.strictEqual(dlg.windowMax({ sm: { x: [3600, 60, 99] } }, 'x'), 60, 'a past not below the count is ignored');
+});
+
+test('windowMax: a day-ahead price series offers 48 h before tomorrow is published too (11 h ahead then, 35 h after)', () => {
+  assert.strictEqual(dlg.windowMax({ sm: { p: [3600, 35, 24] } }, 'p'), 48);
+  assert.strictEqual(dlg.windowMax({ sm: { p: [3600, 59, 24] } }, 'p'), 48);
+  assert.strictEqual(dlg.windowPosition({ sm: { p: [3600, 35, 24] } }, 'p', 35), 35, 'a stored 35 h window is shown as it is');
 });

@@ -798,16 +798,17 @@ export function seriesPast(it: any, property: string): number {
   const m = seriesMeta(it, property);
   return (m && m[2] > 0 && m[2] < m[1]) ? Math.floor(m[2]) : 0;
 }
-// The number of Window slider positions: one per future point of the series (its current step on; the past points of a
-// series that starts back in time are not ahead), at most 31 days; no recording: 14 d / 48 h.
+// The number of Window slider positions, one per series step: the points ahead in the last recording (its current step on; not the past ones),
+// but at least 48 h (a daily series 14 d), as without a recording, and at most 31 days. What a plugin offers at one moment is no limit:
+// a day-ahead price series is 11 h long before tomorrow's prices come out and 35 h after.
 export function windowSteps(it: any, property: string): number {
   const m = seriesMeta(it, property);
-  if (!m) { return windowUnit(it, property) === 'd' ? 14 : 48; }
-  const cap = Math.max(1, Math.floor(STAT_MAX_HOURS / windowStepHours(it, property) + 1e-9));
-  const n = m[1] - seriesPast(it, property);
-  return n < 1 ? 1 : (n > cap ? cap : n);
+  const stepH = windowStepHours(it, property);
+  const least = Math.ceil((windowUnit(it, property) === 'd' ? 14 * 24 : 48) / stepH - 1e-9);
+  const cap = Math.max(1, Math.floor(STAT_MAX_HOURS / stepH + 1e-9));
+  return Math.min(cap, Math.max(least, m ? m[1] - seriesPast(it, property) : 0));
 }
-// The largest Window in the display unit (hours or days; may be a decimal): the series length, at most 31 days / 744 h.
+// The largest Window in the display unit (hours or days; may be a decimal): windowSteps, at most 31 days / 744 h.
 export function windowMax(it: any, property: string): number {
   const days = windowUnit(it, property) === 'd';
   return Math.round(windowSteps(it, property) * windowStepHours(it, property) / (days ? 24 : 1) * 10000) / 10000;

@@ -63,10 +63,10 @@ test('Graph without recorded past points has no Start row; the Window defaults t
   d.tap('shape', 'Graph');
   assert.strictEqual(d.rowKeys().indexOf('start'), -1);
   assert.strictEqual(d.numInput('window').value, '24');
-  assert.strictEqual(d.slider('window').getAttribute('max'), '36');
+  assert.strictEqual(d.slider('window').getAttribute('max'), '48');
   d.typeNum('window', '99');
   d.commitNum('window');
-  assert.strictEqual(d.numInput('window').value, '36', 'clamped to the series length');
+  assert.strictEqual(d.numInput('window').value, '48', 'clamped to the maximum');
   d.typeNum('window', '6');
   d.done().click();
   const v = m.value()[0];
@@ -76,10 +76,10 @@ test('Graph without recorded past points has no Start row; the Window defaults t
   assert.deepStrictEqual(v.gfx, { kind: 'graph' });
 });
 
-test('Window / Start limits come from series_meta: the future points for the Window, -past..0 for Start', () => {
+test('Window / Start limits come from series_meta: at least 48 h for the Window, -past..0 for Start', () => {
   const { m, d } = open([plug(HOURLY)], { catalogue: catalogue(true) });
   d.tap('shape', 'Graph');
-  assert.strictEqual(d.slider('window').getAttribute('max'), '24');
+  assert.strictEqual(d.slider('window').getAttribute('max'), '48');
   const st = d.slider('start');
   assert.strictEqual(st.getAttribute('min'), '-30');
   assert.strictEqual(st.getAttribute('max'), '0');

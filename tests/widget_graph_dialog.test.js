@@ -50,7 +50,7 @@ test('Graph: Window, Start, Y-axis in What, Width in Look after Size; Function, 
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
-  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'font', 'gpwidth', 'ident', 'header', 'aop', 'refresh']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'gtickt', 'gtickv', 'font', 'gpwidth', 'ident', 'header', 'aop', 'refresh']);
   assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Nothing'], 'a new graph starts without a unit');
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);
@@ -206,6 +206,53 @@ test('a graph survives an edit of another row, a move and undo of a removal', ()
   assert.deepStrictEqual(m.value()[0].gfx, { kind: 'graph', w: 50 });
 });
 
+const tickField = (d, row) => d.overlay.querySelector('.wd-drow[data-row="' + row + '"] .wd-gfx-val');
+const typeTick = (d, row, text) => {
+  const el = tickField(d, row);
+  el.value = text;
+  el.dispatchEvent(new (d.overlay.ownerDocument.defaultView.Event)('input', { bubbles: true }));
+  el.dispatchEvent(new (d.overlay.ownerDocument.defaultView.Event)('change', { bubbles: true }));
+};
+
+test('Time ticks / Value ticks: the default in the placeholder, Off, minutes and hours, blank and Default remove the setting', () => {
+  const { m, d } = open([graphRow()]);
+  assert.strictEqual(tickField(d, 'gtickt').placeholder, '2 h (default)', 'a 12 h window');
+  assert.strictEqual(tickField(d, 'gtickv').placeholder, '5 (default)');
+  assert.strictEqual(tickField(d, 'gtickt').getAttribute('inputmode'), 'text');
+  assert.deepStrictEqual([d.chips('gtickt'), d.on('gtickt'), d.on('gtickv')], [['Default', 'Off'], ['Default'], ['Default']]);
+  typeTick(d, 'gtickt', '30 min');
+  assert.strictEqual(tickField(d, 'gtickt').value, '30 min');
+  typeTick(d, 'gtickt', '1,5h');
+  assert.strictEqual(tickField(d, 'gtickt').value, '90 min');
+  typeTick(d, 'gtickt', '3');
+  assert.strictEqual(tickField(d, 'gtickt').value, '3 h', 'a plain number is in the unit of the default');
+  typeTick(d, 'gtickt', 'soon');
+  assert.strictEqual(tickField(d, 'gtickt').value, '3 h', 'not a step: unchanged');
+  typeTick(d, 'gtickv', '2.5');
+  assert.deepStrictEqual(d.on('gtickv'), []);
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, tickT: 180, tickV: 2.5 });
+  const d2 = m.open(0);
+  d2.tap('gtickt', 'Off');
+  d2.tap('gtickv', 'Off');
+  assert.deepStrictEqual([d2.on('gtickt'), d2.on('gtickv'), tickField(d2, 'gtickt').value], [['Off'], ['Off'], '']);
+  d2.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, tickT: 0, tickV: 0 });
+  const d3 = m.open(0);
+  d3.tap('gtickt', 'Default');
+  typeTick(d3, 'gtickv', '');
+  d3.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12 });
+});
+
+test('another reading drops a custom value step (its unit changes), not the time step or Off', () => {
+  const custom = dlg.applyDetail(graphRow(), 'gtickv', '2', SAMPLE_CATALOGUE);
+  assert.strictEqual(custom.sel.graph.tickV, 2);
+  const t = dlg.applyDetail(custom, 'gtickt', '1 h', SAMPLE_CATALOGUE);
+  const other = dlg.applyDetail(t, 'reading', 'temperature|n', catalogue(false));
+  assert.ok(!other.sel.graph || other.sel.graph.tickV === undefined);
+});
+
 test('the list summary marks a graph with ∿', () => {
   const m = mount([graphRow(), plug(TEMP)], { catalogue: catalogue(false) });
   const idt = Array.from(m.root.querySelectorAll('.wl-row > .wl-main .wl-idt')).map((e) => e.textContent);
@@ -245,16 +292,23 @@ test('face preview: a graph row measures its box (default width per column, ink 
   const e = graphRow({ font: 5 });   // M Gothic: digits 18 (the default font of a graph is 2XL Leco 36, see below)
   const r = fr.frMeasureRow(e, ctx(), -1, true);
   assert.ok(r.fv.gauge && r.fv.gauge.graph);
-  assert.strictEqual(r.dims.valueW, 30);
-  assert.strictEqual(r.dims.inkH, 18 + 5);
+  assert.strictEqual(r.dims.valueW, 30 + 8);
+  assert.strictEqual(r.dims.inkH, 18 + 5 + 4);
   assert.strictEqual(r.fv.series.sample, true);
-  assert.strictEqual(fr.frMeasureRow(e, ctx({ centre: true }), -1, true).dims.valueW, 72);
-  assert.strictEqual(fr.frMeasureRow(graphRow({ font: 5, gfx: { kind: 'graph', w: 100 } }), ctx(), -1, true).dims.valueW, 100);
-  assert.strictEqual(fr.frMeasureRow(graphRow(), ctx(), -1, true).dims.inkH, 25 + 5, 'the default font (31) of a graph is 2XL Leco 36: digits 25 + the floor, in every column');
+  assert.strictEqual(fr.frMeasureRow(e, ctx({ centre: true }), -1, true).dims.valueW, 72 + 8);
+  assert.strictEqual(fr.frMeasureRow(graphRow({ font: 5, gfx: { kind: 'graph', w: 100 } }), ctx(), -1, true).dims.valueW, 100 + 8);
+  assert.strictEqual(fr.frMeasureRow(graphRow(), ctx(), -1, true).dims.inkH, 25 + 5 + 4, 'the default font (31) of a graph is 2XL Leco 36: digits 25 + the floor, in every column');
   const cat = { lg: {} };
   cat.lg[key] = { p: [0, 250, 125], n: 1 };
   const real = fr.frMeasureRow(e, ctx({ cat }), -1, true);
-  assert.deepStrictEqual(real.fv.gauge.graph, { pts: [0, 250, 125], nowP: 1 });
+  assert.deepStrictEqual(real.fv.gauge.graph, { pts: [0, 250, 125], nowP: 1, ticks: [0, 0, 0, 0], ticksV: true, ticksT: true }, 'a stored entry without ticks: the room, no ticks');
+  cat.lg[key].t = [256, 512, 0, 8000];
+  assert.deepStrictEqual(fr.frMeasureRow(e, ctx({ cat }), -1, true).fv.gauge.graph.ticks, [256, 512, 0, 8000]);
+  delete cat.lg[key].t;
+  // Off takes the room away
+  const off = (tickT, tickV) => fr.frMeasureRow(graphRow({ font: 5 }, Object.assign({}, GRAPH, { graph: { hours: 12, tickT, tickV } })), ctx(), -1, true).dims;
+  assert.deepStrictEqual([off(0, undefined).valueW, off(0, undefined).inkH], [38, 23]);
+  assert.deepStrictEqual([off(undefined, 0).valueW, off(undefined, 0).inkH], [30, 27]);
   assert.strictEqual(real.fv.series.sample, false);
   const col = fr.frBuildColumn([{ group: 'hstack', members: [graphRow({ font: 5 }), plug(TEMP)] }], 2, ctx(), false, 0);
   assert.ok(col.items.every((it) => !it.fv.gauge), 'Side by side shows numbers');
@@ -264,12 +318,21 @@ test('face component: the graph is drawn as the watch does it (rows from the cur
   const fh = require('./face_harness');
   const key = dlg.selKey(dlg.cleanSel(GRAPH));
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
-  cat.lg = {}; cat.lg[key] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3 };
-  const f = fh.mount({ catalogue: cat, lists: { left: [graphRow({ font: 5, gfx: { kind: 'graph', w: 24 } })], right: [], center: [] } });
+  cat.lg = {}; cat.lg[key + ':t0:v0'] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3 };
+  const f = fh.mount({ catalogue: cat, lists: { left: [graphRow({ font: 5, gfx: { kind: 'graph', w: 24 } }, Object.assign({}, GRAPH, { graph: { hours: 12, tickT: 0, tickV: 0 } }))], right: [], center: [] } });
   const svg = f.svg().innerHTML;
   const h = fl.flGfxGraphHeight(fl.FL_METRICS ? fl.FL_METRICS[5].digitH : 18);
   assert.ok(/crispEdges/.test(svg));
   const t = fl.flGfxGraphTickRect(fl.flGfxGraphTickX(3, 7, 24), h);
   assert.ok(svg.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') !== -1, 'the 1 x 2 notch');
   f.close();
+  // ticks on: the plot 4 px in, value ticks left and right of it, time ticks below with the 3 px one at now, no notch
+  cat.lg[key] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3, t: [256, 512, 0, 8000] };
+  const g = fh.mount({ catalogue: cat, lists: { left: [graphRow({ font: 5, gfx: { kind: 'graph', w: 24 } })], right: [], center: [] } });
+  const s = g.svg().innerHTML;
+  assert.ok(s.indexOf('<rect x="-4" y="' + fl.flGfxGraphTop(0, h) + '" width="4" height="2"') !== -1, 'left value tick');
+  assert.ok(s.indexOf('<rect x="24" y="0" width="4" height="2"') !== -1, 'right value tick at the top');
+  assert.ok(s.indexOf('<rect x="11" y="' + h + '" width="3" height="4"') !== -1, 'the now tick (point 3 = column 12)');
+  assert.ok(s.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') === -1, 'no notch');
+  g.close();
 });

@@ -67,6 +67,7 @@ export interface FlDims {
   valueText?: boolean;   // WlItemDims.value_text: the value is text in valueFont (a header sits at the font's tallest row above it)
   stack?: boolean;       // WlItemDims.stack: a Stacked member, its extent from the font metrics alone
   unitTop?: boolean;   // the icon / unit box is on the value box's bottom, its baseline the box's (a line graph's unit)
+  unitLift?: number;   // unitTop: rows the unit's baseline stands above that bottom (the time ticks under a graph's plot)
 }
 export interface FlItemIn { dims: FlDims; slotH?: number; }
 export interface FlPlacedItem {
@@ -249,7 +250,8 @@ function headRoom(d: FlDims): number {
 
 function iconTopOnInk(d: FlDims): number {
   if (d.unitTop && d.valueW > 0) {   // beside a line graph: the unit's baseline is the graph box's bottom
-    let gt = d.unitInline ? d.inkH - flMetrics(FL_UNIT_FONT).digitH : d.inkH - d.iconH;
+    const base = d.inkH - (d.unitLift || 0);   // the plot's bottom
+    let gt = d.unitInline ? base - flMetrics(FL_UNIT_FONT).digitH : base - d.iconH;
     if (d.headH > 0 && gt < 0) { gt = 0; }
     return gt;
   }
@@ -741,6 +743,61 @@ export function flGfxGraphTickRect(tickX: number, boxH: number): FlRect {
 }
 
 export interface FlRect { x: number; y: number; w: number; h: number; }
+
+// ---- the axis ticks of a line graph (widget_graphic_calc.c gfx_time_ticks / gfx_value_ticks and their rects)
+export const FL_GFX_TICK_LEN = 4;
+export const FL_GFX_TICK_THICK = 2;
+export const FL_GFX_TICK_NOW_THICK = 3;
+export const FL_GFX_TICK_Y_SCALE = 64;
+export const FL_GFX_TICK_X_SLACK = 32;
+export const FL_GFX_TICK_Y_SLACK = 16;
+export interface FlTickRun { count: number; first: number; pitch: number; bar: boolean; }
+
+export function flGfxGraphTicksW(valueTicks: boolean): number { return valueTicks ? 2 * FL_GFX_TICK_LEN : 0; }
+export function flGfxGraphTicksH(timeTicks: boolean): number { return timeTicks ? FL_GFX_TICK_LEN : 0; }
+
+function flTickRun(first: number, pitch: number, max: number, slack: number, lead: boolean): FlTickRun {
+  if (pitch <= 0 || max < 0) { return { count: 0, first: 0, pitch: 0, bar: false }; }
+  if (lead && first - pitch >= -slack) { first -= pitch; }
+  if (first > max + slack) { return { count: 0, first: 0, pitch: 0, bar: false }; }
+  return { count: flDiv(max + slack - first, pitch) + 1, first: first, pitch: pitch, bar: false };
+}
+export function flGfxTimeTicks(x0: number, xPitch: number, n: number, w: number): FlTickRun {
+  if (n < 2 || w < FL_GFX_TICK_NOW_THICK) { return flTickRun(0, 0, 0, 0, false); }
+  const t = flTickRun(x0, xPitch, (n - 1) * 256, FL_GFX_TICK_X_SLACK, true);
+  t.bar = t.count > 1 && t.pitch * (w - 1) <= FL_GFX_TICK_THICK * 256 * (n - 1);
+  return t;
+}
+export function flGfxValueTicks(y0: number, yPitch: number, h: number): FlTickRun {
+  if (h < FL_GFX_TICK_THICK) { return flTickRun(0, 0, 0, 0, false); }
+  const t = flTickRun(y0, yPitch, FL_GFX_GRAPH_TOP * FL_GFX_TICK_Y_SCALE, FL_GFX_TICK_Y_SLACK, false);
+  t.bar = t.count > 1 && t.pitch * (h - FL_GFX_GRAPH_FLOOR) <= FL_GFX_TICK_THICK * FL_GFX_GRAPH_TOP * FL_GFX_TICK_Y_SCALE;
+  return t;
+}
+function flTimeRect(pos: number, nowP: number, n: number, w: number, h: number): FlRect {
+  const max = (n - 1) * 256;
+  const now = nowP < n && pos === nowP * 256;
+  const thick = now ? FL_GFX_TICK_NOW_THICK : FL_GFX_TICK_THICK;
+  const col = flDiv(flClamp(pos, 0, max) * (w - 1) * 2 + max, 2 * max);
+  return { x: flClamp(col - (now ? 1 : 0), 0, w - thick), y: h, w: thick, h: FL_GFX_TICK_LEN };
+}
+export function flGfxTimeTickRect(t: FlTickRun, i: number, nowP: number, n: number, w: number, h: number): FlRect {
+  if (i < 0 || i >= t.count || (t.bar && i > 0)) { return { x: 0, y: h, w: 0, h: 0 }; }
+  if (!t.bar) { return flTimeRect(t.first + i * t.pitch, nowP, n, w, h); }
+  const a = flTimeRect(t.first, nowP, n, w, h), b = flTimeRect(t.first + (t.count - 1) * t.pitch, nowP, n, w, h);
+  return { x: a.x, y: h, w: b.x + b.w - a.x, h: FL_GFX_TICK_LEN };
+}
+function flValueRow(pos: number, h: number): number {
+  const level = flDiv(flClamp(pos, 0, FL_GFX_GRAPH_TOP * FL_GFX_TICK_Y_SCALE) + FL_GFX_TICK_Y_SCALE / 2, FL_GFX_TICK_Y_SCALE);
+  return flClamp(flGfxGraphTop(level, h), 0, h - FL_GFX_TICK_THICK);
+}
+// The LEFT tick (x = -FL_GFX_TICK_LEN); the right one is the same at x = the plot's width.
+export function flGfxValueTickRect(t: FlTickRun, i: number, h: number): FlRect {
+  if (i < 0 || i >= t.count || (t.bar && i > 0)) { return { x: -FL_GFX_TICK_LEN, y: 0, w: 0, h: 0 }; }
+  if (!t.bar) { return { x: -FL_GFX_TICK_LEN, y: flValueRow(t.first + i * t.pitch, h), w: FL_GFX_TICK_LEN, h: FL_GFX_TICK_THICK }; }
+  const lo = flValueRow(t.first, h), hi = flValueRow(t.first + (t.count - 1) * t.pitch, h);
+  return { x: -FL_GFX_TICK_LEN, y: hi, w: FL_GFX_TICK_LEN, h: lo + FL_GFX_TICK_THICK - hi };
+}
 export interface FlGaugeGeo { w: number; h: number; body: FlRect; nub: FlRect; border: number; inset: number; fill: FlRect; vertical: boolean; }
 
 export const FL_GAUGE_OUTLINE = 0;   // GaugeStyle (widget_graphic_calc.h): a 1 px outline, no gap (the sleep bar)

@@ -213,7 +213,8 @@ static int head_room(const WlItemDims *d) {
 // than the value) is top-aligned with the ink instead (a line graph's unit: see below), so it never reaches into the header's room.
 static int icon_top_on_ink(const WlItemDims *d) {
   if (d->unit_top && d->value_w > 0) {   // beside a line graph: the unit sits like one beside a number, on the graph box's bottom (the baseline)
-    int top = d->unit_inline ? d->ink_h - wl_metrics(WL_UNIT_FONT)->digit_h : d->ink_h - d->icon_h;   // a stacked (fraction) unit: its bottom
+    const int base = d->ink_h - d->unit_lift;   // the plot's bottom
+    int top = d->unit_inline ? base - wl_metrics(WL_UNIT_FONT)->digit_h : base - d->icon_h;   // a stacked (fraction) unit: its bottom
     if (d->head_h > 0 && top < 0) { top = 0; }
     return top;
   }

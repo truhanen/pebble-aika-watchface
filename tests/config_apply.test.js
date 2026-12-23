@@ -176,6 +176,20 @@ test('ready on a fresh install or an up-to-date config sends nothing', () => {
   assert.strictEqual(current.sent.length, 0);
 });
 
+test('ready re-pushes the lists once for the graph ticks (flag graph_ticks_pushed), only with a saved graph', () => {
+  const rows = [{ id: 'p', sel: { plugin: 'x', category: 'weather', item: 'location', property: 'temperature', shape: 'g', graph: { hours: 12 } }, ident: 'none', font: 31, gfx: { kind: 'graph' } }];
+  const done = { alarms_migrated: '1', alarm_place_pushed: '1', bt_rune_migrated: '1', groups_migrated: '1', bar_sizes_migrated: '1', icon_heights_migrated: '1' };
+  const p = loadIndex(Object.assign({}, done, { 'clay-settings': JSON.stringify({ WidgetList: rows }) }));
+  p.handlers.ready({ ready: true });
+  assert.strictEqual(p.ls.graph_ticks_pushed, '1');
+  assert.strictEqual(p.sent.filter((s) => s.msg.WidgetGfx).length, 1);
+  assert.strictEqual(p.sent[0].msg.WidgetGfx[3], 12);
+  const none = loadIndex(Object.assign({}, done, { 'clay-settings': JSON.stringify({ WidgetList: [old(10, 'icon')] }) }));
+  none.handlers.ready({ ready: true });
+  assert.strictEqual(none.ls.graph_ticks_pushed, '1');
+  assert.strictEqual(none.sent.filter((s) => s.msg.WidgetGfx).length, 0);
+});
+
 test('ready re-pushes the lists + alarms once after the placement bits changed (flag alarm_place_pushed), not without a saved config', () => {
   const clay = { WidgetList: [old(10, 'icon'), { id: 38, ident: 'iconly', font: 31, alarm: { op: 'eq', value: 0, place: 'hidden' } }] };
   const p = loadIndex({ alarms_migrated: '1', 'clay-settings': JSON.stringify(clay) });
@@ -278,11 +292,19 @@ test('applyWidgetLists: a bar / graph row adds WidgetGfx; plugin rows keep it on
     { ...graph, gfx: { kind: 'graph', w: 60, horiz: true, min: 5 } }, { ...text, gfx: { kind: 'bar' } }, { ...nums, gfx: { kind: 'graph' } }]), memStore());
   assert.strictEqual(r.dict.WidgetGfx.length, 2 * 14, 'the battery bar and the plugin graph; the text reading and a graph record on a number have none');
   assert.deepStrictEqual(r.dict.WidgetGfx.slice(0, 5), [1, 0, 1, 2, 0]);
-  assert.deepStrictEqual(r.dict.WidgetGfx.slice(14, 19), [1, 2, 2, 0, 60]);
-  assert.deepStrictEqual(r.dict.WidgetGfx.slice(19, 28), [0, 0, 0, 0, 0, 0, 0, 0, 0], 'a graph record carries no range or flags');
+  assert.deepStrictEqual(r.dict.WidgetGfx.slice(14, 19), [1, 2, 2, 12, 60]);
+  assert.deepStrictEqual(r.dict.WidgetGfx.slice(19, 28), [0, 0, 0, 0, 0, 0, 0, 0, 0], 'a graph record carries no range; flags 12 = both axes\' ticks on by default');
   // a graph reading without a record (an older save, a hand-made row) gets the default one: the watch draws nothing without it
   const bare = applyWidgetLists(lists([{ ...graph }]), memStore());
-  assert.deepStrictEqual(bare.dict.WidgetGfx.slice(0, 5), [1, 0, 2, 0, 0]);
+  assert.deepStrictEqual(bare.dict.WidgetGfx.slice(0, 5), [1, 0, 2, 12, 0]);
+});
+
+test('applyWidgetLists: a graph record\'s flags say which tick axes are on (absent = both)', () => {
+  const sel = (graph) => ({ plugin: 'x', category: 'weather', item: 'location', property: 'temperature', shape: 'g', graph });
+  const row = (graph) => ({ id: 'p', sel: sel(graph), ident: 'none', font: 31, gfx: { kind: 'graph' } });
+  const r = applyWidgetLists({ WidgetListCenter: [], WidgetList: [row({ hours: 12 }), row({ hours: 12, tickT: 0 }), row({ hours: 12, tickV: 0 }),
+    row({ hours: 12, tickT: 0, tickV: 0 }), row({ hours: 12, tickT: 60, tickV: 2 })], WidgetListRight: [] }, memStore());
+  assert.deepStrictEqual([0, 1, 2, 3, 4].map((i) => r.dict.WidgetGfx[i * 14 + 3]), [12, 4, 8, 0, 12]);
 });
 
 test('applyWidgetLists: the Height of an icon alone reaches the watch (a kind 3 record) and asks the plugin for that size (the selection px)', () => {

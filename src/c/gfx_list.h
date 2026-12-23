@@ -11,7 +11,8 @@
      byte 0     list: 0 centre, 1 left, 2 right
      byte 1     slot | member << 4: slot index in that list (as parsed by WidgetList_parse, 0..15), member 0..5
      byte 2     kind: 1 bar, 2 graph, 3 icon alone (0 = none: the record is skipped)
-     byte 3     flags: bit 0 horizontal, bit 1 battery style (nub; a bar only). Other bits are ignored
+     byte 3     flags: bit 0 horizontal, bit 1 battery style (nub; a bar only); a graph record also bit 2 value ticks on, bit 3
+                time ticks on. Other bits are ignored
      byte 4     width in px, 0 = the default: a bar's THICKNESS (gfx_bar_thickness) a graph's width (gfx_default_width) or an icon's HEIGHT (wl_icon_alone_h); the calc clamps
      byte 5     length in px, 0 = the default: a bar's LENGTH (gfx_bar_length; a graph has none: 0)
      byte 6..9  min, int32 milli-units of the widget's displayed unit, little-endian (a bar's empty end)
@@ -30,6 +31,8 @@
 
 #define GFX_FLAG_HORIZONTAL 1
 #define GFX_FLAG_BATTERY    2
+#define GFX_FLAG_TICKS_V    4   // graph records only: value ticks left and right of the plot
+#define GFX_FLAG_TICKS_T    8   // graph records only: time ticks below it
 
 typedef struct {
   uint8_t list;
@@ -44,7 +47,7 @@ typedef struct {
 } GfxRec;
 
 // Parse `len` bytes into out[max] (at most GFX_MAX_RECORDS are kept). A record with a list > 2 or a kind other than
-// 1 / 2 / 3 is skipped; the flags are masked to the two known bits; a truncated trailing record is dropped.
+// 1 / 2 / 3 is skipped; the flags are masked to the bits of its kind; a truncated trailing record is dropped.
 // Returns the number of records.
 int GfxList_parse(const uint8_t *bytes, int len, GfxRec *out, int max);
 

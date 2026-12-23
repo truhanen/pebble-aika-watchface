@@ -269,8 +269,9 @@ export function cleanStat(raw: any): any {
   return out;
 }
 export const GRAPH_DEFAULT_HOURS = 24;
-// The window and the range of a line graph (shape 'g'): {hours (1/60..744, default 24), back? (> 0), min?, max? (any finite numbers in the
-// reading's unit; absent = Auto from the window)}. KEEP IN SYNC with plugin_series_graph.ts cleanGraph.
+// The window, the range and the axis ticks of a line graph (shape 'g'): {hours (1/60..744, default 24), back? (> 0), min?, max? (any
+// finite numbers in the reading's unit; absent = Auto from the window), tickT? (minutes between time ticks), tickV? (value between value
+// ticks); 0 = off, absent = the default}. KEEP IN SYNC with plugin_series_graph.ts cleanGraph.
 export function cleanGraph(raw: any): any {
   const r = (raw && typeof raw === 'object') ? raw : {};
   let h = parseNumber(r.hours);
@@ -281,7 +282,30 @@ export function cleanGraph(raw: any): any {
   const mn = parseNumber(r.min), mx = parseNumber(r.max);
   if (!isNaN(mn) && Math.abs(mn) <= 1e9) { out.min = mn; }
   if (!isNaN(mx) && Math.abs(mx) <= 1e9) { out.max = mx; }
+  const tt = parseNumber(r.tickT), tv = parseNumber(r.tickV);
+  if (tt === 0) { out.tickT = 0; } else if (tt > 0) { out.tickT = Math.max(1, Math.round(Math.min(tt, STAT_MAX_HOURS * 60))); }
+  if (tv >= 0 && tv <= 1e9) { out.tickV = tv; }
   return out;
+}
+// The default time step of a graph window in minutes: the smallest giving at most 6 steps, else 12 h. KEEP IN SYNC with
+// plugin_series_graph.ts defaultTickMinutes.
+export function graphTickDefault(hours: number): number {
+  const steps = [1, 5, 10, 30, 60, 120, 360, 720];
+  for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 6 + 1e-9) { return steps[i]; } }
+  return steps[steps.length - 1];
+}
+export const GRAPH_TICK_V_DEFAULT = 5;   // = plugin_series_graph.ts GRAPH_TICK_VALUE_DEFAULT
+// A time step as text: whole hours in "h", else minutes.
+export function tickTimeText(min: number): string { return min % 60 === 0 ? (min / 60) + ' h' : min + ' min'; }
+// A typed time step -> minutes (0 = off), NaN = not one: "30 min", "30m", "2 h", "1.5h", "off"; a plain number is in `unitMin` (the
+// unit the default is written in: 60 = hours, 1 = minutes).
+export function parseTickTime(raw: any, unitMin: number): number {
+  const s = String(raw).replace(/^\s+|\s+$/g, '').toLowerCase();
+  if (s === 'off') { return 0; }
+  const m = /^([0-9]*[.,]?[0-9]+)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)?$/.exec(s);
+  if (!m) { return NaN; }
+  const v = parseFloat(m[1].replace(',', '.')) * (m[2] ? (m[2].charAt(0) === 'h' ? 60 : 1) : unitMin);
+  return v === 0 ? 0 : Math.max(1, Math.round(Math.min(v, STAT_MAX_HOURS * 60)));
 }
 // A plain decimal number (a number, or text of digits with a '.' or ',' point and an optional leading minus: the generic
 // numeric fields, e.g. a range, take negative numbers); NaN otherwise.
@@ -419,10 +443,11 @@ export function cleanSel(raw: any): any {
   if (label !== '') { sel.label = label; }
   return sel;
 }
-// The identity text of a graph's window and range: hours, back, min, max (plugin_series_graph.ts graphKey).
+// The identity text of a graph: hours, back, min, max, then the tick steps only when set (plugin_series_graph.ts graphKey).
 export function graphKeyText(graph: any): string {
   const g = cleanGraph(graph);
-  return g.hours + ':' + (g.back || 0) + ':' + (g.min === undefined ? '' : g.min) + ':' + (g.max === undefined ? '' : g.max);
+  return g.hours + ':' + (g.back || 0) + ':' + (g.min === undefined ? '' : g.min) + ':' + (g.max === undefined ? '' : g.max)
+    + (g.tickT === undefined ? '' : ':t' + g.tickT) + (g.tickV === undefined ? '' : ':v' + g.tickV);
 }
 // Identity of a selection (the label is not part of it).
 export function selKey(sel: any): string {
@@ -1338,8 +1363,8 @@ export function graphCapable(row: any): boolean {
   const sh = normShape(row.sel.shape);
   return (sh === 's' || sh === 'g') && !row.sel.property2 && !row.sel.more && stackBase(row.sel.property) === '';
 }
-// The graph's own rows (Show as Graph) after Time span and Starts: Y-axis (Min / Max, blank = Auto from the window) and Width (Auto = the
-// column's default: 72 px in the centre column, 30 at the edges).
+// The graph's own rows (Show as Graph) after Time span and Starts: Y-axis (Min / Max, blank = Auto from the window), Time ticks and Value
+// ticks (the step; blank = the default, or Off) and Width (Auto = the column's default: 72 px in the centre column, 30 at the edges).
 export function graphRows(row: any, centre: boolean): any[] {
   const sel = row.sel, g = (row.gfx && row.gfx.kind === 'graph') ? row.gfx : {}, gr = cleanGraph(sel.graph);
   const w = typeof g.w === 'number' ? g.w : 0;
@@ -1350,7 +1375,15 @@ export function graphRows(row: any, centre: boolean): any[] {
   const width: any = chipRow('gpwidth', 'Width', 'look', [chip('auto', 'Auto', w === 0)]);
   width.number = true; width.unit = 'px'; width.min = GFX_GRAPH_W_MIN; width.max = GFX_GRAPH_W_MAX; width.text = w ? String(w) : '';
   width.placeholder = String(centre ? GFX_GRAPH_W_CENTRE : GFX_GRAPH_W_EDGE);
-  return [range, width];
+  const tickT: any = { key: 'gtickt', label: 'Time ticks', group: 'what', kind: 'chips', unit: '', hint: 'Step, e.g. 30 min or 2 h',
+    fields: [{ id: 'step', label: '', aria: 'Time tick step', inputmode: 'text', text: gr.tickT > 0 ? tickTimeText(gr.tickT) : '',
+      placeholder: tickTimeText(graphTickDefault(gr.hours)) + ' (default)' }],
+    chips: [chip('auto', 'Default', gr.tickT === undefined), chip('off', 'Off', gr.tickT === 0)] };
+  const tickV: any = { key: 'gtickv', label: 'Value ticks', group: 'what', kind: 'chips', unit: '',
+    fields: [{ id: 'step', label: '', aria: 'Value tick step', text: gr.tickV > 0 ? gfxNumText(gr.tickV) : '',
+      placeholder: GRAPH_TICK_V_DEFAULT + ' (default)' }],
+    chips: [chip('auto', 'Default', gr.tickV === undefined), chip('off', 'Off', gr.tickV === 0)] };
+  return [range, tickT, tickV, width];
 }
 // How the unit of a bar's range reads: the widget's displayed unit ('' for a plugin reading: its own unit).
 function gfxUnitText(row: any): string { return alarmUnit(row); }
@@ -2196,10 +2229,13 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
   if (opts && opts.groupWith) { out.push(groupWithRow(row)); }
   return sortByGroup(out);
 }
+// A custom value step is in the old reading's unit (Off and the time step stay).
+function dropTickV(graph: any): void { if (graph && graph.tickV > 0) { delete graph.tickV; } }
 // Another reading: its range is in another unit (back to the default), and it may not be drawable as a bar at all.
 function retuneGfx(r: any): void {
   if (!r.gfx) { return; }
   delete r.gfx.min; delete r.gfx.max;
+  if (r.sel) { dropTickV(r.sel.graph); }
   if (!(r.gfx.kind === 'graph' ? isGraphRow(r) : gfxCapable(r))) { delete r.gfx; }
 }
 // The bar settings after a change (min / max: blank = the unit default, not a number = unchanged; glen / gthick: a number, rounded and clamped to the
@@ -2292,6 +2328,17 @@ function applyDetailRaw(row: any, key: string, value: string, cat: any, centre: 
       else { const n = parseAlarmValue(value); if (n !== null) { gr[f] = n; } }
       r.sel.graph = gr;
     }
+    return r;
+  }
+  if ((key === 'gtickt' || key === 'gtickv') && isGraphRow(r)) {   // a tick step: 'auto' / blank = the default, 'off' = 0; not a step: unchanged
+    const gr = cleanGraph(r.sel.graph), f = key === 'gtickt' ? 'tickT' : 'tickV';
+    const txt = String(value).replace(/^\s+|\s+$/g, '');
+    if (txt === '' || txt === 'auto') { delete gr[f]; }
+    else {
+      const n = key === 'gtickt' ? parseTickTime(txt, graphTickDefault(gr.hours) >= 60 ? 60 : 1) : (txt === 'off' ? 0 : parseNumber(txt));
+      if (n >= 0 && n <= 1e9) { gr[f] = n; }
+    }
+    r.sel.graph = gr;
     return r;
   }
   if (key === 'gmin' || key === 'gmax' || key === 'gorient' || key === 'gstyle' || key === 'glen' || key === 'gthick') { applyGfx(r, key, value, centre); return r; }
@@ -2739,7 +2786,7 @@ export function openWidgetDialog(doc: any, p: any): any {
     if (key === 'reading' || key === 'nreading') {
       if (heldGfx) { delete heldGfx.min; delete heldGfx.max; }
       heldStat = null;
-      if (heldGraph) { delete heldGraph.graph.min; delete heldGraph.graph.max; }
+      if (heldGraph) { delete heldGraph.graph.min; delete heldGraph.graph.max; dropTickV(heldGraph.graph); }
     }
     if (key === 'shape' && value === 'bar' && row.gfx && heldGfx && (!prev.gfx || prev.gfx.kind === 'graph')) { row.gfx = heldGfx; heldGfx = null; }
     // Statistic <-> Graph: the settings of the mode left stay in the drafts until Done
@@ -2888,8 +2935,8 @@ export function openWidgetDialog(doc: any, p: any): any {
       if (rows[i].fields) {   // Range: Min and Max fields on one line, the unit after them
         for (let f = 0; f < rows[i].fields.length; f++) {
           const fd = rows[i].fields[f];
-          html += '<span class="wd-unit">' + esc(fd.label) + '</span><input type="text" class="wd-gfx-val" inputmode="decimal" autocomplete="off" aria-label="' +
-            esc(fd.label) + '" data-row="' + esc(rows[i].key) + '" data-field="' + esc(fd.id) + '" placeholder="' + esc(fd.placeholder) + '" value="' + esc(fd.text) + '">';
+          html += '<span class="wd-unit">' + esc(fd.label) + '</span><input type="text" class="wd-gfx-val" inputmode="' + (fd.inputmode || 'decimal') + '" autocomplete="off" aria-label="' +
+            esc(fd.aria || fd.label) + '" data-row="' + esc(rows[i].key) + '" data-field="' + esc(fd.id) + '" placeholder="' + esc(fd.placeholder) + '" value="' + esc(fd.text) + '">';
         }
         if (rows[i].unit !== '') { html += '<span class="wd-unit">' + esc(rows[i].unit) + '</span>'; }
       }
@@ -2913,7 +2960,7 @@ export function openWidgetDialog(doc: any, p: any): any {
           (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
           '>' + esc(ch.label) + '</button>';
       }
-      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+      if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead' || rows[i].key === 'gtickt') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
       html += '</div></div>';
     }
     rowsEl.innerHTML = html;
@@ -3115,7 +3162,8 @@ export function openWidgetDialog(doc: any, p: any): any {
       return;
     }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) {
-      row = applyDetail(row, ev.target.getAttribute('data-field') === 'min' ? 'gmin' : 'gmax', ev.target.value, cat);   // blank = the default; not rebuilt while typing
+      const fid = ev.target.getAttribute('data-field');   // 'min' / 'max' of a range, 'step' of a tick row (its key is the data-row)
+      row = applyDetail(row, fid === 'step' ? ev.target.getAttribute('data-row') : (fid === 'min' ? 'gmin' : 'gmax'), ev.target.value, cat);   // blank = the default; not rebuilt while typing
       updateStatus();
       return;
     }

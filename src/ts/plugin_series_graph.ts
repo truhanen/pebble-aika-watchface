@@ -15,14 +15,22 @@ export const GRAPH_GAP = 255;            // = PLUGIN_SERIES_GAP
 export const GRAPH_NOW_NONE = 255;       // = PLUGIN_SERIES_NONE: now is outside the window
 export const GRAPH_DEFAULT_HOURS = 24;
 export const GRAPH_MAX_HOURS = 744;      // 31 days, as the statistic windows
+export const GRAPH_TICK_STEPS_MIN = [1, 5, 10, 30, 60, 120, 360, 720];   // the default time steps, in minutes
+export const GRAPH_TICK_VALUE_DEFAULT = 5;   // the default value step, in the reading's unit
+export const GRAPH_TICK_X_SCALE = 256;   // x tick positions: 1/256 point units
+export const GRAPH_TICK_Y_SCALE = 64;    // y tick positions: 1/64 level units (= GFX_TICK_Y_SCALE)
+export const GRAPH_TICKS_V = 4;          // = GFX_FLAG_TICKS_V (src/c/gfx_list.h)
+export const GRAPH_TICKS_T = 8;          // = GFX_FLAG_TICKS_T
+const TICK_U16 = 65535;
 const DAY_S = 86400;
 const SERIES_MESSAGE_BYTES = 1200;       // payload of one PluginSeries message (the watch's inbox is 1400 bytes)
 const RANGE_MAX = 1e9;
 const MAX_WINDOW_STEPS = 100000;         // a window of more steps than this is not worth walking
 
-// The window / range of a graph selection: { hours (1/60..744, default 24), back? (> 0), min?, max? (any finite numbers, display units) }.
+// The window / range / axis ticks of a graph selection: { hours (1/60..744, default 24), back? (> 0), min?, max? (any finite numbers,
+// display units), tickT? (minutes between time ticks, 0 = off), tickV? (value between value ticks, 0 = off) }; absent = the default.
 // KEEP IN SYNC with config_widget_dialog.ts cleanGraph.
-export interface GraphSpec { hours: number; back?: number; min?: number; max?: number; }
+export interface GraphSpec { hours: number; back?: number; min?: number; max?: number; tickT?: number; tickV?: number; }
 
 function num(raw: any): number {
   if (typeof raw === 'number') { return isFinite(raw) ? raw : NaN; }
@@ -40,13 +48,64 @@ export function cleanGraph(raw: any): GraphSpec {
   const mn = num(r.min), mx = num(r.max);
   if (isFinite(mn) && Math.abs(mn) <= RANGE_MAX) { out.min = mn; }
   if (isFinite(mx) && Math.abs(mx) <= RANGE_MAX) { out.max = mx; }
+  const tt = num(r.tickT), tv = num(r.tickV);
+  if (tt === 0) { out.tickT = 0; } else if (tt > 0) { out.tickT = Math.max(1, Math.round(Math.min(tt, GRAPH_MAX_HOURS * 60))); }
+  if (tv >= 0 && tv <= RANGE_MAX) { out.tickV = tv; }
   return out;
 }
 
-// The identity text of a graph (part of the selection key): hours, back, min, max.
+// The default time step of a window of `hours`: the smallest that gives at most 6 steps in it, else 12 h. Minutes.
+export function defaultTickMinutes(hours: number): number {
+  for (let i = 0; i < GRAPH_TICK_STEPS_MIN.length; i++) {
+    if (hours * 60 / GRAPH_TICK_STEPS_MIN[i] <= 6 + 1e-9) { return GRAPH_TICK_STEPS_MIN[i]; }
+  }
+  return GRAPH_TICK_STEPS_MIN[GRAPH_TICK_STEPS_MIN.length - 1];
+}
+
+// The axes whose ticks are on (the WidgetGfx flag bits): the room they take on the watch follows the setting, not the data.
+export function graphTickFlags(graph: GraphSpec | undefined): number {
+  const c = cleanGraph(graph);
+  return (c.tickV === 0 ? 0 : GRAPH_TICKS_V) | (c.tickT === 0 ? 0 : GRAPH_TICKS_T);
+}
+
+function clampInt(v: number, lo: number, hi: number): number {
+  const r = Math.round(v);
+  return r < lo ? lo : (r > hi ? hi : (r || 0));   // || 0: never -0
+}
+
+// The ticks [x0, xPitch, y0, yPitch] of a graph of n points standing for `total` steps of stepSec seconds (n < total: buckets), shown
+// from lo to hi. `ci` = the window index of the step that holds now, nowP = its point (255 = outside the window). Time ticks are
+// anchored at now (now +- k * step, also when now is outside), value ticks at the multiples of the step. Pitch 0 = no ticks.
+export function graphTicks(g: GraphSpec, n: number, total: number, stepSec: number, ci: number, nowP: number, lo: number, hi: number): number[] {
+  const out = [0, 0, 0, 0];
+  const tt = g.tickT === undefined ? defaultTickMinutes(g.hours) : g.tickT;
+  if (tt > 0 && n > 1) {
+    const pitch = tt * 60 / stepSec * n / total * GRAPH_TICK_X_SCALE;
+    out[1] = clampInt(pitch, 1, TICK_U16);
+    if (nowP !== GRAPH_NOW_NONE) {
+      out[0] = (nowP * GRAPH_TICK_X_SCALE) % out[1];   // now lands exactly on the grid
+    } else {
+      const p = Math.max(pitch, 1), at = ci * n / total * GRAPH_TICK_X_SCALE;
+      out[0] = clampInt(((at % p) + p) % p, 0, TICK_U16);
+    }
+  }
+  const tv = g.tickV === undefined ? GRAPH_TICK_VALUE_DEFAULT : g.tickV;
+  if (tv > 0 && hi > lo) {
+    const first = Math.ceil(lo / tv - 1e-9) * tv;       // 1e-9: 0.3 / 0.1 is 2.9999999999999996
+    if (first <= hi + (hi - lo) * 1e-9) {
+      const full = GRAPH_TOP * GRAPH_TICK_Y_SCALE;
+      out[2] = clampInt((first - lo) / (hi - lo) * full, 0, full);
+      out[3] = clampInt(tv / (hi - lo) * full, 1, TICK_U16);
+    }
+  }
+  return out;
+}
+
+// The identity text of a graph (part of the selection key): hours, back, min, max, then the tick steps only when set.
 export function graphKey(g: GraphSpec | undefined): string {
   const c = cleanGraph(g);
-  return c.hours + ':' + (c.back || 0) + ':' + (c.min === undefined ? '' : c.min) + ':' + (c.max === undefined ? '' : c.max);
+  return c.hours + ':' + (c.back || 0) + ':' + (c.min === undefined ? '' : c.min) + ':' + (c.max === undefined ? '' : c.max)
+    + (c.tickT === undefined ? '' : ':t' + c.tickT) + (c.tickV === undefined ? '' : ':v' + c.tickV);
 }
 
 // v on 0..250 between lo and hi, rounded, clamped; hi <= lo = 0 (the floor).
@@ -56,7 +115,7 @@ export function scale250(v: number, lo: number, hi: number): number {
   return s < 0 ? 0 : (s > GRAPH_TOP ? GRAPH_TOP : s);
 }
 
-export interface GraphPoints { pts: number[]; nowP: number; current: number | null; unit: string; }
+export interface GraphPoints { pts: number[]; nowP: number; ticks: number[]; current: number | null; unit: string; }
 
 // The graph of the series property `prop` ({series: {start, stepSec, numericValue: {values, unit?}}}) at `nowS` (epoch seconds), or
 // null when it is no series or the window holds no value at all. `current` = the value of the point that contains now (null when it
@@ -108,18 +167,28 @@ export function seriesPoints(prop: any, graph: GraphSpec | undefined, nowS: numb
   const flat = !minFixed && !maxFixed && lo === hi;            // no range at all: a constant series sits in the middle
   const pts = pointsV.map((v) => v === null ? GRAPH_GAP : (flat ? GRAPH_TOP / 2 : scale250(v, lo, hi)));
   const unit = typeof nv.unit === 'string' ? nv.unit.replace(/[\x00-\x1f]/g, '') : '';
-  return { pts: pts, nowP: nowP, current: curV, unit: unit };
+  const ticks = graphTicks(g, pts.length, total, step, ci, nowP, lo, hi);
+  return { pts: pts, nowP: nowP, ticks: ticks, current: curV, unit: unit };
 }
 
 // A graph slot's points on the wire / for the dedup.
-export interface SeriesData { pts: number[]; nowP: number; }
+export interface SeriesData { pts: number[]; nowP: number; ticks?: number[]; }   // ticks: [x0, xPitch, y0, yPitch], absent = none
 
-export function seriesKey(s: SeriesData): string { return s.nowP + ':' + s.pts.join(','); }
+const SERIES_HEAD_BYTES = 11;            // slot, n, nowP and four uint16 tick fields (src/c/plugin_slots.c)
 
-// The PluginSeries byte array of some slots: records [slot][n][nowP][points] one after the other.
+function ticksOf(s: SeriesData): number[] { return s.ticks || [0, 0, 0, 0]; }
+
+export function seriesKey(s: SeriesData): string { return s.nowP + ':' + ticksOf(s).join(',') + ':' + s.pts.join(','); }
+
+// The PluginSeries byte array of some slots: records [slot][n][nowP][x0][xPitch][y0][yPitch][points] one after the other (the tick
+// fields little-endian uint16).
 export function seriesBytes(items: { slot: number; series: SeriesData }[]): number[] {
   const out: number[] = [];
-  items.forEach((it) => { out.push(it.slot, it.series.pts.length, it.series.nowP); it.series.pts.forEach((p) => { out.push(p); }); });
+  items.forEach((it) => {
+    out.push(it.slot, it.series.pts.length, it.series.nowP);
+    ticksOf(it.series).forEach((t) => { out.push(t & 255, (t >> 8) & 255); });
+    it.series.pts.forEach((p) => { out.push(p); });
+  });
   return out;
 }
 
@@ -140,7 +209,7 @@ export function seriesMessages(results: { slot: number; series?: SeriesData }[],
     if (!r.series || r.series.pts.length === 0) { return; }
     const key = seriesKey(r.series);
     if (!force && sent[String(r.slot)] === key) { return; }
-    const size = 3 + r.series.pts.length;
+    const size = SERIES_HEAD_BYTES + r.series.pts.length;
     if (bytes > 0 && bytes + size > SERIES_MESSAGE_BYTES) { flush(); }
     cur.push({ slot: r.slot, series: r.series });
     curSlots.push({ slot: r.slot, key: key });

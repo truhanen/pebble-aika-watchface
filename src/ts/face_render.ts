@@ -19,7 +19,7 @@ import { flEffectiveFont, FL_FONT_SIZE_DEFAULT, FL_LEFT, FL_RIGHT, FL_CENTER, FL
   FlDims, FlItemIn, FlPlacedItem, FlAlarmIn, FlHMember, FlHStack,
   flApplyAlarms, flFractionLayout, flNativeIconH, flNativeIconW, flIconAloneH, flUnitFractionLayout, flHeaderHeight, flLayoutColumn, flSlotHeight,
   flTextHasDescender, flTextHasLetter, flTextRise, flTextLow, flPlaceH, flPlaceV, flHeaderX, flFirstPick, flGroupHeight, flVStackLayout, flHStackLayout, flHStackInkTops, flDelimText,
-  FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxBarLength, flGfxBarThickness, flGfxScalePx, flGaugeGeo, flGfxGraphHeight, FL_GAUGE_BATTERY, FL_GAUGE_BAR } from './face_layout';
+  FL_GFX_BAR, FL_GFX_GRAPH, flGfxResolveWidth, flGfxBarLength, flGfxBarThickness, flGfxScalePx, flGaugeGeo, flGfxGraphHeight, flGfxGraphTicksW, flGfxGraphTicksH, FL_GAUGE_BATTERY, FL_GAUGE_BAR } from './face_layout';
 import { FaceValue, FaceUnitToken, faceValue, faceUnitValue } from './face_values';
 
 // BEGIN face_render
@@ -174,7 +174,10 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     d.iconH = ud.h;
     d.unitInline = ud.inline;
     d.unitDesc = ud.desc;
-    if (fv.gauge && fv.gauge.graph) { d.unitTop = true; }   // beside a line graph the unit's baseline is its box's bottom
+    if (fv.gauge && fv.gauge.graph) {   // beside a line graph the unit's baseline is its plot's bottom
+      d.unitTop = true;
+      d.unitLift = flGfxGraphTicksH(!!fv.gauge.graph.ticksT);
+    }
   } else if (fv.icon) {
     if (fv.icon === 'plugin') {
       const px = fv.iconPx ? fv.iconPx : 23;
@@ -210,14 +213,17 @@ export function frRevealShows(switchOn: boolean, onlyOnShake: boolean, shake: bo
 function frGraphOf(e: any, fv: FaceValue): boolean {
   return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
 }
-// The value of a graph row: the graph box (the stored or the column's default width x the digits' ink height + the floor band) and its
-// points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
+// The value of a graph row: the graph box (the plot: the stored or the column's default width x the digits' ink height + the floor band;
+// plus the room of the tick axes that are on) and its points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
 function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
   const o = frCopyFv(fv);
   const ink = FL_METRICS[frFontNo(font)].digitH;
   const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, ctx.centre === false ? 1 : 0);
-  const s = fv.series as { pts: number[]; nowP: number };
-  o.gauge = { w: w, h: flGfxGraphHeight(ink), horiz: true, battery: false, fillPx: 0, graph: { pts: s.pts, nowP: s.nowP } };
+  const s = fv.series as { pts: number[]; nowP: number; ticks: number[] };
+  const gr = (e.sel && e.sel.graph) || {};
+  const ticksV = gr.tickV !== 0, ticksT = gr.tickT !== 0;   // absent = on
+  o.gauge = { w: w + flGfxGraphTicksW(ticksV), h: flGfxGraphHeight(ink) + flGfxGraphTicksH(ticksT), horiz: true, battery: false, fillPx: 0,
+    graph: { pts: s.pts, nowP: s.nowP, ticks: s.ticks, ticksV: ticksV, ticksT: ticksT } };
   o.value = '';
   return o;   // a line graph keeps its unit (the series' own, or a custom one), drawn beside it
 }

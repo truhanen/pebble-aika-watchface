@@ -578,43 +578,53 @@ int main(void) {
     assert(PluginSlots_parse("5" US "--" US "" US "0" US "", g) == 1 && g[5].kind == PLUGIN_KIND_NUMBER);
   }
 
-  // PluginSeries records: [slot][n][nowP][points], several per message; malformed ones end the walk
+  // PluginSeries records: [slot][n][nowP][x0][xPitch][y0][yPitch][points] (ticks little-endian), several per message; malformed ones end the walk
   {
-    const uint8_t msg[] = { 3, 4, 2, 0, 125, 250, 255,   9, 1, 255, 77 };
+    const uint8_t msg[] = { 3, 4, 2, 0, 1, 2, 3, 0xFF, 0xFF, 4, 0, 0, 125, 250, 255,   9, 1, 255, 0, 0, 0, 0, 0, 0, 0, 0, 77 };
     size_t pos = 0;
     uint8_t slot, n, nowP;
+    PluginTicks tk;
     const uint8_t *pts;
-    assert(PluginSeries_next(msg, sizeof(msg), &pos, &slot, &n, &nowP, &pts));
-    assert(slot == 3 && n == 4 && nowP == 2 && pts[0] == 0 && pts[3] == 255 && pos == 7);
-    assert(PluginSeries_next(msg, sizeof(msg), &pos, &slot, &n, &nowP, &pts));
-    assert(slot == 9 && n == 1 && nowP == PLUGIN_SERIES_NONE && pts[0] == 77 && pos == sizeof(msg));
-    assert(!PluginSeries_next(msg, sizeof(msg), &pos, &slot, &n, &nowP, &pts));
-    const uint8_t cut[] = { 1, 3, 0, 5, 6 };          // 3 points announced, 2 present
+    assert(PluginSeries_next(msg, sizeof(msg), &pos, &slot, &n, &nowP, &tk, &pts));
+    assert(slot == 3 && n == 4 && nowP == 2 && pts[0] == 0 && pts[3] == 255 && pos == 15);
+    assert(tk.x0 == 256 && tk.x_pitch == 770 && tk.y0 == 65535 && tk.y_pitch == 4);
+    assert(PluginSeries_next(msg, sizeof(msg), &pos, &slot, &n, &nowP, &tk, &pts));
+    assert(slot == 9 && n == 1 && nowP == PLUGIN_SERIES_NONE && pts[0] == 77 && pos == sizeof(msg) && tk.x_pitch == 0 && tk.y_pitch == 0);
+    assert(!PluginSeries_next(msg, sizeof(msg), &pos, &slot, &n, &nowP, &tk, &pts));
+    const uint8_t cut[] = { 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6 };          // 3 points announced, 2 present
     pos = 0;
-    assert(!PluginSeries_next(cut, sizeof(cut), &pos, &slot, &n, &nowP, &pts) && pos == sizeof(cut));
-    const uint8_t zero[] = { 1, 0, 0 };               // no points
+    assert(!PluginSeries_next(cut, sizeof(cut), &pos, &slot, &n, &nowP, &tk, &pts) && pos == sizeof(cut));
+    const uint8_t zero[] = { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };              // no points
     pos = 0;
-    assert(!PluginSeries_next(zero, sizeof(zero), &pos, &slot, &n, &nowP, &pts));
-    uint8_t big[3 + PLUGIN_SERIES_MAX + 1] = { 1, PLUGIN_SERIES_MAX + 1, 0 };
+    assert(!PluginSeries_next(zero, sizeof(zero), &pos, &slot, &n, &nowP, &tk, &pts));
+    uint8_t big[PLUGIN_SERIES_REC_MAX + 1] = { 1, PLUGIN_SERIES_MAX + 1, 0 };
     pos = 0;
-    assert(!PluginSeries_next(big, sizeof(big), &pos, &slot, &n, &nowP, &pts));
+    assert(!PluginSeries_next(big, sizeof(big), &pos, &slot, &n, &nowP, &tk, &pts));
     big[1] = PLUGIN_SERIES_MAX;
     pos = 0;
-    assert(PluginSeries_next(big, 3 + PLUGIN_SERIES_MAX, &pos, &slot, &n, &nowP, &pts) && n == PLUGIN_SERIES_MAX);
-    assert(!PluginSeries_next(NULL, 5, &pos, &slot, &n, &nowP, &pts));
+    assert(PluginSeries_next(big, PLUGIN_SERIES_REC_MAX, &pos, &slot, &n, &nowP, &tk, &pts) && n == PLUGIN_SERIES_MAX);
+    assert(!PluginSeries_next(NULL, 5, &pos, &slot, &n, &nowP, &tk, &pts));
   }
 
-  // the persisted series record: [0x83][n][nowP][points]; round trip and rejections (not an icon record: 0x83 is no width)
+  // the persisted series record: [0x84][n][nowP][ticks][points]; round trip and rejections (not an icon record: 0x84 is no width)
   {
     const uint8_t pts[5] = { 0, 10, 250, 255, 100 };
-    uint8_t rec[3 + PLUGIN_SERIES_MAX], n, nowP, out[PLUGIN_SERIES_MAX];
-    assert(PluginSeries_encode(5, 3, pts, rec, sizeof(rec)) == 8 && rec[0] == PLUGIN_SERIES_MARK && rec[1] == 5 && rec[2] == 3);
-    assert(PluginSeries_decode(rec, 8, &n, &nowP, out) && n == 5 && nowP == 3 && memcmp(out, pts, 5) == 0);
-    assert(!PluginSeries_decode(rec, 7, &n, &nowP, out) && !PluginSeries_decode(rec, 9, &n, &nowP, out));
-    rec[3 + 1] = 251;                                  // a point above the top that is no gap
-    assert(!PluginSeries_decode(rec, 8, &n, &nowP, out));
-    assert(PluginSeries_encode(0, 0, pts, rec, sizeof(rec)) == 0 && PluginSeries_encode(5, 0, pts, rec, 7) == 0);
-    assert(PluginSeries_encode(PLUGIN_SERIES_MAX + 1, 0, pts, rec, sizeof(rec)) == 0);
+    const PluginTicks tk = { 1, 300, 40000, 65535 };
+    PluginTicks got;
+    uint8_t rec[PLUGIN_SERIES_REC_MAX], n, nowP, out[PLUGIN_SERIES_MAX];
+    assert(PluginSeries_encode(5, 3, &tk, pts, rec, sizeof(rec)) == 16 && rec[0] == PLUGIN_SERIES_MARK && rec[1] == 5 && rec[2] == 3);
+    assert(PluginSeries_decode(rec, 16, &n, &nowP, &got, out) && n == 5 && nowP == 3 && memcmp(out, pts, 5) == 0);
+    assert(got.x0 == 1 && got.x_pitch == 300 && got.y0 == 40000 && got.y_pitch == 65535);
+    assert(!PluginSeries_decode(rec, 15, &n, &nowP, &got, out) && !PluginSeries_decode(rec, 17, &n, &nowP, &got, out));
+    rec[PLUGIN_SERIES_HEAD + 1] = 251;                 // a point above the top that is no gap
+    assert(!PluginSeries_decode(rec, 16, &n, &nowP, &got, out));
+    assert(PluginSeries_encode(0, 0, &tk, pts, rec, sizeof(rec)) == 0 && PluginSeries_encode(5, 0, &tk, pts, rec, 15) == 0);
+    assert(PluginSeries_encode(PLUGIN_SERIES_MAX + 1, 0, &tk, pts, rec, sizeof(rec)) == 0);
+    // the old record [0x83][n][nowP][points] is refused, whatever its length
+    uint8_t old[3 + 20] = { 0x83, 20, 2 };
+    assert(!PluginSeries_decode(old, sizeof(old), &n, &nowP, &got, out));
+    assert(!PluginSeries_decode(old, 8, &n, &nowP, &got, out));
+    assert(PLUGIN_SERIES_MARK != 0x83);
     assert(PLUGIN_SERIES_MARK > PLUGIN_ICON_MAX_DIM && PLUGIN_SERIES_MARK != PLUGIN_ICON_AA_MARK && PLUGIN_SERIES_MARK != PLUGIN_ICON_BG_MARK
            && PLUGIN_SERIES_MARK != PLUGIN_ICON_COLOUR_MARK && PLUGIN_SERIES_MARK != PLUGIN_ICON_COLOUR_BG_MARK);
   }

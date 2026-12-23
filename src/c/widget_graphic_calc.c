@@ -141,3 +141,73 @@ int gfx_graph_tick_x(int now_p, int n, int w) {
 }
 
 GfxRect gfx_graph_tick_rect(int tick_x, int box_h) { return rect(tick_x, box_h - GFX_GRAPH_TICK_H, 1, GFX_GRAPH_TICK_H); }
+
+int gfx_graph_ticks_w(bool value_ticks) { return value_ticks ? 2 * GFX_TICK_LEN : 0; }
+int gfx_graph_ticks_h(bool time_ticks) { return time_ticks ? GFX_TICK_LEN : 0; }
+
+// The positions first + k * pitch (k >= 0) within [0, max + slack]. `lead`: k = -1 too when that lands within slack of 0 (a time grid's
+// x0 is its remainder by the rounded pitch, so the tick at the very start can come out just before it; y0 is exact).
+static GfxTickRun tick_run(int32_t first, int32_t pitch, int32_t max, int32_t slack, bool lead) {
+  GfxTickRun t = { 0, 0, 0, false };
+  if (pitch <= 0 || max < 0) { return t; }
+  if (lead && first - pitch >= -slack) { first -= pitch; }
+  if (first > max + slack) { return t; }
+  t.first = first;
+  t.pitch = pitch;
+  t.count = (int)((max + slack - first) / pitch) + 1;
+  return t;
+}
+
+GfxTickRun gfx_time_ticks(int x0, int x_pitch, int n, int w) {
+  if (n < 2 || w < GFX_TICK_NOW_THICK) { return tick_run(0, 0, 0, 0, false); }
+  GfxTickRun t = tick_run(x0, x_pitch, (int32_t)(n - 1) * 256, GFX_TICK_X_SLACK, true);
+  // pitch in px = pitch / 256 * (w - 1) / (n - 1)
+  t.bar = t.count > 1 && (int64_t)t.pitch * (w - 1) <= (int64_t)GFX_TICK_THICK * 256 * (n - 1);
+  return t;
+}
+
+GfxTickRun gfx_value_ticks(int y0, int y_pitch, int h) {
+  if (h < GFX_TICK_THICK) { return tick_run(0, 0, 0, 0, false); }
+  GfxTickRun t = tick_run(y0, y_pitch, (int32_t)GFX_GRAPH_TOP * GFX_TICK_Y_SCALE, GFX_TICK_Y_SLACK, false);
+  const int span = h - GFX_GRAPH_FLOOR;
+  t.bar = t.count > 1 && (int64_t)t.pitch * span <= (int64_t)GFX_TICK_THICK * GFX_GRAPH_TOP * GFX_TICK_Y_SCALE;
+  return t;
+}
+
+// The column of position pos (1/256 point units, clamped to the points) as the curve places its points.
+static int tick_column(int32_t pos, int n, int w) {
+  const int32_t max = (int32_t)(n - 1) * 256;
+  if (pos < 0) { pos = 0; }
+  if (pos > max) { pos = max; }
+  return (int)(((int64_t)pos * (w - 1) * 2 + max) / (2 * (int64_t)max));
+}
+
+static GfxRect time_rect(int32_t pos, int now_p, int n, int w, int h) {
+  const bool now = now_p < n && pos == (int32_t)now_p * 256;
+  const int thick = now ? GFX_TICK_NOW_THICK : GFX_TICK_THICK;
+  const int x = clamp(tick_column(pos, n, w) - (now ? 1 : 0), 0, w - thick);
+  return rect(x, h, thick, GFX_TICK_LEN);
+}
+
+GfxRect gfx_time_tick_rect(const GfxTickRun *t, int i, int now_p, int n, int w, int h) {
+  if (i < 0 || i >= t->count) { return rect(0, h, 0, 0); }
+  if (!t->bar) { return time_rect(t->first + i * t->pitch, now_p, n, w, h); }
+  if (i > 0) { return rect(0, h, 0, 0); }
+  const GfxRect a = time_rect(t->first, now_p, n, w, h);
+  const GfxRect b = time_rect(t->first + (t->count - 1) * t->pitch, now_p, n, w, h);
+  return rect(a.x, h, b.x + b.w - a.x, GFX_TICK_LEN);
+}
+
+static int value_row(int32_t pos, int h) {
+  const int32_t max = (int32_t)GFX_GRAPH_TOP * GFX_TICK_Y_SCALE;
+  if (pos < 0) { pos = 0; }
+  if (pos > max) { pos = max; }
+  return clamp(gfx_graph_top((int)((pos + GFX_TICK_Y_SCALE / 2) / GFX_TICK_Y_SCALE), h), 0, h - GFX_TICK_THICK);
+}
+
+GfxRect gfx_value_tick_rect(const GfxTickRun *t, int i, int h) {
+  if (i < 0 || i >= t->count || (t->bar && i > 0)) { return rect(-GFX_TICK_LEN, 0, 0, 0); }
+  if (!t->bar) { return rect(-GFX_TICK_LEN, value_row(t->first + i * t->pitch, h), GFX_TICK_LEN, GFX_TICK_THICK); }
+  const int lo = value_row(t->first, h), hi = value_row(t->first + (t->count - 1) * t->pitch, h);
+  return rect(-GFX_TICK_LEN, hi, GFX_TICK_LEN, lo + GFX_TICK_THICK - hi);
+}

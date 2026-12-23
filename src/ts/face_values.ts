@@ -28,7 +28,7 @@
 // BEGIN face_values
 export interface FaceFraction { num: string; den: string; }
 export interface FaceUnitToken { top: string; bot: string; frac: boolean; }
-export interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number }; }   // graph: a line graph's box (w x h) and points instead of a bar
+export interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number; ticks?: number[]; ticksV?: boolean; ticksT?: boolean }; }   // graph: a line graph's box (w x h, the tick room included) and points instead of a bar
 export interface FaceValue {
   value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
   unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
@@ -44,7 +44,7 @@ export interface FaceValue {
   numeric?: boolean;           // a numeric reading (a bar can show it): a native with an alarm value but Bluetooth, a plugin number / statistic
   reading?: number;            // its value in the widget's displayed unit (a sample for the native ones), absent = no value yet
   gauge?: FaceGauge;           // set by face_render.ts when the row shows a bar (or, with .graph, a line graph) instead of the number
-  series?: { pts: number[]; nowP: number; sample: boolean };   // a graph row (shape 'g'): the last points the phone sent (cat.lg), else a sample wave
+  series?: { pts: number[]; nowP: number; ticks: number[]; sample: boolean };   // a graph row (shape 'g'): the last points the phone sent (cat.lg), else a sample wave
   blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
   empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
 }
@@ -333,10 +333,14 @@ function fvPluginKey(row: any, opts: any): string {
   const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'g' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
   return [sel.plugin || '', sel.category, sel.item, sel.instanceId || (typeof sel.instanceIdx === 'number' ? '#' + sel.instanceIdx : ''), sel.property, sel.property2 || '',
     sh, sel.iconProperty || '',
-    sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') : '') : ''),
+    sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') + fvTickKey(sel.graph) : '') : ''),
     sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
     px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
     + fvMoreKey(sel) + fvStackKey(sel, opts);
+}
+// The tick steps of a graph's identity, only when set (= the tail of config_widget_dialog.ts graphKeyText).
+function fvTickKey(g: any): string {
+  return (g.tickT === undefined ? '' : ':t' + g.tickT) + (g.tickV === undefined ? '' : ':v' + g.tickV);
 }
 // The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
 function fvMoreKey(sel: any): string {
@@ -397,18 +401,47 @@ function fvPluginAllDay(value: string, now: Date, opts: any): string | null {
   return fvDate(FV_DATE_IDS[value.charCodeAt(3) - 97], day, lang);
 }
 
-// The points of a graph row for the preview: the last ones the phone sent for the row's selection (cat.lg[key] = {p: [0..250 or 255], n: nowP},
-// plugin_last_values.ts), else a plausible sample wave (a day of 48 half hours, now at the 12th).
-function fvGraphSeries(cat: any, key: string): { pts: number[]; nowP: number; sample: boolean } {
+// The points of a graph row for the preview: the last ones the phone sent for the row's selection (cat.lg[key] = {p: [0..250 or 255], n: nowP,
+// t?: the tick fields}, plugin_last_values.ts), else a plausible sample wave (48 points over the row's window, now at the 12th).
+function fvGraphSeries(cat: any, key: string, graph: any): { pts: number[]; nowP: number; ticks: number[]; sample: boolean } {
   const rec = (cat && cat.lg && typeof cat.lg === 'object') ? cat.lg[key] : undefined;
   if (rec && Array.isArray(rec.p) && rec.p.length > 0 && rec.p.length <= 250 && typeof rec.n === 'number') {
     const pts: number[] = [];
     for (let i = 0; i < rec.p.length; i++) { const v = rec.p[i]; pts.push(typeof v === 'number' && v >= 0 && v <= 255 ? Math.round(v) : 255); }
-    return { pts: pts, nowP: rec.n, sample: false };
+    const ticks = [0, 0, 0, 0];   // an entry of a version without ticks: none
+    for (let i = 0; i < 4; i++) { if (Array.isArray(rec.t) && rec.t[i] >= 0 && rec.t[i] <= 65535) { ticks[i] = Math.round(rec.t[i]); } }
+    return { pts: pts, nowP: rec.n, ticks: ticks, sample: false };
   }
   const sample: number[] = [];
   for (let i = 0; i < 48; i++) { sample.push(Math.round(125 + 95 * Math.sin(i / 48 * 2 * Math.PI * 1.3 - 1.2) * (1 - i / 160))); }
-  return { pts: sample, nowP: 12, sample: true };
+  return { pts: sample, nowP: 12, ticks: fvSampleTicks(graph), sample: true };
+}
+// The ticks of the sample wave: time ticks from the row's window (the default step as config_widget_dialog.ts graphTickDefault), value
+// ticks over Min / Max, an end left on Auto taken from an assumed 0..20.
+function fvSampleTicks(graph: any): number[] {
+  const g = (graph && typeof graph === 'object') ? graph : {};
+  const hours = g.hours > 0 ? g.hours : 24;
+  let tt = g.tickT;
+  if (tt === undefined) {
+    const steps = [1, 5, 10, 30, 60, 120, 360];
+    tt = 720;
+    for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 6 + 1e-9) { tt = steps[i]; break; } }
+  }
+  const out = [0, 0, 0, 0];
+  if (tt > 0) {
+    out[1] = Math.max(1, Math.min(65535, Math.round(tt / (hours * 60) * 48 * 256)));
+    out[0] = (12 * 256) % out[1];
+  }
+  const tv = g.tickV === undefined ? 5 : g.tickV;
+  const lo = typeof g.min === 'number' ? g.min : 0, hi = typeof g.max === 'number' ? g.max : 20;
+  if (tv > 0 && hi > lo) {
+    const first = Math.ceil(lo / tv - 1e-9) * tv;
+    if (first <= hi) {
+      out[2] = Math.round((first - lo) / (hi - lo) * 16000);
+      out[3] = Math.max(1, Math.min(65535, Math.round(tv / (hi - lo) * 16000)));
+    }
+  }
+  return out;
 }
 
 // The custom unit text of a row ('' = the widget's own): its `unitText` while Beside value is Unit and the row shows no bar
@@ -463,7 +496,7 @@ function fvPluginValue(row: any, now: Date, opts: any, cat: any): FaceValue {
       if (value !== '--' && isFinite(num)) { out.reading = num; }
     }
   }
-  if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, (cat && cat.lg && cat.lg[key] !== undefined) ? key : key0); }
+  if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, (cat && cat.lg && cat.lg[key] !== undefined) ? key : key0, sel.graph); }
   if (out.icon === 'plugin') {
     out.iconPx = px;
     const bm = (cat && cat.li && typeof cat.li === 'object') ? (cat.li[key] !== undefined ? cat.li[key] : cat.li[key0]) : undefined;

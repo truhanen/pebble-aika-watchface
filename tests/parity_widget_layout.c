@@ -5,7 +5,7 @@
 //   gcc -std=c11 -Wall -I src/c -o /tmp/p tests/parity_widget_layout.c src/c/widget_layout_calc.c src/c/alarm_place.c src/c/alarm_calc.c src/c/group_layout_calc.c
 // Commands (whitespace-separated tokens, one per line):
 //   col pos screenW screenH stripW n
-//     n lines: valueFont valueW inkH iconW iconH inline valueDesc unitDesc headFont headText headW slotExtra unitTop valueAsc valueText stack
+//     n lines: valueFont valueW inkH iconW iconH inline valueDesc unitDesc headFont headText headW slotExtra unitTop(1 + unit_lift) valueAsc valueText stack
 //       headText "-" = no header; slotExtra = the slot is max(item height, slotExtra) high (a rotating group's tallest member)
 //   frac label
 //   hdr font text
@@ -45,7 +45,7 @@ static void cmd_col(void) {
     char ht[64];
     if (scanf("%d %d %d %d %d %d %d %d %d %63s %d %d %d %d %d %d", &vf, &vw, &ih, &iw, &ich, &inl, &vd, &ud, &hf, ht, &hw, &extra, &ut, &va, &vt, &sk) != 16) { return; }
     int hh = strcmp(ht, "-") ? wl_header_height(hf, ht) : 0;
-    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0, ut != 0, va != 0, 0, 0, vt != 0, sk != 0 };
+    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0, ut != 0, va != 0, 0, 0, vt != 0, sk != 0, ut > 1 ? ut - 1 : 0 };
     d[i] = x;
     slot_h[i] = wl_item_height(&x);
     if (extra > slot_h[i]) { slot_h[i] = extra; }
@@ -135,7 +135,7 @@ static void cmd_group(void) {
     char ht[64];
     if (scanf("%d %d %d %d %d %d %d %d %d %63s %d %d %d %d %d", &vf, &vw, &ih, &iw, &ich, &inl, &vd, &ud, &hf, ht, &hw, &ut, &va, &vt, &sk) != 15) { return; }
     int hh = strcmp(ht, "-") ? wl_header_height(hf, ht) : 0;
-    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0, ut != 0, va != 0, 0, 0, vt != 0, sk != 0 };
+    WlItemDims x = { vf, vw, ih, iw, ich, inl != 0, vd != 0, ud != 0, hh, hh > 0 ? hw : 0, ut != 0, va != 0, 0, 0, vt != 0, sk != 0, ut > 1 ? ut - 1 : 0 };
     d[i] = x;
   }
   GlVStack v;
@@ -233,6 +233,24 @@ static void print_rect(const char *name, GfxRect r) {
   printf("\"%s\":{\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", name, r.x, r.y, r.w, r.h);
 }
 
+// "gticks n nowP w h x0 xPitch y0 yPitch": both tick runs and their first 300 rects
+static void cmd_gticks(void) {
+  int n, now_p, w, h, x0, xp, y0, yp;
+  if (scanf("%d %d %d %d %d %d %d %d", &n, &now_p, &w, &h, &x0, &xp, &y0, &yp) != 8) { return; }
+  const GfxTickRun tx = gfx_time_ticks(x0, xp, n, w), ty = gfx_value_ticks(y0, yp, h);
+  printf("{\"cmd\":\"gticks\",\"tx\":[%d,%d],\"ty\":[%d,%d],\"xr\":[", tx.count, tx.bar ? 1 : 0, ty.count, ty.bar ? 1 : 0);
+  for (int i = 0; i < (tx.bar ? 1 : tx.count) && i < 300; i++) {
+    const GfxRect r = gfx_time_tick_rect(&tx, i, now_p, n, w, h);
+    printf("%s[%d,%d,%d,%d]", i ? "," : "", r.x, r.y, r.w, r.h);
+  }
+  printf("],\"yr\":[");
+  for (int i = 0; i < (ty.bar ? 1 : ty.count) && i < 300; i++) {
+    const GfxRect r = gfx_value_tick_rect(&ty, i, h);
+    printf("%s[%d,%d,%d,%d]", i ? "," : "", r.x, r.y, r.w, r.h);
+  }
+  printf("]}\n");
+}
+
 static void cmd_gauge(void) {
   int len, thick, vert, batt, fill;
   if (scanf("%d %d %d %d %d", &len, &thick, &vert, &batt, &fill) != 5) { return; }
@@ -272,6 +290,7 @@ int main(void) {
     else if (!strcmp(cmd, "gwidth")) { cmd_gwidth(); }
     else if (!strcmp(cmd, "gbar")) { cmd_gbar(); }
     else if (!strcmp(cmd, "graph")) { cmd_graph(); }
+    else if (!strcmp(cmd, "gticks")) { cmd_gticks(); }
     else if (!strcmp(cmd, "gauge")) { cmd_gauge(); }
     else if (!strcmp(cmd, "efont")) { cmd_efont(); }
     else if (!strcmp(cmd, "ialone")) { cmd_ialone(); }

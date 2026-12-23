@@ -83,6 +83,7 @@ typedef struct {
   bool value_desc;    // the value text has a glyph below the baseline (g p y ...)
   bool unit_desc;     // so has the inline unit text
   bool unit_top;      // the unit's baseline is the value box's bottom (a line graph's unit)
+  int8_t unit_lift;   // ... or this many rows above it (a line graph's time ticks hang below its plot)
   bool value_asc;     // the value text has a letter: it rises above the digits' ink (wl_text_has_letter)
   int8_t value_drop;  // rows from the digit ink top to the lowest ink row of the value (wl_text_low), 0 = none
   int8_t value_rise;  // rows the value's ink rises above the digits' ink in all, accents included (wl_text_rise)

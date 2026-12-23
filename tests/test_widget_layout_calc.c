@@ -504,6 +504,19 @@ static void test_header(void) {
   wl_item_extent(&gu, &t, &b);
   assert(t == 0 && b >= 23);                                               // the unit's own descender room still counts
 
+  // unit_lift (time ticks under the plot): the baseline stays on the PLOT's bottom, the box's bottom less the lift
+  {
+    WlItemDims gl = { 5, 38, 27, 14, 9, true, false, false, 0, 0, true };
+    gl.unit_lift = 4;
+    wl_place_v(&gl, wl_item_height(&gl), &vp);
+    assert(vp.icon_top - vp.ink_top + u->digit_h == 23);
+    wl_item_extent(&gl, &t, &b);
+    assert(t == 0 && b == 27);
+    gl.unit_inline = false; gl.icon_h = 14;
+    wl_place_v(&gl, wl_item_height(&gl), &vp);
+    assert(vp.icon_top - vp.ink_top + 14 == 23);
+  }
+
   // an icon-only item with a header: the icon sits head_h + gap below the header
   WlItemDims io = { 5, 0, 0, 23, 23, false, false, false, 9, 24 };
   wl_item_extent(&io, &t, &b);

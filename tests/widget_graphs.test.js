@@ -82,6 +82,6 @@ test('allocatePluginSlots: a graph takes its own slot (stored as shape g + graph
   assert.strictEqual(a.lists[1][2].gfx, undefined);
   const bytes = widgetGfxToPayload(a.lists);
   assert.strictEqual(bytes.length, 2 * 14);
-  assert.deepStrictEqual(bytes.slice(0, 14), [1, 0, 2, 0, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-  assert.deepStrictEqual(bytes.slice(14, 20), [1, 1, 2, 0, 0, 0]);
+  assert.deepStrictEqual(bytes.slice(0, 14), [1, 0, 2, 12, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepStrictEqual(bytes.slice(14, 20), [1, 1, 2, 12, 0, 0]);
 });

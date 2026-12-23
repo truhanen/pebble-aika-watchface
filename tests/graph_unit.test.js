@@ -69,10 +69,15 @@ test('preview: the graph keeps its unit, its baseline on the graph box bottom be
   const m = fr.frMeasureRow(row, c, -1, true);
   assert.strictEqual(m.fv.mode, 'unit');
   assert.strictEqual(m.fv.unit, '°C');
-  assert.deepStrictEqual([m.dims.valueW, m.dims.iconW, m.dims.unitTop], [40, 16, true]);
+  assert.deepStrictEqual([m.dims.valueW, m.dims.iconW, m.dims.unitTop, m.dims.unitLift], [40 + 8, 16, true, 4], 'the box has the tick room');
   const col = fr.frBuildColumn([row], fl.FL_LEFT, c, false, 0);
   const p = col.items[0].placed;
-  assert.strictEqual(p.iconY, p.valueY + p.valueH - fl.FL_METRICS[0].digitH, 'the unit digit bottoms on the graph box bottom (a number baseline)');
+  assert.strictEqual(p.iconY, p.valueY + p.valueH - 4 - fl.FL_METRICS[0].digitH, 'the unit digit bottoms on the PLOT bottom, not on the time tick ends');
+  // time ticks off: no room below, the baseline on the box bottom
+  const flat = graphRow({ gfx: { kind: 'graph', w: 40 } });
+  flat.sel = Object.assign({}, flat.sel, { graph: Object.assign({}, flat.sel.graph, { tickT: 0 }) });
+  const q = fr.frBuildColumn([flat], fl.FL_LEFT, ctx(catFor(flat, '°C')), false, 0).items[0].placed;
+  assert.strictEqual(q.iconY, q.valueY + q.valueH - fl.FL_METRICS[0].digitH);
   assert.strictEqual(p.iconX, p.valueX + p.valueW + fl.FL_ICON_GAP, 'left column: after the graph');
   const right = fr.frBuildColumn([row], fl.FL_RIGHT, c, false, 0).items[0].placed;
   assert.strictEqual(right.valueX, right.iconX + right.iconW + fl.FL_ICON_GAP, 'right column: the unit sits towards the centre, the graph at the edge');
@@ -88,4 +93,15 @@ test('preview: the graph keeps its unit, its baseline on the graph box bottom be
   // the slot is as tall as the taller of graph and unit
   const tall = fr.frBuildColumn([row], fl.FL_CENTER, ctx(catFor(row, 'mm/h')), false, 0).items[0].placed;
   assert.ok(tall.slotH >= fl.flGfxGraphHeight(fl.FL_METRICS[5].digitH));
+});
+
+test('preview: rows, headers and Stacked groups around a graph use the grown box: nothing overlaps', () => {
+  const row = graphRow({ ident: 'none', header: { font: 0, text: 'Temp', parts: ['name'] }, gfx: { kind: 'graph', w: 40 } });
+  const c = Object.assign(ctx(catFor(row, '°C')), { headerText: (e) => (e.header ? e.header.text : '') });
+  const items = fr.frBuildColumn([row, { group: 'vstack', members: [row, row] }, row], fl.FL_LEFT, c, false, 0).items.filter((it) => it.fv && it.fv.gauge);
+  assert.strictEqual(items.length, 4);
+  const boxes = items.map((it) => it.placed).map((p) => ({ top: p.hasHead ? p.headY : p.valueY, bottom: p.valueY + p.valueH, h: p.valueH }));
+  boxes.forEach((b) => assert.strictEqual(b.h, fl.flGfxGraphHeight(fl.FL_METRICS[12].digitH) + 4));
+  boxes.sort((a, b) => a.top - b.top);
+  for (let i = 1; i < boxes.length; i++) { assert.ok(boxes[i].top >= boxes[i - 1].bottom, 'row ' + i + ' starts below the ticks of the one above'); }
 });

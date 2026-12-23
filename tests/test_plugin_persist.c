@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Tuukka Ruhanen
-// The graph slots of src/c/plugin.c (RAM series, the 0x83 persist record, Plugin_parse keeping it) on the host, against the
+// The graph slots of src/c/plugin.c (RAM series, the 0x84 persist record, Plugin_parse keeping it) on the host, against the
 // in-memory persist store below and tests/stubs/pebble.h:
 // gcc -std=c11 -Wall -I tests/stubs -I src/c -o /tmp/t tests/test_plugin_persist.c src/c/plugin.c src/c/plugin_slots.c src/c/date_format.c src/c/text_case.c src/c/widget_layout_calc.c
 #include <pebble.h>
@@ -51,14 +51,18 @@ void graphics_draw_bitmap_in_rect(GContext *g, const GBitmap *b, GRect r) { (voi
 
 #define KEY(slot) (PLUGIN_ICON_PERSIST_KEY_BASE + (slot))
 
+static const PluginTicks TK = { 10, 512, 100, 3200 };
+
+static void set_series(uint8_t slot, uint8_t n, uint8_t nowP, const uint8_t *pts) { Plugin_setSeries(slot, n, nowP, &TK, pts); }
+
 int main(void) {
   Plugin_init();
   uint8_t n, nowP;
   const uint8_t pts[6] = { 0, 50, 255, 250, 125, 10 };
 
   // a series for a slot that is no graph (yet) is ignored
-  Plugin_setSeries(4, 6, 2, pts);
-  assert(Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP) == NULL && !persist_exists(KEY(4)));
+  set_series(4, 6, 2, pts);
+  assert(Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP, NULL) == NULL && !persist_exists(KEY(4)));
 
   // PluginData makes slot 4 a graph without points: missing until they arrive
   assert(Plugin_parse("4" US "~" US "mm" US "0" US "3.5" US ""));
@@ -66,46 +70,57 @@ int main(void) {
   assert(Plugin_icon(PLUGIN_WID_BASE + 4) == NULL && !Plugin_iconMissing(PLUGIN_WID_BASE + 4));
 
   // a PluginSeries message with two records (the second is for a non-graph slot and is dropped)
-  uint8_t msg[] = { 4, 6, 2, 0, 50, 255, 250, 125, 10,   7, 2, 255, 1, 2 };
+  uint8_t msg[] = { 4, 6, 2, 10, 0, 0, 2, 100, 0, 0x80, 0x0C, 0, 50, 255, 250, 125, 10,   7, 2, 255, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2 };
   Plugin_setSeriesMessage(msg, sizeof(msg));
-  const uint8_t *got = Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP);
+  const uint8_t *got = Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP, NULL);
   assert(got && n == 6 && nowP == 2 && memcmp(got, pts, 6) == 0);
-  assert(!Plugin_seriesMissing(PLUGIN_WID_BASE + 4) && Plugin_series(PLUGIN_WID_BASE + 7, &n, &nowP) == NULL);
-  assert(persist_get_size(KEY(4)) == 9 && s_val[KEY(4)][0] == PLUGIN_SERIES_MARK && s_val[KEY(4)][1] == 6 && s_val[KEY(4)][2] == 2);
+  assert(!Plugin_seriesMissing(PLUGIN_WID_BASE + 4) && Plugin_series(PLUGIN_WID_BASE + 7, &n, &nowP, NULL) == NULL);
+  assert(persist_get_size(KEY(4)) == 17 && s_val[KEY(4)][0] == PLUGIN_SERIES_MARK && s_val[KEY(4)][1] == 6 && s_val[KEY(4)][2] == 2);
+  PluginTicks tk;
+  assert(Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP, &tk) && tk.x0 == 10 && tk.x_pitch == 512 && tk.y0 == 100 && tk.y_pitch == 3200);
 
   // an invalid point (251) is refused whole; the old points stay
   const uint8_t bad[3] = { 1, 251, 3 };
-  Plugin_setSeries(4, 3, 0, bad);
-  got = Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP);
+  set_series(4, 3, 0, bad);
+  got = Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP, NULL);
   assert(got && n == 6);
 
   // the same record again writes nothing
   int w = s_writes;
-  Plugin_setSeries(4, 6, 2, pts);
+  set_series(4, 6, 2, pts);
   assert(s_writes == w);
   // another size replaces the buffer and the record
   const uint8_t two[2] = { 20, 30 };
-  Plugin_setSeries(4, 2, 255, two);
-  got = Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP);
-  assert(got && n == 2 && nowP == PLUGIN_SERIES_NONE && got[1] == 30 && persist_get_size(KEY(4)) == 5);
+  set_series(4, 2, 255, two);
+  got = Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP, NULL);
+  assert(got && n == 2 && nowP == PLUGIN_SERIES_NONE && got[1] == 30 && persist_get_size(KEY(4)) == 13);
 
   // Plugin_parse of the same graph slot with a new reading keeps the points and their record
   assert(Plugin_parse("4" US "~" US "mm" US "0" US "9" US ""));
-  assert(Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP) != NULL && persist_get_size(KEY(4)) == 5);
+  assert(Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP, NULL) != NULL && persist_get_size(KEY(4)) == 13);
 
   // a restart: the slot blob and the record come back
   Plugin_deinit();
   Plugin_init();
-  got = Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP);
+  got = Plugin_series(PLUGIN_WID_BASE + 4, &n, &nowP, NULL);
   assert(Plugin_isGraphWid(PLUGIN_WID_BASE + 4) && got && n == 2 && got[0] == 20 && nowP == PLUGIN_SERIES_NONE);
 
   // a corrupt record is dropped at start-up (the slot is then missing its points: the cold refresh refetches)
-  s_val[KEY(4)][3] = 251;
+  s_val[KEY(4)][PLUGIN_SERIES_HEAD] = 251;
   Plugin_deinit();
   Plugin_init();
   assert(Plugin_seriesMissing(PLUGIN_WID_BASE + 4) && !persist_exists(KEY(4)));
 
-  // budget: 32 x 99 bytes does not fit PLUGIN_ICON_PERSIST_BUDGET; a graph that does not fit is shown, not stored
+  // a record of the version before the ticks (mark 0x83), long and short: dropped at start-up, never read as points or an icon
+  for (int len = 7; len <= 40; len += 33) {
+    uint8_t old[40] = { 0x83, (uint8_t)(len - 3), 1 };
+    persist_write_data(KEY(4), old, (size_t)len);
+    Plugin_deinit();
+    Plugin_init();
+    assert(Plugin_seriesMissing(PLUGIN_WID_BASE + 4) && !persist_exists(KEY(4)) && Plugin_icon(PLUGIN_WID_BASE + 4) == NULL);
+  }
+
+  // budget: 32 x 107 bytes does not fit PLUGIN_ICON_PERSIST_BUDGET; a graph that does not fit is shown, not stored
   uint8_t full[PLUGIN_SERIES_MAX];
   for (int i = 0; i < PLUGIN_SERIES_MAX; i++) { full[i] = (uint8_t)(i * 2); }
   char data[32 * 16 + 1];
@@ -114,23 +129,23 @@ int main(void) {
   assert(Plugin_parse(data));
   int stored = 0;
   for (int s = 0; s < 32; s++) {
-    Plugin_setSeries((uint8_t)s, PLUGIN_SERIES_MAX, (uint8_t)s, full);
-    assert(Plugin_series(PLUGIN_WID_BASE + s, &n, &nowP) != NULL && n == PLUGIN_SERIES_MAX);   // always shown
+    set_series((uint8_t)s, PLUGIN_SERIES_MAX, (uint8_t)s, full);
+    assert(Plugin_series(PLUGIN_WID_BASE + s, &n, &nowP, NULL) != NULL && n == PLUGIN_SERIES_MAX);   // always shown
     if (persist_exists(KEY(s))) { stored += persist_get_size(KEY(s)); }
   }
-  assert(stored <= PLUGIN_ICON_PERSIST_BUDGET && stored >= PLUGIN_ICON_PERSIST_BUDGET - 99);
+  assert(stored <= PLUGIN_ICON_PERSIST_BUDGET && stored >= PLUGIN_ICON_PERSIST_BUDGET - PLUGIN_SERIES_REC_MAX);
   assert(!persist_exists(KEY(31)));   // the last ones did not fit
 
   // the slot stops being a graph: points and record go; becoming a graph again starts without points
   assert(Plugin_parse("0" US "12" US "mm" US "0" US "12" US ""));
-  assert(!Plugin_isGraphWid(PLUGIN_WID_BASE) && Plugin_series(PLUGIN_WID_BASE, &n, &nowP) == NULL && !persist_exists(KEY(0)));
+  assert(!Plugin_isGraphWid(PLUGIN_WID_BASE) && Plugin_series(PLUGIN_WID_BASE, &n, &nowP, NULL) == NULL && !persist_exists(KEY(0)));
   assert(Plugin_parse("0" US "~" US "mm" US "0" US "12" US ""));
   assert(Plugin_seriesMissing(PLUGIN_WID_BASE));
 
   // a graph slot turning into an icon slot drops the series record (the bitmap comes later)
   assert(persist_exists(KEY(1)));
   assert(Plugin_parse("1" US "@" US "" US "1" US ""));
-  assert(Plugin_series(PLUGIN_WID_BASE + 1, &n, &nowP) == NULL && !persist_exists(KEY(1)) && Plugin_iconMissing(PLUGIN_WID_BASE + 1));
+  assert(Plugin_series(PLUGIN_WID_BASE + 1, &n, &nowP, NULL) == NULL && !persist_exists(KEY(1)) && Plugin_iconMissing(PLUGIN_WID_BASE + 1));
 
   Plugin_deinit();
   printf("PASS\n");

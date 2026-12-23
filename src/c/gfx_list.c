@@ -18,7 +18,8 @@ int GfxList_parse(const uint8_t *bytes, int len, GfxRec *out, int max) {
     out[n].slot = (uint8_t)(r[1] & 0x0F);
     out[n].member = (uint8_t)(r[1] >> 4);
     out[n].kind = r[2];
-    out[n].flags = (uint8_t)(r[3] & (GFX_FLAG_HORIZONTAL | GFX_FLAG_BATTERY));
+    out[n].flags = (uint8_t)(r[3] & (GFX_FLAG_HORIZONTAL | GFX_FLAG_BATTERY
+        | (r[2] == GFX_KIND_GRAPH ? (GFX_FLAG_TICKS_V | GFX_FLAG_TICKS_T) : 0)));
     out[n].width = r[4];
     out[n].len = r[5];
     out[n].min_milli = read_i32(r + 6);

@@ -177,37 +177,54 @@ uint8_t PluginSlots_parse(const char *data, PluginSlot *slots) {
 
 bool PluginSeries_pointOk(uint8_t p) { return p <= PLUGIN_SERIES_TOP || p == PLUGIN_SERIES_GAP; }
 
-bool PluginSeries_next(const uint8_t *data, size_t len, size_t *pos, uint8_t *slot, uint8_t *n, uint8_t *nowP, const uint8_t **pts) {
+static uint16_t read_u16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static void write_u16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v & 0xFF); p[1] = (uint8_t)(v >> 8); }
+
+void PluginTicks_read(const uint8_t *p, PluginTicks *t) {
+  t->x0 = read_u16(p);
+  t->x_pitch = read_u16(p + 2);
+  t->y0 = read_u16(p + 4);
+  t->y_pitch = read_u16(p + 6);
+}
+
+bool PluginSeries_next(const uint8_t *data, size_t len, size_t *pos, uint8_t *slot, uint8_t *n, uint8_t *nowP, PluginTicks *ticks,
+                       const uint8_t **pts) {
   if (!data || !pos || *pos >= len) { return false; }
   size_t p = *pos;
-  if (len - p < 3) { *pos = len; return false; }
+  if (len - p < PLUGIN_SERIES_HEAD) { *pos = len; return false; }
   const uint8_t cnt = data[p + 1];
-  if (cnt == 0 || cnt > PLUGIN_SERIES_MAX || len - p - 3 < cnt) { *pos = len; return false; }
+  if (cnt == 0 || cnt > PLUGIN_SERIES_MAX || len - p - PLUGIN_SERIES_HEAD < cnt) { *pos = len; return false; }
   *slot = data[p];
   *n = cnt;
   *nowP = data[p + 2];
-  *pts = data + p + 3;
-  *pos = p + 3 + cnt;
+  PluginTicks_read(data + p + 3, ticks);
+  *pts = data + p + PLUGIN_SERIES_HEAD;
+  *pos = p + PLUGIN_SERIES_HEAD + cnt;
   return true;
 }
 
-size_t PluginSeries_encode(uint8_t n, uint8_t nowP, const uint8_t *pts, uint8_t *out, size_t cap) {
-  if (n == 0 || n > PLUGIN_SERIES_MAX || !pts || !out || cap < (size_t)3 + n) { return 0; }
+size_t PluginSeries_encode(uint8_t n, uint8_t nowP, const PluginTicks *ticks, const uint8_t *pts, uint8_t *out, size_t cap) {
+  if (n == 0 || n > PLUGIN_SERIES_MAX || !ticks || !pts || !out || cap < (size_t)PLUGIN_SERIES_HEAD + n) { return 0; }
   out[0] = PLUGIN_SERIES_MARK;
   out[1] = n;
   out[2] = nowP;
-  memcpy(out + 3, pts, n);
-  return (size_t)3 + n;
+  write_u16(out + 3, ticks->x0);
+  write_u16(out + 5, ticks->x_pitch);
+  write_u16(out + 7, ticks->y0);
+  write_u16(out + 9, ticks->y_pitch);
+  memcpy(out + PLUGIN_SERIES_HEAD, pts, n);
+  return (size_t)PLUGIN_SERIES_HEAD + n;
 }
 
-bool PluginSeries_decode(const uint8_t *rec, size_t len, uint8_t *n, uint8_t *nowP, uint8_t *pts) {
-  if (!rec || len < 4 || rec[0] != PLUGIN_SERIES_MARK) { return false; }
+bool PluginSeries_decode(const uint8_t *rec, size_t len, uint8_t *n, uint8_t *nowP, PluginTicks *ticks, uint8_t *pts) {
+  if (!rec || len <= PLUGIN_SERIES_HEAD || rec[0] != PLUGIN_SERIES_MARK) { return false; }
   const uint8_t cnt = rec[1];
-  if (cnt == 0 || cnt > PLUGIN_SERIES_MAX || len != (size_t)3 + cnt) { return false; }
-  for (uint8_t i = 0; i < cnt; i++) { if (!PluginSeries_pointOk(rec[3 + i])) { return false; } }
+  if (cnt == 0 || cnt > PLUGIN_SERIES_MAX || len != (size_t)PLUGIN_SERIES_HEAD + cnt) { return false; }
+  for (uint8_t i = 0; i < cnt; i++) { if (!PluginSeries_pointOk(rec[PLUGIN_SERIES_HEAD + i])) { return false; } }
   *n = cnt;
   *nowP = rec[2];
-  memcpy(pts, rec + 3, cnt);
+  PluginTicks_read(rec + 3, ticks);
+  memcpy(pts, rec + PLUGIN_SERIES_HEAD, cnt);
   return true;
 }
 

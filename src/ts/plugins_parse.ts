@@ -1219,7 +1219,7 @@ function resultForOwnUnit(slot: number, sel: PluginSelection, envelope: any, now
     const gp = seriesPoints(prop, sel.graph, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS);
     if (!gp) { return noData(slot); }
     return { slot: slot, value: GRAPH_MARK, unit: truncateUtf8(gp.unit, MAX_UNIT_BYTES), raw: gp.current === null ? '' : rawText(gp.current),
-      series: { pts: gp.pts, nowP: gp.nowP } };
+      series: { pts: gp.pts, nowP: gp.nowP, ticks: gp.ticks } };
   }
   if (sel.shape === 's') {
     const st = sel.stat ? seriesStat(prop, sel.stat, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) : null;

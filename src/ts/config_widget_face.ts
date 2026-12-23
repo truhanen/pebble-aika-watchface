@@ -81,6 +81,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     valueText?: boolean;   // WlItemDims.value_text: the value is text in valueFont (a header sits at the font's tallest row above it)
     stack?: boolean;       // WlItemDims.stack: a Stacked member, its extent from the font metrics alone
     unitTop?: boolean;   // the icon / unit box is on the value box's bottom, its baseline the box's (a line graph's unit)
+    unitLift?: number;   // unitTop: rows the unit's baseline stands above that bottom (the time ticks under a graph's plot)
   }
   interface FlItemIn { dims: FlDims; slotH?: number; }
   interface FlPlacedItem {
@@ -263,7 +264,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   function iconTopOnInk(d: FlDims): number {
     if (d.unitTop && d.valueW > 0) {   // beside a line graph: the unit's baseline is the graph box's bottom
-      let gt = d.unitInline ? d.inkH - flMetrics(FL_UNIT_FONT).digitH : d.inkH - d.iconH;
+      const base = d.inkH - (d.unitLift || 0);   // the plot's bottom
+      let gt = d.unitInline ? base - flMetrics(FL_UNIT_FONT).digitH : base - d.iconH;
       if (d.headH > 0 && gt < 0) { gt = 0; }
       return gt;
     }
@@ -755,6 +757,61 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
 
   interface FlRect { x: number; y: number; w: number; h: number; }
+
+  // ---- the axis ticks of a line graph (widget_graphic_calc.c gfx_time_ticks / gfx_value_ticks and their rects)
+  const FL_GFX_TICK_LEN = 4;
+  const FL_GFX_TICK_THICK = 2;
+  const FL_GFX_TICK_NOW_THICK = 3;
+  const FL_GFX_TICK_Y_SCALE = 64;
+  const FL_GFX_TICK_X_SLACK = 32;
+  const FL_GFX_TICK_Y_SLACK = 16;
+  interface FlTickRun { count: number; first: number; pitch: number; bar: boolean; }
+
+  function flGfxGraphTicksW(valueTicks: boolean): number { return valueTicks ? 2 * FL_GFX_TICK_LEN : 0; }
+  function flGfxGraphTicksH(timeTicks: boolean): number { return timeTicks ? FL_GFX_TICK_LEN : 0; }
+
+  function flTickRun(first: number, pitch: number, max: number, slack: number, lead: boolean): FlTickRun {
+    if (pitch <= 0 || max < 0) { return { count: 0, first: 0, pitch: 0, bar: false }; }
+    if (lead && first - pitch >= -slack) { first -= pitch; }
+    if (first > max + slack) { return { count: 0, first: 0, pitch: 0, bar: false }; }
+    return { count: flDiv(max + slack - first, pitch) + 1, first: first, pitch: pitch, bar: false };
+  }
+  function flGfxTimeTicks(x0: number, xPitch: number, n: number, w: number): FlTickRun {
+    if (n < 2 || w < FL_GFX_TICK_NOW_THICK) { return flTickRun(0, 0, 0, 0, false); }
+    const t = flTickRun(x0, xPitch, (n - 1) * 256, FL_GFX_TICK_X_SLACK, true);
+    t.bar = t.count > 1 && t.pitch * (w - 1) <= FL_GFX_TICK_THICK * 256 * (n - 1);
+    return t;
+  }
+  function flGfxValueTicks(y0: number, yPitch: number, h: number): FlTickRun {
+    if (h < FL_GFX_TICK_THICK) { return flTickRun(0, 0, 0, 0, false); }
+    const t = flTickRun(y0, yPitch, FL_GFX_GRAPH_TOP * FL_GFX_TICK_Y_SCALE, FL_GFX_TICK_Y_SLACK, false);
+    t.bar = t.count > 1 && t.pitch * (h - FL_GFX_GRAPH_FLOOR) <= FL_GFX_TICK_THICK * FL_GFX_GRAPH_TOP * FL_GFX_TICK_Y_SCALE;
+    return t;
+  }
+  function flTimeRect(pos: number, nowP: number, n: number, w: number, h: number): FlRect {
+    const max = (n - 1) * 256;
+    const now = nowP < n && pos === nowP * 256;
+    const thick = now ? FL_GFX_TICK_NOW_THICK : FL_GFX_TICK_THICK;
+    const col = flDiv(flClamp(pos, 0, max) * (w - 1) * 2 + max, 2 * max);
+    return { x: flClamp(col - (now ? 1 : 0), 0, w - thick), y: h, w: thick, h: FL_GFX_TICK_LEN };
+  }
+  function flGfxTimeTickRect(t: FlTickRun, i: number, nowP: number, n: number, w: number, h: number): FlRect {
+    if (i < 0 || i >= t.count || (t.bar && i > 0)) { return { x: 0, y: h, w: 0, h: 0 }; }
+    if (!t.bar) { return flTimeRect(t.first + i * t.pitch, nowP, n, w, h); }
+    const a = flTimeRect(t.first, nowP, n, w, h), b = flTimeRect(t.first + (t.count - 1) * t.pitch, nowP, n, w, h);
+    return { x: a.x, y: h, w: b.x + b.w - a.x, h: FL_GFX_TICK_LEN };
+  }
+  function flValueRow(pos: number, h: number): number {
+    const level = flDiv(flClamp(pos, 0, FL_GFX_GRAPH_TOP * FL_GFX_TICK_Y_SCALE) + FL_GFX_TICK_Y_SCALE / 2, FL_GFX_TICK_Y_SCALE);
+    return flClamp(flGfxGraphTop(level, h), 0, h - FL_GFX_TICK_THICK);
+  }
+  // The LEFT tick (x = -FL_GFX_TICK_LEN); the right one is the same at x = the plot's width.
+  function flGfxValueTickRect(t: FlTickRun, i: number, h: number): FlRect {
+    if (i < 0 || i >= t.count || (t.bar && i > 0)) { return { x: -FL_GFX_TICK_LEN, y: 0, w: 0, h: 0 }; }
+    if (!t.bar) { return { x: -FL_GFX_TICK_LEN, y: flValueRow(t.first + i * t.pitch, h), w: FL_GFX_TICK_LEN, h: FL_GFX_TICK_THICK }; }
+    const lo = flValueRow(t.first, h), hi = flValueRow(t.first + (t.count - 1) * t.pitch, h);
+    return { x: -FL_GFX_TICK_LEN, y: hi, w: FL_GFX_TICK_LEN, h: lo + FL_GFX_TICK_THICK - hi };
+  }
   interface FlGaugeGeo { w: number; h: number; body: FlRect; nub: FlRect; border: number; inset: number; fill: FlRect; vertical: boolean; }
 
   const FL_GAUGE_OUTLINE = 0;   // GaugeStyle (widget_graphic_calc.h): a 1 px outline, no gap (the sleep bar)
@@ -811,7 +868,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // BEGIN face_values
   interface FaceFraction { num: string; den: string; }
   interface FaceUnitToken { top: string; bot: string; frac: boolean; }
-  interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number }; }   // graph: a line graph's box (w x h) and points instead of a bar
+  interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number; ticks?: number[]; ticksV?: boolean; ticksT?: boolean }; }   // graph: a line graph's box (w x h, the tick room included) and points instead of a bar
   interface FaceValue {
     value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
     unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
@@ -827,7 +884,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     numeric?: boolean;           // a numeric reading (a bar can show it): a native with an alarm value but Bluetooth, a plugin number / statistic
     reading?: number;            // its value in the widget's displayed unit (a sample for the native ones), absent = no value yet
     gauge?: FaceGauge;           // set by face_render.ts when the row shows a bar (or, with .graph, a line graph) instead of the number
-    series?: { pts: number[]; nowP: number; sample: boolean };   // a graph row (shape 'g'): the last points the phone sent (cat.lg), else a sample wave
+    series?: { pts: number[]; nowP: number; ticks: number[]; sample: boolean };   // a graph row (shape 'g'): the last points the phone sent (cat.lg), else a sample wave
     blank?: boolean;             // a plugin answered with nothing: draws no value, icon or unit; keeps the size of "--"
     empty?: boolean;             // Empty / unknown widget: draws nothing (reserves its font's height)
   }
@@ -1116,10 +1173,14 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'g' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || (typeof sel.instanceIdx === 'number' ? '#' + sel.instanceIdx : ''), sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
-      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') : '') : ''),
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') + fvTickKey(sel.graph) : '') : ''),
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
       + fvMoreKey(sel) + fvStackKey(sel, opts);
+  }
+  // The tick steps of a graph's identity, only when set (= the tail of config_widget_dialog.ts graphKeyText).
+  function fvTickKey(g: any): string {
+    return (g.tickT === undefined ? '' : ':t' + g.tickT) + (g.tickV === undefined ? '' : ':v' + g.tickV);
   }
   // The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
   function fvMoreKey(sel: any): string {
@@ -1180,18 +1241,47 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return fvDate(FV_DATE_IDS[value.charCodeAt(3) - 97], day, lang);
   }
 
-  // The points of a graph row for the preview: the last ones the phone sent for the row's selection (cat.lg[key] = {p: [0..250 or 255], n: nowP},
-  // plugin_last_values.ts), else a plausible sample wave (a day of 48 half hours, now at the 12th).
-  function fvGraphSeries(cat: any, key: string): { pts: number[]; nowP: number; sample: boolean } {
+  // The points of a graph row for the preview: the last ones the phone sent for the row's selection (cat.lg[key] = {p: [0..250 or 255], n: nowP,
+  // t?: the tick fields}, plugin_last_values.ts), else a plausible sample wave (48 points over the row's window, now at the 12th).
+  function fvGraphSeries(cat: any, key: string, graph: any): { pts: number[]; nowP: number; ticks: number[]; sample: boolean } {
     const rec = (cat && cat.lg && typeof cat.lg === 'object') ? cat.lg[key] : undefined;
     if (rec && Array.isArray(rec.p) && rec.p.length > 0 && rec.p.length <= 250 && typeof rec.n === 'number') {
       const pts: number[] = [];
       for (let i = 0; i < rec.p.length; i++) { const v = rec.p[i]; pts.push(typeof v === 'number' && v >= 0 && v <= 255 ? Math.round(v) : 255); }
-      return { pts: pts, nowP: rec.n, sample: false };
+      const ticks = [0, 0, 0, 0];   // an entry of a version without ticks: none
+      for (let i = 0; i < 4; i++) { if (Array.isArray(rec.t) && rec.t[i] >= 0 && rec.t[i] <= 65535) { ticks[i] = Math.round(rec.t[i]); } }
+      return { pts: pts, nowP: rec.n, ticks: ticks, sample: false };
     }
     const sample: number[] = [];
     for (let i = 0; i < 48; i++) { sample.push(Math.round(125 + 95 * Math.sin(i / 48 * 2 * Math.PI * 1.3 - 1.2) * (1 - i / 160))); }
-    return { pts: sample, nowP: 12, sample: true };
+    return { pts: sample, nowP: 12, ticks: fvSampleTicks(graph), sample: true };
+  }
+  // The ticks of the sample wave: time ticks from the row's window (the default step as config_widget_dialog.ts graphTickDefault), value
+  // ticks over Min / Max, an end left on Auto taken from an assumed 0..20.
+  function fvSampleTicks(graph: any): number[] {
+    const g = (graph && typeof graph === 'object') ? graph : {};
+    const hours = g.hours > 0 ? g.hours : 24;
+    let tt = g.tickT;
+    if (tt === undefined) {
+      const steps = [1, 5, 10, 30, 60, 120, 360];
+      tt = 720;
+      for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 6 + 1e-9) { tt = steps[i]; break; } }
+    }
+    const out = [0, 0, 0, 0];
+    if (tt > 0) {
+      out[1] = Math.max(1, Math.min(65535, Math.round(tt / (hours * 60) * 48 * 256)));
+      out[0] = (12 * 256) % out[1];
+    }
+    const tv = g.tickV === undefined ? 5 : g.tickV;
+    const lo = typeof g.min === 'number' ? g.min : 0, hi = typeof g.max === 'number' ? g.max : 20;
+    if (tv > 0 && hi > lo) {
+      const first = Math.ceil(lo / tv - 1e-9) * tv;
+      if (first <= hi) {
+        out[2] = Math.round((first - lo) / (hi - lo) * 16000);
+        out[3] = Math.max(1, Math.min(65535, Math.round(tv / (hi - lo) * 16000)));
+      }
+    }
+    return out;
   }
 
   // The custom unit text of a row ('' = the widget's own): its `unitText` while Beside value is Unit and the row shows no bar
@@ -1246,7 +1336,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
         if (value !== '--' && isFinite(num)) { out.reading = num; }
       }
     }
-    if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, (cat && cat.lg && cat.lg[key] !== undefined) ? key : key0); }
+    if (sel.shape === 'g' && !iconSlot) { out.series = fvGraphSeries(cat, (cat && cat.lg && cat.lg[key] !== undefined) ? key : key0, sel.graph); }
     if (out.icon === 'plugin') {
       out.iconPx = px;
       const bm = (cat && cat.li && typeof cat.li === 'object') ? (cat.li[key] !== undefined ? cat.li[key] : cat.li[key0]) : undefined;
@@ -1593,7 +1683,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       d.iconH = ud.h;
       d.unitInline = ud.inline;
       d.unitDesc = ud.desc;
-      if (fv.gauge && fv.gauge.graph) { d.unitTop = true; }   // beside a line graph the unit's baseline is its box's bottom
+      if (fv.gauge && fv.gauge.graph) {   // beside a line graph the unit's baseline is its plot's bottom
+        d.unitTop = true;
+        d.unitLift = flGfxGraphTicksH(!!fv.gauge.graph.ticksT);
+      }
     } else if (fv.icon) {
       if (fv.icon === 'plugin') {
         const px = fv.iconPx ? fv.iconPx : 23;
@@ -1629,14 +1722,17 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   function frGraphOf(e: any, fv: FaceValue): boolean {
     return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
   }
-  // The value of a graph row: the graph box (the stored or the column's default width x the digits' ink height + the floor band) and its
-  // points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
+  // The value of a graph row: the graph box (the plot: the stored or the column's default width x the digits' ink height + the floor band;
+  // plus the room of the tick axes that are on) and its points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
   function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
     const o = frCopyFv(fv);
     const ink = FL_METRICS[frFontNo(font)].digitH;
     const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, ctx.centre === false ? 1 : 0);
-    const s = fv.series as { pts: number[]; nowP: number };
-    o.gauge = { w: w, h: flGfxGraphHeight(ink), horiz: true, battery: false, fillPx: 0, graph: { pts: s.pts, nowP: s.nowP } };
+    const s = fv.series as { pts: number[]; nowP: number; ticks: number[] };
+    const gr = (e.sel && e.sel.graph) || {};
+    const ticksV = gr.tickV !== 0, ticksT = gr.tickT !== 0;   // absent = on
+    o.gauge = { w: w + flGfxGraphTicksW(ticksV), h: flGfxGraphHeight(ink) + flGfxGraphTicksH(ticksT), horiz: true, battery: false, fillPx: 0,
+      graph: { pts: s.pts, nowP: s.nowP, ticks: s.ticks, ticksV: ticksV, ticksT: ticksT } };
     o.value = '';
     return o;   // a line graph keeps its unit (the series' own, or a custom one), drawn beside it
   }
@@ -2166,24 +2262,34 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return '<g transform="translate(' + x + ',' + y + ')">' + g + '</g>';
   }
 
-  // A line graph at (x, y): widgets.c draw_graph (the area from the curve to the bottom column by column in fg; a gap or no points = an empty
-  // column, no points at all = the 1 px baseline) and the now tick, a 1 x 2 px notch in the background colour inside the floor band.
+  // A line graph at (x, y): widgets.c draw_graph (the plot inside the box: the area from the curve to the bottom column by column in fg; a
+  // gap or no points = an empty column, no points at all = the 1 px baseline), the axis ticks outside the plot and, with time ticks off,
+  // the now cut, a 1 x 2 px notch in the background colour inside the floor band.
   function graphSvg(gq: any, x: number, y: number, fg: string, bgc: string): string {
-    const w = gq.w, h = gq.h, pts = gq.graph.pts, n = pts.length;
+    const q = gq.graph, pts = q.pts, n = pts.length, ticks = q.ticks || [0, 0, 0, 0];
+    const left = flGfxGraphTicksW(!!q.ticksV) / 2;
+    const w = gq.w - 2 * left, h = gq.h - flGfxGraphTicksH(!!q.ticksT);
+    const rect = function(r: any, fill?: string): string {
+      return r.w > 0 && r.h > 0 ? '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '"' + (fill ? ' fill="' + fill + '"' : '') + '/>' : '';
+    };
     const tops: number[] = [];
     for (let c = 0; c < w; c++) { tops.push(n > 0 ? flGfxGraphTop(flGfxGraphLevel(pts, c, w), h) : h - 1); }
-    let s = '<g transform="translate(' + x + ',' + y + ')" shape-rendering="crispEdges" fill="' + fg + '">';
+    let s = '<g transform="translate(' + (x + left) + ',' + y + ')" shape-rendering="crispEdges" fill="' + fg + '">';
     for (let c = 0; c < w; ) {   // runs of columns with the same top are one rect
       let e = c + 1;
       while (e < w && tops[e] === tops[c]) { e++; }
-      if (tops[c] < h) { s += '<rect x="' + c + '" y="' + tops[c] + '" width="' + (e - c) + '" height="' + (h - tops[c]) + '"/>'; }
+      if (tops[c] < h) { s += rect({ x: c, y: tops[c], w: e - c, h: h - tops[c] }); }
       c = e;
     }
-    const tx = n > 0 ? flGfxGraphTickX(gq.graph.nowP, n, w) : -1;
-    if (tx >= 0 && tops[tx] < h) {
-      const t = flGfxGraphTickRect(tx, h);
-      s += '<rect x="' + t.x + '" y="' + t.y + '" width="' + t.w + '" height="' + t.h + '" fill="' + bgc + '"/>';
+    const ty = flGfxValueTicks(ticks[2], n > 0 && q.ticksV ? ticks[3] : 0, h);
+    for (let i = 0; i < (ty.bar ? 1 : ty.count); i++) {
+      const r = flGfxValueTickRect(ty, i, h);
+      s += rect(r) + rect({ x: w, y: r.y, w: r.w, h: r.h });
     }
+    const tx = flGfxTimeTicks(ticks[0], q.ticksT ? ticks[1] : 0, n, w);
+    for (let i = 0; i < (tx.bar ? 1 : tx.count); i++) { s += rect(flGfxTimeTickRect(tx, i, q.nowP, n, w, h)); }
+    const cx = n > 0 && !q.ticksT ? flGfxGraphTickX(q.nowP, n, w) : -1;
+    if (cx >= 0 && tops[cx] < h) { s += rect(flGfxGraphTickRect(cx, h), bgc); }
     return s + '</g>';
   }
 

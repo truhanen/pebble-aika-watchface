@@ -16,7 +16,7 @@
 import { isGroupSlot, fuseHstackRow, cleanSel, placedSel, selKey, collectSels, selPxFor, placeStack, stackBase, cleanStack, ICON_PX_SMALL, normFont, migrateLegacyList, cleanAlarm, alarmKind, cleanHeader, cleanGfx, cleanIh, MAX_PLUGIN_SELECTIONS, PLUGIN_BASE, COUNT_PROPERTY } from './config_widget_dialog';
 import { pluginHeaderPieces, composeHeader } from './header_text';
 import { PluginSelection, normalizeFmt } from './plugins_parse';
-import { cleanGraph } from './plugin_series_graph';
+import { cleanGraph, graphTickFlags, GRAPH_TICKS_V, GRAPH_TICKS_T } from './plugin_series_graph';
 
 // A row selection -> the phone-side stored form (shape 'icon' / 't' / 'b' / 'x' / 'l' / 's' + stat / absent = numeric, no label).
 export function toStoredSelection(sel: any): PluginSelection {
@@ -72,6 +72,9 @@ function rewriteEntry(e: any, slotOf: Record<string, number>, def: number): any 
   const isGraph = !!sel && sel.shape === 'g';   // a graph reading always carries its graph record (the watch draws nothing without it); a bar only on a number
   const gfx = sel ? cleanGfx(e.gfx, alarmKind({ id: 'p', sel: sel }) === 'n' && !sel.property2 && !sel.more, true) : null;   // a bar / graph: numeric, statistic or graph readings only
   if (gfx && (gfx.kind === 'graph') === isGraph) { out.gfx = gfx; } else if (isGraph) { out.gfx = { kind: 'graph' }; }
+  // a graph's axis ticks that are off travel beside its record to widget_list_payload.ts (absent = both on): the selection is gone by then
+  const ticks = isGraph ? graphTickFlags(sel!.graph) : GRAPH_TICKS_V | GRAPH_TICKS_T;
+  if (ticks !== (GRAPH_TICKS_V | GRAPH_TICKS_T)) { out.gfxTicks = ticks; }
   const ih = cleanIh(e);   // the Height of an icon alone (a bitmap reading, an icon property in Icon only)
   if (ih !== undefined) { out.ih = ih; }
   if (e.reveal) { out.reveal = e.reveal; }   // cleaned against the row when the payload entry is built (widget_list_payload.ts)

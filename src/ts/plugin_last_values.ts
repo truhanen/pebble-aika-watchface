@@ -185,14 +185,14 @@ export function bakeLastIcons(json: string | null, selectionsJson: string | null
 }
 
 /* Last graph points for the config-page preview: the points the phone scaled for a graph slot (plugin_series_graph.ts seriesPoints: 0..250,
-   255 = a gap) and the index of now, keyed by selKey (which holds the window and the range, so a changed graph finds nothing and the
-   preview draws a sample wave). Kept in localStorage `plugins_last_graphs` as { selKey: { p: points, n: nowP } }, pruned to the current
+   255 = a gap) and the index of now, and its tick fields, keyed by selKey (which holds the window, the range and the tick steps, so a changed graph finds nothing and the
+   preview draws a sample wave). Kept in localStorage `plugins_last_graphs` as { selKey: { p: points, n: nowP, t: ticks } }, pruned to the current
    selections: at most MAX_STORED_GRAPHS (the watch's 16 bars and graphs) of at most 96 points (seriesPoints' buckets), about 6 KB. */
 export const LAST_GRAPHS_KEY = 'plugins_last_graphs';
 export const MAX_STORED_GRAPHS = 16;
 const MAX_STORED_POINTS = 96;
 
-export interface StoredGraph { p: number[]; n: number; }
+export interface StoredGraph { p: number[]; n: number; t?: number[]; }   // t: the tick fields (absent in older entries)
 
 function validGraph(v: any): boolean {
   if (!v || typeof v !== 'object' || !Array.isArray(v.p) || v.p.length < 1 || v.p.length > MAX_STORED_POINTS || typeof v.n !== 'number') { return false; }
@@ -211,7 +211,11 @@ export function updateLastGraphs(prevJson: string | null, results: PluginResult[
   results.forEach((r) => {
     if (!r.series || r.series.pts.length < 1 || r.series.pts.length > MAX_STORED_POINTS || r.slot < 0 || r.slot >= sels.length || !sels[r.slot]) { return; }
     const row = cleanSel(sels[r.slot]);
-    if (row && keys[selKey(row)]) { out[selKey(row)] = { p: r.series.pts.slice(), n: r.series.nowP }; }
+    if (row && keys[selKey(row)]) {
+      const rec: StoredGraph = { p: r.series.pts.slice(), n: r.series.nowP };
+      if (r.series.ticks) { rec.t = r.series.ticks.slice(); }
+      out[selKey(row)] = rec;
+    }
   });
   const ks = Object.keys(out);
   for (let i = MAX_STORED_GRAPHS; i < ks.length; i++) { delete out[ks[i]]; }

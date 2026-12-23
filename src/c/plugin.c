@@ -20,8 +20,13 @@ static uint8_t s_mode[PLUGIN_SLOT_COUNT];     // PLUGIN_ICON_MODE_*: theme-colou
 static uint8_t s_pal_len[PLUGIN_SLOT_COUNT];  // palette entries of the bitmap (the last one of a mode 4 image is the background class)
 
 static uint16_t s_stored[PLUGIN_SLOT_COUNT];   // persisted icon bytes per slot (0 = none): an icon record, or a graph slot's series record
-// A graph slot's points: malloc'd [n][nowP][p0..p(n-1)] (n + 2 bytes), NULL = none (yet). Persisted under the slot's icon key.
-static uint8_t *s_series[PLUGIN_SLOT_COUNT];
+// A graph slot's points: malloc'd (NULL = none (yet)). Persisted under the slot's icon key.
+typedef struct {
+  uint8_t n, nowP;
+  PluginTicks ticks;
+  uint8_t pts[];
+} Series;
+static Series *s_series[PLUGIN_SLOT_COUNT];
 
 #define ICON_ENC_CAP (PERSIST_DATA_MAX_LENGTH - 2)
 _Static_assert(PLUGIN_ICON_PERSIST_BUDGET < 4096 - 1500, "icon budget leaves too little of the 4 KB store");
@@ -81,13 +86,14 @@ bool Plugin_isGraphWid(uint8_t wid) {
   return Plugin_isWid(wid) && Plugin_slots[wid - PLUGIN_WID_BASE].has && Plugin_slots[wid - PLUGIN_WID_BASE].kind == PLUGIN_KIND_GRAPH;
 }
 
-const uint8_t *Plugin_series(uint8_t wid, uint8_t *n, uint8_t *nowP) {
+const uint8_t *Plugin_series(uint8_t wid, uint8_t *n, uint8_t *nowP, PluginTicks *ticks) {
   if (!Plugin_isGraphWid(wid)) { return NULL; }
-  const uint8_t *s = s_series[wid - PLUGIN_WID_BASE];
+  const Series *s = s_series[wid - PLUGIN_WID_BASE];
   if (!s) { return NULL; }
-  *n = s[0];
-  *nowP = s[1];
-  return s + 2;
+  *n = s->n;
+  *nowP = s->nowP;
+  if (ticks) { *ticks = s->ticks; }
+  return s->pts;
 }
 
 bool Plugin_seriesMissing(uint8_t wid) {
@@ -95,10 +101,10 @@ bool Plugin_seriesMissing(uint8_t wid) {
 }
 
 // Persist the series record under the slot's icon key (the icon budget) unless the identical one is stored.
-static void persist_series(uint8_t slot, uint8_t n, uint8_t nowP, const uint8_t *pts) {
+static void persist_series(uint8_t slot, const Series *s) {
   const uint32_t key = PLUGIN_ICON_PERSIST_KEY_BASE + slot;
-  uint8_t rec[3 + PLUGIN_SERIES_MAX], old[3 + PLUGIN_SERIES_MAX];
-  const size_t len = PluginSeries_encode(n, nowP, pts, rec, sizeof(rec));
+  uint8_t rec[PLUGIN_SERIES_REC_MAX], old[PLUGIN_SERIES_REC_MAX];
+  const size_t len = PluginSeries_encode(s->n, s->nowP, &s->ticks, s->pts, rec, sizeof(rec));
   uint32_t total = 0;
   for (uint8_t i = 0; i < PLUGIN_SLOT_COUNT; i++) { if (i != slot) { total += s_stored[i]; } }
   if (len == 0 || total + len > PLUGIN_ICON_PERSIST_BUDGET) {
@@ -109,27 +115,36 @@ static void persist_series(uint8_t slot, uint8_t n, uint8_t nowP, const uint8_t 
   }
 }
 
-void Plugin_setSeries(uint8_t slot, uint8_t n, uint8_t nowP, const uint8_t *pts) {
-  if (slot >= PLUGIN_SLOT_COUNT || !Plugin_isGraphWid(PLUGIN_WID_BASE + slot) || !pts || n == 0 || n > PLUGIN_SERIES_MAX) { return; }
-  for (uint8_t i = 0; i < n; i++) { if (!PluginSeries_pointOk(pts[i])) { return; } }
-  uint8_t *buf = s_series[slot];
-  if (!buf || buf[0] != n) {   // another size: a fresh buffer
-    buf = (uint8_t *)malloc((size_t)n + 2);
-    if (!buf) { return; }
+// The slot's buffer for n points (a fresh one when the size changes), or NULL when there is no memory.
+static Series *series_buffer(uint8_t slot, uint8_t n) {
+  Series *buf = s_series[slot];
+  if (!buf || buf->n != n) {
+    buf = (Series *)malloc(sizeof(Series) + n);
+    if (!buf) { return NULL; }
     free_series(slot);
     s_series[slot] = buf;
   }
-  buf[0] = n;
-  buf[1] = nowP;
-  memcpy(buf + 2, pts, n);
-  persist_series(slot, n, nowP, pts);
+  buf->n = n;
+  return buf;
+}
+
+void Plugin_setSeries(uint8_t slot, uint8_t n, uint8_t nowP, const PluginTicks *ticks, const uint8_t *pts) {
+  if (slot >= PLUGIN_SLOT_COUNT || !Plugin_isGraphWid(PLUGIN_WID_BASE + slot) || !ticks || !pts || n == 0 || n > PLUGIN_SERIES_MAX) { return; }
+  for (uint8_t i = 0; i < n; i++) { if (!PluginSeries_pointOk(pts[i])) { return; } }
+  Series *buf = series_buffer(slot, n);
+  if (!buf) { return; }
+  buf->nowP = nowP;
+  buf->ticks = *ticks;
+  memcpy(buf->pts, pts, n);
+  persist_series(slot, buf);
 }
 
 void Plugin_setSeriesMessage(const uint8_t *data, size_t len) {
   size_t pos = 0;
   uint8_t slot, n, nowP;
+  PluginTicks ticks;
   const uint8_t *pts;
-  while (PluginSeries_next(data, len, &pos, &slot, &n, &nowP, &pts)) { Plugin_setSeries(slot, n, nowP, pts); }
+  while (PluginSeries_next(data, len, &pos, &slot, &n, &nowP, &ticks, &pts)) { Plugin_setSeries(slot, n, nowP, &ticks, pts); }
 }
 
 GBitmap *Plugin_icon(uint8_t wid) {
@@ -220,18 +235,19 @@ static void load_icons(void) {
     const uint32_t key = PLUGIN_ICON_PERSIST_KEY_BASE + i;
     if (!persist_exists(key)) { continue; }
     const int len = persist_get_size(key);
-    if (buf && Plugin_slots[i].has && Plugin_slots[i].kind == PLUGIN_KIND_GRAPH && len > 3 && len <= 3 + PLUGIN_SERIES_MAX
-        && persist_read_data(key, buf, len) == len) {   // a graph slot's series record
+    if (buf && Plugin_slots[i].has && Plugin_slots[i].kind == PLUGIN_KIND_GRAPH) {   // a graph slot's series record
       uint8_t n, nowP, pts[PLUGIN_SERIES_MAX];
-      if (PluginSeries_decode(buf, (size_t)len, &n, &nowP, pts)) {
-        s_series[i] = (uint8_t *)malloc((size_t)n + 2);
-        if (s_series[i]) {
-          s_series[i][0] = n; s_series[i][1] = nowP; memcpy(s_series[i] + 2, pts, n);
+      PluginTicks ticks;
+      if (len > 0 && len <= PLUGIN_SERIES_REC_MAX && persist_read_data(key, buf, len) == len
+          && PluginSeries_decode(buf, (size_t)len, &n, &nowP, &ticks, pts)) {
+        Series *s = series_buffer(i, n);
+        if (s) {
+          s->nowP = nowP; s->ticks = ticks; memcpy(s->pts, pts, n);
           s_stored[i] = (uint16_t)len;
           continue;
         }
       }
-      persist_delete(key);
+      persist_delete(key);   // a record of an older format (mark 0x83) or a corrupt one: the points are asked for again
       continue;
     }
     bool ok = buf && Plugin_slots[i].has && Plugin_slots[i].hasIcon && len > 3 && len <= PERSIST_DATA_MAX_LENGTH

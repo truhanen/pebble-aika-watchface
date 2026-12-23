@@ -58,7 +58,7 @@ const LEGACY_HIDE_FLAG = 0x20;      // old encoding: hide flag OR-ed into the id
 const LEGACY_MAX_TYPE = 25;
 
 export type WidgetIdent = 'icon' | 'unit' | 'none' | 'iconly';
-interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; ih?: number; reveal?: any; unitText?: string; }
+interface Entry { id: number; ident: WidgetIdent; font: number; alarm?: any; header?: any; gfx?: any; ticks?: number; ih?: number; reveal?: any; unitText?: string; }
 export const GROUP_TYPES = ['rotate', 'vstack', 'hstack', 'first'];
 export const DELIM_COUNT = 8;       // delimiter presets "/", " ", "–", "|", "·", ":", ",", "…" (src/c/widget_list.h)
 interface Slot { members: Entry[]; interval: number; group: boolean; type: number; delim: number; }
@@ -123,6 +123,8 @@ function entryFromObject(o: any): Entry | null {
   // The bar / graph (config_widget_dialog.ts cleanGfx): numeric alarmable natives and plugin slots (config_apply kind-checked the plugin rows)
   const g = (id !== 38 && (ALARM_NATIVE_IDS.indexOf(id) !== -1 || isPluginId(id))) ? cleanGfx(o.gfx, true, isPluginId(id)) : null;
   if (g) { e.gfx = g; }
+  // a line graph's axis ticks (flag bits 2 value, 3 time): on unless the slot allocation says otherwise (gfxTicks)
+  if (g && g.kind === 'graph') { e.ticks = typeof o.gfxTicks === 'number' ? o.gfxTicks & 12 : 12; }
   // The Height of an icon alone (not 25): a native in Icon only (checked here), a plugin slot's (checked by the slot allocation, 23..46)
   const ih = typeof o.ih === 'number' && isFinite(o.ih) ? Math.round(o.ih) : 0;
   if (ih > 0 && ih !== 25) {
@@ -345,7 +347,7 @@ export function widgetHeadersToPayload(lists: any[]): number[] {
 }
 
 // The WidgetGfx bytes (docs/widget_contract.md; src/c/gfx_list.c): 14 bytes per row with a bar, a line graph or an icon alone of its own Height (kind 3, the height in the width byte), at most 16: list,
-// slot | member << 4 (as the alarms), kind (1 bar, 2 graph), flags (1 horizontal, 2 battery style), width px (a bar's thickness / a
+// slot | member << 4 (as the alarms), kind (1 bar, 2 graph), flags (1 horizontal, 2 battery style; a graph: 4 value ticks, 8 time ticks), width px (a bar's thickness / a
 // graph's width; 0 = default), length px (a bar's; 0 = default), int32 min and max in milli-units (LE). A bar without a stored min / max gets the widget's default range (gfxDefaultRange);
 // a graph sends the stored ones or 0 / 0 (its points are scaled on the phone). `lists` as widgetAlarmsToPayload.
 export interface GfxRecord { list: number; slot: number; member?: number; kind: number; flags: number; w: number; len: number; min: number; max: number; }
@@ -369,7 +371,7 @@ export function widgetGfxRecords(lists: any[]): GfxRecord[] {
       if (!g || out.length >= GFX_MAX_RECORDS) { continue; }
       const bar = g.kind === 'bar';
       const def = gfxDefaultRange(isPluginId(m.id) ? 'p' : m.id);
-      const r: GfxRecord = { list: l, slot: s, kind: bar ? 1 : 2, flags: (g.horiz ? 1 : 0) | (g.battery ? 2 : 0), w: (bar ? g.t : g.w) || 0, len: (bar ? g.len : 0) || 0,   // a bar's width byte is its thickness, then its length
+      const r: GfxRecord = { list: l, slot: s, kind: bar ? 1 : 2, flags: bar ? (g.horiz ? 1 : 0) | (g.battery ? 2 : 0) : (m.ticks || 0), w: (bar ? g.t : g.w) || 0, len: (bar ? g.len : 0) || 0,   // a bar's width byte is its thickness, then its length
         min: g.min !== undefined ? g.min : (bar ? def[0] : 0), max: g.max !== undefined ? g.max : (bar ? def[1] : 0) };
       if (mi > 0) { r.member = mi; }
       out.push(r);

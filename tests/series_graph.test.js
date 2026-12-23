@@ -179,7 +179,8 @@ test('resultFor: a graph slot is value "~" with the unit, the current point as r
   assert.strictEqual(r.value, '~');
   assert.strictEqual(r.unit, 'mm');
   assert.strictEqual(r.raw, '2');
-  assert.deepStrictEqual(r.series, { pts: [0, 83, 167, 250], nowP: 0 });
+  // a 4 h window: a tick every hour (1 point); values 2..8 in fives: the first at 5 (half way), the next outside
+  assert.deepStrictEqual(r.series, { pts: [0, 83, 167, 250], nowP: 0, ticks: [0, 256, 8000, 13333] });
   assert.strictEqual(r.icon, undefined);
   const wire = packPluginData([r]).split('\x1f');
   assert.deepStrictEqual(wire.slice(0, 5), ['0', '--', '', '0', '']);
@@ -190,20 +191,23 @@ test('resultFor: a graph slot is value "~" with the unit, the current point as r
   assert.strictEqual(resultFor(3, sel, { instances: [] }, NOW).value, '');
 });
 
-test('seriesBytes / seriesMessages: records [slot][n][nowP][points]; unchanged ones are not resent, a forced update sends all', () => {
-  const a = { slot: 2, series: { pts: [0, 125, 250], nowP: 1 } };
+test('seriesBytes / seriesMessages: records [slot][n][nowP][ticks][points]; unchanged ones are not resent, a forced update sends all', () => {
+  const a = { slot: 2, series: { pts: [0, 125, 250], nowP: 1, ticks: [256, 512, 1, 65535] } };
   const b = { slot: 7, series: { pts: [255, 10], nowP: 255 } };
-  assert.deepStrictEqual(G.seriesBytes([a, b]), [2, 3, 1, 0, 125, 250, 7, 2, 255, 255, 10]);
+  const wire = [2, 3, 1, 0, 1, 0, 2, 1, 0, 255, 255, 0, 125, 250, 7, 2, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 10];
+  assert.deepStrictEqual(G.seriesBytes([a, b]), wire);
   const num = { slot: 4 };
   const first = G.seriesMessages([a, num, b], {}, false);
   assert.strictEqual(first.length, 1);
-  assert.deepStrictEqual(first[0].msg, { PluginSeries: [2, 3, 1, 0, 125, 250, 7, 2, 255, 255, 10] });
+  assert.deepStrictEqual(first[0].msg, { PluginSeries: wire });
   assert.deepStrictEqual(first[0].slots.map((s) => s.slot), [2, 7]);
   const sent = {};
   first[0].slots.forEach((s) => { sent[String(s.slot)] = s.key; });
   assert.deepStrictEqual(G.seriesMessages([a, num, b], sent, false), [], 'deduped');
   assert.strictEqual(G.seriesMessages([a, b], sent, true)[0].slots.length, 2, 'forced: all again');
-  const moved = { slot: 2, series: { pts: [0, 125, 250], nowP: 2 } };
+  const retick = { slot: 2, series: { pts: [0, 125, 250], nowP: 1, ticks: [256, 513, 1, 65535] } };
+  assert.deepStrictEqual(G.seriesMessages([retick, b], sent, false).map((m) => m.slots.map((s) => s.slot)), [[2]], 'other ticks are a change');
+  const moved = { slot: 2, series: { pts: [0, 125, 250], nowP: 2, ticks: [256, 512, 1, 65535] } };
   assert.deepStrictEqual(G.seriesMessages([moved, b], sent, false).map((m) => m.slots.map((s) => s.slot)), [[2]], 'a moved now is a change');
   const changed = { slot: 7, series: { pts: [255, 11], nowP: 255 } };
   assert.deepStrictEqual(G.seriesMessages([a, changed], sent, false)[0].slots.map((s) => s.slot), [7]);
@@ -218,4 +222,85 @@ test('seriesMessages: many slots are split so that no message outgrows 1200 byte
   msgs.forEach((m) => { assert.ok(m.msg.PluginSeries.length <= 1200); });
   assert.strictEqual(msgs.reduce((n, m) => n + m.slots.length, 0), 20);
   assert.deepStrictEqual(msgs.reduce((acc, m) => acc.concat(m.slots.map((s) => s.slot)), []), results.map((r) => r.slot));
+});
+
+// ---- axis ticks
+const G24 = { hours: 24 };
+const gt = (g, o) => G.graphTicks(Object.assign({}, G24, g), o.n, o.total || o.n, o.step || H, o.ci === undefined ? 0 : o.ci,
+  o.nowP === undefined ? 0 : o.nowP, o.lo === undefined ? 0 : o.lo, o.hi === undefined ? 20 : o.hi);
+
+test('defaultTickMinutes: the smallest step with at most 6 in the window, else 12 h; the dialog agrees', () => {
+  const dlg = require('../src/pkjs/config_widget_dialog');
+  const table = [[1 / 60, 1], [0.1, 1], [0.5, 5], [1, 10], [3, 30], [6, 60], [12, 120], [13, 360], [24, 360], [36, 360], [48, 720], [72, 720], [168, 720], [744, 720]];
+  table.forEach(([hours, min]) => {
+    assert.strictEqual(G.defaultTickMinutes(hours), min, hours + ' h');
+    assert.strictEqual(dlg.graphTickDefault(hours), min, 'dialog ' + hours);
+  });
+  assert.strictEqual(dlg.GRAPH_TICK_V_DEFAULT, G.GRAPH_TICK_VALUE_DEFAULT);
+});
+
+test('cleanGraph tick steps: absent = default (not stored), 0 = off, else > 0; in the key only when present, so old keys are unchanged', () => {
+  assert.deepStrictEqual(G.cleanGraph({ hours: 12, tickT: 'x', tickV: -1 }), { hours: 12 });
+  assert.deepStrictEqual(G.cleanGraph({ hours: 12, tickT: 0, tickV: 0 }), { hours: 12, tickT: 0, tickV: 0 });
+  assert.deepStrictEqual(G.cleanGraph({ hours: 12, tickT: '90', tickV: '0,5' }), { hours: 12, tickT: 90, tickV: 0.5 });
+  assert.strictEqual(G.graphKey({ hours: 12, back: 6, min: 0 }), '12:6:0:', 'the key of a row without tick settings');
+  assert.strictEqual(G.graphKey({ hours: 12, tickT: 0 }), '12:0:::t0');
+  assert.strictEqual(G.graphKey({ hours: 12, tickV: 2 }), '12:0:::v2');
+  assert.strictEqual(G.graphKey({ hours: 12, tickT: 60, tickV: 2 }), '12:0:::t60:v2');
+  const dlg = require('../src/pkjs/config_widget_dialog');
+  [{ hours: 12 }, { hours: 12, tickT: 0, tickV: 2.5 }, { tickT: 60 }].forEach((g) => {
+    assert.strictEqual(dlg.graphKeyText(g), G.graphKey(g));
+    assert.deepStrictEqual(dlg.cleanGraph(g), G.cleanGraph(g));
+  });
+  assert.strictEqual(G.graphTickFlags(undefined), 12);
+  assert.strictEqual(G.graphTickFlags({ hours: 1, tickT: 0 }), 4);
+  assert.strictEqual(G.graphTickFlags({ hours: 1, tickV: 0 }), 8);
+});
+
+test('time ticks are anchored at now: x0 = now mod the step, so now is on the grid', () => {
+  // 24 h of hourly points, the default 6 h step = 6 points; now = point 8
+  assert.deepStrictEqual(gt({}, { n: 24, nowP: 8, ci: 8 }).slice(0, 2), [2 * 256, 6 * 256]);
+  assert.strictEqual(gt({}, { n: 24, nowP: 0 })[0], 0, 'now at the left edge');
+  assert.strictEqual(gt({ tickT: 90 }, { n: 24, nowP: 5, ci: 5 })[1], 384);
+  const [x0, xp] = gt({ tickT: 90 }, { n: 24, nowP: 5, ci: 5 });
+  assert.strictEqual((5 * 256 - x0) % xp, 0);
+});
+
+test('time ticks with now outside the window stay aligned to now (before and after it)', () => {
+  // the window starts 2 h after now (ci = -2): grid at now + 6k h = points 4, 10, 16, 22
+  assert.deepStrictEqual(gt({}, { n: 24, ci: -2, nowP: 255 }).slice(0, 2), [4 * 256, 6 * 256]);
+  // the window ended before now: now is window index 27: ticks at 27 - 6k = 3, 9, ...
+  assert.deepStrictEqual(gt({}, { n: 24, ci: 27, nowP: 255 }).slice(0, 2), [3 * 256, 6 * 256]);
+});
+
+test('time ticks over bucketed points: the pitch and now scale by n / total (more than 96 points)', () => {
+  // 192 steps of 15 min (48 h) in 96 buckets; step 12 h = 48 steps = 24 buckets
+  const values = Array.from({ length: 192 }, (_, i) => i % 40);
+  const r = pts(series(NOW - 25 * 900, 900, values, 'u'), { hours: 48, back: 25 * 0.25 });
+  assert.strictEqual(r.pts.length, 96);
+  assert.strictEqual(r.nowP, 12);
+  assert.strictEqual(r.ticks[1], 24 * 256);
+  assert.strictEqual(r.ticks[0], 12 * 256);
+  // one point: no time grid
+  assert.deepStrictEqual(pts(series(NOW, H, [3, 4], 'u'), { hours: 1 }).ticks.slice(0, 2), [0, 0]);
+  // outside the window, bucketed
+  const late = pts(series(NOW - 72 * H, 900, values, 'u'), { hours: 48, back: 70 });   // [now - 70 h, now - 22 h]: now is 280 steps in
+  assert.strictEqual(late.nowP, 255);
+  assert.deepStrictEqual(late.ticks.slice(0, 2), [(140 % 24) * 256, 24 * 256]);
+});
+
+test('value ticks: the multiples of the step inside the shown range, negative and fractional ones too; none without a range', () => {
+  const v = (lo, hi, tickV) => gt({ tickV }, { n: 2, lo, hi }).slice(2);
+  assert.deepStrictEqual(v(0, 20), [0, 4000], 'the default step 5');
+  assert.deepStrictEqual(v(-12, 8, 5), [1600, 4000], 'from -10');
+  assert.deepStrictEqual(v(-30, -10, 10), [0, 8000]);
+  assert.deepStrictEqual(v(0.3, 1.3, 0.1), [0, 1600], '0.3 / 0.1 is not quite 3');
+  assert.deepStrictEqual(v(1.1, 1.9, 0.5), [8000, 10000], 'the one multiple inside: 1.5');
+  assert.deepStrictEqual(v(1, 4, 5), [0, 0], 'no multiple in the range');
+  assert.deepStrictEqual(v(7, 7), [0, 0]);
+  assert.deepStrictEqual(v(9, 3), [0, 0]);
+  assert.deepStrictEqual(v(0, 20, 0), [0, 0], 'off');
+  assert.deepStrictEqual(v(0, 1e9, 1e-3), [0, 1], 'dense: the smallest pitch (one bar on the watch)');
+  assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3 }).ticks.slice(2), [0, 0], 'a constant auto series has no range');
+  assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3, min: 0, max: 10 }).ticks.slice(2), [0, 8000]);
 });

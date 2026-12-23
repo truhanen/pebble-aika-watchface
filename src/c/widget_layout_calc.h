@@ -95,6 +95,7 @@ typedef struct {
   int value_rise;       // rows the value's ink rises above the digit ink top in all (wl_text_rise: letters and accents); 0 = unknown, value_asc then counts
   bool value_text;      // the value is text drawn in value_font (not a bar, a graph, an icon): a header above it sits at the font's tallest letter row (wl_font_rise), not WL_HEAD_GAP above the ink
   bool stack;           // a member of a Stacked group: the extent comes from the FONT metrics alone (the value always reaches wl_font_rise above and wl_font_depth below its baseline), never from the text (value_asc / value_desc / value_rise / value_drop are ignored)
+  int unit_lift;        // unit_top: rows the unit's baseline stands above the value box's bottom (the time ticks under a graph's plot)
 } WlItemDims;
 
 // --- font-metric spacing (Stacked groups, headers) ---

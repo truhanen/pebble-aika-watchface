@@ -100,27 +100,39 @@ void PluginDate_format(const PluginTimeFmt *fmt, int daysAhead, int year, int mo
                        const char *wdUpper, const char *monUpper, const char *today, char *buf, size_t n);
 
 /***** series (the points of a graph slot) *****/
-// The PluginSeries AppMessage key is a byte array of records [slot][n][nowP][p0..p(n-1)]: n points (1..PLUGIN_SERIES_MAX) already
+// The PluginSeries AppMessage key is a byte array of records [slot][n][nowP][x0][xPitch][y0][yPitch][p0..p(n-1)] (the four tick
+// fields are little-endian uint16): n points (1..PLUGIN_SERIES_MAX) already
 // scaled by the phone to 0..PLUGIN_SERIES_TOP (0 = the window's low end, the floor) or PLUGIN_SERIES_GAP (255: no value); nowP =
 // the index of the point that contains now, PLUGIN_SERIES_NONE (255) when now is outside the window. Several records per message.
-// The persisted record (the slot's icon key, plugin.h) is [PLUGIN_SERIES_MARK][n][nowP][p0..]: 3 + n bytes.
+// The persisted record (the slot's icon key, plugin.h) is [PLUGIN_SERIES_MARK][n][nowP][ticks, 8][p0..]: 11 + n bytes. The mark was
+// 0x83 before the tick fields: such a record is rejected, so the points count as missing and are fetched again.
 #define PLUGIN_SERIES_MAX  96
 #define PLUGIN_SERIES_TOP  250
 #define PLUGIN_SERIES_GAP  255
 #define PLUGIN_SERIES_NONE 255
-#define PLUGIN_SERIES_MARK 0x83
+#define PLUGIN_SERIES_MARK 0x84
+#define PLUGIN_SERIES_TICK_BYTES 8
+#define PLUGIN_SERIES_HEAD (3 + PLUGIN_SERIES_TICK_BYTES)          // bytes before the points (wire and persist record)
+#define PLUGIN_SERIES_REC_MAX (PLUGIN_SERIES_HEAD + PLUGIN_SERIES_MAX)
+
+// The axis ticks of a series (widget_graphic_calc.h gfx_time_ticks / gfx_value_ticks): the first tick and the step of each axis, x in
+// 1/256 point units, y in 1/64 level units. Pitch 0 = no ticks on that axis.
+typedef struct { uint16_t x0, x_pitch, y0, y_pitch; } PluginTicks;
+// The 8 bytes of the wire / persist form.
+void PluginTicks_read(const uint8_t *p, PluginTicks *t);
 
 // The next record of `data` (len bytes) from *pos (start at 0): its slot, point count, nowP and a pointer to the points inside
 // `data`. False at the end or at a malformed record (n == 0, n > PLUGIN_SERIES_MAX, truncated); *pos is then len (the rest is
 // dropped). A record whose slot is >= PLUGIN_SLOT_COUNT is returned like any (the caller skips it).
-bool PluginSeries_next(const uint8_t *data, size_t len, size_t *pos, uint8_t *slot, uint8_t *n, uint8_t *nowP, const uint8_t **pts);
+bool PluginSeries_next(const uint8_t *data, size_t len, size_t *pos, uint8_t *slot, uint8_t *n, uint8_t *nowP, PluginTicks *ticks,
+                       const uint8_t **pts);
 // A point value that is acceptable: 0..PLUGIN_SERIES_TOP or PLUGIN_SERIES_GAP.
 bool PluginSeries_pointOk(uint8_t p);
-// The persist record of a series into out[cap]: its length (3 + n), 0 when n is 0 / too big or cap is too small.
-size_t PluginSeries_encode(uint8_t n, uint8_t nowP, const uint8_t *pts, uint8_t *out, size_t cap);
-// Decode a persist record (len bytes): true with *n, *nowP and the points copied to pts[PLUGIN_SERIES_MAX]; false for any other
+// The persist record of a series into out[cap]: its length (11 + n), 0 when n is 0 / too big or cap is too small.
+size_t PluginSeries_encode(uint8_t n, uint8_t nowP, const PluginTicks *ticks, const uint8_t *pts, uint8_t *out, size_t cap);
+// Decode a persist record (len bytes): true with *n, *nowP, *ticks and the points copied to pts[PLUGIN_SERIES_MAX]; false for any other
 // record (wrong mark, wrong length, a bad point).
-bool PluginSeries_decode(const uint8_t *rec, size_t len, uint8_t *n, uint8_t *nowP, uint8_t *pts);
+bool PluginSeries_decode(const uint8_t *rec, size_t len, uint8_t *n, uint8_t *nowP, PluginTicks *ticks, uint8_t *pts);
 
 // The slot with data, or NULL (index out of range or never received).
 PluginSlot *PluginSlots_get(PluginSlot *slots, uint8_t index);

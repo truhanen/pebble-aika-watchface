@@ -160,6 +160,12 @@ function migrateStoredConfig(): any {
       if (['WidgetListCenter', 'WidgetList', 'WidgetListRight'].some((k) => Array.isArray(stored[k]))) { changed = true; }
       window.localStorage.setItem('alarm_place_pushed', '1');
     }
+    // Line graphs got axis ticks, on by default, as flags of their WidgetGfx record: push the lists once more for a saved config with a
+    // graph, else the watch keeps its flag-less records (no ticks) until the next save.
+    if (window.localStorage.getItem('graph_ticks_pushed') !== '1') {
+      if (['WidgetListCenter', 'WidgetList', 'WidgetListRight'].some((k) => Array.isArray(stored[k]) && JSON.stringify(stored[k]).indexOf('"kind":"graph"') !== -1)) { changed = true; }
+      window.localStorage.setItem('graph_ticks_pushed', '1');
+    }
     if (changed) {
       window.localStorage.setItem('clay-settings', JSON.stringify(stored));
       return stored;

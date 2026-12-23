@@ -692,11 +692,12 @@ static const GfxRec *graph_of(const WidgetCtx *c, const WidgetDesc *d) {
   return c->gfx;
 }
 
-// A graph's box: the stored / default width for its column, the font's digit ink height plus the floor.
+// A graph's box: the PLOT (the stored / default width for its column, the font's digit ink height plus the floor) plus the room of the
+// axes whose ticks are on (the record's flags, whatever the data): 4 px left and right, 4 px below.
 static void graph_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
   int ink_h = WidgetText_inkHeight(c->font);
-  *w = gfx_resolve_width(GFXC_GRAPH, r->width, c->column);
-  *h = gfx_graph_height(ink_h);
+  *w = gfx_resolve_width(GFXC_GRAPH, r->width, c->column) + gfx_graph_ticks_w((r->flags & GFX_FLAG_TICKS_V) != 0);
+  *h = gfx_graph_height(ink_h) + gfx_graph_ticks_h((r->flags & GFX_FLAG_TICKS_T) != 0);
 }
 
 // The unit text beside the value: the custom one (WidgetUnits, Beside value = Unit) instead of the widget's own.
@@ -726,7 +727,8 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
     graph_size(c, graph, &gw, &gh);
     out->value_w = (int16_t)gw;
     out->ink_h = (int16_t)gh;
-    if (ident_of(c) != WL_IDENT_UNIT) { return; }   // a graph has no icon: just its series unit (or a custom one), beside it, its baseline on the box's bottom
+    out->unit_lift = (int8_t)gfx_graph_ticks_h((graph->flags & GFX_FLAG_TICKS_T) != 0);
+    if (ident_of(c) != WL_IDENT_UNIT) { return; }   // a graph has no icon: just its series unit (or a custom one), beside it, its baseline on the PLOT's bottom
   } else if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
     int bw, bh;
     bar_size(c, bar, &bw, &bh);
@@ -907,50 +909,69 @@ static void draw_bar(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box
   draw_gauge(g, box, vertical, style, fill_px, charging, fg, bg, fg);
 }
 
-// The fill of a graph, column by column in `color`: the area from the curve down to the bottom of the box. tops[x] = the first row of
-// the column's fill (box height = nothing: a gap). Without points (none arrived yet) only the 1 px baseline.
-static void graph_tops(const WidgetCtx *c, int w, int h, int *tops, bool *has_points) {
-  uint8_t n, now_p;
-  const uint8_t *pts = Plugin_series(c->id, &n, &now_p);
-  *has_points = pts != NULL;
+// The fill of a graph, column by column in `color`: the area from the curve down to the bottom of the plot. tops[x] = the first row of
+// the column's fill (plot height = nothing: a gap). Without points (none arrived yet) only the 1 px baseline.
+static void graph_fill(GContext *g, GRect plot, const int *tops, GColor color) {
+  graphics_context_set_fill_color(g, color);
+  for (int x = 0; x < plot.size.w; x++) {
+    if (tops[x] < plot.size.h) { graphics_fill_rect(g, GRect(plot.origin.x + x, plot.origin.y + tops[x], 1, plot.size.h - tops[x]), 0, GCornerNone); }
+  }
+}
+
+static void fill_at(GContext *g, GRect plot, GfxRect r) {
+  graphics_fill_rect(g, GRect(plot.origin.x + r.x, plot.origin.y + r.y, r.w, r.h), 0, GCornerNone);
+}
+
+// The ticks of both axes outside the plot, in `color`. A run with no ticks (axis off, no range) draws nothing.
+static void graph_ticks(GContext *g, GRect plot, const GfxTickRun *tx, const GfxTickRun *ty, int now_p, int n, GColor color) {
+  graphics_context_set_fill_color(g, color);
+  for (int i = 0; i < (ty->bar ? 1 : ty->count); i++) {
+    GfxRect r = gfx_value_tick_rect(ty, i, plot.size.h);
+    fill_at(g, plot, r);
+    r.x = plot.size.w;
+    fill_at(g, plot, r);
+  }
+  for (int i = 0; i < (tx->bar ? 1 : tx->count); i++) {
+    fill_at(g, plot, gfx_time_tick_rect(tx, i, now_p, n, plot.size.w, plot.size.h));
+  }
+}
+
+// The graph of a slot: the plot inside the box (graph_size), its area and the axis ticks around it in the text colour, both shadowed like
+// a value (in bg at the shadow offsets). With time ticks off, now is a 1 px wide cut of bg in the floor band at the point that contains
+// it (only when the window has past points); with them on, the thicker tick below the plot marks it.
+static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
+  GColor fg = text_fg(), bg = text_bg();
+  const bool ticks_v = (r->flags & GFX_FLAG_TICKS_V) != 0, ticks_t = (r->flags & GFX_FLAG_TICKS_T) != 0;
+  GRect plot = GRect(box.origin.x + gfx_graph_ticks_w(ticks_v) / 2, box.origin.y,
+                     box.size.w - gfx_graph_ticks_w(ticks_v), box.size.h - gfx_graph_ticks_h(ticks_t));
+  if (plot.size.w > GFX_GRAPH_W_MAX) { plot.size.w = GFX_GRAPH_W_MAX; }
+  const int w = plot.size.w, h = plot.size.h;
+  if (w <= 0 || h <= 0) { return; }
+  uint8_t n = 0, now_p = GFX_GRAPH_NOW_NONE;
+  PluginTicks pt = { 0, 0, 0, 0 };
+  const uint8_t *pts = Plugin_series(c->id, &n, &now_p, &pt);
+  int tops[GFX_GRAPH_W_MAX];
   for (int x = 0; x < w; x++) {
     tops[x] = pts ? gfx_graph_top(gfx_graph_level(pts, n, x, w), h) : h - 1;
   }
-}
-
-static void graph_fill(GContext *g, GRect box, const int *tops, int w, GColor color) {
-  graphics_context_set_fill_color(g, color);
-  for (int x = 0; x < w; x++) {
-    if (tops[x] < box.size.h) { graphics_fill_rect(g, GRect(box.origin.x + x, box.origin.y + tops[x], 1, box.size.h - tops[x]), 0, GCornerNone); }
-  }
-}
-
-// The graph of a slot: shadowed like a value (the area in bg at the shadow offsets), then the area in the text colour and the
-// now tick, a 1 px wide cut of bg in the floor band at the point that contains now (only when the window has past points).
-static void draw_graph(GContext *g, const WidgetCtx *c, GRect box) {
-  GColor fg = text_fg(), bg = text_bg();
-  int w = box.size.w, h = box.size.h;
-  if (w > GFX_GRAPH_W_MAX) { w = GFX_GRAPH_W_MAX; }
-  if (w <= 0 || h <= 0) { return; }
-  int tops[GFX_GRAPH_W_MAX];
-  bool has_points;
-  graph_tops(c, w, h, tops, &has_points);
+  const GfxTickRun tx = gfx_time_ticks(pt.x0, pts && ticks_t ? pt.x_pitch : 0, n, w);
+  const GfxTickRun ty = gfx_value_ticks(pt.y0, pts && ticks_v ? pt.y_pitch : 0, h);
   if (WidgetShadow_needed(box, CF_SHADOW_R, false)) {
     for (int i = 0; i < CF_SHADOW_OFFSET_COUNT; i++) {
-      GRect b = box;
+      GRect b = plot;
       b.origin.x += CF_SHADOW_OFFSETS[i][0];
       b.origin.y += CF_SHADOW_OFFSETS[i][1];
-      graph_fill(g, b, tops, w, bg);
+      graph_fill(g, b, tops, bg);
+      graph_ticks(g, b, &tx, &ty, now_p, n, bg);
     }
   }
-  graph_fill(g, box, tops, w, fg);
-  uint8_t n, now_p;
-  if (has_points && Plugin_series(c->id, &n, &now_p)) {
-    int tx = gfx_graph_tick_x(now_p, n, w);
-    if (tx >= 0 && tops[tx] < h) {
-      GfxRect t = gfx_graph_tick_rect(tx, h);
+  graph_fill(g, plot, tops, fg);
+  graph_ticks(g, plot, &tx, &ty, now_p, n, fg);
+  if (pts && !ticks_t) {
+    int cx = gfx_graph_tick_x(now_p, n, w);
+    if (cx >= 0 && tops[cx] < h) {
       graphics_context_set_fill_color(g, bg);
-      graphics_fill_rect(g, GRect(box.origin.x + t.x, box.origin.y + t.y, t.w, t.h), 0, GCornerNone);
+      fill_at(g, plot, gfx_graph_tick_rect(cx, h));
     }
   }
 }
@@ -958,7 +979,8 @@ static void draw_graph(GContext *g, const WidgetCtx *c, GRect box) {
 static void draw_value(GContext *g, const WidgetCtx *c, GRect box, GTextAlignment align) {
   const WidgetDesc *d = desc_for(c->id);
   char buf[24];
-  if (graph_of(c, d)) { draw_graph(g, c, box); return; }
+  const GfxRec *graph = graph_of(c, d);
+  if (graph) { draw_graph(g, c, graph, box); return; }
   const GfxRec *bar = bar_of(c, d);
   if (bar) { draw_bar(g, c, bar, box); return; }
   if (!d || !d->value || icon_only(c, d) || !d->value(c, buf, sizeof(buf))) { return; }

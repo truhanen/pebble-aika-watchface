@@ -116,6 +116,15 @@ test('seriesShapes: [stepSec, point count] of each series property, from the fir
     { instanceId: 'b', properties: { price: { series: { start: 0, stepSec: 900, numericValue: { values: [1, 2, 3], unit: 'c/kWh' } } } } },
   ] };
   assert.deepStrictEqual(R.seriesShapes(env, ['t', 'price', 'gone'], 0), { price: [900, 3, 0] });
-  assert.deepStrictEqual(R.seriesShapes({ instances: [{ properties: { p: { series: { stepSec: 0, numericValue: { values: [1] } } } } }] }, ['p']), {});
+  assert.deepStrictEqual(R.seriesShapes({ instances: [{ properties: { p: { series: { stepSec: 0, numericValue: { values: [1] } } } } }] }, ['p']), { p: [0, 1, 0] });
   assert.deepStrictEqual(R.seriesShapes(null, ['p']), {});
+});
+
+test('seriesShapes: a series without start and stepSec is [0, count]; an instance with a time axis wins; null values are no marker', () => {
+  const inst = (series) => ({ properties: { p: { series } } });
+  const bare = { numericValue: { values: [1, 2] } }, timed = { start: 0, stepSec: 3600, numericValue: { values: [null, null, 3] } };
+  assert.deepStrictEqual(R.seriesShapes({ instances: [inst(bare)] }, ['p'], 0), { p: [0, 2, 0] });
+  assert.deepStrictEqual(R.seriesShapes({ instances: [inst(bare), inst(timed)] }, ['p'], 0), { p: [3600, 3, 0] });
+  assert.deepStrictEqual(R.seriesShapes({ instances: [inst({ stepSec: 60, numericValue: { values: [1] } })] }, ['p']), { p: [0, 1, 0] }, 'no start');
+  assert.deepStrictEqual(R.seriesShapes({ instances: [inst({ start: 0, stepSec: 60, numericValue: { values: [] } })] }, ['p']), { p: [60, 0, 0] });
 });

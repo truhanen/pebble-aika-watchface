@@ -18,7 +18,7 @@ import { cleanRefresh } from './plugin_refresh';
 import { COUNT_PROPERTY, stackBase, cleanStack, STACK_LEN_MAX } from './config_widget_dialog';
 import { timestampText } from './plugin_readings';
 import { flDelimText } from './face_layout';
-import { seriesPastPoints } from './plugin_series_meta';
+import { seriesPastPoints, seriesHasTime } from './plugin_series_meta';
 import { GraphSpec, SeriesData, cleanGraph, seriesPoints } from './plugin_series_graph';
 
 export { COUNT_PROPERTY, stackBase };   // the reserved instance-count pseudo-property and the icon stack's '#stack:<property>' (config_widget_dialog.ts)
@@ -468,8 +468,8 @@ export function seriesStat(prop: any, stat: { fn: string; hours: number; back?: 
   return { value: value, unit: statUnit(base, stat.fn, wtext) };
 }
 
-// The shape of the series a selection reads: { key, stepSec, count, past } (past: plugin_series_meta.ts seriesPastPoints) or null (not a series
-// property). key = plugin uuid | category | item | property ('' plugin = the preset's any-plugin),
+// The shape of the series a selection reads: { key, stepSec, count, past } (past: plugin_series_meta.ts seriesPastPoints; stepSec 0 = the
+// series has no time axis) or null (not a series property). key = plugin uuid | category | item | property ('' plugin = the preset's any-plugin),
 // the key plugin_series_meta.ts records and bakes it under.
 export function seriesMetaOf(sel: PluginSelection, envelope: any, nowS?: number): { key: string; stepSec: number; count: number; past: number } | null {
   if (sel.shape !== 's' && sel.shape !== 'g') { return null; }
@@ -477,8 +477,11 @@ export function seriesMetaOf(sel: PluginSelection, envelope: any, nowS?: number)
   const prop = inst && inst.properties ? inst.properties[sel.property] : undefined;
   const ser = prop ? prop.series : undefined;
   const nv = ser ? ser.numericValue : undefined;
-  if (!ser || !nv || !Array.isArray(nv.values) || typeof ser.stepSec !== 'number' || !(ser.stepSec > 0) || nv.values.length === 0) { return null; }
-  return { key: (sel.plugin || '') + '|' + sel.category + '|' + sel.item + '|' + sel.property, stepSec: ser.stepSec, count: nv.values.length,
+  if (!ser || !nv || !Array.isArray(nv.values)) { return null; }
+  const key = (sel.plugin || '') + '|' + sel.category + '|' + sel.item + '|' + sel.property;
+  if (!seriesHasTime(ser)) { return { key: key, stepSec: 0, count: nv.values.length, past: 0 }; }   // recorded as "no time axis"
+  // (an empty series with a time axis records count 0: nothing to size a window by, but it replaces a "no time axis" record)
+  return { key: key, stepSec: ser.stepSec, count: nv.values.length,
     past: seriesPastPoints(ser.start, ser.stepSec, nv.values.length, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS) };
 }
 

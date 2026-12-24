@@ -10,7 +10,7 @@
    formatValue + unit, On / Off, the timestamp's day logic) but are plain strings, not PluginData records.
    Pure (the subscription and the timers are injected): tests/plugin_readings.test.js. */
 
-import { seriesPastPoints } from './plugin_series_meta';
+import { seriesPastPoints, seriesHasTime } from './plugin_series_meta';
 import { formatValue, truncateUtf8, pickInstance, ON_TEXT, OFF_TEXT, COUNT_PROPERTY } from './plugins_parse';
 
 export const READINGS_MESSAGE_TYPE = 'aikaReadings';
@@ -117,20 +117,24 @@ export function instanceReadingText(envelope: any, instanceId: string | undefine
 }
 
 // The shape of each series property of the envelope: { property: [stepSec, point count, past points] } from the first instance that has
-// it (the Window slider needs it before any widget reads the series; plugin_series_meta.ts records it too).
+// it with a time axis (the Window slider needs it before any widget reads the series; plugin_series_meta.ts records it too);
+// [0, point count, 0] = received, but without a time axis (seriesHasTime) in every instance that has it.
 export function seriesShapes(envelope: any, properties: string[], nowMs?: number): Record<string, [number, number, number]> {
   const out: Record<string, [number, number, number]> = {};
   const list: any[] = (envelope && Array.isArray(envelope.instances)) ? envelope.instances : [];
   for (let k = 0; k < properties.length; k++) {
+    let bare = -1, empty = 0;
     for (let i = 0; i < list.length; i++) {
       const props = (list[i] && list[i].properties && typeof list[i].properties === 'object') ? list[i].properties : {};
       const ser = props[properties[k]] ? props[properties[k]].series : undefined;
       const nv = ser ? ser.numericValue : undefined;
-      if (ser && nv && Array.isArray(nv.values) && nv.values.length > 0 && typeof ser.stepSec === 'number' && ser.stepSec > 0 && isFinite(ser.stepSec)) {
-        out[properties[k]] = [ser.stepSec, nv.values.length, seriesPastPoints(ser.start, ser.stepSec, nv.values.length, Math.floor((nowMs === undefined ? Date.now() : nowMs) / 1000))];
-        break;
-      }
+      if (!ser || !nv || !Array.isArray(nv.values)) { continue; }
+      if (!seriesHasTime(ser)) { if (bare < 0) { bare = nv.values.length; } continue; }
+      if (nv.values.length === 0) { empty = ser.stepSec; continue; }
+      out[properties[k]] = [ser.stepSec, nv.values.length, seriesPastPoints(ser.start, ser.stepSec, nv.values.length, Math.floor((nowMs === undefined ? Date.now() : nowMs) / 1000))];
+      break;
     }
+    if (!out[properties[k]] && (empty > 0 || bare >= 0)) { out[properties[k]] = empty > 0 ? [empty, 0, 0] : [0, bare, 0]; }
   }
   return out;
 }

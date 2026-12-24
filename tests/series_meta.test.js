@@ -97,3 +97,26 @@ test('windowMax: a day-ahead price series offers 48 h before tomorrow is publish
   assert.strictEqual(dlg.windowMax({ sm: { p: [3600, 59, 24] } }, 'p'), 48);
   assert.strictEqual(dlg.windowPosition({ sm: { p: [3600, 35, 24] } }, 'p', 35), 35, 'a stored 35 h window is shown as it is');
 });
+
+test('"no time axis" is recorded as [0, count], baked for its own plugin only, replaced by a timed reading and the other way round', () => {
+  const key = 'u1|weather|location|hourly';
+  const bare = recordSeriesMeta(null, key, 0, 12);
+  assert.deepStrictEqual(JSON.parse(bare), { [key]: [0, 12] });
+  assert.strictEqual(recordSeriesMeta(bare, key, 0, 12), null);
+  const timed = recordSeriesMeta(bare, key, 3600, 48);
+  assert.deepStrictEqual(JSON.parse(timed), { [key]: [3600, 48] });
+  assert.deepStrictEqual(JSON.parse(recordSeriesMeta(timed, key, 0, 12)), { [key]: [0, 12] });
+  const cat = () => ({ c: [{ c: 'weather', p: [{ u: 'u1', n: 'W', i: [{ i: 'location', s: [['hourly', 's']] }] }] }] });
+  const own = cat();
+  bakeSeriesMeta(own, bare);
+  assert.deepStrictEqual(own.c[0].p[0].i[0].sm, { hourly: [0, 12] });
+  assert.strictEqual(dlg.seriesMeta(own.c[0].p[0].i[0], 'hourly'), null, 'no window rows from a marker');
+  assert.strictEqual(dlg.windowStepHours(own.c[0].p[0].i[0], 'hourly'), 1, 'and no step of 0');
+  assert.ok(dlg.noTimeAxis(own.c[0].p[0].i[0], 'hourly'));
+  const other = cat();
+  bakeSeriesMeta(other, recordSeriesMeta(null, '|weather|location|hourly', 0, 12));
+  assert.strictEqual(other.c[0].p[0].i[0].sm, undefined, 'a plugin-less recording does not rule out another plugin\'s series');
+  const empty = cat();
+  bakeSeriesMeta(empty, recordSeriesMeta(bare, key, 3600, 0));
+  assert.strictEqual(empty.c[0].p[0].i[0].sm, undefined, 'a timed but empty reading clears the marker');
+});

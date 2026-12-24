@@ -797,10 +797,22 @@ export function findItem(cat: any, plugin: any, category: string, item: string):
   return null;
 }
 // The recorded shape of a series property: [stepSec, point count, past points?] from the catalogue item's `sm`
-// (the phone saw it once), or null.
+// (the phone saw it once), or null. `sm` [0, count] = received without a time axis (noTimeAxis): no time series, so null here.
 export function seriesMeta(it: any, property: string): any {
   const m = (it && it.sm && typeof it.sm === 'object') ? it.sm[property] : null;
   return (Array.isArray(m) && m[0] > 0 && m[1] > 0) ? m : null;
+}
+// The phone has received this series property and it has no time axis: neither a statistic nor a graph can use it. Unknown = false.
+export function noTimeAxis(it: any, property: string): boolean {
+  const m = (it && it.sm && typeof it.sm === 'object') ? it.sm[property] : null;
+  return Array.isArray(m) && m[0] === 0;
+}
+export const NO_TIME_NOTE: string = 'This series has no time axis, so it can\u2019t be shown.';
+// The row reads such a series (a saved row from before the phone knew; its settings are kept).
+export function deadSeriesRow(row: any, cat: any): boolean {
+  if (!row || row.id !== 'p' || !row.sel || !row.sel.plugin) { return false; }
+  const sh = normShape(row.sel.shape);
+  return (sh === 's' || sh === 'g') && noTimeAxis(findItem(cat, row.sel.plugin, row.sel.category, row.sel.item), row.sel.property);
 }
 // The unit the Window of a series property counts in: 'd' for a daily series (steps of a day or more;
 // without a recording, a property named "daily..."), else 'h'.
@@ -1132,7 +1144,9 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
     if (typeof prev.ih === 'number') { pr.ih = prev.ih; }
     return pr;
   }
-  const props = itemProps(entry.it);
+  const all = itemProps(entry.it);
+  const usable = all.filter(function(p: any) { return p.shape !== 's' || !noTimeAxis(entry.it, p.property); });
+  const props = usable.length ? usable : all;   // only dead series: keep the entry, the settings page says why
   // a numeric reading first, else a plain one (text, timestamp, icon); a series only when it is all there is
   let first: any = props.length ? props[0] : null;
   for (let i = 0; i < props.length; i++) { if (props[i].shape !== 's') { first = props[i]; break; } }
@@ -1160,7 +1174,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 
 export const GROUP_ORDER: string[] = ['what', 'time', 'value', 'look', 'header', 'alarm', 'group', 'other'];
 export const GROUP_LABEL: any = { what: 'What', time: 'Time axis', value: 'Value axis', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
-export const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'nreading', 'gtype', 'shape', 'grange', 'fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gprange', 'gvsides', 'gtickv', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+export const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'notime', 'nreading', 'gtype', 'shape', 'grange', 'fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gprange', 'gvsides', 'gtickv', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
   'font', 'ih', 'gorient', 'gstyle', 'glen', 'gthick', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
   'gwith', 'refresh', 'trim', 'hshape'];
 // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
@@ -1274,7 +1288,10 @@ export function pluginDetailRows(row: any, cat: any, values?: any, barOk?: boole
     }
     out.push(chipRow('which', 'Instance', 'what', chips));
   }
-  const props = readingProps(it);
+  const cur0 = normShape(sel.shape);
+  const props = readingProps(it).filter(function(p: any) {   // a series without a time axis is not offered (but stays the reading of a row that has it)
+    return p.shape !== 's' || !noTimeAxis(it, p.property) || (p.property === sel.property && (cur0 === 's' || cur0 === 'g'));
+  });
   const rc: any[] = [];
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
@@ -2291,7 +2308,25 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
     out = out.concat(alarmRows(row, alarmText, !opts || opts.placement, !!(opts && opts.second)));
   }
   if (opts && opts.groupWith) { out.push(groupWithRow(row)); }
+  if (deadSeriesRow(row, cat)) { out = deadSeriesRows(out); }
   return sortByGroup(out);
+}
+// The rows of a row whose series has no time axis: the note under Reading, and none of the rows that have no effect on it (the
+// stored settings stay); of Show as only Icon only and back.
+const DEAD_ROWS: string[] = ['fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gprange', 'gvsides', 'gtickv', 'gpwidth', 'grange', 'gorient', 'gstyle', 'glen', 'gthick', 'dp', 'trim'];
+function deadSeriesRows(rows: any[]): any[] {
+  const out: any[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (DEAD_ROWS.indexOf(r.key) !== -1) { continue; }
+    if (r.key === 'shape') {
+      r.chips = r.chips.filter(function(c: any) { return c.value === 'v' || c.value === 'iconly'; });
+      if (r.chips.length < 2) { continue; }
+    }
+    out.push(r);
+  }
+  out.push({ key: 'notime', label: '', group: 'what', kind: 'note', text: NO_TIME_NOTE, chips: [] });
+  return out;
 }
 // A custom value step is in the old reading's unit (the time step stays).
 function dropTickV(graph: any): void { if (graph) { delete graph.tickV; } }
@@ -2694,6 +2729,7 @@ export function openWidgetDialog(doc: any, p: any): any {
   // Drafts: what a switch of the reading / kind / source cannot keep stays here until Done (switching back restores it).
   const origRow: any = copyRow(row);     // the widget as the dialog opened
   let replaced = false;                  // another entry was picked in the picker over a widget that existed
+  let pickedSig = '', pickedEntry: any = null, pickedPrev: any = null;   // the plugin entry just picked, as picked (live answers may move its default reading)
   const heldAlarms: any = {};            // alarm kind -> the alarm a switch to a reading of another kind set aside
   let heldHeader: any = null;            // a header the new reading cannot show
   let heldIdent = 'icon';                // ...and its Beside value
@@ -2747,10 +2783,37 @@ export function openWidgetDialog(doc: any, p: any): any {
         if (!map || typeof map !== 'object') { return; }
         readings[key] = map;
         if (typeof count === 'number' && count >= 0) { counts[key] = count; }
-        if (!ensuring && overlay.parentNode) { renderDetail(); }
+        if (pickedSig !== '' && JSON.stringify(row) === pickedSig && deadSeriesRow(row, cat)) {   // just picked, untouched: its default turned out unusable
+          row = rowForEntry(pickedEntry, pickedPrev, cat);
+          pickedSig = JSON.stringify(row);
+        }
+        if (!ensuring && overlay.parentNode) { renderLive(); }
       });
     } catch (e) { /* no live channel: names only */ }
     ensuring = false;
+  }
+  // A live answer redraws the settings under the user's hands: the focused field keeps its typed text, focus and cursor; while a
+  // slider is dragged the redraw waits for its release.
+  let dragging = false, stale = false;
+  function renderLive(): void {
+    if (step !== 2) { return; }
+    if (dragging) { stale = true; return; }
+    const a: any = doc.activeElement;
+    let sel = '', value = '', from: any = null, to: any = null;
+    if (a && a.tagName === 'INPUT' && rowsEl.contains(a)) {
+      const cls = String(a.className).split(' ')[0];
+      const key = a.getAttribute('data-row'), field = a.getAttribute('data-field');
+      sel = '.' + cls + (key ? '[data-row="' + key + '"]' : '') + (field ? '[data-field="' + field + '"]' : '');
+      value = a.value;
+      try { from = a.selectionStart; to = a.selectionEnd; } catch (e) { /* a slider has none */ }
+    }
+    renderDetail();
+    const b: any = sel !== '' ? rowsEl.querySelector(sel) : null;
+    if (b) {
+      b.value = value;
+      b.focus();
+      if (from !== null && b.setSelectionRange) { try { b.setSelectionRange(from, to); } catch (e) { /* not a text field */ } }
+    }
   }
   // {property: text} for the shown instance (the chosen one, else the one at its position, else the first), the
   // catalogue's last value standing in for the current reading when the phone gave none.
@@ -2970,6 +3033,10 @@ export function openWidgetDialog(doc: any, p: any): any {
         html += '<div class="wd-drow wd-cap-row" data-row="' + rows[i].key + '"><div class="wd-hint wd-span-cap">' + esc(rows[i].text) + '</div></div>';
         continue;
       }
+      if (rows[i].kind === 'note') {
+        html += '<div class="wd-drow wd-cap-row" data-row="' + rows[i].key + '"><div class="wd-hint">' + esc(rows[i].text) + '</div></div>';
+        continue;
+      }
       if (rows[i].kind === 'link') {
         html += '<div class="wd-drow wd-link-row" data-row="' + rows[i].key + '"><button type="button" class="wd-link">' + esc(rows[i].text) + '</button></div>';
         continue;
@@ -3152,6 +3219,9 @@ export function openWidgetDialog(doc: any, p: any): any {
             const prevRow = copyRow(row);
             if (replaced) { if (origRow.header) { prevRow.header = JSON.parse(JSON.stringify(origRow.header)); } else { delete prevRow.header; } }   // the header it had before any pick
             row = rowForEntry(entries[i], prevRow, cat);
+            pickedEntry = entries[i];
+            pickedPrev = prevRow;
+            pickedSig = entries[i].kind === 'plugin' ? JSON.stringify(row) : '';
             noteFontKind(prevRow);
             replaced = origRow.id !== 0;
             if (replaced && sameReading(row, origRow, true)) {   // picked the widget it was: its alarm is not lost after all
@@ -3225,6 +3295,7 @@ export function openWidgetDialog(doc: any, p: any): any {
       // a slider moves its row by whole series steps; the text field follows (not rebuilt while dragging)
       const k = ev.target.getAttribute('data-row');
       if (k === 'ih' && ihRefused(ev.target.value)) { return; }
+      dragging = true;
       row = applyDetail(row, k === 'start' ? 'startstep' : (k === 'glen' || k === 'gthick' || k === 'ih') ? k : 'windowstep', ev.target.value, cat, !!detailOpts.centre);
       numSync(ev.target);   // only the field and the caption move while dragging; the status line is refreshed on release (change)
       return;
@@ -3268,7 +3339,10 @@ export function openWidgetDialog(doc: any, p: any): any {
     }
   });
   overlay.addEventListener('change', function(ev: any) {
-    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) { updateStatus(); }   // released
+    if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-slider')) {   // released
+      dragging = false;
+      if (stale) { stale = false; renderLive(); } else { updateStatus(); }
+    }
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) { renderDetail(); }   // shows the clamped number
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) { renderDetail(); }   // shows the number as stored
     if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) { renderDetail(); }   // shows the cleaned, cut text

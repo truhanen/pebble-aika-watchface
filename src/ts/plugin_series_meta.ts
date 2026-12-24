@@ -6,7 +6,7 @@
    (hours / days) and up to the series length. The phone only sees a series when a selection reads
    it, so the first pick of a new series has no recording yet (the dialog then falls back to the
    property name and a default maximum). Baked into the catalogue as `sm` per item:
-   { "<property>": [stepSec, count, past?] } (config_widget_dialog.ts seriesMeta). `count` is every point of the series,
+   { "<property>": [stepSec, count, past?] } (config_widget_dialog.ts seriesMeta; [0, count] = received, but it has no time axis). `count` is every point of the series,
    `past` the whole points that lay before the current step when it was fetched (a series may start a day back: spot
    prices, FMI hourly weather), rounded DOWN to whole hours so the stored value changes at most once an hour, never
    with every fetch; absent = 0. The future points (count - past) bound the Window, the past ones the Start. Pure
@@ -22,6 +22,12 @@ export type SeriesMeta = { [key: string]: [number, number, number?] };
 // The whole points of a series (first point at `start`, `step` seconds apart, `count` points) that ended before `nowS`,
 // rounded down to whole hours (a multiple of 3600 / step points for a sub-hour series), at most count - 1 (the current step
 // is never past). 0 for a series that starts in the future.
+// Does a received series have a time axis? The plugin API's `start` and `stepSec` are optional as a pair: without them the series is
+// only indexed, and neither a graph nor a statistic can use it (such a series is recorded as [0, count]).
+export function seriesHasTime(ser: any): boolean {
+  return !!ser && typeof ser.start === 'number' && isFinite(ser.start) && typeof ser.stepSec === 'number' && ser.stepSec > 0 && isFinite(ser.stepSec);
+}
+
 export function seriesPastPoints(start: number, step: number, count: number, nowS: number): number {
   if (!(step > 0) || !isFinite(start) || !isFinite(nowS)) { return 0; }
   let n = Math.floor((nowS - start) / step);
@@ -63,6 +69,7 @@ export function bakeSeriesMeta(cat: PluginCatalog, json: string | null): void {
       const tail = '|' + c.c + '|' + it.i + '|' + prop[0];
       const m = meta[p.u + tail] || meta[tail];
       if (m && m[0] > 0 && m[1] > 0) { if (!sm) { sm = {}; } sm[prop[0]] = (m[2] || 0) > 0 ? [m[0], m[1], m[2]] : [m[0], m[1]]; }
+      else if (m && m[0] === 0 && m === meta[p.u + tail]) { if (!sm) { sm = {}; } sm[prop[0]] = [0, m[1]]; }   // no time axis: this plugin's own answer only
     });
     if (sm) { it.sm = sm; }
   })));

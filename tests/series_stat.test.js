@@ -219,7 +219,8 @@ test('seriesMetaOf: the key and shape of a series selection; others / empty seri
   const past = seriesMetaOf(sel, envOf(series(NOW - 30 * H - 600, H, new Array(48).fill(1), 'C'), 'p'), NOW);
   assert.strictEqual(past.past, 30, 'whole points before the current step: the series starts 30 h 10 min back');
   assert.strictEqual(seriesMetaOf(normalizeSelection({ category: 'w', item: 'i', property: 'p' }), env), null);
-  assert.strictEqual(seriesMetaOf(sel, envOf(series(NOW, DAY, [], 'C'), 'p')), null);
+  assert.deepStrictEqual(seriesMetaOf(sel, envOf(series(NOW, DAY, [], 'C'), 'p'), NOW), { key: 'u|w|i|p', stepSec: DAY, count: 0, past: 0 }, 'empty, but timed');
+  assert.deepStrictEqual(seriesMetaOf(sel, envOf({ series: { numericValue: { values: [1, 2] } } }, 'p'), NOW), { key: 'u|w|i|p', stepSec: 0, count: 2, past: 0 }, 'no time axis');
   assert.strictEqual(seriesMetaOf(sel, envOf({ numericValue: { value: 1 } }, 'p')), null);
 });
 

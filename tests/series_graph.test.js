@@ -239,22 +239,19 @@ test('defaultTickMinutes: the smallest step with at most 7 in the window, up to 
   assert.strictEqual(dlg.GRAPH_TICK_V_DEFAULT, G.GRAPH_TICK_VALUE_DEFAULT);
 });
 
-test('cleanGraph tick steps: absent = default (not stored), 0 = off, else > 0; in the key only when present, so old keys are unchanged', () => {
+test('cleanGraph tick steps: absent = default (not stored), else > 0; in the key only when present, so old keys are unchanged', () => {
   assert.deepStrictEqual(G.cleanGraph({ hours: 12, tickT: 'x', tickV: -1 }), { hours: 12 });
-  assert.deepStrictEqual(G.cleanGraph({ hours: 12, tickT: 0, tickV: 0 }), { hours: 12, tickT: 0, tickV: 0 });
+  assert.deepStrictEqual(G.cleanGraph({ hours: 12, tickT: 0, tickV: 0 }), { hours: 12 }, 'a step is > 0: the sides are the row\'s gfx.sides');
   assert.deepStrictEqual(G.cleanGraph({ hours: 12, tickT: '90', tickV: '0,5' }), { hours: 12, tickT: 90, tickV: 0.5 });
   assert.strictEqual(G.graphKey({ hours: 12, back: 6, min: 0 }), '12:6:0:', 'the key of a row without tick settings');
-  assert.strictEqual(G.graphKey({ hours: 12, tickT: 0 }), '12:0:::t0');
+  assert.strictEqual(G.graphKey({ hours: 12, tickT: 0 }), '12:0::');
   assert.strictEqual(G.graphKey({ hours: 12, tickV: 2 }), '12:0:::v2');
   assert.strictEqual(G.graphKey({ hours: 12, tickT: 60, tickV: 2 }), '12:0:::t60:v2');
   const dlg = require('../src/pkjs/config_widget_dialog');
-  [{ hours: 12 }, { hours: 12, tickT: 0, tickV: 2.5 }, { tickT: 60 }].forEach((g) => {
+  [{ hours: 12 }, { hours: 12, tickT: 30, tickV: 2.5 }, { tickT: 60 }].forEach((g) => {
     assert.strictEqual(dlg.graphKeyText(g), G.graphKey(g));
     assert.deepStrictEqual(dlg.cleanGraph(g), G.cleanGraph(g));
   });
-  assert.strictEqual(G.graphTickFlags(undefined), 12);
-  assert.strictEqual(G.graphTickFlags({ hours: 1, tickT: 0 }), 4);
-  assert.strictEqual(G.graphTickFlags({ hours: 1, tickV: 0 }), 8);
 });
 
 test('time ticks are anchored at now: x0 = now mod the step, so now is on the grid', () => {
@@ -299,7 +296,6 @@ test('value ticks: the multiples of the step inside the shown range, negative an
   assert.deepStrictEqual(v(1, 4, 5), [0, 0], 'no multiple in the range');
   assert.deepStrictEqual(v(7, 7), [0, 0]);
   assert.deepStrictEqual(v(9, 3), [0, 0]);
-  assert.deepStrictEqual(v(0, 20, 0), [0, 0], 'off');
   assert.deepStrictEqual(v(0, 1e9, 1e-3), [0, 1], 'dense: the smallest pitch (one bar on the watch)');
   assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3 }).ticks.slice(2), [0, 0], 'a constant auto series has no range');
   assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3, min: 0, max: 10 }).ticks.slice(2), [0, 8000]);

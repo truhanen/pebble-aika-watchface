@@ -187,31 +187,29 @@ int main(void) {
     assert(t.x == tx && t.w == 1 && t.h == GFX_GRAPH_TICK_H && t.y + t.h == 28 && t.y == 28 - GFX_GRAPH_FLOOR);   // the whole floor band
   }
   // the room of the tick axes
-  assert(gfx_graph_ticks_w(true) == 6 && gfx_graph_ticks_w(false) == 0 && gfx_graph_ticks_h(true) == 3 && gfx_graph_ticks_h(false) == 0);
+  assert(gfx_graph_ticks_w(true, true) == 6 && gfx_graph_ticks_w(true, false) == 3 && gfx_graph_ticks_w(false, true) == 3 && gfx_graph_ticks_w(false, false) == 0);
+  assert(gfx_graph_ticks_h(true, true) == 6 && gfx_graph_ticks_h(true, false) == 3 && gfx_graph_ticks_h(false, true) == 3 && gfx_graph_ticks_h(false, false) == 0);
   // time ticks: 25 points in 49 columns (2 columns a point), a tick every 6 points (12 columns), now = point 8 -> x0 = 2 points
   {
     const GfxTickRun t = gfx_time_ticks(2 * 256, 6 * 256, 25, 49);
     assert(t.count == 4 && !t.bar && t.first == 512);
-    GfxRect a = gfx_time_tick_rect(&t, 0, 8, 25, 49, 30);
-    assert(a.x == 4 && a.y == 30 && a.w == GFX_TICK_THICK && a.h == GFX_TICK_LEN);
-    GfxRect now = gfx_time_tick_rect(&t, 1, 8, 25, 49, 30);                    // point 8 = column 16: 3 px around it
-    assert(now.x == 15 && now.w == GFX_TICK_NOW_THICK && now.y == 30 && now.h == GFX_TICK_LEN);
-    assert(gfx_time_tick_rect(&t, 3, 8, 25, 49, 30).x == 40);                  // point 20
-    assert(gfx_time_tick_rect(&t, 4, 8, 25, 49, 30).w == 0);
-    // now outside the window: the grid stays, no thick tick
-    for (int i = 0; i < t.count; i++) { assert(gfx_time_tick_rect(&t, i, GFX_GRAPH_NOW_NONE, 25, 49, 30).w == 2); }
+    for (int i = 0; i < t.count; i++) {                                        // every tick 2 px, now's (point 8 = column 16) too
+      const GfxRect r = gfx_time_tick_rect(&t, i, 25, 49, 30);
+      assert(r.x == 4 + 12 * i && r.y == 30 && r.w == GFX_TICK_THICK && r.h == GFX_TICK_LEN);
+    }
+    assert(gfx_time_tick_rect(&t, 4, 25, 49, 30).w == 0);
   }
-  // now at the left edge gets its 3 px tick, kept inside the plot; a tick on the last point stays inside the right corner
+  // a tick on the first / last point stays inside the plot
   {
     const GfxTickRun t = gfx_time_ticks(0, 12 * 256, 25, 49);
     assert(t.count == 3);
-    GfxRect a = gfx_time_tick_rect(&t, 0, 0, 25, 49, 30), z = gfx_time_tick_rect(&t, 2, 0, 25, 49, 30);
-    assert(a.x == 0 && a.w == 3 && z.x == 47 && z.w == 2);
+    GfxRect a = gfx_time_tick_rect(&t, 0, 25, 49, 30), z = gfx_time_tick_rect(&t, 2, 25, 49, 30);
+    assert(a.x == 0 && a.w == 2 && z.x == 47 && z.w == 2);
   }
   // a pitch rounded up: the tick at the very start (a pitch before x0) and the one a hair past the end are kept
   {
     const GfxTickRun t = gfx_time_ticks(2559, 2560, 31, 61);
-    assert(t.first == -1 && t.count == 4 && gfx_time_tick_rect(&t, 0, 255, 31, 61, 30).x == 0 && gfx_time_tick_rect(&t, 3, 255, 31, 61, 30).x == 59);
+    assert(t.first == -1 && t.count == 4 && gfx_time_tick_rect(&t, 0, 31, 61, 30).x == 0 && gfx_time_tick_rect(&t, 3, 31, 61, 30).x == 59);
   }
   // off (pitch 0), one point, no plot
   assert(gfx_time_ticks(0, 0, 25, 49).count == 0 && gfx_time_ticks(0, 256, 1, 49).count == 0 && gfx_time_ticks(0, 256, 0, 49).count == 0);
@@ -220,11 +218,11 @@ int main(void) {
   {
     const GfxTickRun edge = gfx_time_ticks(0, 256, 25, 49);        // exactly 2 columns apart: touching
     assert(edge.bar && edge.count == 25);
-    GfxRect r = gfx_time_tick_rect(&edge, 0, GFX_GRAPH_NOW_NONE, 25, 49, 30);
-    assert(r.x == 0 && r.w == 49 && r.y == 30 && r.h == GFX_TICK_LEN && gfx_time_tick_rect(&edge, 1, 255, 25, 49, 30).w == 0);
+    GfxRect r = gfx_time_tick_rect(&edge, 0, 25, 49, 30);
+    assert(r.x == 0 && r.w == 49 && r.y == 30 && r.h == GFX_TICK_LEN && gfx_time_tick_rect(&edge, 1, 25, 49, 30).w == 0);
     assert(!gfx_time_ticks(0, 257, 25, 49).bar);
     const GfxTickRun one = gfx_time_ticks(0, 1, 96, 120);          // thousands of ticks: still one rect
-    assert(one.bar && one.count > 24000 && gfx_time_tick_rect(&one, 0, 0, 96, 120, 30).w == 120);
+    assert(one.bar && one.count > 24000 && gfx_time_tick_rect(&one, 0, 96, 120, 30).w == 120);
   }
   // value ticks: 0..250 levels, a box of 28 (26 rows of span); thirds -> levels 0, 83.3, 166.7, 250
   {

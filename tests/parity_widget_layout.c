@@ -233,14 +233,15 @@ static void print_rect(const char *name, GfxRect r) {
   printf("\"%s\":{\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", name, r.x, r.y, r.w, r.h);
 }
 
-// "gticks n nowP w h x0 xPitch y0 yPitch": both tick runs and their first 300 rects
+// "gticks n sides w h x0 xPitch y0 yPitch": both tick runs, their first 300 rects and the room of the sides
 static void cmd_gticks(void) {
-  int n, now_p, w, h, x0, xp, y0, yp;
-  if (scanf("%d %d %d %d %d %d %d %d", &n, &now_p, &w, &h, &x0, &xp, &y0, &yp) != 8) { return; }
+  int n, sides, w, h, x0, xp, y0, yp;
+  if (scanf("%d %d %d %d %d %d %d %d", &n, &sides, &w, &h, &x0, &xp, &y0, &yp) != 8) { return; }
   const GfxTickRun tx = gfx_time_ticks(x0, xp, n, w), ty = gfx_value_ticks(y0, yp, h);
-  printf("{\"cmd\":\"gticks\",\"tx\":[%d,%d],\"ty\":[%d,%d],\"xr\":[", tx.count, tx.bar ? 1 : 0, ty.count, ty.bar ? 1 : 0);
+  printf("{\"cmd\":\"gticks\",\"room\":[%d,%d],", gfx_graph_ticks_w((sides & 1) != 0, (sides & 2) != 0), gfx_graph_ticks_h((sides & 4) != 0, (sides & 8) != 0));
+  printf("\"tx\":[%d,%d],\"ty\":[%d,%d],\"xr\":[", tx.count, tx.bar ? 1 : 0, ty.count, ty.bar ? 1 : 0);
   for (int i = 0; i < (tx.bar ? 1 : tx.count) && i < 300; i++) {
-    const GfxRect r = gfx_time_tick_rect(&tx, i, now_p, n, w, h);
+    const GfxRect r = gfx_time_tick_rect(&tx, i, n, w, h);
     printf("%s[%d,%d,%d,%d]", i ? "," : "", r.x, r.y, r.w, r.h);
   }
   printf("],\"yr\":[");

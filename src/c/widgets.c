@@ -692,12 +692,16 @@ static const GfxRec *graph_of(const WidgetCtx *c, const WidgetDesc *d) {
   return c->gfx;
 }
 
-// A graph's box: the PLOT (the stored / default width for its column, the font's digit ink height plus the floor) plus the room of the
-// axes whose ticks are on (the record's flags, whatever the data): 3 px left and right, 3 px below.
+// The room a graph record's tick sides take (flag bits), whatever the data.
+static int ticks_w(const GfxRec *r) { return gfx_graph_ticks_w((r->flags & GFX_FLAG_TICKS_LEFT) != 0, (r->flags & GFX_FLAG_TICKS_RIGHT) != 0); }
+static int ticks_h(const GfxRec *r) { return gfx_graph_ticks_h((r->flags & GFX_FLAG_TICKS_BOTTOM) != 0, (r->flags & GFX_FLAG_TICKS_TOP) != 0); }
+
+// A graph's box: the PLOT (the stored / default width for its column, the font's digit ink height plus the floor) plus 3 px for each
+// tick side that is on.
 static void graph_size(const WidgetCtx *c, const GfxRec *r, int *w, int *h) {
   int ink_h = WidgetText_inkHeight(c->font);
-  *w = gfx_resolve_width(GFXC_GRAPH, r->width, c->column) + gfx_graph_ticks_w((r->flags & GFX_FLAG_TICKS_V) != 0);
-  *h = gfx_graph_height(ink_h) + gfx_graph_ticks_h((r->flags & GFX_FLAG_TICKS_T) != 0);
+  *w = gfx_resolve_width(GFXC_GRAPH, r->width, c->column) + ticks_w(r);
+  *h = gfx_graph_height(ink_h) + ticks_h(r);
 }
 
 // The unit text beside the value: the custom one (WidgetUnits, Beside value = Unit) instead of the widget's own.
@@ -727,7 +731,7 @@ static void measure(const WidgetCtx *c, WidgetSize *out) {
     graph_size(c, graph, &gw, &gh);
     out->value_w = (int16_t)gw;
     out->ink_h = (int16_t)gh;
-    out->unit_lift = (int8_t)gfx_graph_ticks_h((graph->flags & GFX_FLAG_TICKS_T) != 0);
+    out->unit_lift = (int8_t)gfx_graph_ticks_h((graph->flags & GFX_FLAG_TICKS_BOTTOM) != 0, false);
     if (ident_of(c) != WL_IDENT_UNIT) { return; }   // a graph has no icon: just its series unit (or a custom one), beside it, its baseline on the PLOT's bottom
   } else if (bar) {   // the bar replaces the number in the same room; a unit is not drawn for it (the icon may stay)
     int bw, bh;
@@ -922,28 +926,35 @@ static void fill_at(GContext *g, GRect plot, GfxRect r) {
   graphics_fill_rect(g, GRect(plot.origin.x + r.x, plot.origin.y + r.y, r.w, r.h), 0, GCornerNone);
 }
 
-// The ticks of both axes outside the plot, in `color`. A run with no ticks (axis off, no range) draws nothing.
-static void graph_ticks(GContext *g, GRect plot, const GfxTickRun *tx, const GfxTickRun *ty, int now_p, int n, GColor color) {
+// The ticks of the sides that are on (`sides` = the record's flags), outside the plot, in `color`. A run with no ticks (no side of
+// the axis on, no range) draws nothing.
+static void graph_ticks(GContext *g, GRect plot, const GfxTickRun *tx, const GfxTickRun *ty, int n, uint8_t sides, GColor color) {
   graphics_context_set_fill_color(g, color);
   for (int i = 0; i < (ty->bar ? 1 : ty->count); i++) {
     GfxRect r = gfx_value_tick_rect(ty, i, plot.size.h);
-    fill_at(g, plot, r);
+    if (sides & GFX_FLAG_TICKS_LEFT) { fill_at(g, plot, r); }
     r.x = plot.size.w;
-    fill_at(g, plot, r);
+    if (sides & GFX_FLAG_TICKS_RIGHT) { fill_at(g, plot, r); }
   }
   for (int i = 0; i < (tx->bar ? 1 : tx->count); i++) {
-    fill_at(g, plot, gfx_time_tick_rect(tx, i, now_p, n, plot.size.w, plot.size.h));
+    GfxRect r = gfx_time_tick_rect(tx, i, n, plot.size.w, plot.size.h);
+    if (sides & GFX_FLAG_TICKS_BOTTOM) { fill_at(g, plot, r); }
+    r.y = -GFX_TICK_LEN;
+    if (sides & GFX_FLAG_TICKS_TOP) { fill_at(g, plot, r); }
   }
 }
 
 // The graph of a slot: the plot inside the box (graph_size), its area and the axis ticks around it in the text colour, both shadowed like
-// a value (in bg at the shadow offsets). With time ticks off, now is a 1 px wide cut of bg in the floor band at the point that contains
-// it (only when the window has past points); with them on, the thicker tick below the plot marks it.
+// a value (in bg at the shadow offsets). With no time side on, now is a 1 px wide cut of bg in the floor band at the point that contains
+// it (only when the window has past points); with one on, the time grid (anchored at now) marks it.
 static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
   GColor fg = text_fg(), bg = text_bg();
-  const bool ticks_v = (r->flags & GFX_FLAG_TICKS_V) != 0, ticks_t = (r->flags & GFX_FLAG_TICKS_T) != 0;
-  GRect plot = GRect(box.origin.x + gfx_graph_ticks_w(ticks_v) / 2, box.origin.y,
-                     box.size.w - gfx_graph_ticks_w(ticks_v), box.size.h - gfx_graph_ticks_h(ticks_t));
+  const uint8_t sides = r->flags & GFX_FLAG_TICKS;
+  const bool ticks_v = (sides & (GFX_FLAG_TICKS_LEFT | GFX_FLAG_TICKS_RIGHT)) != 0;
+  const bool ticks_t = (sides & (GFX_FLAG_TICKS_BOTTOM | GFX_FLAG_TICKS_TOP)) != 0;
+  GRect plot = GRect(box.origin.x + gfx_graph_ticks_w((sides & GFX_FLAG_TICKS_LEFT) != 0, false),
+                     box.origin.y + gfx_graph_ticks_h(false, (sides & GFX_FLAG_TICKS_TOP) != 0),
+                     box.size.w - ticks_w(r), box.size.h - ticks_h(r));
   if (plot.size.w > GFX_GRAPH_W_MAX) { plot.size.w = GFX_GRAPH_W_MAX; }
   const int w = plot.size.w, h = plot.size.h;
   if (w <= 0 || h <= 0) { return; }
@@ -962,11 +973,11 @@ static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect b
       b.origin.x += CF_SHADOW_OFFSETS[i][0];
       b.origin.y += CF_SHADOW_OFFSETS[i][1];
       graph_fill(g, b, tops, bg);
-      graph_ticks(g, b, &tx, &ty, now_p, n, bg);
+      graph_ticks(g, b, &tx, &ty, n, sides, bg);
     }
   }
   graph_fill(g, plot, tops, fg);
-  graph_ticks(g, plot, &tx, &ty, now_p, n, fg);
+  graph_ticks(g, plot, &tx, &ty, n, sides, fg);
   if (pts && !ticks_t) {
     int cx = gfx_graph_tick_x(now_p, n, w);
     if (cx >= 0 && tops[cx] < h) {

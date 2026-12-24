@@ -50,7 +50,7 @@ test('Graph: Window, Start, Y-axis in What, Width in Look after Size; Function, 
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
-  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gprange', 'gtickt', 'gtickv', 'font', 'gpwidth', 'ident', 'header', 'aop', 'refresh']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gprange', 'gvsides', 'gtickv', 'font', 'gpwidth', 'ident', 'header', 'aop', 'refresh']);
   assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Nothing'], 'a new graph starts without a unit');
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);
@@ -207,45 +207,114 @@ test('a graph survives an edit of another row, a move and undo of a removal', ()
 });
 
 const tickField = (d, row) => d.overlay.querySelector('.wd-drow[data-row="' + row + '"] .wd-gfx-val');
-const typeTick = (d, row, text) => {
-  const el = tickField(d, row);
-  el.value = text;
-  el.dispatchEvent(new (d.overlay.ownerDocument.defaultView.Event)('input', { bubbles: true }));
-  el.dispatchEvent(new (d.overlay.ownerDocument.defaultView.Event)('change', { bubbles: true }));
-};
+const fire = (d, el, type) => el.dispatchEvent(new d.overlay.ownerDocument.defaultView.Event(type, { bubbles: true }));
+const typeTick = (d, row, text) => { const el = tickField(d, row); el.value = text; fire(d, el, 'input'); fire(d, el, 'change'); };
+const layout = (d) => [...d.overlay.querySelectorAll('.wd-rows > div')].map((e) => {
+  if (e.classList.contains('wd-grp')) { return '# ' + e.textContent; }
+  const lbl = e.querySelector('.wd-dlbl');
+  return e.getAttribute('data-row') + (lbl && lbl.textContent ? ' ' + lbl.textContent : '');
+});
 
-test('Time ticks / Value ticks: the default in the placeholder, Off, minutes and hours, blank and Default remove the setting', () => {
+test('a graph\'s dialog: What, Time axis, Value axis, Look; a statistic keeps Time span in What', () => {
+  const { d } = open([graphRow()]);
+  const l = layout(d);
+  assert.strictEqual(l[0], '# What');
+  assert.ok(l.indexOf('shape Show as') < l.indexOf('# Time axis'));
+  assert.deepStrictEqual(l.slice(l.indexOf('# Time axis'), l.indexOf('# Look') + 1), ['# Time axis', 'window Time span', 'wspan', 'gtsides Ticks', 'gtickt Tick step',
+    '# Value axis', 'gprange Range', 'gvsides Ticks', 'gtickv Tick step', '# Look']);
+  d.tap('shape', 'Statistic');
+  const s = layout(d);
+  assert.ok(s.indexOf('# Time axis') === -1 && s.indexOf('# Value axis') === -1);
+  assert.ok(s.indexOf('window Time span') > 0 && s.indexOf('window Time span') < s.indexOf('# Look'));
+  d.done().click();
+});
+
+test('Ticks chips: two independent sides per axis; no side hides its Tick step and keeps the step; only non-default sides are stored', () => {
+  const { m, d } = open([graphRow()]);
+  assert.deepStrictEqual([d.chips('gtsides'), d.on('gtsides'), d.chips('gvsides'), d.on('gvsides')], [['Bottom', 'Top'], ['Bottom'], ['Left', 'Right'], ['Left', 'Right']]);
+  assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="gtsides"] .wd-chip').getAttribute('role'), 'checkbox');
+  typeTick(d, 'gtickt', '1 h');
+  d.tap('gtsides', 'Top');
+  d.tap('gvsides', 'Left');
+  d.done().click();
+  assert.deepStrictEqual([m.value()[0].gfx.sides, m.value()[0].sel.graph], ['rbt', { hours: 12, tickT: 60 }]);
+  const d2 = m.open(0);
+  d2.tap('gtsides', 'Bottom');
+  d2.tap('gtsides', 'Top');
+  d2.tap('gvsides', 'Right');
+  assert.ok(!d2.rowKeys().includes('gtickt') && !d2.rowKeys().includes('gtickv'));
+  d2.done().click();
+  assert.deepStrictEqual([m.value()[0].gfx.sides, m.value()[0].sel.graph], ['', { hours: 12, tickT: 60 }]);
+  const d3 = m.open(0);
+  d3.tap('gtsides', 'Bottom');
+  d3.tap('gvsides', 'Left');
+  d3.tap('gvsides', 'Right');
+  assert.strictEqual(tickField(d3, 'gtickt').value, '1 h', 'the step was kept');
+  d3.done().click();
+  assert.strictEqual(m.value()[0].gfx.sides, undefined, 'the default is not stored');
+});
+
+test('a side toggle does not change the selection key (no refetch); Statistic <-> Graph keeps the sides', () => {
+  const before = graphRow();
+  const after = dlg.applyDetail(dlg.applyDetail(before, 'gtsides', 't', SAMPLE_CATALOGUE), 'gvsides', 'l', SAMPLE_CATALOGUE);
+  assert.strictEqual(after.gfx.sides, 'rbt');
+  assert.strictEqual(JSON.stringify(after.sel), JSON.stringify(before.sel));
+  assert.strictEqual(dlg.selKey(after.sel), dlg.selKey(before.sel));
+  const { m, d } = open([graphRow({ gfx: { kind: 'graph', sides: 't' } })]);
+  d.tap('shape', 'Statistic');
+  d.tap('shape', 'Graph');
+  d.done().click();
+  assert.strictEqual(m.value()[0].gfx.sides, 't');
+});
+
+test('a stored step 0 opens as that axis\'s sides off', () => {
+  const { m, d } = open([graphRow({}, Object.assign({}, GRAPH, { graph: { hours: 12, tickT: 0 } }))]);
+  assert.deepStrictEqual([d.on('gtsides'), d.on('gvsides')], [[], ['Left', 'Right']]);
+  d.done().click();
+  assert.deepStrictEqual([m.value()[0].gfx.sides, m.value()[0].sel.graph], ['lr', { hours: 12 }]);
+});
+
+test('Tick step: the default in the placeholder (it follows the Time span), minutes and hours, blank and Default remove the step', () => {
   const { m, d } = open([graphRow()]);
   assert.strictEqual(tickField(d, 'gtickt').placeholder, '2 h (default)', 'a 12 h window');
   assert.strictEqual(tickField(d, 'gtickv').placeholder, '5 (default)');
   assert.strictEqual(tickField(d, 'gtickt').getAttribute('inputmode'), 'text');
-  assert.deepStrictEqual([d.chips('gtickt'), d.on('gtickt'), d.on('gtickv')], [['Default', 'Off'], ['Default'], ['Default']]);
+  assert.deepStrictEqual([d.chips('gtickt'), d.on('gtickt'), d.on('gtickv')], [['Default'], ['Default'], ['Default']]);
+  const sl = d.overlay.querySelector('.wd-num-slider[data-row="window"]');
+  sl.value = String(sl.max);
+  fire(d, sl, 'input');
+  const long = tickField(d, 'gtickt').placeholder;
+  assert.notStrictEqual(long, '2 h (default)', 'already while dragging');
+  fire(d, sl, 'change');
+  assert.strictEqual(tickField(d, 'gtickt').placeholder, long);
   typeTick(d, 'gtickt', '30 min');
   assert.strictEqual(tickField(d, 'gtickt').value, '30 min');
   typeTick(d, 'gtickt', '1,5h');
   assert.strictEqual(tickField(d, 'gtickt').value, '90 min');
-  typeTick(d, 'gtickt', '3');
-  assert.strictEqual(tickField(d, 'gtickt').value, '3 h', 'a plain number is in the unit of the default');
   typeTick(d, 'gtickt', 'soon');
-  assert.strictEqual(tickField(d, 'gtickt').value, '3 h', 'not a step: unchanged');
+  typeTick(d, 'gtickt', 'off');
+  assert.strictEqual(tickField(d, 'gtickt').value, '90 min', 'not a step: unchanged');
   typeTick(d, 'gtickv', '2.5');
   assert.deepStrictEqual(d.on('gtickv'), []);
+  d.tap('gtickt', 'Default');
+  typeTick(d, 'gtickv', '');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, tickT: 180, tickV: 2.5 });
-  const d2 = m.open(0);
-  d2.tap('gtickt', 'Off');
-  d2.tap('gtickv', 'Off');
-  assert.deepStrictEqual([d2.on('gtickt'), d2.on('gtickv'), tickField(d2, 'gtickt').value], [['Off'], ['Off'], '']);
-  d2.done().click();
-  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, tickT: 0, tickV: 0 });
-  const d3 = m.open(0);
-  d3.tap('gtickt', 'Default');
-  typeTick(d3, 'gtickv', '');
-  d3.done().click();
-  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12 });
+  assert.strictEqual(m.value()[0].sel.graph.tickT, undefined);
+  assert.strictEqual(m.value()[0].sel.graph.tickV, undefined);
 });
 
-test('another reading drops a custom value step (its unit changes), not the time step or Off', () => {
+test('the value step shows the reading\'s unit when the dialog knows it, else nothing', () => {
+  const unitOf = (cat) => dlg.detailRows(graphRow(), cat, 5, undefined, [], null, { placement: false, header: false, bar: true }).find((r) => r.key === 'gtickv').unit;
+  const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
+  delete cat.lv;
+  assert.strictEqual(unitOf(cat), '');
+  cat.lv = {};
+  cat.lv[dlg.selKey(dlg.cleanSel(GRAPH))] = { value: '~', unit: '°C' };
+  assert.strictEqual(unitOf(cat), '°C');
+  assert.strictEqual(dlg.graphUnit(graphRow(), {}, 5, { [GRAPH.property]: '21.5 °C' }), '°C');
+});
+
+test('another reading drops a custom value step (its unit changes), not the time step', () => {
   const custom = dlg.applyDetail(graphRow(), 'gtickv', '2', SAMPLE_CATALOGUE);
   assert.strictEqual(custom.sel.graph.tickV, 2);
   const t = dlg.applyDetail(custom, 'gtickt', '1 h', SAMPLE_CATALOGUE);
@@ -301,14 +370,14 @@ test('face preview: a graph row measures its box (default width per column, ink 
   const cat = { lg: {} };
   cat.lg[key] = { p: [0, 250, 125], n: 1 };
   const real = fr.frMeasureRow(e, ctx({ cat }), -1, true);
-  assert.deepStrictEqual(real.fv.gauge.graph, { pts: [0, 250, 125], nowP: 1, ticks: [0, 0, 0, 0], ticksV: true, ticksT: true }, 'a stored entry without ticks: the room, no ticks');
+  assert.deepStrictEqual(real.fv.gauge.graph, { pts: [0, 250, 125], nowP: 1, ticks: [0, 0, 0, 0], sides: 'lrb' }, 'a stored entry without ticks: the room, no ticks');
   cat.lg[key].t = [256, 512, 0, 8000];
   assert.deepStrictEqual(fr.frMeasureRow(e, ctx({ cat }), -1, true).fv.gauge.graph.ticks, [256, 512, 0, 8000]);
   delete cat.lg[key].t;
-  // Off takes the room away
-  const off = (tickT, tickV) => fr.frMeasureRow(graphRow({ font: 5 }, Object.assign({}, GRAPH, { graph: { hours: 12, tickT, tickV } })), ctx(), -1, true).dims;
-  assert.deepStrictEqual([off(0, undefined).valueW, off(0, undefined).inkH], [36, 23]);
-  assert.deepStrictEqual([off(undefined, 0).valueW, off(undefined, 0).inkH], [30, 26]);
+  // a side that is off takes its room away
+  const off = (sides) => fr.frMeasureRow(graphRow({ font: 5, gfx: { kind: 'graph', sides } }), ctx(), -1, true).dims;
+  assert.deepStrictEqual([off('lr').valueW, off('lr').inkH], [36, 23]);
+  assert.deepStrictEqual([off('b').valueW, off('b').inkH], [30, 26]);
   assert.strictEqual(real.fv.series.sample, false);
   const col = fr.frBuildColumn([{ group: 'hstack', members: [graphRow({ font: 5 }), plug(TEMP)] }], 2, ctx(), false, 0);
   assert.ok(col.items.every((it) => !it.fv.gauge), 'Side by side shows numbers');
@@ -318,8 +387,8 @@ test('face component: the graph is drawn as the watch does it (rows from the cur
   const fh = require('./face_harness');
   const key = dlg.selKey(dlg.cleanSel(GRAPH));
   const cat = JSON.parse(JSON.stringify(SAMPLE_CATALOGUE));
-  cat.lg = {}; cat.lg[key + ':t0:v0'] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3 };
-  const f = fh.mount({ catalogue: cat, lists: { left: [graphRow({ font: 5, gfx: { kind: 'graph', w: 24 } }, Object.assign({}, GRAPH, { graph: { hours: 12, tickT: 0, tickV: 0 } }))], right: [], center: [] } });
+  cat.lg = {}; cat.lg[key] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3 };
+  const f = fh.mount({ catalogue: cat, lists: { left: [graphRow({ font: 5, gfx: { kind: 'graph', w: 24, sides: '' } })], right: [], center: [] } });
   const svg = f.svg().innerHTML;
   const h = fl.flGfxGraphHeight(fl.FL_METRICS ? fl.FL_METRICS[5].digitH : 18);
   assert.ok(/crispEdges/.test(svg));
@@ -332,7 +401,7 @@ test('face component: the graph is drawn as the watch does it (rows from the cur
   const s = g.svg().innerHTML;
   assert.ok(s.indexOf('<rect x="-3" y="' + fl.flGfxGraphTop(0, h) + '" width="3" height="2"') !== -1, 'left value tick');
   assert.ok(s.indexOf('<rect x="24" y="0" width="3" height="2"') !== -1, 'right value tick at the top');
-  assert.ok(s.indexOf('<rect x="11" y="' + h + '" width="3" height="3"') !== -1, 'the now tick (point 3 = column 12)');
+  assert.ok(s.indexOf('<rect x="12" y="' + h + '" width="2" height="3"') !== -1, 'the now tick (point 3 = column 12), 2 px like the others');
   assert.ok(s.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') === -1, 'no notch');
   g.close();
 });

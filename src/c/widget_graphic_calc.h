@@ -95,13 +95,12 @@ GfxRect gauge_fill_rect(const GaugeGeo *g, int fill_px);
 #define GFX_GRAPH_GAP    255
 #define GFX_GRAPH_NOW_NONE 255   // nowP: now is outside the window
 #define GFX_GRAPH_FLOOR  2       // px between the bottom of the box and the curve of the lowest value
-#define GFX_GRAPH_TICK_H GFX_GRAPH_FLOOR   // the now cut (time ticks off): 1 px wide, through the whole floor band
+#define GFX_GRAPH_TICK_H GFX_GRAPH_FLOOR   // the now cut (no time side on): 1 px wide, through the whole floor band
 
-/* Axis ticks: drawn OUTSIDE the plot in the text colour, on the left and right of it (value ticks) and below it (time ticks).
-   The widget box grows by the room of each axis that is on; the plot keeps its size. */
+/* Axis ticks: drawn OUTSIDE the plot in the text colour, on its left and right (value ticks) and below and above it (time ticks).
+   Each of the four sides is on or off by itself; the widget box grows by the room of each side that is on; the plot keeps its size. */
 #define GFX_TICK_LEN        3       // px a tick sticks out from the plot
 #define GFX_TICK_THICK      2       // px
-#define GFX_TICK_NOW_THICK  3       // the time tick at now
 #define GFX_TICK_Y_SCALE    64      // value tick positions are in 1/64 level units (0..GFX_GRAPH_TOP * 64)
 #define GFX_TICK_X_SLACK    32      // 1/256 point units a position may lie past an end (rounded pitches) before the tick is dropped
 #define GFX_TICK_Y_SLACK    16      // 1/64 level units, likewise
@@ -118,8 +117,8 @@ int gfx_graph_tick_x(int now_p, int n, int w);
 GfxRect gfx_graph_tick_rect(int tick_x, int box_h);
 
 // The room the ticks take from the widget box: left and right together with value ticks on, below the plot with time ticks on.
-int gfx_graph_ticks_w(bool value_ticks);   // 2 * GFX_TICK_LEN, else 0
-int gfx_graph_ticks_h(bool time_ticks);    // GFX_TICK_LEN, else 0
+int gfx_graph_ticks_w(bool left, bool right);   // GFX_TICK_LEN for each side that is on
+int gfx_graph_ticks_h(bool bottom, bool top);   // likewise
 
 // The ticks of one axis: `count` positions first + i * pitch (i = 0..count-1), in the axis's own units. `bar` = the ticks are dense
 // enough to touch (pitch at or below GFX_TICK_THICK px): the axis is one continuous rect from the first to the last tick.
@@ -128,10 +127,9 @@ typedef struct { int count; int32_t first, pitch; bool bar; } GfxTickRun;
 GfxTickRun gfx_time_ticks(int x0, int x_pitch, int n, int w);
 // Value ticks of a plot h high: y0 = the first tick (1/64 level units from level 0), y_pitch 0 = none.
 GfxTickRun gfx_value_ticks(int y0, int y_pitch, int h);
-// Rect i of the time axis relative to the plot's top left: below the plot (y = h), GFX_TICK_LEN high, its left column the curve's own
-// column of that point; the tick at now (now_p < n, the position now_p * 256) is GFX_TICK_NOW_THICK wide around that column.
-// Never past a plot corner. A bar has one rect (i = 0).
-GfxRect gfx_time_tick_rect(const GfxTickRun *t, int i, int now_p, int n, int w, int h);
+// Rect i of the time axis relative to the plot's top left: BELOW the plot (y = h; the top one is the same at y = -GFX_TICK_LEN),
+// GFX_TICK_LEN high, its left column the curve's own column of that point, never past a plot corner. A bar has one rect (i = 0).
+GfxRect gfx_time_tick_rect(const GfxTickRun *t, int i, int n, int w, int h);
 // Rect i of the value axis on the LEFT of the plot (x = -GFX_TICK_LEN; the right one is the same at x = the plot's width): its top row
 // is the curve's own row of that level (gfx_graph_top), kept inside the plot's rows. A bar has one rect (i = 0).
 GfxRect gfx_value_tick_rect(const GfxTickRun *t, int i, int h);

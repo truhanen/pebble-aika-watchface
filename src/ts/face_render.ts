@@ -176,7 +176,7 @@ export function frMeasureRow(e: any, ctx: FrCtx, fontOverride: number, withHeade
     d.unitDesc = ud.desc;
     if (fv.gauge && fv.gauge.graph) {   // beside a line graph the unit's baseline is its plot's bottom
       d.unitTop = true;
-      d.unitLift = flGfxGraphTicksH(!!fv.gauge.graph.ticksT);
+      d.unitLift = flGfxGraphTicksH(String(fv.gauge.graph.sides).indexOf('b') !== -1, false);
     }
   } else if (fv.icon) {
     if (fv.icon === 'plugin') {
@@ -214,16 +214,16 @@ function frGraphOf(e: any, fv: FaceValue): boolean {
   return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
 }
 // The value of a graph row: the graph box (the plot: the stored or the column's default width x the digits' ink height + the floor band;
-// plus the room of the tick axes that are on) and its points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
+// plus the room of the tick sides that are on) and its points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
 function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
   const o = frCopyFv(fv);
   const ink = FL_METRICS[frFontNo(font)].digitH;
   const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, ctx.centre === false ? 1 : 0);
   const s = fv.series as { pts: number[]; nowP: number; ticks: number[] };
-  const gr = (e.sel && e.sel.graph) || {};
-  const ticksV = gr.tickV !== 0, ticksT = gr.tickT !== 0;   // absent = on
-  o.gauge = { w: w + flGfxGraphTicksW(ticksV), h: flGfxGraphHeight(ink) + flGfxGraphTicksH(ticksT), horiz: true, battery: false, fillPx: 0,
-    graph: { pts: s.pts, nowP: s.nowP, ticks: s.ticks, ticksV: ticksV, ticksT: ticksT } };
+  const sides: string = typeof e.gfx.sides === 'string' ? e.gfx.sides : 'lrb';   // the tick sides; KEEP IN SYNC with GRAPH_SIDES_DEFAULT (config_widget_dialog.ts)
+  const on = (c: string): boolean => sides.indexOf(c) !== -1;
+  o.gauge = { w: w + flGfxGraphTicksW(on('l'), on('r')), h: flGfxGraphHeight(ink) + flGfxGraphTicksH(on('b'), on('t')), horiz: true, battery: false, fillPx: 0,
+    graph: { pts: s.pts, nowP: s.nowP, ticks: s.ticks, sides: sides } };
   o.value = '';
   return o;   // a line graph keeps its unit (the series' own, or a custom one), drawn beside it
 }

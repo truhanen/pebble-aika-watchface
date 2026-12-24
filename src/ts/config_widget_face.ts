@@ -761,14 +761,13 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // ---- the axis ticks of a line graph (widget_graphic_calc.c gfx_time_ticks / gfx_value_ticks and their rects)
   const FL_GFX_TICK_LEN = 3;
   const FL_GFX_TICK_THICK = 2;
-  const FL_GFX_TICK_NOW_THICK = 3;
   const FL_GFX_TICK_Y_SCALE = 64;
   const FL_GFX_TICK_X_SLACK = 32;
   const FL_GFX_TICK_Y_SLACK = 16;
   interface FlTickRun { count: number; first: number; pitch: number; bar: boolean; }
 
-  function flGfxGraphTicksW(valueTicks: boolean): number { return valueTicks ? 2 * FL_GFX_TICK_LEN : 0; }
-  function flGfxGraphTicksH(timeTicks: boolean): number { return timeTicks ? FL_GFX_TICK_LEN : 0; }
+  function flGfxGraphTicksW(left: boolean, right: boolean): number { return (left ? FL_GFX_TICK_LEN : 0) + (right ? FL_GFX_TICK_LEN : 0); }
+  function flGfxGraphTicksH(bottom: boolean, top: boolean): number { return (bottom ? FL_GFX_TICK_LEN : 0) + (top ? FL_GFX_TICK_LEN : 0); }
 
   function flTickRun(first: number, pitch: number, max: number, slack: number, lead: boolean): FlTickRun {
     if (pitch <= 0 || max < 0) { return { count: 0, first: 0, pitch: 0, bar: false }; }
@@ -777,7 +776,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return { count: flDiv(max + slack - first, pitch) + 1, first: first, pitch: pitch, bar: false };
   }
   function flGfxTimeTicks(x0: number, xPitch: number, n: number, w: number): FlTickRun {
-    if (n < 2 || w < FL_GFX_TICK_NOW_THICK) { return flTickRun(0, 0, 0, 0, false); }
+    if (n < 2 || w < FL_GFX_TICK_THICK) { return flTickRun(0, 0, 0, 0, false); }
     const t = flTickRun(x0, xPitch, (n - 1) * 256, FL_GFX_TICK_X_SLACK, true);
     t.bar = t.count > 1 && t.pitch * (w - 1) <= FL_GFX_TICK_THICK * 256 * (n - 1);
     return t;
@@ -788,17 +787,16 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     t.bar = t.count > 1 && t.pitch * (h - FL_GFX_GRAPH_FLOOR) <= FL_GFX_TICK_THICK * FL_GFX_GRAPH_TOP * FL_GFX_TICK_Y_SCALE;
     return t;
   }
-  function flTimeRect(pos: number, nowP: number, n: number, w: number, h: number): FlRect {
+  function flTimeRect(pos: number, n: number, w: number, h: number): FlRect {
     const max = (n - 1) * 256;
-    const now = nowP < n && pos === nowP * 256;
-    const thick = now ? FL_GFX_TICK_NOW_THICK : FL_GFX_TICK_THICK;
     const col = flDiv(flClamp(pos, 0, max) * (w - 1) * 2 + max, 2 * max);
-    return { x: flClamp(col - (now ? 1 : 0), 0, w - thick), y: h, w: thick, h: FL_GFX_TICK_LEN };
+    return { x: flClamp(col, 0, w - FL_GFX_TICK_THICK), y: h, w: FL_GFX_TICK_THICK, h: FL_GFX_TICK_LEN };
   }
-  function flGfxTimeTickRect(t: FlTickRun, i: number, nowP: number, n: number, w: number, h: number): FlRect {
+  // The BOTTOM tick (y = h); the top one is the same at y = -FL_GFX_TICK_LEN.
+  function flGfxTimeTickRect(t: FlTickRun, i: number, n: number, w: number, h: number): FlRect {
     if (i < 0 || i >= t.count || (t.bar && i > 0)) { return { x: 0, y: h, w: 0, h: 0 }; }
-    if (!t.bar) { return flTimeRect(t.first + i * t.pitch, nowP, n, w, h); }
-    const a = flTimeRect(t.first, nowP, n, w, h), b = flTimeRect(t.first + (t.count - 1) * t.pitch, nowP, n, w, h);
+    if (!t.bar) { return flTimeRect(t.first + i * t.pitch, n, w, h); }
+    const a = flTimeRect(t.first, n, w, h), b = flTimeRect(t.first + (t.count - 1) * t.pitch, n, w, h);
     return { x: a.x, y: h, w: b.x + b.w - a.x, h: FL_GFX_TICK_LEN };
   }
   function flValueRow(pos: number, h: number): number {
@@ -868,7 +866,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // BEGIN face_values
   interface FaceFraction { num: string; den: string; }
   interface FaceUnitToken { top: string; bot: string; frac: boolean; }
-  interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number; ticks?: number[]; ticksV?: boolean; ticksT?: boolean }; }   // graph: a line graph's box (w x h, the tick room included) and points instead of a bar
+  interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number; ticks?: number[]; sides?: string }; }   // graph: a line graph's box (w x h, the tick room included) and points instead of a bar
   interface FaceValue {
     value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
     unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
@@ -1180,7 +1178,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The tick steps of a graph's identity, only when set (= the tail of config_widget_dialog.ts graphKeyText).
   function fvTickKey(g: any): string {
-    return (g.tickT === undefined ? '' : ':t' + g.tickT) + (g.tickV === undefined ? '' : ':v' + g.tickV);
+    return (g.tickT > 0 ? ':t' + g.tickT : '') + (g.tickV > 0 ? ':v' + g.tickV : '');
   }
   // The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
   function fvMoreKey(sel: any): string {
@@ -1262,7 +1260,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const g = (graph && typeof graph === 'object') ? graph : {};
     const hours = g.hours > 0 ? g.hours : 24;
     let tt = g.tickT;
-    if (tt === undefined) {
+    if (!(tt > 0)) {
       const steps = [1, 5, 10, 30, 60, 120, 360, 720, 1440, 7200];
       tt = 14400;
       for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 7 + 1e-9) { tt = steps[i]; break; } }
@@ -1272,7 +1270,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       out[1] = Math.max(1, Math.min(65535, Math.round(tt / (hours * 60) * 48 * 256)));
       out[0] = (12 * 256) % out[1];
     }
-    const tv = g.tickV === undefined ? 5 : g.tickV;
+    const tv = g.tickV > 0 ? g.tickV : 5;
     const lo = typeof g.min === 'number' ? g.min : 0, hi = typeof g.max === 'number' ? g.max : 20;
     if (tv > 0 && hi > lo) {
       const first = Math.ceil(lo / tv - 1e-9) * tv;
@@ -1685,7 +1683,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       d.unitDesc = ud.desc;
       if (fv.gauge && fv.gauge.graph) {   // beside a line graph the unit's baseline is its plot's bottom
         d.unitTop = true;
-        d.unitLift = flGfxGraphTicksH(!!fv.gauge.graph.ticksT);
+        d.unitLift = flGfxGraphTicksH(String(fv.gauge.graph.sides).indexOf('b') !== -1, false);
       }
     } else if (fv.icon) {
       if (fv.icon === 'plugin') {
@@ -1723,16 +1721,16 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return !!(e && e.id === 'p' && e.gfx && e.gfx.kind === 'graph' && e.sel && e.sel.shape === 'g' && fv.series && !fv.iconOnly && !fv.blank && !fv.empty);
   }
   // The value of a graph row: the graph box (the plot: the stored or the column's default width x the digits' ink height + the floor band;
-  // plus the room of the tick axes that are on) and its points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
+  // plus the room of the tick sides that are on) and its points in place of the number (widgets.c graph_size); the unit stays (its baseline on the box's bottom).
   function frGraphValue(fv: FaceValue, e: any, font: number, ctx: FrCtx): FaceValue {
     const o = frCopyFv(fv);
     const ink = FL_METRICS[frFontNo(font)].digitH;
     const w = flGfxResolveWidth(FL_GFX_GRAPH, typeof e.gfx.w === 'number' ? e.gfx.w : 0, ctx.centre === false ? 1 : 0);
     const s = fv.series as { pts: number[]; nowP: number; ticks: number[] };
-    const gr = (e.sel && e.sel.graph) || {};
-    const ticksV = gr.tickV !== 0, ticksT = gr.tickT !== 0;   // absent = on
-    o.gauge = { w: w + flGfxGraphTicksW(ticksV), h: flGfxGraphHeight(ink) + flGfxGraphTicksH(ticksT), horiz: true, battery: false, fillPx: 0,
-      graph: { pts: s.pts, nowP: s.nowP, ticks: s.ticks, ticksV: ticksV, ticksT: ticksT } };
+    const sides: string = typeof e.gfx.sides === 'string' ? e.gfx.sides : 'lrb';   // the tick sides; KEEP IN SYNC with GRAPH_SIDES_DEFAULT (config_widget_dialog.ts)
+    const on = (c: string): boolean => sides.indexOf(c) !== -1;
+    o.gauge = { w: w + flGfxGraphTicksW(on('l'), on('r')), h: flGfxGraphHeight(ink) + flGfxGraphTicksH(on('b'), on('t')), horiz: true, battery: false, fillPx: 0,
+      graph: { pts: s.pts, nowP: s.nowP, ticks: s.ticks, sides: sides } };
     o.value = '';
     return o;   // a line graph keeps its unit (the series' own, or a custom one), drawn beside it
   }
@@ -2267,28 +2265,33 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // the now cut, a 1 x 2 px notch in the background colour inside the floor band.
   function graphSvg(gq: any, x: number, y: number, fg: string, bgc: string): string {
     const q = gq.graph, pts = q.pts, n = pts.length, ticks = q.ticks || [0, 0, 0, 0];
-    const left = flGfxGraphTicksW(!!q.ticksV) / 2;
-    const w = gq.w - 2 * left, h = gq.h - flGfxGraphTicksH(!!q.ticksT);
+    const sides = String(q.sides), on = function(c: string): boolean { return sides.indexOf(c) !== -1; };
+    const left = flGfxGraphTicksW(on('l'), false), top = flGfxGraphTicksH(false, on('t'));
+    const w = gq.w - flGfxGraphTicksW(on('l'), on('r')), h = gq.h - flGfxGraphTicksH(on('b'), on('t'));
+    const timeSide = on('b') || on('t');
     const rect = function(r: any, fill?: string): string {
       return r.w > 0 && r.h > 0 ? '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '"' + (fill ? ' fill="' + fill + '"' : '') + '/>' : '';
     };
     const tops: number[] = [];
     for (let c = 0; c < w; c++) { tops.push(n > 0 ? flGfxGraphTop(flGfxGraphLevel(pts, c, w), h) : h - 1); }
-    let s = '<g transform="translate(' + (x + left) + ',' + y + ')" shape-rendering="crispEdges" fill="' + fg + '">';
+    let s = '<g transform="translate(' + (x + left) + ',' + (y + top) + ')" shape-rendering="crispEdges" fill="' + fg + '">';
     for (let c = 0; c < w; ) {   // runs of columns with the same top are one rect
       let e = c + 1;
       while (e < w && tops[e] === tops[c]) { e++; }
       if (tops[c] < h) { s += rect({ x: c, y: tops[c], w: e - c, h: h - tops[c] }); }
       c = e;
     }
-    const ty = flGfxValueTicks(ticks[2], n > 0 && q.ticksV ? ticks[3] : 0, h);
+    const ty = flGfxValueTicks(ticks[2], n > 0 && (on('l') || on('r')) ? ticks[3] : 0, h);
     for (let i = 0; i < (ty.bar ? 1 : ty.count); i++) {
       const r = flGfxValueTickRect(ty, i, h);
-      s += rect(r) + rect({ x: w, y: r.y, w: r.w, h: r.h });
+      s += (on('l') ? rect(r) : '') + (on('r') ? rect({ x: w, y: r.y, w: r.w, h: r.h }) : '');
     }
-    const tx = flGfxTimeTicks(ticks[0], q.ticksT ? ticks[1] : 0, n, w);
-    for (let i = 0; i < (tx.bar ? 1 : tx.count); i++) { s += rect(flGfxTimeTickRect(tx, i, q.nowP, n, w, h)); }
-    const cx = n > 0 && !q.ticksT ? flGfxGraphTickX(q.nowP, n, w) : -1;
+    const tx = flGfxTimeTicks(ticks[0], timeSide ? ticks[1] : 0, n, w);
+    for (let i = 0; i < (tx.bar ? 1 : tx.count); i++) {
+      const r = flGfxTimeTickRect(tx, i, n, w, h);
+      s += (on('b') ? rect(r) : '') + (on('t') ? rect({ x: r.x, y: -r.h, w: r.w, h: r.h }) : '');
+    }
+    const cx = n > 0 && !timeSide ? flGfxGraphTickX(q.nowP, n, w) : -1;
     if (cx >= 0 && tops[cx] < h) { s += rect(flGfxGraphTickRect(cx, h), bgc); }
     return s + '</g>';
   }

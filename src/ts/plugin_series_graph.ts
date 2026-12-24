@@ -19,8 +19,6 @@ export const GRAPH_TICK_STEPS_MIN = [1, 5, 10, 30, 60, 120, 360, 720, 1440, 7200
 export const GRAPH_TICK_VALUE_DEFAULT = 5;   // the default value step, in the reading's unit
 export const GRAPH_TICK_X_SCALE = 256;   // x tick positions: 1/256 point units
 export const GRAPH_TICK_Y_SCALE = 64;    // y tick positions: 1/64 level units (= GFX_TICK_Y_SCALE)
-export const GRAPH_TICKS_V = 4;          // = GFX_FLAG_TICKS_V (src/c/gfx_list.h)
-export const GRAPH_TICKS_T = 8;          // = GFX_FLAG_TICKS_T
 const TICK_U16 = 65535;
 const DAY_S = 86400;
 const SERIES_MESSAGE_BYTES = 1200;       // payload of one PluginSeries message (the watch's inbox is 1400 bytes)
@@ -28,7 +26,8 @@ const RANGE_MAX = 1e9;
 const MAX_WINDOW_STEPS = 100000;         // a window of more steps than this is not worth walking
 
 // The window / range / axis ticks of a graph selection: { hours (1/60..744, default 24), back? (> 0), min?, max? (any finite numbers,
-// display units), tickT? (minutes between time ticks, 0 = off), tickV? (value between value ticks, 0 = off) }; absent = the default.
+// display units), tickT? (minutes between time ticks), tickV? (value between value ticks) }; absent = the default. Which sides show
+// ticks is the row's appearance (gfx.sides), not part of this: the phone always sends the grid of both axes.
 // KEEP IN SYNC with config_widget_dialog.ts cleanGraph.
 export interface GraphSpec { hours: number; back?: number; min?: number; max?: number; tickT?: number; tickV?: number; }
 
@@ -49,8 +48,8 @@ export function cleanGraph(raw: any): GraphSpec {
   if (isFinite(mn) && Math.abs(mn) <= RANGE_MAX) { out.min = mn; }
   if (isFinite(mx) && Math.abs(mx) <= RANGE_MAX) { out.max = mx; }
   const tt = num(r.tickT), tv = num(r.tickV);
-  if (tt === 0) { out.tickT = 0; } else if (tt > 0) { out.tickT = Math.max(1, Math.round(Math.min(tt, GRAPH_MAX_HOURS * 60))); }
-  if (tv >= 0 && tv <= RANGE_MAX) { out.tickV = tv; }
+  if (tt > 0) { out.tickT = Math.max(1, Math.round(Math.min(tt, GRAPH_MAX_HOURS * 60))); }
+  if (tv > 0 && tv <= RANGE_MAX) { out.tickV = tv; }
   return out;
 }
 
@@ -61,12 +60,6 @@ export function defaultTickMinutes(hours: number): number {
     if (hours * 60 / GRAPH_TICK_STEPS_MIN[i] <= 7 + 1e-9) { return GRAPH_TICK_STEPS_MIN[i]; }
   }
   return GRAPH_TICK_STEPS_MIN[GRAPH_TICK_STEPS_MIN.length - 1];
-}
-
-// The axes whose ticks are on (the WidgetGfx flag bits): the room they take on the watch follows the setting, not the data.
-export function graphTickFlags(graph: GraphSpec | undefined): number {
-  const c = cleanGraph(graph);
-  return (c.tickV === 0 ? 0 : GRAPH_TICKS_V) | (c.tickT === 0 ? 0 : GRAPH_TICKS_T);
 }
 
 function clampInt(v: number, lo: number, hi: number): number {

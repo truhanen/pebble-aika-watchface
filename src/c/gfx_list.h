@@ -31,8 +31,11 @@
 
 #define GFX_FLAG_HORIZONTAL 1
 #define GFX_FLAG_BATTERY    2
-#define GFX_FLAG_TICKS_V    4   // graph records only: value ticks left and right of the plot
-#define GFX_FLAG_TICKS_T    8   // graph records only: time ticks below it
+#define GFX_FLAG_TICKS_LEFT   4    // graph records only: value ticks left of the plot
+#define GFX_FLAG_TICKS_RIGHT  8    // ...right of it
+#define GFX_FLAG_TICKS_BOTTOM 16   // ...time ticks below it
+#define GFX_FLAG_TICKS_TOP    32   // ...above it
+#define GFX_FLAG_TICKS        (GFX_FLAG_TICKS_LEFT | GFX_FLAG_TICKS_RIGHT | GFX_FLAG_TICKS_BOTTOM | GFX_FLAG_TICKS_TOP)
 
 typedef struct {
   uint8_t list;

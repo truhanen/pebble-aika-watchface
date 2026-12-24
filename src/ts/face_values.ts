@@ -28,7 +28,7 @@
 // BEGIN face_values
 export interface FaceFraction { num: string; den: string; }
 export interface FaceUnitToken { top: string; bot: string; frac: boolean; }
-export interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number; ticks?: number[]; ticksV?: boolean; ticksT?: boolean }; }   // graph: a line graph's box (w x h, the tick room included) and points instead of a bar
+export interface FaceGauge { w: number; h: number; horiz: boolean; battery: boolean; fillPx: number; graph?: { pts: number[]; nowP: number; ticks?: number[]; sides?: string }; }   // graph: a line graph's box (w x h, the tick room included) and points instead of a bar
 export interface FaceValue {
   value: string;               // the value text ('' when the watch draws no value: icon only, Empty)
   unit: string;                // inline unit text, '' when none / hidden / drawn as a fraction
@@ -340,7 +340,7 @@ function fvPluginKey(row: any, opts: any): string {
 }
 // The tick steps of a graph's identity, only when set (= the tail of config_widget_dialog.ts graphKeyText).
 function fvTickKey(g: any): string {
-  return (g.tickT === undefined ? '' : ':t' + g.tickT) + (g.tickV === undefined ? '' : ':v' + g.tickV);
+  return (g.tickT > 0 ? ':t' + g.tickT : '') + (g.tickV > 0 ? ':v' + g.tickV : '');
 }
 // The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
 function fvMoreKey(sel: any): string {
@@ -422,7 +422,7 @@ function fvSampleTicks(graph: any): number[] {
   const g = (graph && typeof graph === 'object') ? graph : {};
   const hours = g.hours > 0 ? g.hours : 24;
   let tt = g.tickT;
-  if (tt === undefined) {
+  if (!(tt > 0)) {
     const steps = [1, 5, 10, 30, 60, 120, 360, 720, 1440, 7200];
     tt = 14400;
     for (let i = 0; i < steps.length; i++) { if (hours * 60 / steps[i] <= 7 + 1e-9) { tt = steps[i]; break; } }
@@ -432,7 +432,7 @@ function fvSampleTicks(graph: any): number[] {
     out[1] = Math.max(1, Math.min(65535, Math.round(tt / (hours * 60) * 48 * 256)));
     out[0] = (12 * 256) % out[1];
   }
-  const tv = g.tickV === undefined ? 5 : g.tickV;
+  const tv = g.tickV > 0 ? g.tickV : 5;
   const lo = typeof g.min === 'number' ? g.min : 0, hi = typeof g.max === 'number' ? g.max : 20;
   if (tv > 0 && hi > lo) {
     const first = Math.ceil(lo / tv - 1e-9) * tv;

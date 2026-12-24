@@ -75,7 +75,7 @@ test('preview: the graph keeps its unit, its baseline on the graph box bottom be
   assert.strictEqual(p.iconY, p.valueY + p.valueH - 3 - fl.FL_METRICS[0].digitH, 'the unit digit bottoms on the PLOT bottom, not on the time tick ends');
   // time ticks off: no room below, the baseline on the box bottom
   const flat = graphRow({ gfx: { kind: 'graph', w: 40 } });
-  flat.sel = Object.assign({}, flat.sel, { graph: Object.assign({}, flat.sel.graph, { tickT: 0 }) });
+  flat.gfx = { kind: 'graph', w: 40, sides: 'lrt' };   // ticks above only: nothing below the plot
   const q = fr.frBuildColumn([flat], fl.FL_LEFT, ctx(catFor(flat, '°C')), false, 0).items[0].placed;
   assert.strictEqual(q.iconY, q.valueY + q.valueH - fl.FL_METRICS[0].digitH);
   assert.strictEqual(p.iconX, p.valueX + p.valueW + fl.FL_ICON_GAP, 'left column: after the graph');
@@ -104,4 +104,21 @@ test('preview: rows, headers and Stacked groups around a graph use the grown box
   boxes.forEach((b) => assert.strictEqual(b.h, fl.flGfxGraphHeight(fl.FL_METRICS[12].digitH) + 3));
   boxes.sort((a, b) => a.top - b.top);
   for (let i = 1; i < boxes.length; i++) { assert.ok(boxes[i].top >= boxes[i - 1].bottom, 'row ' + i + ' starts below the ticks of the one above'); }
+});
+
+test('preview: each tick side adds 3 px on its own side of the box; top ticks do not move the unit baseline off the plot and overlap nothing', () => {
+  const dims = (sides) => {
+    const row = graphRow({ gfx: Object.assign({ kind: 'graph', w: 40 }, sides === undefined ? {} : { sides }) });
+    const d = fr.frMeasureRow(row, ctx(catFor(row, '°C')), -1, true).dims;
+    return [d.valueW, d.inkH, d.unitLift];
+  };
+  const [w0, h0] = dims('');
+  assert.deepStrictEqual([undefined, '', 'l', 'r', 'b', 't', 'bt', 'lrbt'].map((s) => { const d = dims(s); return [d[0] - w0, d[1] - h0, d[2]]; }),
+    [[6, 3, 3], [0, 0, 0], [3, 0, 0], [3, 0, 0], [0, 3, 3], [0, 3, 0], [0, 6, 3], [6, 6, 3]]);
+  const row = graphRow({ ident: 'none', header: { font: 0, text: 'Temp', parts: ['name'] }, gfx: { kind: 'graph', w: 40, sides: 'lrbt' } });
+  const c = Object.assign(ctx(catFor(row, '°C')), { headerText: (e) => (e.header ? e.header.text : '') });
+  const items = fr.frBuildColumn([row, { group: 'vstack', members: [row, row] }], fl.FL_LEFT, c, false, 0).items.filter((it) => it.fv && it.fv.gauge);
+  const boxes = items.map((it) => it.placed).map((p) => ({ top: p.hasHead ? p.headY : p.valueY, bottom: p.valueY + p.valueH })).sort((a, b) => a.top - b.top);
+  assert.strictEqual(boxes.length, 3);
+  for (let i = 1; i < boxes.length; i++) { assert.ok(boxes[i].top >= boxes[i - 1].bottom, 'row ' + i + ' starts below the one above, its top ticks included'); }
 });

@@ -408,8 +408,8 @@ test('gfx: default ranges by widget (battery 0-100, HR 40-180, sleep 0-8 h, dist
 });
 
 test('gfx: a graph is for plugin rows only (kind 2, range 0 / 0 unless stored); width is clamped (graph 16..120); the length and thickness of a bar are clamped (4..186, 2..60)', () => {
-  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 500 } }], [], []]), rec(0, 0, 2, 12, 120, 0, 0));
-  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 3 } }], [], []]), rec(0, 0, 2, 12, 16, 0, 0));
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 500 } }], [], []]), rec(0, 0, 2, 28, 120, 0, 0));
+  assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(144), gfx: { kind: 'graph', w: 3 } }], [], []]), rec(0, 0, 2, 28, 16, 0, 0));
   assert.deepStrictEqual(widgetGfxToPayload([[{ ...w(2), gfx: { kind: 'graph' } }], [], []]), [], 'a native row has no series');
   const bar = (g) => widgetGfxToPayload([[{ ...w(2), gfx: Object.assign({ kind: 'bar' }, g) }], [], []]).slice(4, 6);
   assert.deepStrictEqual(bar({ t: 1, len: 1 }), [2, 4], 'the smallest: thickness 2, length 4');

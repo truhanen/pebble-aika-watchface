@@ -41,12 +41,12 @@ int main(void) {
   assert(b[5] == 7 && b[6] == 4 && b[7] == 3 && b[8] == 2 && b[9] == 1 && b[13] == 0x80);
   assert(GfxList_parse(b, n, out, GFX_MAX_RECORDS) == 1 && out[0].min_milli == 0x01020304 && out[0].max_milli == INT32_MIN);
 
-  // the tick bits (2 value, 3 time) are a graph's alone
+  // the tick side bits (2..5: left, right, bottom, top) are a graph's alone
   n = put(b, 0, 0, 0, GFX_KIND_GRAPH, 0xFF, 0, 0, 0);
-  n = put(b, n, 0, 1, GFX_KIND_BAR, GFX_FLAG_TICKS_V | GFX_FLAG_TICKS_T, 0, 0, 0);
+  n = put(b, n, 0, 1, GFX_KIND_BAR, GFX_FLAG_TICKS, 0, 0, 0);
   n = put(b, n, 0, 2, GFX_KIND_ICON, 0xFF, 0, 0, 0);
   assert(GfxList_parse(b, n, out, GFX_MAX_RECORDS) == 3);
-  assert(out[0].flags == 15 && out[1].flags == 0 && out[2].flags == 3);
+  assert(out[0].flags == 63 && out[1].flags == 0 && out[2].flags == 3);
   // rejects: list 3, kind 0 and 4 (kind 3 is the icon); unknown flag bits are masked; valid neighbours survive
   n = put(b, 0, 3, 0, GFX_KIND_BAR, 0, 0, 0, 100000);
   n = put(b, n, 1, 0, GFX_KIND_NONE, 0, 0, 0, 100000);

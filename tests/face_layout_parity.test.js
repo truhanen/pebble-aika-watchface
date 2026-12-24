@@ -343,18 +343,19 @@ test('graph axis tick runs and rects match the C code', { skip: !HAVE_GCC && 'no
     const xp = rnd(8) === 0 ? 0 : (rnd(3) === 0 ? 1 + rnd(600) : 1 + rnd(n * 200));
     const yp = rnd(8) === 0 ? 0 : (rnd(3) === 0 ? 1 + rnd(2000) : 1 + rnd(20000));
     const x0 = xp ? rnd(xp) : 0, y0 = rnd(17000);
-    cases.push([n, rnd(3) === 0 ? 255 : rnd(n), w, h, x0, xp, y0, yp]);
+    cases.push([n, rnd(16), w, h, x0, xp, y0, yp]);   // [1]: the sides, bits l r b t
   }
   const out = runC(cases.map((c) => 'gticks ' + c.join(' ') + '\n').join(''));
   assert.strictEqual(out.length, cases.length);
   const arr = (r) => [r.x, r.y, r.w, r.h];
   cases.forEach((c, i) => {
-    const [n, nowP, w, h, x0, xp, y0, yp] = c;
+    const [n, sides, w, h, x0, xp, y0, yp] = c;
+    const room = [fl.flGfxGraphTicksW(!!(sides & 1), !!(sides & 2)), fl.flGfxGraphTicksH(!!(sides & 4), !!(sides & 8))];
     const tx = fl.flGfxTimeTicks(x0, xp, n, w), ty = fl.flGfxValueTicks(y0, yp, h);
     const xr = [], yr = [];
-    for (let k = 0; k < (tx.bar ? 1 : tx.count) && k < 300; k++) { xr.push(arr(fl.flGfxTimeTickRect(tx, k, nowP, n, w, h))); }
+    for (let k = 0; k < (tx.bar ? 1 : tx.count) && k < 300; k++) { xr.push(arr(fl.flGfxTimeTickRect(tx, k, n, w, h))); }
     for (let k = 0; k < (ty.bar ? 1 : ty.count) && k < 300; k++) { yr.push(arr(fl.flGfxValueTickRect(ty, k, h))); }
-    assert.deepStrictEqual(out[i], { cmd: 'gticks', tx: [tx.count, tx.bar ? 1 : 0], ty: [ty.count, ty.bar ? 1 : 0], xr: xr, yr: yr }, JSON.stringify(c));
+    assert.deepStrictEqual(out[i], { cmd: 'gticks', room: room, tx: [tx.count, tx.bar ? 1 : 0], ty: [ty.count, ty.bar ? 1 : 0], xr: xr, yr: yr }, JSON.stringify(c));
   });
 });
 

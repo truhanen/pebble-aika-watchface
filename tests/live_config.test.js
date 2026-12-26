@@ -9,6 +9,7 @@ const assert = require('node:assert');
 const Module = require('module');
 const { changedKeys, createLiveConfig, LIVE_MESSAGE_TYPE } = require('../src/pkjs/live_config');
 const { buildConfigDict, flattenClayValues } = require('../src/pkjs/config_dict');
+const { splitConfigDict, CONFIG_GROUP_KEYS, NO_GFX } = require('../src/pkjs/config_send');
 
 /***** live_config.ts, with fake deps *****/
 
@@ -48,6 +49,20 @@ test('changedKeys: no baseline sends everything; the lists + alarms + headers go
   assert.deepStrictEqual(changedKeys(noAlarms, d), { SettingWidgetList: [1], SettingCenterWidgetList: [2], SettingRightWidgetList: [3] });
   assert.deepStrictEqual(changedKeys(Object.assign({}, d, { SettingWidgetList: [5] }), d),
     { SettingWidgetList: [5], SettingCenterWidgetList: [2], SettingRightWidgetList: [3], WidgetAlarms: [9] });
+});
+
+test('a list change that leaves the per-row tables as they are still sends them: a bar stays a bar', () => {
+  // sending lists without a table's key means "none": the watch would clear its bars / graphs, reveal and unit records
+  const tables = { WidgetHeaders: [0, 1, 0, 1, 65], WidgetGfx: [1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], WidgetReveal: [0, 1, 1], WidgetUnits: [0, 1, 1, 65] };
+  const d = Object.assign({ SettingWidgetList: [10, 1], SettingCenterWidgetList: [2], SettingRightWidgetList: [3] }, tables);
+  // Beside value Icon -> Nothing (or a font): only the list bytes change
+  const diff = changedKeys(Object.assign({}, d, { SettingWidgetList: [10, 0] }), d);
+  const msg = Object.assign.apply(null, [{}].concat(splitConfigDict(diff)));
+  Object.keys(tables).forEach((k) => { assert.deepStrictEqual(msg[k], tables[k], k); });
+  // the last bar became a number, the list bytes are the same: the "none" payload goes
+  const noBar = Object.assign({}, d); delete noBar.WidgetGfx;
+  assert.deepStrictEqual(Object.assign.apply(null, [{}].concat(splitConfigDict(changedKeys(noBar, d)))).WidgetGfx, NO_GFX);
+  assert.deepStrictEqual(CONFIG_GROUP_KEYS.slice(-4), Object.keys(tables));
 });
 
 test('a live message is applied, answered ok and sent in full the first time, then only the changes', () => {

@@ -7,14 +7,14 @@
      - the message is { type: 'aikaLiveSettings', settings: <Clay serialize() shape, without PluginCatalog> };
      - it is applied by the SAME function as a Save (deps.apply: store, migrate, allocate the plugin slots,
        build the watch dict), then respond({ ok: true }) (or { ok: false, error });
-     - only the CHANGED keys go to the watch (the three widget lists, alarms and headers as one group: a
-       missing key there means "none", so they are always sent together); the first message sends everything;
+     - only the CHANGED keys go to the watch (the three widget lists, the alarms and every per-row table as one
+       group: a missing key there means "none", so they are always sent together); the first message sends everything;
      - one send at a time, the latest settings win (stored at once, sent when the previous one is done);
      - the plugins are refreshed forced only when the plugin selections changed, else just when due. */
 
-export const LIVE_MESSAGE_TYPE = 'aikaLiveSettings';
+import { CONFIG_GROUP_KEYS } from './config_send';
 
-const GROUP_KEYS = ['SettingCenterWidgetList', 'SettingWidgetList', 'SettingRightWidgetList', 'WidgetAlarms', 'WidgetHeaders'];
+export const LIVE_MESSAGE_TYPE = 'aikaLiveSettings';
 
 export interface LiveDeps {
   apply(response: string): Record<string, any>;                  // the Save path's apply: returns the watch dict
@@ -31,9 +31,9 @@ function same(a: any, b: any): boolean { return JSON.stringify(a) === JSON.strin
 export function changedKeys(dict: Record<string, any>, last: Record<string, any> | null): Record<string, any> {
   if (!last) { return dict; }
   const out: Record<string, any> = {};
-  const groupChanged = GROUP_KEYS.some((k) => !same(dict[k], last[k]));
+  const groupChanged = CONFIG_GROUP_KEYS.some((k) => !same(dict[k], last[k]));
   Object.keys(dict).forEach((k) => {
-    if (GROUP_KEYS.indexOf(k) !== -1) { if (groupChanged) { out[k] = dict[k]; } }
+    if (CONFIG_GROUP_KEYS.indexOf(k) !== -1) { if (groupChanged) { out[k] = dict[k]; } }
     else if (!same(dict[k], last[k])) { out[k] = dict[k]; }
   });
   return out;

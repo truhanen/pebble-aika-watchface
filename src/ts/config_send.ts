@@ -25,6 +25,9 @@ export const WATCH_INBOX_BYTES = 1400;
 // What one packed message may total (dictBytes): the inbox minus a margin for the dictionary's own header.
 export const PACK_LIMIT = WATCH_INBOX_BYTES - 40;
 const LIST_KEYS = ['SettingCenterWidgetList', 'SettingWidgetList', 'SettingRightWidgetList', 'WidgetAlarms'];
+// The keys that go to the watch together or not at all: lists sent without a table's key mean "no records" (splitConfigDict adds its
+// "none" payload), so a partial send (live_config.ts) must carry the unchanged tables too.
+export const CONFIG_GROUP_KEYS = LIST_KEYS.concat(FOLLOW_UPS.map((f) => f[0]));
 
 // The messages for `dict`, in send order (packed as the header says). A dict without any list key (a settings-only live
 // change) sends only the tables it has; a lone table key (WidgetHeaders, ...) stays as it is.

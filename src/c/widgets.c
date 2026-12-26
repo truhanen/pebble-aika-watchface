@@ -947,8 +947,8 @@ static void graph_ticks(GContext *g, GRect plot, const GfxTickRun *tx, const Gfx
 // The graph of a slot: the plot inside the box (graph_size), its area and the axis ticks around it in the text colour, both shadowed like
 // a value (in bg at the shadow offsets). With no time side on, now is a 1 px wide cut of bg in the floor band at the point that contains
 // it (only when the window has past points); with one on, the time grid (anchored at now) marks it.
-// Highlighted, the plot is the alarm foreground on a rectangle of the alarm background (the two are chosen to go together), painted here
-// over the ticks' shadow; the ticks take the alarm background colour, on the face's background.
+// Highlighted, the plot is the alarm foreground on a rectangle of the alarm background (the two are chosen to go together), and the
+// ticks take the alarm background colour; no shadow, like the highlight rectangle of the other widgets.
 static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
   const GColor fg = text_fg(), bg = text_bg();
   const uint8_t sides = r->flags & GFX_FLAG_TICKS;
@@ -969,13 +969,13 @@ static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect b
   }
   const GfxTickRun tx = gfx_time_ticks(pt.x0, pts && ticks_t ? pt.x_pitch : 0, n, w);
   const GfxTickRun ty = gfx_value_ticks(pt.y0, pts && ticks_v ? pt.y_pitch : 0, h);
-  if (WidgetShadow_needed(box, CF_SHADOW_R, false)) {
+  if (!s_alarm_colors && WidgetShadow_needed(box, CF_SHADOW_R, false)) {
     for (int i = 0; i < CF_SHADOW_OFFSET_COUNT; i++) {
       GRect b = plot;
       b.origin.x += CF_SHADOW_OFFSETS[i][0];
       b.origin.y += CF_SHADOW_OFFSETS[i][1];
-      if (!s_alarm_colors) { graph_fill(g, b, tops, bg); }
-      graph_ticks(g, b, &tx, &ty, n, sides, theme.timeBgColor);
+      graph_fill(g, b, tops, bg);
+      graph_ticks(g, b, &tx, &ty, n, sides, bg);
     }
   }
   if (s_alarm_colors) {

@@ -1,18 +1,25 @@
 An elegant analog solution for widgets, with extensive plugin & alarm features.
 
 READABLE FIRST
-Extremely bold hands show the time at a glance. Widget values are drawn on top of the hands, so they are always readable. Units and icons stay under the hands, where it's enough to see them most of the time. Colors are for information & contrast, not decoration.
+- Extremely bold hands
+- Widget values on top of the hands, units and icons under them
+- Colors for information & contrast, not decoration
 
-WIDGETS FROM YOUR PHONE
-Any plugin on your phone can feed a widget: weather, calendar, notifications, phone battery, and any third-party plugin you install. Time, date, health, sleep, battery and Bluetooth are built in.
-
-Show a reading as a number, text, icon, bar or line graph. Stack widgets, place them side by side, or let them take turns.
+WIDGETS
+- Any plugin on your phone: weather, calendar, notifications, and more
+- Built in: time, date, health, sleep, battery, Bluetooth
+- Numbers, texts, icons, bars and line graphs
+- Stacked, side by side, or taking turns
 
 ALARMS
-Any number can raise an alarm: highlight the widget, draw a border around the screen, or vibrate. A widget can also stay hidden until its alarm goes off.
+- On any number
+- Highlight, screen border or vibration
+- Widgets that stay hidden until their alarm
 
 MAKE IT YOURS
-Choose the widgets, fonts, sizes, colours and hand shapes on a settings page with a preview of the face. On the new Pebble app, changes show on the watch as you make them.
+- Fonts, sizes, colors and hand shapes
+- Settings page with a preview of the face
 
 CREDITS
-Forked from Sykerö TimeStyle, github.com/Sykero-Software/TimeStylePebble, which is based on TimeStyle by freakified. The analog hands come from my earlier watchface, Nyquist, github.com/truhanen/pebble-nyquist-watchface.
+- Forked from Sykerö TimeStyle, github.com/Sykero-Software/TimeStylePebble, based on TimeStyle by freakified
+- Hands from my earlier watchface, Nyquist, github.com/truhanen/pebble-nyquist-watchface

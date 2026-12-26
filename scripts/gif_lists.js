@@ -17,7 +17,7 @@
      btn              Bluetooth icon without the alarm (always in its own row)
      cond temp        Weather condition icon / temperature (unit shown)
      hilo             Weather location Reading 1 low, Reading 2 high (S Gothic, unit shown)
-     rain             Weather rain rate as a line graph of the next 12 h (36 px wide, value axis 0..at least 3 mm/h, unit shown)
+     rain             Weather rain rate as a line graph of the next 12 h (29 px wide, size XL+ 22, value axis 0..at least 3 mm/h, unit shown)
      sleep steps      native Total sleep / Steps (use /3 for S Gothic)
      stepbar          native Steps as a horizontal bar (default size and range, no icon or unit)
      cal              Calendar Starts at of the first event (header = its name; S Gothic)
@@ -35,7 +35,7 @@ const hl = require(path.join(pkjs, 'header_live'));
 const { NO_HEADERS, NO_GFX, NO_REVEAL, NO_UNITS } = require(path.join(pkjs, 'config_send'));
 
 const U = (n) => '00000000-0000-0000-0001-00000000000' + n;
-const EVENTS = ['Design review', 'Lunch with Sam'];   // scripts/gif_fixtures.py
+const EVENTS = ['Lunch', 'Meeting'];   // scripts/gif_fixtures.py
 const IDENT = { i: 'icon', u: 'unit', n: 'none', o: 'iconly' };
 
 function plug(sel, ident, extra) {
@@ -62,7 +62,7 @@ const BASE = {
     label: 'WEATHER Low/High' }, 'unit', { font: 3 }),
   rain: () => plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 'g',
     graph: { hours: 12, min: 0, maxLo: 3, tickV: 1, alarmFn: 'hi' }, label: 'WEATHER Precipitation' }, 'unit',
-    { gfx: { kind: 'graph', w: 36 } }),
+    { font: 10, gfx: { kind: 'graph', w: 29 } }),
   sleep: () => ({ id: 9, ident: 'icon', font: 31 }),
   steps: () => ({ id: 10, ident: 'icon', font: 31 }),
   stepbar: () => ({ id: 10, ident: 'none', font: 31, gfx: { kind: 'bar', horiz: true } }),

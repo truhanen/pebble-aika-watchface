@@ -133,7 +133,7 @@ EOF
 # above and the gifdefaults; later frames send only what they list; gifeach lines are re-sent in every frame.
 # `delay CS` is the frame delay in 1/100 s. `breath HHMM N CS` expands to N frames (the layout of the frame before), frame i showing
 # HHMM + i minutes at :00 s with its own `clock`; together they last exactly CS centiseconds (whole-cs delays).
-# The watch's moving clock centre makes the face "breathe" over the hour: 08:00 -> 09:00 is one full breath.
+# The watch's moving clock centre makes the face "breathe" over the hour: 12:00 -> 13:00 is one full breath.
 #
 # The widgets are the phone's own: the emulator's phone runtime (pypkjs) serves the built-in plugins from a fixtures
 # file (scripts/gif_fixtures.py; PYPKJS_PLUGIN_FIXTURES, reloaded within ~1 s of a change), and Aika's phone side
@@ -148,6 +148,7 @@ EOF
 #   hands HW MW HL ML OFF                Hour / Minute hand width % and length %, minute hand runs off the screen 0/1
 #   phonebattery N                       the Phone plugin's battery level (rewrites the fixtures file)
 #   rainrate MM                          a shower peaking at MM mm/h 3 h ahead in the weather fixture (0 = drizzle only)
+#   notifs A,B,...                       the notifications on the phone, newest first: slack, beeper, gmail (and a poll)
 #   poll                                 the watch asks the phone for its plugin data now (TestPoll), after the layout
 #   bt 0|1                               Bluetooth disconnected / connected (TestBt; `pebble emu-bt-connection` raises
 #                                        no connection event in this emulator)
@@ -176,44 +177,46 @@ gifeach
 rain 0 0 0 0 40
 frame still
 delay 100
-clock 0800
+clock 1200
 pleft cond e e/3 e/12 e e e/3 e/3 e/3 cal
 pright batic e e e e e stack
 pcenter e/5 e e/7
-breath 0800 60 300
+breath 1200 60 300 30=beeper,gmail
 
 frame pause
 delay 67
-clock 0900
+clock 1300
 frame step1
 delay 67
-clock 0901
-pleft cond temp e/3 e/11 e/7 e e/3 steps/3 stepbar wd
+clock 1301
+pleft cond temp e/3 e/11 e/5 e e/3 steps/3 stepbar wd
 pright batic bat+alarm e/15 e/14 e/14 cal stack
 pcenter iso e dig
 
 frame step2
+notifs slack,beeper,gmail
 delay 67
-clock 0902
+clock 1302
 pleft cond temp hilo rain+alarm e e sleep/3 steps/3 stepbar wdbt
 pright batic bat+alarm phone e e cals stack
 
 frame no-units
 delay 67
-clock 0903
+clock 1303
 hands 50 45 70 80 0
 pleft cond temp:n hilo:n rain:n+alarm e e sleep/3:n steps/3:n stepbar wdbt
 pright batic bat:n+alarm phone:n e e cals stack
 
 frame units
 delay 67
-clock 0904
+clock 1304
 pleft cond temp hilo rain+alarm e e sleep/3 steps/3 stepbar wdbt
 pright batic bat+alarm phone e e cals stack
 
 frame alarm1
+notifs slack,beeper
 delay 67
-clock 0905
+clock 1305
 pright batic bat+alarm phone+alarm e e cals stack
 battery 8
 phonebattery 15
@@ -222,13 +225,14 @@ poll
 
 frame alarm2
 delay 67
-clock 0906
+clock 1306
 rainrate 4.2
 poll
 
 frame alarm3
+notifs slack
 delay 67
-clock 0907
+clock 1307
 bt 1
 battery 63
 phonebattery 87
@@ -236,19 +240,21 @@ rainrate 0
 poll
 
 frame color1
-clock 0908
+clock 1308
 delay 67
 colors 0x000055 0xFFFFAA
 frame color2
-clock 0909
+notifs gmail,slack
+clock 1309
 delay 67
 colors 0x55FF55 0x000000
 frame color3
-clock 0910
+clock 1310
 delay 67
 colors 0xFFAA00 0x000055
 frame color4
-clock 0911
+notifs gmail
+clock 1311
 delay 200
 colors 0xFFFFFF 0xAA0000
 EOF
@@ -464,6 +470,7 @@ apply_line() {
         SettingMinuteLengthPct="$4" SettingMinuteOffscreen="$5" ;;
     phonebattery) PHONE_BATTERY=$rest; write_fixtures ;;
     rainrate)     RAIN_RATE=$rest; write_fixtures ;;
+    notifs)       NOTIFS=$rest; write_fixtures; PPOLL=1 ;;
     poll)       PPOLL=1 ;;
     bt)         send_int TestBt="$rest" ;;
     night)
@@ -475,9 +482,9 @@ apply_line() {
   esac
 }
 
-PHONE_BATTERY=87; RAIN_RATE=0
+PHONE_BATTERY=87; RAIN_RATE=0; NOTIFS=gmail
 write_fixtures() {
-  python3 -I "$ROOT/scripts/gif_fixtures.py" "$FIXTURES" --phone-battery "$PHONE_BATTERY" --rain "$RAIN_RATE"
+  python3 -I "$ROOT/scripts/gif_fixtures.py" "$FIXTURES" --phone-battery "$PHONE_BATTERY" --rain "$RAIN_RATE" --notifications "$NOTIFS"
   sleep 2.5   # pypkjs polls the fixtures file once a second
 }
 
@@ -541,14 +548,15 @@ while IFS= read -r line; do
     gifdefaults) cur="$WORK/gifdefaults" ;;
     gifeach) cur="$WORK/gifeach" ;;
     frame\ *) fnames+=("${line#frame }"); cur="$WORK/frame.${line#frame }" ;;
-    breath\ *)   # breath HHMM N CS: N bare minute frames over CS centiseconds in total
-      read -r _ b_hhmm b_n b_cs <<<"$line"
+    breath\ *)   # breath HHMM N CS [FRAME=NOTIFS]: N bare minute frames over CS centiseconds in total; from frame FRAME those notifications
+      read -r _ b_hhmm b_n b_cs b_notif <<<"$line"
       b_min=$((10#${b_hhmm:0:2} * 60 + 10#${b_hhmm:2:2}))
       for ((b = 0; b < b_n; b++)); do
         bn=$(printf 'breath%02d' $b); fnames+=("$bn")
         m=$(( (b_min + b) % 1440 ))
         printf 'delay %d\nclock %02d%02d\n' $((b_cs * (b + 1) / b_n - b_cs * b / b_n)) \
           $((m / 60)) $((m % 60)) >"$WORK/frame.$bn"
+        [ "${b_notif%%=*}" != "$b" ] || printf 'notifs %s\n' "${b_notif#*=}" >>"$WORK/frame.$bn"
       done
       cur="" ;;
     *) [ -n "$cur" ] || die "frame data: line before any frame"; printf '%s\n' "$line" >>"$cur" ;;

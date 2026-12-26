@@ -4,7 +4,7 @@
 """Writes the plugin fixtures file of the overview GIF (scripts/screenshots.sh): the readings the emulator's
 phone runtime (pypkjs, PYPKJS_PLUGIN_FIXTURES) serves to Aika instead of a real phone's.
 
-  scripts/gif_fixtures.py OUT.json [--phone-battery N] [--rain PEAK_MM_PER_H]
+  scripts/gif_fixtures.py OUT.json [--phone-battery N] [--rain PEAK_MM_PER_H] [--notifications slack,beeper,gmail]
 
 Format: {"<category>/<item>": [instances in the phone app's wire format]} (pypkjs plugins/builtin.py). Bitmaps are
 4 bits per pixel (high nibble first), a palette of at most 16 GColor8 bytes (0b11RRGGBB, 0x00 = transparent, last),
@@ -140,7 +140,15 @@ def notification(instance_id, name, body, app, icon):
 DRIZZLE = [0.3, 0.5, 0.7, 0.6, 0.4, 0.2, 0.3, 0.6, 0.8, 0.5, 0.3, 0.4, 0.6, 0.5, 0.3, 0.4]   # mm/h, one per hour from now
 
 
-def fixtures(phone_battery, rain=0.0):
+# The fake notifications by app: instance id, title, body, app name; the icon is screenshots/assets/<key>.png
+NOTIFICATIONS = {
+    'beeper': ('0|com.beeper|1|null|10234', 'Alex', 'Are we still on for 6?', 'Beeper'),
+    'gmail': ('0|com.google.android.gm|7|null|10301', 'Build passed', 'main is green again.', 'Gmail'),
+    'slack': ('0|com.Slack|3|null|10322', 'Sam', 'Lunch at 13:30?', 'Slack'),
+}
+
+
+def fixtures(phone_battery, rain=0.0, notifications=('gmail',)):   # notifications: newest first
     day = datetime.datetime(2026, 1, 15).astimezone()
     at = lambda h, m: day.replace(hour=h, minute=m)
     one_h = datetime.timedelta(hours=1)
@@ -167,31 +175,30 @@ def fixtures(phone_battery, rain=0.0):
             'battery_level': {'numericValue': numeric(phone_battery, '%', 0, 100),
                               'shortText': {'text': '%d%%' % phone_battery}}}}],
         'calendar/event': [
-            event(0, 'Design review', at(10, 30), at(11, 30), 'Work'),
-            event(1, 'Lunch with Sam', at(12, 30), at(13, 30), 'Personal')],
+            event(0, 'Lunch', at(13, 30), at(14, 0), 'Personal'),
+            event(1, 'Meeting', at(14, 30), at(15, 30), 'Work')],
         'notifications/notification': [
-            notification('0|com.beeper|1|null|10234', 'Alex', 'Are we still on for 6?', 'Beeper',
-                         app_icon(os.path.join(ASSETS, 'beeper.png'))),
-            notification('0|com.google.android.gm|7|null|10301', 'Build passed', 'main is green again.', 'Gmail',
-                         app_icon(os.path.join(ASSETS, 'gmail.png')))],
+            notification(*NOTIFICATIONS[n], app_icon(os.path.join(ASSETS, n + '.png'))) for n in notifications],
     }
 
 
 def main(argv):
-    out, battery, rain = None, 87, 0.0
+    out, battery, rain, notifs = None, 87, 0.0, ['gmail']
     i = 1
     while i < len(argv):
         if argv[i] == '--phone-battery':
             battery = int(argv[i + 1]); i += 2
         elif argv[i] == '--rain':
             rain = float(argv[i + 1]); i += 2
+        elif argv[i] == '--notifications':
+            notifs = argv[i + 1].split(','); i += 2
         else:
             out = argv[i]; i += 1
     if out is None:
         sys.exit(__doc__)
     tmp = out + '.tmp'
     with open(tmp, 'w') as f:   # written whole, then moved: pypkjs reloads on any change of the file
-        json.dump(fixtures(battery, rain), f)
+        json.dump(fixtures(battery, rain, notifs), f)
     os.replace(tmp, out)
 
 

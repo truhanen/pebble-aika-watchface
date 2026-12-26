@@ -6,14 +6,14 @@ kinds, `scripts/gif_lists.js` / `scripts/gif_fixtures.py`) from it and re-render
 
 How to read it:
 
-- A step is one frame of 0.67 s that shows the next watch minute (09:01, 09:02, ...).
+- A step is one frame of 0.67 s that shows the next watch minute (13:01, 13:02, ...).
 - A column is listed **top to bottom**. Write widgets by their name in the [widget catalogue](#widget-catalogue);
   plain words are fine for something new ("weather high temperature, S Gothic"), Claude will map them.
 - A frame only lists what **changes**; everything else stays as in the previous frame.
 - From step1 on the number of rows in each column is fixed (left 10, centre 3, right 7). A column spaces its rows
   evenly, so a widget that has not appeared yet is held by Empties whose heights add up to the same total: then nothing
   else on the face moves. An Empty's height is its font's digit height, so one tall widget can be held by a
-  combination (e.g. the graph and the two Empties below it by a 2XL Bitham, an L Bitham and an ordinary Empty).
+  combination (e.g. the graph and the two Empties below it by a 2XL Bitham, an M Gothic and an ordinary Empty).
 
 ## Setup (applies to every frame)
 
@@ -27,8 +27,8 @@ How to read it:
 | Sleep | 7 h 24 min total (shown as "7.4" h), 1 h 36 min restful |
 | Phone battery | 87 % |
 | Weather | Helsinki, partly cloudy, 14 °C, low 9 °C / high 17 °C; rain rate series a light drizzle, 0.2–0.8 mm/h varying hour by hour |
-| Calendar | "Design review" 10:30–11:30 (Work), "Lunch with Sam" 12:30–13:30 (Personal) |
-| Notifications | Beeper ("Alex: Are we still on for 6?"), Gmail ("Build passed") with the real app icons |
+| Calendar | "Lunch" 13:30–14:00 (Personal), "Meeting" 14:30–15:30 (Work) |
+| Notifications | Gmail ("Build passed"), Beeper ("Alex: Are we still on for 6?") and Slack ("Sam: Lunch at 13:30?") with the real app icons; they arrive and are dismissed as listed in [Notifications](#notifications) |
 | Alarm colours | white on red |
 
 ### GIF-only alarms
@@ -41,6 +41,20 @@ Not defaults; Signal 1 only, never clearing.
 | Phone battery | < 20 % | Show + Highlight | Always |
 | Rain graph | Highest of the 12 h > 2 mm/h | Show + Highlight + Border | Always |
 | Bluetooth (in a First group with the weekday) | = Off | Show + Highlight | Takes the weekday's place while off |
+
+### Notifications
+
+The icon stack from each frame on, newest first (left). The last state is the first one again, so the loop has no jump.
+
+| From frame | Time | Icons |
+|---|---|---|
+| still | 12:00 | Gmail |
+| breath30 | 12:30 | Beeper, Gmail |
+| step2 | 13:02 | Slack, Beeper, Gmail |
+| alarm1 | 13:05 | Slack, Beeper |
+| alarm3 | 13:07 | Slack |
+| color2 | 13:09 | Gmail, Slack |
+| color4 | 13:11 | Gmail |
 
 ## Final layout
 
@@ -73,8 +87,8 @@ The four corner widgets are on the face from the first frame.
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| still | 1 s | 08:00 | Corner widgets, default hands (Extra bold / Default, minute hand runs off the screen) |
-| breath ×60 | 3 s (0.05 s each) | 08:00 → 08:59 | Same, one watch minute per frame: the moving clock centre "breathes" over the hour |
+| still | 1 s | 12:00 | Corner widgets, default hands (Extra bold / Default, minute hand runs off the screen) |
+| breath ×60 | 3 s (0.05 s each) | 12:00 → 12:59 | Same, one watch minute per frame: the moving clock centre "breathes" over the hour |
 
 - Left: Weather condition icon, Empty, Empty S, Empty 2XL Leco, Empty, Empty, Empty S, Empty S, Empty S, Calendar starts at
 - Centre: Empty M, Empty, Empty XL
@@ -91,7 +105,7 @@ The four corner widgets are on the face from the first frame.
 │ (Empty S)                                          │
 │ (Empty S)                                          │
 │ (Empty S)                                          │
-│ Design review 10:30 (Empty XL)      [Beeper/Gmail] │
+│ Lunch 13:30         (Empty XL)             [Gmail] │
 └────────────────────────────────────────────────────┘
 ```
 
@@ -99,17 +113,17 @@ The four corner widgets are on the face from the first frame.
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| pause | 0.67 s | 09:00 | Corner widgets, default hands (as the opening) |
+| pause | 0.67 s | 13:00 | Corner widgets, default hands (as the opening) |
 
 ### 3. Widgets appear (1.33 s, 2 steps)
 
 Each step fills Empties; the hands stay at the defaults (Extra bold / Default, minute hand runs off the screen).
 
-**Step 1: step1 (09:01, 0.67 s)**
+**Step 1: step1 (13:01, 0.67 s)**
 
 - Appear: temperature, steps and the steps bar, weekday (in the calendar's old row), watch battery %, ISO date,
   digital time; the calendar moves from the bottom left to the right column, above the notification icon stack
-- Left: Weather condition icon, Temperature, Empty S, Empty 2XL Bitham, Empty L Bitham, Empty, Empty S, Steps, Steps bar, Weekday
+- Left: Weather condition icon, Temperature, Empty S, Empty 2XL Bitham, Empty M Gothic, Empty, Empty S, Steps, Steps bar, Weekday
 - Centre: ISO date, Empty, Digital time
 - Right: Watch battery icon, Watch battery %, Empty 4XL Leco, Empty 3XL Leco ×2, Calendar starts at, Notification icon stack
 
@@ -119,19 +133,19 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 │ 14°C                                          63 % │
 │ (Empty S)                                          │
 │ (Empty 2XL B)                        (tall Empties)│
-│ (Empty L)                                          │
+│ (Empty M)                                          │
 │ (Empty)              (Empty)                       │
-│ (Empty S)                            Design review │
-│ [steps] 2.8k                                 10:30 │
+│ (Empty S)                                    Lunch │
+│ [steps] 2.8k                                 13:30 │
 │ [▬▬▬▭▭▭▭]                                          │
-│ Thu                   09:01         [Beeper/Gmail] │
+│ Thu                   13:01         [Beeper/Gmail] │
 └────────────────────────────────────────────────────┘
 ```
 
-**Step 2: step2 (09:02, 0.67 s)**
+**Step 2: step2 (13:02, 0.67 s)**
 
 - Appear: temperature lo/hi, rain graph, total sleep, phone battery, the second calendar event (the calendar row
-  becomes a Stacked group: "Lunch with Sam" takes the old row, "Design review" moves up above it)
+  becomes a Stacked group: "Meeting" takes the old row, "Lunch" moves up above it)
 - Left / Centre / Right: the [final layout](#final-layout)
 
 ```
@@ -140,12 +154,12 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 │ 14°C                                          63 % │
 │ 9/17°C                                       Phone │
 │ ┊▁▂▁▂▁┊ mm/h                                 87 % │
-│ (Empty)                              Design review │
-│ (Empty)              (Empty)                 10:30 │
-│ [sleep] 7.4                         Lunch with Sam │
-│ [steps] 2.8k                                 12:30 │
+│ (Empty)                                      Lunch │
+│ (Empty)              (Empty)                 13:30 │
+│ [sleep] 7.4                                Meeting │
+│ [steps] 2.8k                                 14:30 │
 │ [▬▬▬▭▭▭▭]                                          │
-│ Thu                   09:02         [Beeper/Gmail] │
+│ Thu                 13:02     [Slack/Beeper/Gmail] │
 └────────────────────────────────────────────────────┘
 ```
 
@@ -153,16 +167,16 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| no-units | 0.67 s | 09:03 | Units hidden (identifier None) on: temperature, temperature lo/hi, rain graph, sleep, steps, watch battery %, phone battery; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
-| units | 0.67 s | 09:04 | Units back (the hands stay Normal / Short for the rest of the GIF) |
+| no-units | 0.67 s | 13:03 | Units hidden (identifier None) on: temperature, temperature lo/hi, rain graph, sleep, steps, watch battery %, phone battery; hands change to Normal / Short (hour width 50 %, minute width 45 %, hour length 70 %, minute length 80 %), finite minute hand |
+| units | 0.67 s | 13:04 | Units back (the hands stay Normal / Short for the rest of the GIF) |
 
 ### 5. Alarms (2 s, 3 steps)
 
 | Frame | Duration | Time | Content |
 |---|---|---|---|
-| alarm1 | 0.67 s | 09:05 | Watch and phone battery alarms on; watch battery drops to 8 %, phone battery to 15 %; Bluetooth disconnects → both battery % widgets highlighted, Bluetooth "Off" + rune takes the weekday's place, highlighted |
-| alarm2 | 0.67 s | 09:06 | A shower comes into the rain series: 1.8, 4.2 (3 h ahead), 2.6 mm/h → the value axis grows to 4.2, the graph is highlighted, red border around the screen |
-| alarm3 | 0.67 s | 09:07 | Bluetooth reconnects, watch battery back to 63 %, phone battery to 87 %, drizzle again → everything clears |
+| alarm1 | 0.67 s | 13:05 | Watch and phone battery alarms on; watch battery drops to 8 %, phone battery to 15 %; Bluetooth disconnects → both battery % widgets highlighted, Bluetooth "Off" + rune takes the weekday's place, highlighted |
+| alarm2 | 0.67 s | 13:06 | A shower comes into the rain series: 1.8, 4.2 (3 h ahead), 2.6 mm/h → the value axis grows to 4.2, the graph is highlighted, red border around the screen |
+| alarm3 | 0.67 s | 13:07 | Bluetooth reconnects, watch battery back to 63 %, phone battery to 87 %, drizzle again → everything clears |
 
 ### 6. Colours (4 s)
 
@@ -170,10 +184,10 @@ The clock moves on one minute in every colour frame.
 
 | Frame | Duration | Time | Time colour / background |
 |---|---|---|---|
-| color1 | 0.67 s | 09:08 | navy `0x000055` on light yellow `0xFFFFAA` |
-| color2 | 0.67 s | 09:09 | green `0x55FF55` on black |
-| color3 | 0.67 s | 09:10 | orange `0xFFAA00` on navy `0x000055` |
-| color4 | 2 s | 09:11 | white on dark red `0xAA0000` |
+| color1 | 0.67 s | 13:08 | navy `0x000055` on light yellow `0xFFFFAA` |
+| color2 | 0.67 s | 13:09 | green `0x55FF55` on black |
+| color3 | 0.67 s | 13:10 | orange `0xFFAA00` on navy `0x000055` |
+| color4 | 2 s | 13:11 | white on dark red `0xAA0000` |
 
 ## Stills
 
@@ -196,7 +210,7 @@ The widget names used above. In `scripts/gif_lists.js` tokens, for reference.
 | Weather condition icon | `cond` | Weather plugin, condition, icon only, 2XL Leco 36 (the default) |
 | Temperature | `temp` | Weather plugin, temperature, unit shown |
 | Temperature lo/hi | `hilo` (new) | Weather plugin, Reading 1 low, Reading 2 high, S Gothic, unit shown |
-| Rain graph | `rain` | Weather hourly precipitation rate as a line graph: next 12 h, 36 px wide, default Height (25 px), value axis from 0 to at least 3 mm/h with ticks every 1 mm/h (left and right), time ticks every 2 h (bottom), unit beside; its alarm compares the highest of the window |
+| Rain graph | `rain` | Weather hourly precipitation rate as a line graph: next 12 h, 29 px wide, size XL+ 22 (a 27 px high plot), value axis from 0 to at least 3 mm/h with ticks every 1 mm/h (left and right), time ticks every 2 h (bottom), unit beside; its alarm compares the highest of the window |
 | Steps | `steps/3` | Native steps, S Gothic, icon |
 | Total sleep | `sleep/3` (new) | Native total sleep hours, S Gothic, icon |
 | Steps bar | `stepbar` | Native steps as a horizontal plain bar, default size (35 × 11 px) and range (0..10 000), no icon or unit |

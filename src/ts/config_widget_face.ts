@@ -1171,14 +1171,18 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'g' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || (typeof sel.instanceIdx === 'number' ? '#' + sel.instanceIdx : ''), sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
-      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') + fvTickKey(sel.graph) : '') : ''),
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') + fvGraphTail(sel.graph) : '') : ''),
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
       + fvMoreKey(sel) + fvStackKey(sel, opts);
   }
-  // The tick steps of a graph's identity, only when set (= the tail of config_widget_dialog.ts graphKeyText).
-  function fvTickKey(g: any): string {
-    return (g.tickT > 0 ? ':t' + g.tickT : '') + (g.tickV > 0 ? ':v' + g.tickV : '');
+  // The tail of a graph's identity, only what is set (= the tail of config_widget_dialog.ts graphKeyText).
+  function fvGraphTail(g: any): string {
+    return (g.tickT > 0 ? ':t' + g.tickT : '') + (g.tickV > 0 ? ':v' + g.tickV : '')
+      + fvBoundsKey(':n', g.minLo, g.minHi) + fvBoundsKey(':x', g.maxLo, g.maxHi);
+  }
+  function fvBoundsKey(tag: string, lo: any, hi: any): string {
+    return lo === undefined && hi === undefined ? '' : tag + (lo === undefined ? '' : lo) + '~' + (hi === undefined ? '' : hi);
   }
   // The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
   function fvMoreKey(sel: any): string {
@@ -1254,8 +1258,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     for (let i = 0; i < 48; i++) { sample.push(Math.round(125 + 95 * Math.sin(i / 48 * 2 * Math.PI * 1.3 - 1.2) * (1 - i / 160))); }
     return { pts: sample, nowP: 12, ticks: fvSampleTicks(graph), sample: true };
   }
+  // An assumed value of a sample wave's end within the row's bounds.
+  function fvBounded(v: number, lo: any, hi: any): number {
+    return typeof lo === 'number' && v < lo ? lo : (typeof hi === 'number' && v > hi ? hi : v);
+  }
   // The ticks of the sample wave: time ticks from the row's window (the default step as config_widget_dialog.ts graphTickDefault), value
-  // ticks over Min / Max, an end left on Auto taken from an assumed 0..20.
+  // ticks over Min / Max, an end that is not fixed taken from an assumed 0..20 held within its bounds.
   function fvSampleTicks(graph: any): number[] {
     const g = (graph && typeof graph === 'object') ? graph : {};
     const hours = g.hours > 0 ? g.hours : 24;
@@ -1271,7 +1279,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       out[0] = (12 * 256) % out[1];
     }
     const tv = g.tickV > 0 ? g.tickV : 5;
-    const lo = typeof g.min === 'number' ? g.min : 0, hi = typeof g.max === 'number' ? g.max : 20;
+    const lo = typeof g.min === 'number' ? g.min : fvBounded(0, g.minLo, g.minHi);
+    const hi = typeof g.max === 'number' ? g.max : fvBounded(20, g.maxLo, g.maxHi);
     if (tv > 0 && hi > lo) {
       const first = Math.ceil(lo / tv - 1e-9) * tv;
       if (first <= hi) {

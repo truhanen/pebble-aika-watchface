@@ -29,7 +29,8 @@ const open = (value, opts) => {
   const m = mount(value, Object.assign({ catalogue: catalogue(false) }, opts || {}));
   return { m, d: m.open(0) };
 };
-const field = (d, f) => d.overlay.querySelector('.wd-drow[data-row="gprange"] .wd-gfx-val[data-field="' + f + '"]');
+// f: 'minLo' / 'minHi' / 'maxLo' / 'maxHi'
+const field = (d, f) => d.overlay.querySelector('.wd-drow[data-row="gp' + f.slice(0, 3) + '"] .wd-gfx-val[data-field="' + f + '"]');
 const type = (d, f, text) => {
   const el = field(d, f);
   el.value = text;
@@ -50,7 +51,7 @@ test('Graph: Window, Start, Y-axis in What, Width in Look after Size; Function, 
   assert.ok(d.rowKeys().indexOf('dp') !== -1);
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
-  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gprange', 'gvsides', 'gtickv', 'font', 'gpwidth', 'ident', 'header', 'aop', 'refresh']);
+  assert.deepStrictEqual(d.rowKeys(), ['wmode', 'which', 'reading', 'shape', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gpmax', 'gpmin', 'gvsides', 'gtickv', 'font', 'gpwidth', 'ident', 'header', 'aop', 'refresh']);
   assert.deepStrictEqual(d.chips('ident'), ['Unit', 'Custom text', 'Nothing']);
   assert.deepStrictEqual(d.on('ident'), ['Nothing'], 'a new graph starts without a unit');
   assert.strictEqual(d.allRowKeys().indexOf('trim'), -1);
@@ -91,20 +92,72 @@ test('Window / Start limits come from series_meta: at least 48 h for the Window,
   assert.strictEqual(m.label(0), 'WEATHER Hourly temperature graph · Jyväskylä');
 });
 
-test('Range: blank = Auto (placeholder), numbers (negative too) are stored in sel.graph, blank removes them, a non-number is ignored', () => {
+test('Max / Min: blank = Auto, one field a bound, the same number twice a fixed end (shown in both), blank removes, a non-number is ignored', () => {
   const { m, d } = open([graphRow()]);
-  assert.strictEqual(field(d, 'min').getAttribute('placeholder'), 'Auto');
-  assert.strictEqual(field(d, 'max').getAttribute('placeholder'), 'Auto');
-  type(d, 'min', '-5,5');
-  type(d, 'max', '30');
+  ['maxLo', 'maxHi', 'minLo', 'minHi'].forEach((f) => assert.strictEqual(field(d, f).getAttribute('placeholder'), 'Auto', f));
+  assert.match(d.overlay.querySelector('.wd-drow[data-row="gpmax"]').textContent, /^Max\s*at least\s*at most$/);
+  assert.match(d.overlay.querySelector('.wd-drow[data-row="gpmin"]').textContent, /Blank = follows the data\. Same number twice = fixed\./);
+  type(d, 'minLo', '-5,5');
+  type(d, 'minHi', '-5,5');
+  type(d, 'maxLo', '3');
   d.done().click();
-  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, min: -5.5, max: 30 });
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, min: -5.5, maxLo: 3 });
   const d2 = m.open(0);
-  assert.strictEqual(field(d2, 'min').value, '-5.5');
-  type(d2, 'min', '');
-  type(d2, 'max', 'abc');
+  assert.deepStrictEqual(['minLo', 'minHi', 'maxLo', 'maxHi'].map((f) => field(d2, f).value), ['-5.5', '-5.5', '3', '']);
+  type(d2, 'minHi', '');          // a fixed end with one field cleared: the other stays as a bound
+  type(d2, 'maxLo', 'abc');
+  type(d2, 'maxHi', '30');
   d2.done().click();
-  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, max: 30 });
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12, minLo: -5.5, maxLo: 3, maxHi: 30 });
+  const d3 = m.open(0);
+  ['minLo', 'maxLo', 'maxHi'].forEach((f) => type(d3, f, ''));
+  d3.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12 });
+});
+
+test('Max / Min typing: a half-typed pair is neither swapped nor merged, the fields keep their elements, Done puts it in order', () => {
+  const { m, d } = open([graphRow()]);
+  const lo = field(d, 'maxLo'), hi = field(d, 'maxHi');
+  const commit = (el) => el.dispatchEvent(new d.overlay.ownerDocument.defaultView.Event('change', { bubbles: true }));
+  type(d, 'maxLo', '3');
+  commit(lo);
+  type(d, 'maxHi', '1');          // on the way to 12: below the lowest
+  assert.deepStrictEqual([lo.value, hi.value], ['3', '1']);
+  type(d, 'maxHi', '12');
+  commit(hi);
+  assert.strictEqual(field(d, 'maxLo'), lo, 'not rebuilt');
+  assert.strictEqual(field(d, 'maxHi'), hi);
+  assert.deepStrictEqual([lo.value, hi.value], ['3', '12']);
+  type(d, 'maxLo', '20');         // swapped as typed: stays so while the dialog is open, other settings changed or not
+  commit(lo);
+  d.tap('gvsides', 'Left');
+  d.slide('window', 6);
+  assert.deepStrictEqual([field(d, 'maxLo').value, field(d, 'maxHi').value], ['20', '12']);
+  d.done().click();
+  assert.deepStrictEqual([m.value()[0].sel.graph.maxLo, m.value()[0].sel.graph.maxHi], [12, 20]);
+  const d2 = m.open(0);           // a fixed end moved: one field first, then the other
+  type(d2, 'maxLo', '');
+  type(d2, 'maxHi', '');
+  type(d2, 'maxLo', '3');
+  type(d2, 'maxHi', '3');
+  d2.done().click();
+  const d3 = m.open(0);
+  type(d3, 'maxLo', '10');
+  type(d3, 'maxHi', '10');
+  d3.done().click();
+  assert.strictEqual(m.value()[0].sel.graph.max, 10);
+  assert.strictEqual(m.value()[0].sel.graph.maxLo, undefined);
+});
+
+test('another reading drops the held graph\'s ends and bounds', () => {
+  const { m, d } = open([graphRow({}, Object.assign({}, GRAPH, { graph: { hours: 12, min: 1, maxLo: 2, maxHi: 9 } }))]);
+  d.tap('shape', 'Statistic');
+  d.tap('reading', 'Temperature');
+  d.tap('reading', 'Hourly temperature: Series');
+  d.tap('shape', 'Graph');
+  assert.deepStrictEqual(['minLo', 'minHi', 'maxLo', 'maxHi'].map((f) => field(d, f).value), ['', '', '', '']);
+  d.done().click();
+  assert.deepStrictEqual(m.value()[0].sel.graph, { hours: 12 });
 });
 
 test('Width: Auto with the column default as placeholder (centre 72, edge 30), 16..120 clamped, Auto clears it', () => {
@@ -131,14 +184,15 @@ test('Statistic <-> Graph keeps the other mode in the draft until Done', () => {
   const { m, d } = open([plug(HOURLY, { sel: undefined })].map((r) => Object.assign(r, { sel: Object.assign({}, HOURLY, { stat: { fn: 'avg', hours: 6 } }) })), { catalogue: catalogue(true) });
   d.tap('shape', 'Graph');
   d.typeNum('window', '20');
-  type(d, 'min', '1');
+  type(d, 'minLo', '1');
   d.typeNum('gpwidth', '60');
   d.tap('shape', 'Statistic');
   assert.deepStrictEqual(d.on('fn'), ['Average'], 'the statistic as it was');
   assert.strictEqual(d.numInput('window').value, '6');
   d.tap('shape', 'Graph');
   assert.strictEqual(d.numInput('window').value, '20');
-  assert.strictEqual(field(d, 'min').value, '1');
+  assert.strictEqual(field(d, 'minLo').value, '1');
+  assert.strictEqual(field(d, 'minHi').value, '');
   assert.strictEqual(d.numInput('gpwidth').value, '60');
   d.tap('shape', 'Statistic');
   d.done().click();
@@ -156,7 +210,7 @@ test('Graph -> Bar and back: the bar settings and the graph settings are both ke
   assert.ok(d.rowKeys().indexOf('grange') !== -1);
   d.tap('shape', 'Graph');
   assert.deepStrictEqual(d.on('shape'), ['Graph']);
-  assert.ok(d.rowKeys().indexOf('gprange') !== -1);
+  assert.ok(d.rowKeys().indexOf('gpmax') !== -1);
   // a graph has no icon property: switching a statistic that has one to Graph sets it aside, back restores it
   const ic = open([plug(Object.assign({}, HOURLY, { iconProperty: 'condition' }), { ident: 'icon' })]);
   assert.deepStrictEqual(ic.d.chips('shape'), ['Statistic', 'Icon only', 'Bar', 'Graph']);
@@ -221,7 +275,7 @@ test('a graph\'s dialog: What, Time axis, Value axis, Look; a statistic keeps Ti
   assert.strictEqual(l[0], '# What');
   assert.ok(l.indexOf('shape Show as') < l.indexOf('# Time axis'));
   assert.deepStrictEqual(l.slice(l.indexOf('# Time axis'), l.indexOf('# Look') + 1), ['# Time axis', 'window Time span', 'wspan', 'gtsides Ticks', 'gtickt Tick step',
-    '# Value axis', 'gprange Range', 'gvsides Ticks', 'gtickv Tick step', '# Look']);
+    '# Value axis', 'gpmax Max', 'gpmin Min', 'gvsides Ticks', 'gtickv Tick step', '# Look']);
   d.tap('shape', 'Statistic');
   const s = layout(d);
   assert.ok(s.indexOf('# Time axis') === -1 && s.indexOf('# Value axis') === -1);

@@ -48,7 +48,7 @@ test('a saved statistic or graph on such a series: the note under Reading, the r
     const row = { id: 'p', sel: s, ident: 'none', font: 31, gfx: gfx };
     const k = keys(row, catalogue([0, 48]));
     assert.strictEqual(k[k.indexOf('reading') + 1], 'notime');
-    ['shape', 'fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gprange', 'gvsides', 'gtickv', 'gpwidth', 'grange', 'gorient', 'glen', 'dp'].forEach((x) => assert.ok(!k.includes(x), x));
+    ['shape', 'fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gpmax', 'gpmin', 'gvsides', 'gtickv', 'gpwidth', 'grange', 'gorient', 'glen', 'dp'].forEach((x) => assert.ok(!k.includes(x), x));
     assert.ok(readings(row, catalogue([0, 48])).includes(SERIES + '|s'), 'its own reading is still shown');
     assert.ok(!keys(row, catalogue([3600, 48])).includes('notime'));
     const m = mount([row], { catalogue: catalogue([0, 48]) });
@@ -73,7 +73,7 @@ test('a live answer while the dialog is open: the options follow, the typed fiel
   const m = mount([{ id: 'p', sel: GRAPH, ident: 'none', font: 31, gfx: { kind: 'graph' } }], { catalogue: catalogue() });
   m.dom.window.Pebble = { sendMessage: () => new Promise((res) => { answer = res; }) };
   const d = m.open(0);
-  const field = () => d.overlay.querySelector('.wd-drow[data-row="gprange"] .wd-gfx-val[data-field="max"]');
+  const field = () => d.overlay.querySelector('.wd-drow[data-row="gpmax"] .wd-gfx-val[data-field="maxHi"]');
   field().focus();
   field().value = '2.';
   field().dispatchEvent(new m.dom.window.Event('input', { bubbles: true }));

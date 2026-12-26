@@ -315,3 +315,58 @@ test('time steps in days: written and typed', () => {
   assert.deepStrictEqual([1440, 7200, 2160, 60, 30].map(dlg.tickTimeText), ['1 d', '5 d', '36 h', '1 h', '30 min']);
   assert.deepStrictEqual(['2 d', '1.5 days', '5', '12h'].map((s) => dlg.parseTickTime(s, 1440)), [2880, 2160, 7200, 720]);
 });
+
+test('bounds: cleanGraph in both copies: a fixed end drops its bounds, equal bounds are fixed, swapped ones are put in order', () => {
+  const D = require('../src/pkjs/config_widget_dialog');
+  [G.cleanGraph, D.cleanGraph].forEach((clean) => {
+    assert.deepStrictEqual(clean({ minLo: '-2', minHi: '0', maxLo: 3 }), { hours: 24, minLo: -2, minHi: 0, maxLo: 3 });
+    assert.deepStrictEqual(clean({ min: 1, minLo: 0, minHi: 9, maxHi: '2,5' }), { hours: 24, min: 1, maxHi: 2.5 });
+    assert.deepStrictEqual(clean({ minLo: 4, minHi: 4 }), { hours: 24, min: 4 });
+    assert.deepStrictEqual(clean({ maxLo: 30, maxHi: 3 }), { hours: 24, maxLo: 3, maxHi: 30 });
+    assert.deepStrictEqual(clean({ minLo: 'x', minHi: 2e9, maxLo: null, maxHi: '' }), { hours: 24 });
+  });
+  assert.deepStrictEqual(D.cleanGraph({ maxLo: 30, maxHi: 3 }, true), { hours: 24, maxLo: 30, maxHi: 3 }, 'a draft stays as typed');
+});
+
+test('bounds: keys: old rows unchanged, each bound its own key, graphKey = the dialog\'s = the preview\'s', () => {
+  const D = require('../src/pkjs/config_widget_dialog');
+  const F = require('../src/pkjs/face_values');
+  assert.strictEqual(G.graphKey({ hours: 24 }), '24:0::');
+  assert.strictEqual(G.graphKey({ hours: 12, back: 6, min: -1, max: 9, tickT: 60, tickV: 2 }), '12:6:-1:9:t60:v2');
+  assert.strictEqual(G.graphKey({ hours: 12, minLo: -1, maxLo: 3, maxHi: 9 }), '12:0:::n-1~:x3~9');
+  const graphs = [{}, { min: 3 }, { max: 3 }, { minLo: 3 }, { minHi: 3 }, { maxLo: 3 }, { maxHi: 3 }, { maxLo: 3, maxHi: 4 }, { minLo: 3, maxHi: 4 }]
+    .map((g) => Object.assign({ hours: 24 }, g));
+  assert.strictEqual(new Set(graphs.map(G.graphKey)).size, graphs.length);
+  graphs.forEach((g) => {
+    assert.strictEqual(D.graphKeyText(g), G.graphKey(g));
+    const sel = D.cleanSel({ category: 'c', item: 'i', property: 'p', shape: 'g', graph: g });
+    assert.ok(D.selKey(sel).includes('|g:' + G.graphKey(g) + '|'));
+    const cat = { lv: { [D.selKey(sel)]: { value: 'hit', unit: '' } } };
+    assert.strictEqual(F.faceValue({ id: 'p', sel, ident: 'none', font: 31 }, new Date(0), {}, cat).value, 'hit', JSON.stringify(g));
+  });
+});
+
+test('bounds: each automatic end is held within its bounds; flat only when neither end is fixed', () => {
+  const p = series(NOW, H, [1, 2]);
+  const run = (g, q) => pts(q || p, Object.assign({ hours: 2 }, g)).pts;
+  assert.deepStrictEqual(run({ maxLo: 3 }), [0, 125], 'the top never below 3');
+  assert.deepStrictEqual(run({ maxLo: 0 }), [0, 250], 'a bound the data satisfies does nothing');
+  assert.deepStrictEqual(run({ maxHi: 1.5 }), [0, 250], 'the top never above 1.5');
+  assert.deepStrictEqual(run({ minHi: 0 }), [125, 250]);
+  assert.deepStrictEqual(run({ minLo: 1.5 }), [0, 250]);
+  assert.deepStrictEqual(run({ minLo: 0, minHi: 0, maxLo: 2, maxHi: 4 }), [125, 250]);
+  const zero = series(NOW, H, [0, 0]);
+  assert.deepStrictEqual(run({}, zero), [125, 125]);
+  assert.deepStrictEqual(run({ maxHi: 9 }, zero), [125, 125], 'a bound that does not bite leaves it flat');
+  assert.deepStrictEqual(run({ maxLo: 3 }, zero), [0, 0], 'a dry forecast lies on the floor');
+  assert.deepStrictEqual(run({ minLo: 5 }), [0, 0], 'crossed: the floor');
+});
+
+test('bounds: value ticks follow the resulting ends', () => {
+  const p = series(NOW, H, [1, 2]);
+  const t = (g) => pts(p, Object.assign({ hours: 2, tickV: 5 }, g)).ticks.slice(2);
+  assert.deepStrictEqual(t({}), [0, 0]);
+  assert.deepStrictEqual(t({ maxLo: 11 }), t({ max: 11 }));
+  assert.deepStrictEqual(t({ minHi: -4, maxLo: 11 }), t({ min: -4, max: 11 }));
+  assert.ok(t({ maxLo: 11 })[1] > 0);
+});

@@ -290,19 +290,34 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return out;
   }
   const GRAPH_DEFAULT_HOURS = 24;
-  // The window, the range and the axis ticks of a line graph (shape 'g'): {hours (1/60..744, default 24), back? (> 0), min?, max? (any
-  // finite numbers in the reading's unit; absent = Auto from the window), tickT? (minutes between time ticks), tickV? (value between value
+  // One end of the value axis: a fixed value wins and drops the end's bounds, equal bounds are a fixed value, swapped ones are put
+  // in order.
+  function cleanEnd(out: any, r: any, end: string, draft?: boolean): void {
+    const ok = function(v: number) { return !isNaN(v) && Math.abs(v) <= 1e9; };
+    const fixed = parseNumber(r[end]);
+    if (ok(fixed)) { out[end] = fixed; return; }
+    let a = parseNumber(r[end + 'Lo']), b = parseNumber(r[end + 'Hi']);
+    if (!draft && ok(a) && ok(b)) {
+      if (a === b) { out[end] = a; return; }
+      if (a > b) { const t = a; a = b; b = t; }
+    }
+    if (ok(a)) { out[end + 'Lo'] = a; }
+    if (ok(b)) { out[end + 'Hi'] = b; }
+  }
+  // The window, the range and the axis ticks of a line graph (shape 'g'): {hours (1/60..744, default 24), back? (> 0), min?, max? (a
+  // fixed end: any finite number in the reading's unit), minLo?, minHi?, maxLo?, maxHi? (the lowest / highest value an end that
+  // follows the window may take), tickT? (minutes between time ticks), tickV? (value between value
   // ticks); absent = the default}. Which sides show ticks is gfx.sides. KEEP IN SYNC with plugin_series_graph.ts cleanGraph.
-  function cleanGraph(raw: any): any {
+  // `draft` (the dialog while it is edited): the ends and bounds stay as typed, one field at a time, so none is swapped or merged.
+  function cleanGraph(raw: any, draft?: boolean): any {
     const r = (raw && typeof raw === 'object') ? raw : {};
     let h = parseNumber(r.hours);
     if (!(h >= 1 / 60 - 1e-9)) { h = GRAPH_DEFAULT_HOURS; }
     const out: any = { hours: Math.round(Math.min(h, STAT_MAX_HOURS) * 10000) / 10000 };
     const back = parseNumber(r.back);
     if (back > 0) { out.back = Math.round(Math.min(back, STAT_MAX_HOURS) * 10000) / 10000; }
-    const mn = parseNumber(r.min), mx = parseNumber(r.max);
-    if (!isNaN(mn) && Math.abs(mn) <= 1e9) { out.min = mn; }
-    if (!isNaN(mx) && Math.abs(mx) <= 1e9) { out.max = mx; }
+    cleanEnd(out, r, 'min', draft);
+    cleanEnd(out, r, 'max', draft);
     const tt = parseNumber(r.tickT), tv = parseNumber(r.tickV);
     if (tt > 0) { out.tickT = Math.max(1, Math.round(Math.min(tt, STAT_MAX_HOURS * 60))); }
     if (tv > 0 && tv <= 1e9) { out.tickV = tv; }
@@ -492,11 +507,16 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (label !== '') { sel.label = label; }
     return sel;
   }
-  // The identity text of a graph: hours, back, min, max, then the tick steps only when set (plugin_series_graph.ts graphKey).
+  // The identity text of a graph: hours, back, min, max, then only when set the tick steps and the bounds of the automatic ends
+  // (plugin_series_graph.ts graphKey).
   function graphKeyText(graph: any): string {
     const g = cleanGraph(graph);
     return g.hours + ':' + (g.back || 0) + ':' + (g.min === undefined ? '' : g.min) + ':' + (g.max === undefined ? '' : g.max)
-      + (g.tickT === undefined ? '' : ':t' + g.tickT) + (g.tickV === undefined ? '' : ':v' + g.tickV);
+      + (g.tickT === undefined ? '' : ':t' + g.tickT) + (g.tickV === undefined ? '' : ':v' + g.tickV)
+      + graphBoundsKey(':n', g.minLo, g.minHi) + graphBoundsKey(':x', g.maxLo, g.maxHi);
+  }
+  function graphBoundsKey(tag: string, lo: any, hi: any): string {
+    return lo === undefined && hi === undefined ? '' : tag + (lo === undefined ? '' : lo) + '~' + (hi === undefined ? '' : hi);
   }
   // Identity of a selection (the label is not part of it).
   function selKey(sel: any): string {
@@ -1195,7 +1215,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
 
   const GROUP_ORDER: string[] = ['what', 'time', 'value', 'look', 'header', 'alarm', 'group', 'other'];
   const GROUP_LABEL: any = { what: 'What', time: 'Time axis', value: 'Value axis', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
-  const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'notime', 'nreading', 'gtype', 'shape', 'grange', 'fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gprange', 'gvsides', 'gtickv', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
+  const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'notime', 'nreading', 'gtype', 'shape', 'grange', 'fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gpmax', 'gpmin', 'gvsides', 'gtickv', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
     'font', 'ih', 'gorient', 'gstyle', 'glen', 'gthick', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
     'gwith', 'refresh', 'trim', 'hshape'];
   // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
@@ -1432,19 +1452,24 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return (sh === 's' || sh === 'g') && !row.sel.property2 && !row.sel.more && stackBase(row.sel.property) === '';
   }
   // The graph's own rows (Show as Graph). TIME AXIS (after Time span and Starts, which detailRows moves there): Ticks (the Bottom and
-  // Top sides) and Tick step; VALUE AXIS: Range (Min / Max, blank = Auto from the window), Ticks (Left, Right) and Tick step; LOOK:
+  // Top sides) and Tick step; VALUE AXIS: Max and Min (each the lowest and highest value that end may take, blank = follows the
+  // window, the same number twice = fixed), Ticks (Left, Right) and Tick step; LOOK:
   // Width (Auto = the column's default: 72 px in the centre column, 30 at the edges). A Tick step row is there only while a side of
   // its axis is on (the stored step is kept). `unit` = the reading's unit shown after the value step ('' = not known).
   function graphRows(row: any, centre: boolean, unit?: string): any[] {
-    const sel = row.sel, g = (row.gfx && row.gfx.kind === 'graph') ? row.gfx : {}, gr = cleanGraph(sel.graph);
+    const sel = row.sel, g = (row.gfx && row.gfx.kind === 'graph') ? row.gfx : {}, gr = cleanGraph(sel.graph, true);
     const w = typeof g.w === 'number' ? g.w : 0;
     const sides = graphSides(g);
     const side = function(c: string, label: string) { return chip(c, label, sides.indexOf(c) !== -1); };
     const tickSides = function(key: string, group: string, chips: any[]): any { const rr = chipRow(key, 'Ticks', group, chips); rr.multi = true; return rr; };
-    const range: any = { key: 'gprange', label: 'Range', group: 'value', kind: 'chips', chips: [], unit: '',
-      fields: [
-        { id: 'min', label: 'Min', text: gr.min !== undefined ? gfxNumText(gr.min) : '', placeholder: 'Auto' },
-        { id: 'max', label: 'Max', text: gr.max !== undefined ? gfxNumText(gr.max) : '', placeholder: 'Auto' }] };
+    const endRow = function(end: string, label: string): any {
+      const field = function(bound: string, word: string): any {
+        return { id: end + bound, label: word, aria: label + ', ' + word, text: graphEndText(gr, end + bound), placeholder: 'Auto' };
+      };
+      return { key: 'gp' + end, label: label, group: 'value', kind: 'chips', chips: [], unit: '', fields: [field('Lo', 'at least'), field('Hi', 'at most')] };
+    };
+    const minRow = endRow('min', 'Min');
+    minRow.hint = 'Blank = follows the data. Same number twice = fixed.';
     const width: any = chipRow('gpwidth', 'Width', 'look', [chip('auto', 'Auto', w === 0)]);
     width.number = true; width.unit = 'px'; width.min = GFX_GRAPH_W_MIN; width.max = GFX_GRAPH_W_MAX; width.text = w ? String(w) : '';
     width.placeholder = String(centre ? GFX_GRAPH_W_CENTRE : GFX_GRAPH_W_EDGE);
@@ -1455,7 +1480,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           placeholder: tickTimeText(graphTickDefault(gr.hours)) + ' (default)' }],
         chips: [chip('auto', 'Default', gr.tickT === undefined)] });
     }
-    out.push(range, tickSides('gvsides', 'value', [side('l', 'Left'), side('r', 'Right')]));
+    out.push(endRow('max', 'Max'), minRow, tickSides('gvsides', 'value', [side('l', 'Left'), side('r', 'Right')]));
     if (sides.indexOf('l') !== -1 || sides.indexOf('r') !== -1) {
       out.push({ key: 'gtickv', label: 'Tick step', group: 'value', kind: 'chips', unit: unit || '',
         fields: [{ id: 'step', label: '', aria: 'Value tick step', text: gr.tickV > 0 ? gfxNumText(gr.tickV) : '',
@@ -1464,6 +1489,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     out.push(width);
     return out;
+  }
+  // What a Max / Min field (`f` = 'minLo' .. 'maxHi') shows: its bound, or the end's fixed value (in both of its fields).
+  function graphEndText(graph: any, f: string): string {
+    const v = graph[f.substring(0, 3)] !== undefined ? graph[f.substring(0, 3)] : graph[f];
+    return v !== undefined ? gfxNumText(v) : '';
   }
   // The unit of a graph row's reading as the dialog knows it: the last value the phone baked into the catalogue (cat.lv), else what
   // follows the number in the live reading's text; '' = not known.
@@ -2334,7 +2364,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
   }
   // The rows of a row whose series has no time axis: the note under Reading, and none of the rows that have no effect on it (the
   // stored settings stay); of Show as only Icon only and back.
-  const DEAD_ROWS: string[] = ['fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gprange', 'gvsides', 'gtickv', 'gpwidth', 'grange', 'gorient', 'gstyle', 'glen', 'gthick', 'dp', 'trim'];
+  const DEAD_ROWS: string[] = ['fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gpmax', 'gpmin', 'gvsides', 'gtickv', 'gpwidth', 'grange', 'gorient', 'gstyle', 'glen', 'gthick', 'dp', 'trim'];
   function deadSeriesRows(rows: any[]): any[] {
     const out: any[] = [];
     for (let i = 0; i < rows.length; i++) {
@@ -2349,6 +2379,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     out.push({ key: 'notime', label: '', group: 'what', kind: 'note', text: NO_TIME_NOTE, chips: [] });
     return out;
   }
+  const GRAPH_END_KEYS: string[] = ['gminLo', 'gminHi', 'gmaxLo', 'gmaxHi'];
   // A custom value step is in the old reading's unit (the time step stays).
   function dropTickV(graph: any): void { if (graph) { delete graph.tickV; } }
   // Another reading: its range is in another unit (back to the default), and it may not be drawable as a bar at all.
@@ -2412,7 +2443,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     if (key === 'shape' && value === 'graph') {   // Show as Graph: the series reading becomes a line graph (the icon, if any, stays beside it)
       if (graphCapable(r)) {
         r.sel.shape = 'g';
-        r.sel.graph = cleanGraph(r.sel.graph);
+        r.sel.graph = cleanGraph(r.sel.graph, true);
         delete r.sel.stat;
         delete r.sel.iconProperty;   // a graph has no icon property (cleanSel)
         r.gfx = { kind: 'graph' };
@@ -2437,17 +2468,18 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       return r;
     }
     if (key === 'shape') { delete r.gfx; }   // any other form: back to a number (or the icon alone)
-    if ((key === 'gmin' || key === 'gmax' || key === 'gpwidth') && isGraphRow(r)) {   // the graph's Range (sel.graph) and Width (gfx.w)
-      if (key === 'gpwidth') {
-        const n = value === 'auto' ? 0 : parseNumber(value);
-        if (!isNaN(n) && r.gfx) { if (n >= 1) { r.gfx.w = Math.max(GFX_GRAPH_W_MIN, Math.min(GFX_GRAPH_W_MAX, Math.round(n))); } else { delete r.gfx.w; } }
-      } else {
-        const f = key === 'gmin' ? 'min' : 'max';
-        const gr = cleanGraph(r.sel.graph);
-        if (String(value).replace(/^\s+|\s+$/g, '') === '') { delete gr[f]; }
-        else { const n = parseAlarmValue(value); if (n !== null) { gr[f] = n; } }
-        r.sel.graph = gr;
-      }
+    if (key === 'gpwidth' && isGraphRow(r)) {   // the graph's Width (gfx.w)
+      const n = value === 'auto' ? 0 : parseNumber(value);
+      if (!isNaN(n) && r.gfx) { if (n >= 1) { r.gfx.w = Math.max(GFX_GRAPH_W_MIN, Math.min(GFX_GRAPH_W_MAX, Math.round(n))); } else { delete r.gfx.w; } }
+      return r;
+    }
+    if (GRAPH_END_KEYS.indexOf(key) !== -1 && isGraphRow(r)) {   // one bound of the value axis (sel.graph), 'gminLo' .. 'gmaxHi'
+      const f = key.substring(1), end = f.substring(0, 3);
+      const gr = cleanGraph(r.sel.graph, true);
+      if (gr[end] !== undefined) { gr[end + 'Lo'] = gr[end]; gr[end + 'Hi'] = gr[end]; delete gr[end]; }   // a fixed end is both bounds
+      if (String(value).replace(/^\s+|\s+$/g, '') === '') { delete gr[f]; }
+      else { const n = parseAlarmValue(value); if (n !== null) { gr[f] = n; } }
+      r.sel.graph = gr;
       return r;
     }
     if ((key === 'gtsides' || key === 'gvsides') && isGraphRow(r)) {   // toggle one side; not part of the selection (no refetch)
@@ -2457,7 +2489,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       return r;
     }
     if ((key === 'gtickt' || key === 'gtickv') && isGraphRow(r)) {   // a tick step: 'auto' / blank = the default; not a step: unchanged
-      const gr = cleanGraph(r.sel.graph), f = key === 'gtickt' ? 'tickT' : 'tickV';
+      const gr = cleanGraph(r.sel.graph, true), f = key === 'gtickt' ? 'tickT' : 'tickV';
       const txt = String(value).replace(/^\s+|\s+$/g, '');
       if (txt === '' || txt === 'auto') { delete gr[f]; }
       else {
@@ -2940,7 +2972,10 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       if (key === 'reading' || key === 'nreading') {
         if (heldGfx) { delete heldGfx.min; delete heldGfx.max; }
         heldStat = null;
-        if (heldGraph) { delete heldGraph.graph.min; delete heldGraph.graph.max; dropTickV(heldGraph.graph); }
+        if (heldGraph) {
+          ['min', 'max', 'minLo', 'minHi', 'maxLo', 'maxHi'].forEach(function(f: string) { delete heldGraph.graph[f]; });
+          dropTickV(heldGraph.graph);
+        }
       }
       if (key === 'shape' && value === 'bar' && row.gfx && heldGfx && (!prev.gfx || prev.gfx.kind === 'graph')) { row.gfx = heldGfx; heldGfx = null; }
       // Statistic <-> Graph: the settings of the mode left stay in the drafts until Done
@@ -3091,7 +3126,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
           html += '<input type="text" class="wd-alarm-val" inputmode="decimal" autocomplete="off" aria-label="Alarm value" value="' +
             esc(rows[i].text) + '">' + (rows[i].unit !== '' ? '<span class="wd-unit">' + esc(rows[i].unit) + '</span>' : '');
         }
-        if (rows[i].fields) {   // Range: Min and Max fields on one line, the unit after them
+        if (rows[i].fields) {   // Range (or a graph's Max / Min): fields on one line, the unit after them
           for (let f = 0; f < rows[i].fields.length; f++) {
             const fd = rows[i].fields[f];
             html += (fd.label !== '' ? '<span class="wd-unit">' + esc(fd.label) + '</span>' : '') + '<input type="text" class="wd-gfx-val" inputmode="' + (fd.inputmode || 'decimal') + '" autocomplete="off" aria-label="' +
@@ -3119,7 +3154,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
             '>' + esc(ch.label) + '</button>';
         }
-        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead' || rows[i].key === 'gtickt') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead' || rows[i].key === 'gtickt' || rows[i].key === 'gpmin') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
         html += '</div></div>';
       }
       rowsEl.innerHTML = html;
@@ -3178,6 +3213,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     // The finished row for onDone: a hidden header (an hstack's member 1..) is handed back as it was.
     function result(): any {
       const r = copyRow(row);
+      if (r.id === 'p' && r.sel && r.sel.graph) { r.sel.graph = cleanGraph(r.sel.graph); }   // the typed bounds put in order
       if (stashedHeader && !replaced) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
       const rv = cleanReveal(r.reveal, r);   // only what still exists (a unit shown, a header set)
       if (rv) { r.reveal = rv; } else { delete r.reveal; }
@@ -3329,8 +3365,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         return;
       }
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) {
-        const fid = ev.target.getAttribute('data-field');   // 'min' / 'max' of a range, 'step' of a tick row (its key is the data-row)
-        row = applyDetail(row, fid === 'step' ? ev.target.getAttribute('data-row') : (fid === 'min' ? 'gmin' : 'gmax'), ev.target.value, cat);   // blank = the default; not rebuilt while typing
+        const fid = ev.target.getAttribute('data-field');   // 'min' / 'max' of a bar's range, 'minLo' .. 'maxHi' of a graph's, 'step' of a tick row (its key is the data-row)
+        row = applyDetail(row, fid === 'step' ? ev.target.getAttribute('data-row') : 'g' + fid, ev.target.value, cat);   // blank = the default; not rebuilt while typing
         updateStatus();
         return;
       }
@@ -3365,7 +3401,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         if (stale) { stale = false; renderLive(); } else { updateStatus(); }
       }
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-num-val')) { renderDetail(); }   // shows the clamped number
-      if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) { renderDetail(); }   // shows the number as stored
+      if (ev.target && ev.target.classList && ev.target.classList.contains('wd-gfx-val')) {   // shows the number as stored
+        const k = ev.target.getAttribute('data-row');
+        // a graph's Max / Min: only this field, no rebuild, so the tap that left it still lands in the next one
+        if (k === 'gpmax' || k === 'gpmin') { ev.target.value = graphEndText(cleanGraph(row.sel.graph, true), ev.target.getAttribute('data-field')); }
+        else { renderDetail(); }
+      }
       if (ev.target && ev.target.classList && ev.target.classList.contains('wd-htext-val')) { renderDetail(); }   // shows the cleaned, cut text
       if (ev.target && ev.target.classList && !ev.target.classList.contains('wd-search')) { liveSoon(); }   // a slider released, a field committed (never per input event)
     });
@@ -3681,14 +3722,18 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     const sh = (sel.shape === 'i' || sel.shape === 'icon') ? 'i' : (sel.shape === 'm' || sel.shape === 'image') ? 'm' : (sel.shape === 't' || sel.shape === 'b' || sel.shape === 's' || sel.shape === 'g' || sel.shape === 'x' || sel.shape === 'l') ? sel.shape : 'n';
     return [sel.plugin || '', sel.category, sel.item, sel.instanceId || (typeof sel.instanceIdx === 'number' ? '#' + sel.instanceIdx : ''), sel.property, sel.property2 || '',
       sh, sel.iconProperty || '',
-      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') + fvTickKey(sel.graph) : '') : ''),
+      sel.stat ? sel.stat.fn + ':' + sel.stat.hours + (sel.stat.back > 0 ? ':' + sel.stat.back : '') : (sh === 'g' ? 'g:' + (sel.graph ? [sel.graph.hours, sel.graph.back || 0, sel.graph.min === undefined ? '' : sel.graph.min, sel.graph.max === undefined ? '' : sel.graph.max].join(':') + fvGraphTail(sel.graph) : '') : ''),
       sel.fmt ? (sel.fmt.dp === undefined ? '' : sel.fmt.dp) + ':' + (sel.fmt.trim || '') : '',
       px > 23 ? String(px) : '', (sh === 't' && sel.dfmt) ? 'd' + sel.dfmt : '', (sh === 't' && sel.week) ? 'w' + sel.week : '', (sh === 't' && sel.far) ? 'f' + sel.far : ''].join('|') + ((sel.property2 && sel.shape2) ? '|2' + sel.shape2 : '')
       + fvMoreKey(sel) + fvStackKey(sel, opts);
   }
-  // The tick steps of a graph's identity, only when set (= the tail of config_widget_dialog.ts graphKeyText).
-  function fvTickKey(g: any): string {
-    return (g.tickT > 0 ? ':t' + g.tickT : '') + (g.tickV > 0 ? ':v' + g.tickV : '');
+  // The tail of a graph's identity, only what is set (= the tail of config_widget_dialog.ts graphKeyText).
+  function fvGraphTail(g: any): string {
+    return (g.tickT > 0 ? ':t' + g.tickT : '') + (g.tickV > 0 ? ':v' + g.tickV : '')
+      + fvBoundsKey(':n', g.minLo, g.minHi) + fvBoundsKey(':x', g.maxLo, g.maxHi);
+  }
+  function fvBoundsKey(tag: string, lo: any, hi: any): string {
+    return lo === undefined && hi === undefined ? '' : tag + (lo === undefined ? '' : lo) + '~' + (hi === undefined ? '' : hi);
   }
   // The identity tail of a fused hstack selection (= the `more` part of config_widget_dialog.ts selKey): '|m' + delimiter + 'u' (units) + each further reading.
   function fvMoreKey(sel: any): string {
@@ -3764,8 +3809,12 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     for (let i = 0; i < 48; i++) { sample.push(Math.round(125 + 95 * Math.sin(i / 48 * 2 * Math.PI * 1.3 - 1.2) * (1 - i / 160))); }
     return { pts: sample, nowP: 12, ticks: fvSampleTicks(graph), sample: true };
   }
+  // An assumed value of a sample wave's end within the row's bounds.
+  function fvBounded(v: number, lo: any, hi: any): number {
+    return typeof lo === 'number' && v < lo ? lo : (typeof hi === 'number' && v > hi ? hi : v);
+  }
   // The ticks of the sample wave: time ticks from the row's window (the default step as config_widget_dialog.ts graphTickDefault), value
-  // ticks over Min / Max, an end left on Auto taken from an assumed 0..20.
+  // ticks over Min / Max, an end that is not fixed taken from an assumed 0..20 held within its bounds.
   function fvSampleTicks(graph: any): number[] {
     const g = (graph && typeof graph === 'object') ? graph : {};
     const hours = g.hours > 0 ? g.hours : 24;
@@ -3781,7 +3830,8 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
       out[0] = (12 * 256) % out[1];
     }
     const tv = g.tickV > 0 ? g.tickV : 5;
-    const lo = typeof g.min === 'number' ? g.min : 0, hi = typeof g.max === 'number' ? g.max : 20;
+    const lo = typeof g.min === 'number' ? g.min : fvBounded(0, g.minLo, g.minHi);
+    const hi = typeof g.max === 'number' ? g.max : fvBounded(20, g.maxLo, g.maxHi);
     if (tv > 0 && hi > lo) {
       const first = Math.ceil(lo / tv - 1e-9) * tv;
       if (first <= hi) {
@@ -5360,6 +5410,8 @@ const widgetListComponent = {
     '.wd-gfx-val{box-sizing:border-box;flex:1 1 5rem;min-width:5rem;max-width:7.5rem;height:1.9rem;margin:0 .4rem .25rem 0;padding:0 .5rem;background:#1f1f1f;' +
       'color:#fff;border:none;border-radius:.3rem;font-size:16px}' +
     '.wd-gfx-val::placeholder{font-size:.72rem;color:#8a8a8a}' +
+    // a graph's Max / Min: two fields with their words on one line at phone width
+    '.wd-drow[data-row="gpmax"] .wd-gfx-val,.wd-drow[data-row="gpmin"] .wd-gfx-val{flex:1 1 3.4rem;min-width:3.4rem;max-width:4.6rem}' +
     '.wd-unit{align-self:center;margin:0 .25rem .25rem 0;color:#bbb;font-size:.78rem}' +
     '.wd-hint{flex-basis:100%;margin:0 0 .25rem 0;color:#bbb;font-size:.72rem}' +
     '.wd-chip.wd-on{background:#ff4700}' +

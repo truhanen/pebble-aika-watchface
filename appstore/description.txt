@@ -1,24 +1,28 @@
 A sane analog solution for widgets, with extensive plugin & alarm features.
 
+FEATURE HIGHLIGHTS
+- Probably the widest plugin support on Pebble
+- Notification icon stack
+- Forecast graphs & alarms
+- Visual setup, live on the watch (new Pebble app)
+
 READABLE FIRST
 - Extremely bold hands
 - Widget values on top of the hands, units and icons under them
 - Colors for information & contrast, not decoration
 
 WIDGETS
-- Any plugin on your phone: weather, calendar, notifications, and more
+- Any plugin: weather, calendar, notifications, etc.
 - Built in: time, date, health, sleep, battery, Bluetooth
 - Numbers, texts, icons, bars and line graphs
+- Forecast high, low & total widgets
 - Stacked, side by side, or taking turns
+- High configurability: font, size, position, icon, unit, header, format
 
 ALARMS
-- On any number
+- On any widget value
 - Highlight, screen border or vibration
 - Widgets that stay hidden until their alarm
-
-MAKE IT YOURS
-- Fonts, sizes, colors and hand shapes
-- Settings page with a preview of the face
 
 CREDITS
 - Forked from Sykerö TimeStyle, github.com/Sykero-Software/TimeStylePebble, based on TimeStyle by freakified

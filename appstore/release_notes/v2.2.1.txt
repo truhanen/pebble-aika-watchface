@@ -1,1 +1,2 @@
 - Graph alarms: the graph itself now changes color, instead of a filled box around it, so it stays easy to read.
+- The minute ticks now reach the edge of the screen.

@@ -23,9 +23,9 @@ Usage: check_strip.py shot.png [--out map.png] [--bg R,G,B] [--fg R,G,B] [--radi
 import math, sys
 from PIL import Image
 
-W, H, S, LEN = 200, 228, 4, 5
-MINOR_TICK_DEPTH = 1
-MINOR_TICK_INSET = 1   # CF_MINOR_TICK_INSET: gap between the edge and a minor tick
+W, H, S, LEN = 200, 228, 5, 5
+MINOR_TICK_DEPTH = 2
+MINOR_TICK_INSET = 0   # CF_MINOR_TICK_INSET: gap between the edge and a minor tick
 SHADOW_R = 2   # CF_SHADOW_R: Manhattan reach of the shadow
 CX, CY = W / 2, H / 2
 RADIUS = 10   # CF_CORNER_R in src/c/clock_face_calc.h; override with --radius
@@ -133,7 +133,7 @@ class Curve:
 
 
 def tick_pixels(b, r):
-    """Pixels of tick b. Minor ticks sit MINOR_TICK_INSET px in from the edge: the same
+    """Pixels of tick b. Minor ticks sit MINOR_TICK_INSET px in from the edge (0 = at it): the same
     construction on the area shrunk by the inset (corner radius r - inset) on the same ray."""
     inset = 0 if is_major(b) else MINOR_TICK_INSET
     w2, h2, r2 = W - 2 * inset, H - 2 * inset, max(r - inset, 0)
@@ -147,7 +147,7 @@ def tick_pixels(b, r):
                 int(math.floor((p[1] - H / 2) * 16 + 0.5)) if p[1] >= H / 2 else -int(math.floor((H / 2 - p[1]) * 16 + 0.5)))
     x1, y1 = dir16(c.point(sc - LEN / 2))
     x2, y2 = dir16(c.point(sc + LEN / 2))
-    # Major (5-minute) ticks (b%5==0) are S (4) px deep; minor ticks are MINOR_TICK_DEPTH (1) px deep.
+    # Major (5-minute) ticks (b%5==0) are S px deep; minor ticks are MINOR_TICK_DEPTH px deep.
     depth = S if is_major(b) else MINOR_TICK_DEPTH
     out = []
     for y in range(int(fy) - 14, int(fy) + 15):

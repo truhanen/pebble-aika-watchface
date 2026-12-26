@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Tuukka Ruhanen
 // Clock face: hour + minute hands, centre pivot, the 60 minute-boundary ticks along
 // the screen edges (separate, 5 px long on the outer edge, following the frame's rounded corners (CF_CORNER_R), with radial sides, 2 px background shadow, all in the
-// time text colour: 4 px deep for 5-minute ticks and 1 px deep and 1 px in from the edge for 1-minute ticks) and the widgets (icons below
+// time text colour: 5 px deep for 5-minute ticks and 2 px deep for 1-minute ticks, both from the edge) and the widgets (icons below
 // the hands, values and icon-only widgets above), all on one full-screen layer.
 // The hands' hub (pivot) moves vertically with the minute (cf_pivot_y); the tick table is
 // rebuilt from the pivot whenever its integer y changes.

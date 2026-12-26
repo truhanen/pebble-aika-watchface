@@ -129,7 +129,7 @@ static int min_edge_dist(CfPoint p) {
 
 static int depth_of(int b) { return b % 5 == 0 ? CF_STRIP_W : CF_MINOR_TICK_DEPTH; }
 
-// Minor ticks sit CF_MINOR_TICK_INSET px in from the edge; 5-minute ticks start at it.
+// The gap between the edge and a tick: CF_MINOR_TICK_INSET (0) for minor ticks, none for 5-minute ticks.
 static int inset_of(int b) { return b % 5 == 0 ? 0 : CF_MINOR_TICK_INSET; }
 
 static int tick_at(int r, int b, int depth, CfPoint out[CF_TICK_MAX_PIXELS]) {
@@ -240,13 +240,9 @@ static void test_radius_zero_is_old_geometry(void) {
   for (int b = 0; b < CF_TICK_COUNT; b++) {
     CfPoint px[CF_TICK_MAX_PIXELS];
     int n = tick_at(0, b, depth_of(b), px);
-    if (inset_of(b) == 0) {   // 5-minute ticks: exactly the old rule (minor ticks moved inward, see below)
-      int nref = ref_tick(b);
-      assert(n == nref);
-      for (int i = 0; i < n; i++) { assert(g_ref[px[i].y][px[i].x] == 1); }
-    } else {                  // minor ticks: only the inset row, 1 px deep
-      for (int i = 0; i < n; i++) { assert(min_edge_dist(px[i]) == CF_MINOR_TICK_INSET); }
-    }
+    int nref = ref_tick(b);
+    assert(n == nref);
+    for (int i = 0; i < n; i++) { assert(g_ref[px[i].y][px[i].x] == 1); }
     for (int i = 0; i < n; i++) { all[total++] = px[i]; }
   }
   // Exactly 5 outer pixels per tick, as before.
@@ -374,29 +370,29 @@ static void test_ticks_geometry_for_radius(int r, int verbose) {
   }
 }
 
-// Minor ticks: 1 px deep, entirely in the inset row, the outer row under them free of tick pixels
-// of any tick (their shadow covers it); on the straights the row is exactly 5 px (checked at
-// r = 0 above and for off-corner ticks at CF_CORNER_R here).
-static void test_minor_inset(void) {
-  assert(CF_MINOR_TICK_INSET == 1 && CF_MINOR_TICK_DEPTH == 1);
+// Minor ticks: 2 px deep and starting at the screen edge like the 5-minute ticks: both rows are drawn, and on the straights the
+// outermost row is exactly 5 px (checked at r = 0 above and for off-corner ticks at CF_CORNER_R here).
+static void test_minor_ticks_reach_the_edge(void) {
+  assert(CF_MINOR_TICK_INSET == 0 && CF_MINOR_TICK_DEPTH == 2);
   int straight = 0;
   for (int b = 0; b < CF_TICK_COUNT; b++) {
     if (b % 5 == 0) { continue; }
     CfPoint px[CF_TICK_MAX_PIXELS];
-    int n = tick_of(b, px), on_straight = 1;
+    int n = tick_of(b, px), on_straight = 1, rows[2] = { 0, 0 };
     for (int i = 0; i < n; i++) {
-      assert(inset_f(CF_CORNER_R, px[i].x, px[i].y) >= CF_MINOR_TICK_INSET);
-      assert(!cf_in_band(W, H, CF_CORNER_R, px[i].x, px[i].y, CF_MINOR_TICK_INSET));   // gap row empty
-      assert(cf_in_band(W, H, CF_CORNER_R, px[i].x, px[i].y, CF_MINOR_TICK_INSET + CF_MINOR_TICK_DEPTH));
+      int row = cf_in_band(W, H, CF_CORNER_R, px[i].x, px[i].y, 1) ? 0 : 1;
+      assert(cf_in_band(W, H, CF_CORNER_R, px[i].x, px[i].y, 2));
+      rows[row]++;
       on_straight &= !near_corner(CF_CORNER_R, px[i].x, px[i].y, 3);
     }
-    if (on_straight) { assert(n == CF_TICK_LEN); straight++; }
+    assert(rows[0] > 0 && rows[1] > 0);
+    if (on_straight) { assert(rows[0] == CF_TICK_LEN); straight++; }
   }
   assert(straight >= 30);
 }
 
 static void test_ticks_geometry(void) {
-  test_minor_inset();
+  test_minor_ticks_reach_the_edge();
   assert(CF_TICK_COUNT == 60 && CF_TICK_LEN == 5);
   for (int r = 0; r <= 20; r++) {
     if (r == 0 || r >= 1) { test_ticks_geometry_for_radius(r, r == CF_CORNER_R); }

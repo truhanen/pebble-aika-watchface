@@ -73,12 +73,12 @@ int cf_hand_tail(int hour_width, int minute_width);
 
 // Edge ticks: one per minute boundary b = 0..59, CF_TICK_LEN px long on the outermost
 // pixel row, CF_STRIP_W px deep for 5-minute ticks, CF_MINOR_TICK_DEPTH px deep for
-// others (which also sit CF_MINOR_TICK_INSET px in from the edge), with sides along
+// others, all starting at the screen edge (CF_MINOR_TICK_INSET 0), with sides along
 // rays from the screen centre. Only tick pixels are ever drawn.
 // The ring follows the visible area, a rectangle with rounded corners (see CF_CORNER_R).
 #define CF_STRIP_W           5   // depth of 5-minute (black) ticks
-#define CF_MINOR_TICK_DEPTH  1   // depth of minor (light gray) ticks
-#define CF_MINOR_TICK_INSET  1   // gap between the screen edge and a minor tick (its shadow covers it)
+#define CF_MINOR_TICK_DEPTH  2   // depth of minor (1-minute) ticks
+#define CF_MINOR_TICK_INSET  0   // gap between the screen edge and a minor tick (none)
 #define CF_TICK_LEN          5
 #define CF_TICK_COUNT       60
 #define CF_TICK_MAX_PIXELS  28   // upper bound on one tick's pixel count (tests check it)

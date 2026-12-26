@@ -3,7 +3,7 @@ A readable and clean analog watchface, with extensive widget, plugin, & alarm su
 READABLE FIRST
 - Extremely bold analog hands, with the minute hand running past the edges of the screen, for the highest visibility. Hand width and length presets, or custom sizes.
 - Widget values are drawn on top of the clock hands. Values are what counts.
-- Units instead of ambiguous icons: a widget can show its unit (°C, %, mm/h, ...), its icon, or nothing.
+- Units instead of ambiguous icons: a widget can show its unit (°C, %, mm/h, ...), its icon, your own text, or nothing.
 - Units and icons are drawn under the hands. It's alright to see them most of the time. The readability of the hands is the priority.
 - Colors are not used for graphics, but for information & contrast.
 - The clock centre optionally "breathes" up and down with the minute hand's direction, so the face feels closer to a square than the screen really is.
@@ -11,25 +11,38 @@ READABLE FIRST
 PLUGIN WIDGETS
 Probably the most extensive phone plugin support of any Pebble watchface. Any plugin on your phone can feed a widget: weather, calendar, notifications, phone battery, and any third-party plugin you install.
 - Pick any reading of a plugin: numbers, text, times and dates, On/Off, icons and full-colour images, drawn at the widget's font size.
-- Two readings in one widget (e.g. low/high), number formats, and the instance to follow (a location, a coin, an event).
-- Statistics over forecast series: the high, low, average or sum over the next hours or days (e.g. the most rain in the next 12 hours), or the value N steps ahead.
+- Number formats, and the instance to follow: a certain location or coin, or always the 1st, 2nd or 3rd event in your calendar.
+- Statistics over a forecast or price series: the high, low, average or sum over a time span you choose (e.g. the most rain in the next 12 hours), or the value N steps ahead.
 - A stack of app icons from all your notifications, overlapping to fit.
 - The number of instances as a value (e.g. how many notifications).
-- A header line above a widget: its category, name, instance, or the live value of any other reading (e.g. the event name above its start time).
+- A header line above a widget: its category, name, instance, your own text, or the live value of any other reading (e.g. the event name above its start time).
 - Each widget refreshes on its own schedule; the phone only reads what is due.
+
+GRAPHS & BARS
+- Line graphs: draw a series as a small graph, e.g. the rain of the next 12 hours or today's electricity price. Choose the time span, the value range and the tick marks.
+- Bars: show battery, steps, heart rate, sleep or any other number as a horizontal or vertical bar.
+
+GROUPS
+Put several widgets in one place:
+- Stacked, e.g. your next calendar events.
+- Side by side, e.g. the day's low and high as 9/17 °C.
+- Taking turns, one at a time.
+- Swap on alarm: a widget appears in another's place when its alarm goes off.
 
 ALARMS
 Any widget with a number can raise an alarm: battery, steps, heart rate, Bluetooth, or any plugin value (rain coming, a cheap electricity hour, a price limit).
 - Signals: highlight the value, draw a border around the screen, vibrate, or just show the widget.
 - Two signals per alarm, each with its own "clear after" time.
-- Placement: a widget can stay hidden or blank until its alarm, or take the place of the widget above it.
+- A graph's alarm can use the highest, lowest, average or total of the whole graph, so you know about the rain before it starts.
+- Placement: a widget can stay hidden or blank until its alarm, or take another widget's place.
 - Out of the box: the watch battery below 10 % and the phone battery below 20 % are highlighted, and a Bluetooth "Off" appears while the phone is away.
 
 ALSO
 - Widget fonts, sizes, positions, icons and units are fully customizable, in three columns.
+- Units and headers can show only when you wake the watch, for a cleaner face.
 - Built-in widgets: time, date, health, sleep, battery and Bluetooth.
 - A face preview on the settings page, and settings that apply to the watch instantly (on the new Pebble app).
-- Colours, night mode, rotating widget groups, languages and periodic vibrations.
+- Colours, night mode, languages and periodic vibrations.
 
 The face is originally forked from another great watchface, Sykerö TimeStyle, github.com/Sykero-Software/TimeStylePebble, which is based on TimeStyle by freakified.
 

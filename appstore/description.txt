@@ -1,4 +1,4 @@
-An elegant analog solution for widgets, with extensive plugin & alarm features.
+A sane analog solution for widgets, with extensive plugin & alarm features.
 
 READABLE FIRST
 - Extremely bold hands

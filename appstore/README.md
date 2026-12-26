@@ -19,7 +19,7 @@ appstore (the listing looks bare without one).
 ## Assets
 
 - **Icons (committed here):** `icon-144.png` (large) + `icon-80.png` (small),
-  the original Nyquist launcher icon redrawn at full size by
+  the face as a square (edge ticks, the broad hands, two widget values), drawn by
   `tools/make_store_icons.py` (`python3 -I tools/make_store_icons.py appstore`).
 - **Banner** — optional for a watchface; none yet.
 - **Screenshots** — ≥1 per supported platform, **unframed**, native resolution.

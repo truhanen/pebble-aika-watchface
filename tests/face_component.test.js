@@ -415,7 +415,7 @@ test('face: the alarm simulation toggle (off by default; highlight + border in t
   } finally { m.close(); }
 });
 
-test('face: a highlighted line graph is drawn in the alarm background colour, without a rectangle', () => {
+test('face: the highlight of a line graph is its plot in the alarm pair, with the ticks in the alarm background colour', () => {
   const sel = { plugin: '00000000-0000-0000-0001-000000000002', category: 'weather', item: 'location', instanceId: 'h', property: 'temperature', shape: 'g', graph: { hours: 12 } };
   const row = { id: 'p', sel, ident: 'none', font: 31, gfx: { kind: 'graph', w: 40 }, alarm: { op: 'gt', value: 1, highlight: true } };
   const m = fh.mount({ lists: { left: [row], right: [], center: [] }, settings: { SettingAlarmBgColor: 0x00AA00, SettingAlarmFgColor: 0xFFFF00 } });
@@ -424,14 +424,17 @@ test('face: a highlighted line graph is drawn in the alarm background colour, wi
     const plots = () => Array.from(m.svg().querySelectorAll('g[shape-rendering][fill]'));
     const before = plots();
     assert.strictEqual(before.length, 1);
-    const shape = before[0].innerHTML;
+    const count = before[0].querySelectorAll('rect').length;
     assert.notStrictEqual(before[0].getAttribute('fill'), '#00aa00');
     box.checked = true;
     box.dispatchEvent(new m.win.Event('change', { bubbles: true }));
-    assert.strictEqual(m.root.querySelectorAll('.wf-hl').length, 0);
-    assert.strictEqual(plots()[0].getAttribute('fill'), '#00aa00');
-    assert.strictEqual(plots()[0].innerHTML, shape, 'the curve and the ticks are the same, only the colour changes');
-    assert.ok(!/#ffff00/.test(m.svg().outerHTML), 'the alarm foreground is not used');
+    const g = plots()[0], hl = m.root.querySelectorAll('.wf-hl');
+    assert.strictEqual(hl.length, 1);
+    assert.deepStrictEqual([hl[0].getAttribute('width'), hl[0].getAttribute('height'), hl[0].getAttribute('fill')], ['40', '30', '#00aa00'], 'the plot, without the ticks');
+    assert.strictEqual(g.getAttribute('fill'), '#ffff00', 'the curve is in the alarm foreground');
+    assert.strictEqual(g.querySelectorAll('rect').length, count + 1, 'the same shapes, plus the rectangle');
+    const ticks = Array.from(g.querySelectorAll('rect[fill]')).filter((r) => r !== hl[0]);
+    assert.ok(ticks.length > 0 && ticks.every((r) => r.getAttribute('fill') === '#00aa00'), 'the ticks are in the alarm background colour');
   } finally { m.close(); }
 });
 

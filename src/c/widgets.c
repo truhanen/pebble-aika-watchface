@@ -947,9 +947,10 @@ static void graph_ticks(GContext *g, GRect plot, const GfxTickRun *tx, const Gfx
 // The graph of a slot: the plot inside the box (graph_size), its area and the axis ticks around it in the text colour, both shadowed like
 // a value (in bg at the shadow offsets). With no time side on, now is a 1 px wide cut of bg in the floor band at the point that contains
 // it (only when the window has past points); with one on, the time grid (anchored at now) marks it.
-// Highlighted, the area and the ticks take the alarm background colour, on the face's background (widget_layer.c fills no rectangle).
+// Highlighted, the plot is the alarm foreground on a rectangle of the alarm background (the two are chosen to go together), painted here
+// over the ticks' shadow; the ticks take the alarm background colour, on the face's background.
 static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
-  const GColor fg = s_alarm_colors ? theme.alarmBgColor : theme.timeColor, bg = theme.timeBgColor;
+  const GColor fg = text_fg(), bg = text_bg();
   const uint8_t sides = r->flags & GFX_FLAG_TICKS;
   const bool ticks_v = (sides & (GFX_FLAG_TICKS_LEFT | GFX_FLAG_TICKS_RIGHT)) != 0;
   const bool ticks_t = (sides & (GFX_FLAG_TICKS_BOTTOM | GFX_FLAG_TICKS_TOP)) != 0;
@@ -973,12 +974,16 @@ static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect b
       GRect b = plot;
       b.origin.x += CF_SHADOW_OFFSETS[i][0];
       b.origin.y += CF_SHADOW_OFFSETS[i][1];
-      graph_fill(g, b, tops, bg);
-      graph_ticks(g, b, &tx, &ty, n, sides, bg);
+      if (!s_alarm_colors) { graph_fill(g, b, tops, bg); }
+      graph_ticks(g, b, &tx, &ty, n, sides, theme.timeBgColor);
     }
   }
+  if (s_alarm_colors) {
+    graphics_context_set_fill_color(g, bg);
+    graphics_fill_rect(g, plot, 0, GCornerNone);
+  }
   graph_fill(g, plot, tops, fg);
-  graph_ticks(g, plot, &tx, &ty, n, sides, fg);
+  graph_ticks(g, plot, &tx, &ty, n, sides, s_alarm_colors ? bg : fg);
   if (pts && !ticks_t) {
     int cx = gfx_graph_tick_x(now_p, n, w);
     if (cx >= 0 && tops[cx] < h) {

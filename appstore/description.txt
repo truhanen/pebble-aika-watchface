@@ -1,4 +1,4 @@
-A readable and clean analog watchface, with extensive widget, plugin, & alarm support.
+An elegant analog solution for widgets, with extensive plugin & alarm features.
 
 READABLE FIRST
 - Extremely bold analog hands, with the minute hand running past the edges of the screen, for the highest visibility. Hand width and length presets, or custom sizes.

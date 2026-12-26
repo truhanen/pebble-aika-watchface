@@ -459,3 +459,41 @@ test('face component: the graph is drawn as the watch does it (rows from the cur
   assert.ok(s.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') === -1, 'no notch');
   g.close();
 });
+
+test('Alarm Compare: a graph with an alarm offers it after When (Now by default); the summary names a statistic; Done without an alarm drops it', () => {
+  const { m, d } = open([graphRow()]);
+  assert.strictEqual(d.rowKeys().indexOf('afn'), -1, 'no alarm yet');
+  d.tap('aop', '>');
+  const keys = d.rowKeys();
+  assert.strictEqual(keys.indexOf('afn'), keys.indexOf('aop') + 1);
+  assert.deepStrictEqual(d.chips('afn'), ['Now', 'Highest', 'Lowest', 'Average', 'Total']);
+  assert.deepStrictEqual(d.on('afn'), ['Now']);
+  const val = d.overlay.querySelector('.wd-alarm-val');
+  val.value = '2';
+  fire(d, val, 'input');
+  d.done().click();
+  assert.strictEqual(m.value()[0].sel.graph.alarmFn, undefined);
+  assert.strictEqual(dlg.alarmSummary(m.value()[0]), '⚠>2');
+  const d2 = m.open(0);
+  d2.tap('afn', 'Highest');
+  assert.deepStrictEqual(d2.on('afn'), ['Highest']);
+  d2.done().click();
+  assert.strictEqual(m.value()[0].sel.graph.alarmFn, 'hi');
+  assert.strictEqual(dlg.alarmSummary(m.value()[0]), '⚠Highest>2');
+  assert.ok(m.label(0).includes('Hourly temperature graph'));
+  const d3 = m.open(0);           // None and back keeps the choice in the draft
+  d3.tap('aop', 'None');
+  d3.tap('aop', '>');
+  assert.deepStrictEqual(d3.on('afn'), ['Highest']);
+  d3.tap('aop', 'None');
+  d3.done().click();
+  assert.strictEqual(m.value()[0].sel.graph.alarmFn, undefined);
+  const d4 = m.open(0);
+  d4.done().click();
+  assert.strictEqual(m.value()[0].alarm, undefined);
+});
+
+test('Alarm Compare is for graphs only', () => {
+  const { d } = open([plug(HOURLY, { alarm: { op: 'gt', value: 2, show: true } })]);
+  assert.strictEqual(d.rowKeys().indexOf('afn'), -1);
+});

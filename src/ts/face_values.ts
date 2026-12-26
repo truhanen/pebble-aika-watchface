@@ -341,7 +341,8 @@ function fvPluginKey(row: any, opts: any): string {
 // The tail of a graph's identity, only what is set (= the tail of config_widget_dialog.ts graphKeyText).
 function fvGraphTail(g: any): string {
   return (g.tickT > 0 ? ':t' + g.tickT : '') + (g.tickV > 0 ? ':v' + g.tickV : '')
-    + fvBoundsKey(':n', g.minLo, g.minHi) + fvBoundsKey(':x', g.maxLo, g.maxHi);
+    + fvBoundsKey(':n', g.minLo, g.minHi) + fvBoundsKey(':x', g.maxLo, g.maxHi)
+    + (g.alarmFn ? ':a' + g.alarmFn : '');
 }
 function fvBoundsKey(tag: string, lo: any, hi: any): string {
   return lo === undefined && hi === undefined ? '' : tag + (lo === undefined ? '' : lo) + '~' + (hi === undefined ? '' : hi);

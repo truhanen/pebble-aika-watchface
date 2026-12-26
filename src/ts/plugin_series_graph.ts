@@ -23,6 +23,7 @@ const TICK_U16 = 65535;
 const DAY_S = 86400;
 const SERIES_MESSAGE_BYTES = 1200;       // payload of one PluginSeries message (the watch's inbox is 1400 bytes)
 const RANGE_MAX = 1e9;
+const ALARM_FNS: string[] = ['hi', 'lo', 'avg', 'sum'];
 const MAX_WINDOW_STEPS = 100000;         // a window of more steps than this is not worth walking
 
 // One end of the value axis: a fixed value wins and drops the end's bounds, equal bounds are a fixed value, swapped ones are put
@@ -42,12 +43,13 @@ function cleanEnd(out: any, r: any, end: string): void {
 
 // The window / range / axis ticks of a graph selection: { hours (1/60..744, default 24), back? (> 0), min?, max? (a fixed end of the
 // value axis: any finite number, display units), minLo?, minHi?, maxLo?, maxHi? (the lowest / highest value an automatic end may
-// take; never beside that end's fixed form, never equal to each other, lo < hi), tickT? (minutes between time ticks), tickV? (value between value ticks) }; absent = the default. Which sides show
+// take; never beside that end's fixed form, never equal to each other, lo < hi), alarmFn? (the value an alarm of the row compares:
+// the statistic over the graph's window; absent = the point at now), tickT? (minutes between time ticks), tickV? (value between value ticks) }; absent = the default. Which sides show
 // ticks is the row's appearance (gfx.sides), not part of this: the phone always sends the grid of both axes.
 // KEEP IN SYNC with config_widget_dialog.ts cleanGraph.
 export interface GraphSpec {
   hours: number; back?: number; min?: number; max?: number; minLo?: number; minHi?: number; maxLo?: number; maxHi?: number;
-  tickT?: number; tickV?: number;
+  tickT?: number; tickV?: number; alarmFn?: 'hi' | 'lo' | 'avg' | 'sum';
 }
 
 function num(raw: any): number {
@@ -68,6 +70,7 @@ export function cleanGraph(raw: any): GraphSpec {
   const tt = num(r.tickT), tv = num(r.tickV);
   if (tt > 0) { out.tickT = Math.max(1, Math.round(Math.min(tt, GRAPH_MAX_HOURS * 60))); }
   if (tv > 0 && tv <= RANGE_MAX) { out.tickV = tv; }
+  if (ALARM_FNS.indexOf(r.alarmFn) !== -1) { out.alarmFn = r.alarmFn; }
   return out;
 }
 
@@ -114,12 +117,13 @@ export function graphTicks(g: GraphSpec, n: number, total: number, stepSec: numb
 }
 
 // The identity text of a graph (part of the selection key): hours, back, min, max, then only when set the tick steps and the
-// bounds of the automatic ends (':n' of Min, ':x' of Max, as lowest~highest).
+// bounds of the automatic ends (':n' of Min, ':x' of Max, as lowest~highest) and the alarm's value (':a').
 export function graphKey(g: GraphSpec | undefined): string {
   const c = cleanGraph(g);
   return c.hours + ':' + (c.back || 0) + ':' + (c.min === undefined ? '' : c.min) + ':' + (c.max === undefined ? '' : c.max)
     + (c.tickT === undefined ? '' : ':t' + c.tickT) + (c.tickV === undefined ? '' : ':v' + c.tickV)
-    + boundsKey(':n', c.minLo, c.minHi) + boundsKey(':x', c.maxLo, c.maxHi);
+    + boundsKey(':n', c.minLo, c.minHi) + boundsKey(':x', c.maxLo, c.maxHi)
+    + (c.alarmFn === undefined ? '' : ':a' + c.alarmFn);
 }
 function boundsKey(tag: string, lo: number | undefined, hi: number | undefined): string {
   return lo === undefined && hi === undefined ? '' : tag + (lo === undefined ? '' : lo) + '~' + (hi === undefined ? '' : hi);

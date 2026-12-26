@@ -1218,10 +1218,17 @@ function resultForOwnUnit(slot: number, sel: PluginSelection, envelope: any, now
     if (cicon) { cres.icon = cicon; }
     return cres;
   }
-  if (sel.shape === 'g') {   // a line graph: the value is the graph mark, the points travel in PluginSeries, the raw is the current point
-    const gp = seriesPoints(prop, sel.graph, nowS === undefined ? Math.floor(Date.now() / 1000) : nowS);
+  if (sel.shape === 'g') {   // a line graph: the value is the graph mark, the points travel in PluginSeries, the raw is what an alarm compares
+    const at = nowS === undefined ? Math.floor(Date.now() / 1000) : nowS;
+    const gp = seriesPoints(prop, sel.graph, at);
     if (!gp) { return noData(slot); }
-    return { slot: slot, value: GRAPH_MARK, unit: truncateUtf8(gp.unit, MAX_UNIT_BYTES), raw: gp.current === null ? '' : rawText(gp.current),
+    const g = cleanGraph(sel.graph);
+    let compared: number | null = gp.current;   // what an alarm compares: the point at now, or a statistic of the graph's window
+    if (g.alarmFn) {
+      const st = seriesStat(prop, { fn: g.alarmFn, hours: g.hours, back: g.back }, at);
+      compared = st ? st.value : null;
+    }
+    return { slot: slot, value: GRAPH_MARK, unit: truncateUtf8(gp.unit, MAX_UNIT_BYTES), raw: compared === null ? '' : rawText(compared),
       series: { pts: gp.pts, nowP: gp.nowP, ticks: gp.ticks } };
   }
   if (sel.shape === 's') {

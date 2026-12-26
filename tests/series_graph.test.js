@@ -370,3 +370,77 @@ test('bounds: value ticks follow the resulting ends', () => {
   assert.deepStrictEqual(t({ minHi: -4, maxLo: 11 }), t({ min: -4, max: 11 }));
   assert.ok(t({ maxLo: 11 })[1] > 0);
 });
+
+test('alarmFn: validated in both cleanGraphs, part of the key only when set, kept only on a row with an alarm', () => {
+  const D = require('../src/pkjs/config_widget_dialog');
+  const F = require('../src/pkjs/face_values');
+  [G.cleanGraph, D.cleanGraph].forEach((clean) => {
+    ['hi', 'lo', 'avg', 'sum'].forEach((fn) => assert.deepStrictEqual(clean({ alarmFn: fn }), { hours: 24, alarmFn: fn }));
+    ['nth', 'now', '', 3, null].forEach((fn) => assert.deepStrictEqual(clean({ alarmFn: fn }), { hours: 24 }, String(fn)));
+  });
+  const g = { hours: 24, maxLo: 3, tickT: 60, alarmFn: 'hi' };
+  assert.strictEqual(G.graphKey(g), '24:0:::t60:x3~:ahi');
+  assert.strictEqual(D.graphKeyText(g), G.graphKey(g));
+  const sel = D.cleanSel({ category: 'c', item: 'i', property: 'p', shape: 'g', graph: g });
+  const cat = { lv: { [D.selKey(sel)]: { value: 'hit', unit: '' } } };
+  assert.strictEqual(F.faceValue({ id: 'p', sel, ident: 'none', font: 31 }, new Date(0), {}, cat).value, 'hit');
+  const row = (extra) => Object.assign({ id: 'p', sel, ident: 'none', font: 31 }, extra);
+  assert.strictEqual(D.placedSel(row({ alarm: { op: 'gt', value: 2, show: true } }), 7).graph.alarmFn, 'hi');
+  assert.strictEqual(D.placedSel(row(), 7).graph.alarmFn, undefined);
+  assert.strictEqual(sel.graph.alarmFn, 'hi', 'the row\'s own selection is not touched');
+});
+
+test('alarmFn: the raw of the graph is the statistic of its window (seriesStat), else the point at now', () => {
+  const { seriesStat } = require('../src/pkjs/plugins_parse');
+  const values = [];
+  for (let i = 0; i < 1000; i++) { values.push(i % 7 === 3 ? null : ((i * 37) % 101) / 10); }
+  const cases = [
+    [series(NOW - 2 * H, H, values.slice(0, 48)), { hours: 12 }],
+    [series(NOW - 20 * H, H, values.slice(0, 48)), { hours: 24, back: 6 }],
+    [series(NOW - 1800, 900, values), { hours: 2.25, back: 0.5 }],
+    [series(NOW - 100 * H, H, values), { hours: 300, back: 48 }],            // more than 96 points: bucketed on screen
+    [series(NOW - 3 * 86400 - 60, 86400, values.slice(0, 30)), { hours: 168, back: 48 }]
+  ];
+  const run = (p, graph) => resultFor(1, { category: 'c', item: 'i', property: 'x', shape: 'g', graph }, envOf(p), NOW);
+  cases.forEach(([p, graph], n) => {
+    ['hi', 'lo', 'avg', 'sum'].forEach((fn) => {
+      const st = seriesStat(p.series ? p : undefined, { fn, hours: graph.hours, back: graph.back }, NOW);
+      const r = run(p, Object.assign({ alarmFn: fn }, graph));
+      const ref = resultFor(1, { category: 'c', item: 'i', property: 'x', shape: 's', stat: { fn, hours: graph.hours, back: graph.back } }, envOf(p), NOW);
+      assert.ok(st, n + fn);
+      assert.strictEqual(r.raw, ref.raw, n + ' ' + fn);
+      assert.deepStrictEqual(r.series, run(p, graph).series, 'the drawing is the same');
+    });
+    assert.strictEqual(run(p, graph).raw, String(pts(p, graph).current === null ? '' : pts(p, graph).current), 'now');
+  });
+  // the graph has points but the statistic none: cannot happen; a window with no value is no data for both
+  const gap = run(series(NOW, H, [null, null, 5]), { hours: 2, alarmFn: 'hi' });
+  assert.ok(!gap.raw);
+  // now outside the window: no point at now, but the window still has a highest
+  const past = series(NOW - 10 * H, H, [1, 9, 2]);
+  assert.strictEqual(run(past, { hours: 3, back: 10 }).raw, '');
+  assert.strictEqual(run(past, { hours: 3, back: 10, alarmFn: 'hi' }).raw, '9');
+});
+
+test('alarmFn: survives config_apply, the stored selections and the slot allocation; an idle one shares the plain graph\'s slot', () => {
+  const { allocatePluginSlots } = require('../src/pkjs/plugin_slots_alloc');
+  const { applyWidgetLists } = require('../src/pkjs/config_apply');
+  const { parseSelections } = require('../src/pkjs/plugins_parse');
+  const base = { category: 'c', item: 'i', property: 'p', shape: 'g', graph: { hours: 12 } };
+  assert.strictEqual(normalizeSelection(Object.assign({}, base, { graph: { hours: 12, alarmFn: 'sum' } })).graph.alarmFn, 'sum');
+  const row = (fn, alarm) => ({ id: 'p', sel: Object.assign({}, base, { graph: fn ? { hours: 12, alarmFn: fn } : { hours: 12 } }), ident: 'none', font: 31, alarm, gfx: { kind: 'graph' } });
+  const al = { op: 'gt', value: 2, show: true };
+  const lists = [[row('hi', al), row(undefined, al), row('lo', undefined), row()], [], []];
+  const out = allocatePluginSlots(lists, []);
+  assert.strictEqual(out.selections.length, 2);
+  assert.deepStrictEqual(out.lists[0].map((e) => e.id), [144, 145, 145, 145]);
+  const m = {};
+  const store = { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } };
+  const save = () => applyWidgetLists({ WidgetList: lists[0], WidgetListRight: [], WidgetListCenter: [] }, store);
+  const first = save();
+  const sels = parseSelections(m.plugin_selections);
+  assert.deepStrictEqual(sels.map((x) => x.graph.alarmFn), ['hi', undefined]);
+  assert.deepStrictEqual(save().dict, first.dict, 'saving again keeps the slots');
+  assert.deepStrictEqual(first.dict.SettingWidgetList.filter((x, i) => i % 2 === 0), [144, 145, 145, 145]);
+  assert.ok(first.dict.WidgetAlarms.length > 0);
+});

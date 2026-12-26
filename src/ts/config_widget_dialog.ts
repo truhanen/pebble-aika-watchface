@@ -269,6 +269,7 @@ export function cleanStat(raw: any): any {
   return out;
 }
 export const GRAPH_DEFAULT_HOURS = 24;
+const GRAPH_ALARM_FNS: string[] = ['hi', 'lo', 'avg', 'sum'];
 // One end of the value axis: a fixed value wins and drops the end's bounds, equal bounds are a fixed value, swapped ones are put
 // in order.
 function cleanEnd(out: any, r: any, end: string, draft?: boolean): void {
@@ -285,7 +286,7 @@ function cleanEnd(out: any, r: any, end: string, draft?: boolean): void {
 }
 // The window, the range and the axis ticks of a line graph (shape 'g'): {hours (1/60..744, default 24), back? (> 0), min?, max? (a
 // fixed end: any finite number in the reading's unit), minLo?, minHi?, maxLo?, maxHi? (the lowest / highest value an end that
-// follows the window may take), tickT? (minutes between time ticks), tickV? (value between value
+// follows the window may take), alarmFn? ('hi' | 'lo' | 'avg' | 'sum': what the row's alarm compares; absent = the point at now), tickT? (minutes between time ticks), tickV? (value between value
 // ticks); absent = the default}. Which sides show ticks is gfx.sides. KEEP IN SYNC with plugin_series_graph.ts cleanGraph.
 // `draft` (the dialog while it is edited): the ends and bounds stay as typed, one field at a time, so none is swapped or merged.
 export function cleanGraph(raw: any, draft?: boolean): any {
@@ -300,6 +301,7 @@ export function cleanGraph(raw: any, draft?: boolean): any {
   const tt = parseNumber(r.tickT), tv = parseNumber(r.tickV);
   if (tt > 0) { out.tickT = Math.max(1, Math.round(Math.min(tt, STAT_MAX_HOURS * 60))); }
   if (tv > 0 && tv <= 1e9) { out.tickV = tv; }
+  if (GRAPH_ALARM_FNS.indexOf(r.alarmFn) !== -1) { out.alarmFn = r.alarmFn; }
   return out;
 }
 // The default time step of a graph window in minutes: the smallest giving at most 7 steps (the longest window, 31 days, has 5 d). KEEP IN SYNC with
@@ -492,7 +494,8 @@ export function graphKeyText(graph: any): string {
   const g = cleanGraph(graph);
   return g.hours + ':' + (g.back || 0) + ':' + (g.min === undefined ? '' : g.min) + ':' + (g.max === undefined ? '' : g.max)
     + (g.tickT === undefined ? '' : ':t' + g.tickT) + (g.tickV === undefined ? '' : ':v' + g.tickV)
-    + graphBoundsKey(':n', g.minLo, g.minHi) + graphBoundsKey(':x', g.maxLo, g.maxHi);
+    + graphBoundsKey(':n', g.minLo, g.minHi) + graphBoundsKey(':x', g.maxLo, g.maxHi)
+    + (g.alarmFn === undefined ? '' : ':a' + g.alarmFn);
 }
 function graphBoundsKey(tag: string, lo: any, hi: any): string {
   return lo === undefined && hi === undefined ? '' : tag + (lo === undefined ? '' : lo) + '~' + (hi === undefined ? '' : hi);
@@ -525,7 +528,12 @@ export function placedSel(e: any, def: number): any {
   placeStack(s, def);
   const ut = rowUnitText(e);   // a custom unit is part of the slot's identity: the slot's PluginData carries it
   if (ut !== '' && !isBitmapShape(s.shape)) { s.unitText = ut; } else { delete s.unitText; }
+  dropIdleAlarmFn(e, s);
   return s;
+}
+// Without an alarm what a graph's alarm compares has no effect: not part of the row then, so equal graphs share a slot.
+function dropIdleAlarmFn(row: any, sel: any): void {
+  if (sel.graph && sel.graph.alarmFn && !cleanAlarm(row.alarm, alarmKind({ id: 'p', sel: sel }))) { delete sel.graph.alarmFn; }
 }
 // The distinct plugin selections placed in the given lists (rows and rotating members),
 // first occurrence order.
@@ -1195,7 +1203,7 @@ export function rowForEntry(entry: any, prev: any, cat: any): any {
 export const GROUP_ORDER: string[] = ['what', 'time', 'value', 'look', 'header', 'alarm', 'group', 'other'];
 export const GROUP_LABEL: any = { what: 'What', time: 'Time axis', value: 'Value axis', look: 'Look', header: 'Header', alarm: 'Alarm', group: 'Group', other: 'Other' };
 export const ROW_RANK: string[] = ['wmode', 'which', 'reading', 'notime', 'nreading', 'gtype', 'shape', 'grange', 'fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gpmax', 'gpmin', 'gvsides', 'gtickv', 'week', 'far', 'dfmt', 'stackby', 'stackmax', 'stackdir',
-  'font', 'ih', 'gorient', 'gstyle', 'glen', 'gthick', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
+  'font', 'ih', 'gorient', 'gstyle', 'glen', 'gthick', 'gpwidth', 'ident', 'utext', 'rvunit', 'icon', 'dp', 'header', 'htext', 'hfont', 'rvhead', 'aop', 'afn', 'abool', 'aval', 'asig', 'aclear', 'asig2', 'aclear2', 'asig2add', 'arep',
   'gwith', 'refresh', 'trim', 'hshape'];
 // The rows ordered by group, then by ROW_RANK (a key not in the list keeps its place after the ranked ones).
 export function sortByGroup(rows: any[]): any[] {
@@ -2043,7 +2051,7 @@ export function alarmKind(e: any): string {
   if (!e) { return ''; }
   if (e.id === 'p') {
     const shape = e.sel ? normShape(e.sel.shape) : '';
-    return shape === 'b' ? 'b' : ((shape === 'n' || shape === 's' || shape === 'g') ? 'n' : '');   // a graph's alarm reads the current point
+    return shape === 'b' ? 'b' : ((shape === 'n' || shape === 's' || shape === 'g') ? 'n' : '');   // a graph's alarm reads the current point, or a statistic of its window (sel.graph.alarmFn)
   }
   if (e.id === 38) { return 'b'; }
   return ALARM_NATIVE_IDS.indexOf(e.id) !== -1 ? 'n' : '';
@@ -2104,12 +2112,13 @@ export function cleanAlarm(raw: any, kind: string): any {
 export function clearLabel(min: number): string {
   return min >= 60 && min % 60 === 0 ? (min / 60) + 'h' : min + 'm';
 }
-// The compact marker of a row summary: "⚠≤10", a boolean "⚠=Off", with a clear time "⚠≤10 ⏱10m"; with a Signal 2
+// The compact marker of a row summary: "⚠≤10", a graph comparing a statistic "⚠Highest>2", a boolean "⚠=Off", with a clear time "⚠≤10 ⏱10m"; with a Signal 2
 // the clear times of both sets, "⚠≤10 ⏱10m/—" (— = Never); '' without a (complete) alarm.
 export function alarmSummary(e: any): string {
   const a = e ? cleanAlarm(e.alarm, alarmKind(e)) : null;
   if (!a) { return ''; }
-  return '⚠' + ALARM_OP_GLYPH[a.op] + (alarmKind(e) === 'b' ? (a.value === 1 ? 'On' : 'Off') : String(a.value)) +
+  const fn = isGraphRow(e) ? cleanGraph(e.sel.graph).alarmFn : undefined;
+  return '⚠' + (fn ? STAT_FN_LABEL[fn] : '') + ALARM_OP_GLYPH[a.op] + (alarmKind(e) === 'b' ? (a.value === 1 ? 'On' : 'Off') : String(a.value)) +
     (a.sig2 ? ' ⏱' + (a.clear ? clearLabel(a.clear) : '—') + '/' + (a.sig2.clear ? clearLabel(a.sig2.clear) : '—')
       : (a.clear ? ' ⏱' + clearLabel(a.clear) : ''));
 }
@@ -2152,6 +2161,12 @@ export function alarmRows(row: any, text: string, placement?: boolean, second?: 
   for (let i = 0; i < ALARM_OPS.length; i++) { oc.push(chip(ALARM_OPS[i], ALARM_OP_GLYPH[ALARM_OPS[i]], !!a && a.op === ALARM_OPS[i])); }
   out.push(chipRow('aop', 'When', 'alarm', oc));
   if (!a) { return out; }
+  if (isGraphRow(row)) {
+    const cur = cleanGraph(row.sel.graph, true).alarmFn || '';
+    const fc: any[] = [chip('', 'Now', cur === '')];
+    for (let i = 0; i < GRAPH_ALARM_FNS.length; i++) { fc.push(chip(GRAPH_ALARM_FNS[i], STAT_FN_LABEL[GRAPH_ALARM_FNS[i]], cur === GRAPH_ALARM_FNS[i])); }
+    out.push(chipRow('afn', 'Compare', 'alarm', fc));
+  }
   if (kind === 'b') {
     out.push(chipRow('abool', 'State', 'alarm', [chip('0', 'Off', a.value === 0), chip('1', 'On', a.value === 1)]));
   } else {
@@ -2170,7 +2185,7 @@ export function alarmRows(row: any, text: string, placement?: boolean, second?: 
   }
   return out;
 }
-// The row after a change of its alarm: key 'aop' (condition; '' = none), 'abool' ('0' / '1'), 'asig' / 'asig2'
+// The row after a change of its alarm: key 'aop' (condition; '' = none), 'afn' (a graph's compared value; '' = now), 'abool' ('0' / '1'), 'asig' / 'asig2'
 // (toggles show / border / vibe / highlight of Signal 1 / Signal 2), 'aclear' / 'aclear2' (that set's minutes as text; '0' =
 // Never), 'arep' (the placement: 'blank' | 'hidden'; '' = always shown). A set that loses its last signal
 // loses its clear time; an emptied Signal 2 disappears.
@@ -2183,7 +2198,13 @@ function applyAlarm(r: any, key: string, value: string): void {
     return;
   }
   if (!r.alarm) { return; }
-  if (key === 'abool') { r.alarm.value = parseInt(value, 10) === 1 ? 1 : 0; }
+  if (key === 'afn') {
+    if (!isGraphRow(r)) { return; }
+    const g = cleanGraph(r.sel.graph, true);
+    if (value === '') { delete g.alarmFn; } else { g.alarmFn = value; }
+    r.sel.graph = g;
+  }
+  else if (key === 'abool') { r.alarm.value = parseInt(value, 10) === 1 ? 1 : 0; }
   else if (key === 'asig') {
     if (r.alarm[value]) { delete r.alarm[value]; } else { r.alarm[value] = true; }
     if (!hasSignals(r.alarm)) { delete r.alarm.clear; }
@@ -2343,7 +2364,7 @@ export function detailRows(row: any, cat: any, defaultFont: number, alarmText?: 
 }
 // The rows of a row whose series has no time axis: the note under Reading, and none of the rows that have no effect on it (the
 // stored settings stay); of Show as only Icon only and back.
-const DEAD_ROWS: string[] = ['fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gpmax', 'gpmin', 'gvsides', 'gtickv', 'gpwidth', 'grange', 'gorient', 'gstyle', 'glen', 'gthick', 'dp', 'trim'];
+const DEAD_ROWS: string[] = ['fn', 'window', 'start', 'wspan', 'gtsides', 'gtickt', 'gpmax', 'gpmin', 'gvsides', 'gtickv', 'gpwidth', 'grange', 'gorient', 'gstyle', 'glen', 'gthick', 'dp', 'trim', 'afn'];
 function deadSeriesRows(rows: any[]): any[] {
   const out: any[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -2495,7 +2516,7 @@ function applyDetailRaw(row: any, key: string, value: string, cat: any, centre: 
   }
   if (key === 'rvunit' || key === 'rvhead') { applyReveal(r, key); return r; }
   if (key === 'header' || key === 'hshape' || key === 'hfont' || key === 'htext') { applyHeader(r, key, value, cat); return r; }
-  if (key === 'aop' || key === 'abool' || key === 'asig' || key === 'arep' || key === 'aclear' || key === 'asig2' || key === 'aclear2') { applyAlarm(r, key, value); return r; }
+  if (key === 'aop' || key === 'afn' || key === 'abool' || key === 'asig' || key === 'arep' || key === 'aclear' || key === 'asig2' || key === 'aclear2') { applyAlarm(r, key, value); return r; }
   const sel = r.sel;
   if (!sel) { return r; }
   if (key === 'wmode') {   // Instance by Name (pinned to the chosen instance) / Position (the Nth the plugin lists now)
@@ -3192,7 +3213,10 @@ export function openWidgetDialog(doc: any, p: any): any {
   // The finished row for onDone: a hidden header (an hstack's member 1..) is handed back as it was.
   function result(): any {
     const r = copyRow(row);
-    if (r.id === 'p' && r.sel && r.sel.graph) { r.sel.graph = cleanGraph(r.sel.graph); }   // the typed bounds put in order
+    if (r.id === 'p' && r.sel && r.sel.graph) {
+      r.sel.graph = cleanGraph(r.sel.graph);   // the typed bounds put in order
+      dropIdleAlarmFn(r, r.sel);
+    }
     if (stashedHeader && !replaced) { r.header = JSON.parse(JSON.stringify(stashedHeader)); }
     const rv = cleanReveal(r.reveal, r);   // only what still exists (a unit shown, a header set)
     if (rv) { r.reveal = rv; } else { delete r.reveal; }

@@ -175,7 +175,7 @@ Each step fills Empties; the hands stay at the defaults (Extra bold / Default, m
 | Frame | Duration | Time | Content |
 |---|---|---|---|
 | alarm1 | 0.67 s | 13:05 | Watch and phone battery alarms on; watch battery drops to 8 %, phone battery to 15 %; Bluetooth disconnects → both battery % widgets highlighted, Bluetooth "Off" + rune takes the weekday's place, highlighted |
-| alarm2 | 0.67 s | 13:06 | A shower comes into the rain series: 1.8, 4.2 (3 h ahead), 2.6 mm/h → the value axis grows to 4.2, the graph is highlighted, red border around the screen |
+| alarm2 | 0.67 s | 13:06 | A shower comes into the rain series: 1.8, 4.2 (3 h ahead), 2.6 mm/h → the value axis grows to 4.2, the graph is highlighted (only the frame with its ticks turns red), red border around the screen |
 | alarm3 | 0.67 s | 13:07 | Bluetooth reconnects, watch battery back to 63 %, phone battery to 87 %, drizzle again → everything clears |
 
 ### 6. Colours (4 s)

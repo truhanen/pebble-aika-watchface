@@ -1152,7 +1152,7 @@ function fusedResult(slot: number, sel: PluginSelection, inst: PebblePluginInsta
   if (texts.every((t) => t === NO_DATA)) { return noData(slot); }
   const units = parts.map((x, i) => {
     const nv = (x.shape === 'n' && x.prop) ? x.prop.numericValue : undefined;
-    return (texts[i] !== NO_DATA && nv && typeof nv.unit === 'string') ? truncateUtf8(nv.unit.replace(/[ -]/g, ''), MAX_UNIT_BYTES) : '';
+    return (texts[i] !== NO_DATA && nv && typeof nv.unit === 'string') ? truncateUtf8(nv.unit.replace(/[\x00-\x1f]/g, ''), MAX_UNIT_BYTES) : '';
   });
   const delim = flDelimText(sel.delim || 0, 0);
   let value = '', unit = '';

@@ -11,15 +11,15 @@ READABLE FIRST
 PLUGIN WIDGETS
 Probably the most extensive phone plugin support of any Pebble watchface. Any plugin on your phone can feed a widget: weather, calendar, notifications, phone battery, and any third-party plugin you install.
 - Pick any reading of a plugin: numbers, text, times and dates, On/Off, icons and full-colour images, drawn at the widget's font size.
-- Number formats, and the instance to follow: a certain location or coin, or always the 1st, 2nd or 3rd event in your calendar.
-- Statistics over a forecast or price series: the high, low, average or sum over a time span you choose (e.g. the most rain in the next 12 hours), or the value N steps ahead.
+- Number formats, and the instance to follow: a certain location, or always the 1st, 2nd or 3rd event in your calendar.
+- Statistics over a forecast: the high, low, average or sum over a time span you choose (e.g. the most rain in the next 12 hours), or the value N steps ahead.
 - A stack of app icons from all your notifications, overlapping to fit.
 - The number of instances as a value (e.g. how many notifications).
 - A header line above a widget: its category, name, instance, your own text, or the live value of any other reading (e.g. the event name above its start time).
 - Each widget refreshes on its own schedule; the phone only reads what is due.
 
 GRAPHS & BARS
-- Line graphs: draw a series as a small graph, e.g. the rain of the next 12 hours or today's electricity price. Choose the time span, the value range and the tick marks.
+- Line graphs: draw a series as a small graph, e.g. the rain of the next 12 hours. Choose the time span, the value range and the tick marks.
 - Bars: show battery, steps, heart rate, sleep or any other number as a horizontal or vertical bar.
 
 GROUPS
@@ -30,7 +30,7 @@ Put several widgets in one place:
 - Swap on alarm: a widget appears in another's place when its alarm goes off.
 
 ALARMS
-Any widget with a number can raise an alarm: battery, steps, heart rate, Bluetooth, or any plugin value (rain coming, a cheap electricity hour, a price limit).
+Any widget with a number can raise an alarm: battery, steps, heart rate, Bluetooth, or any plugin value (e.g. rain coming).
 - Signals: highlight the value, draw a border around the screen, vibrate, or just show the widget.
 - Two signals per alarm, each with its own "clear after" time.
 - A graph's alarm can use the highest, lowest, average or total of the whole graph, so you know about the rain before it starts.

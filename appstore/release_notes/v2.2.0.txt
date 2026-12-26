@@ -1,13 +1,13 @@
 - Line graphs: draw values over time as a small graph, with your choice of time span, value range and tick marks.
-- Bars: show battery, steps, sleep or any other number as a horizontal or vertical bar, plain or battery style.
-- Widget groups: put widgets in one place, stacked, side by side (e.g. 9/17 °C), taking turns, or swapped when an alarm goes off.
-- Next events: a widget can follow the 1st, 2nd or 3rd calendar event, so a stack always shows what's coming up.
-- Graph alarms: trigger on the value now, or on the highest, lowest, average or total of the whole graph (e.g. rain coming within 12 hours).
+- Bars: show any number as a horizontal or vertical bar, plain or battery style.
+- Widget groups: put widgets in one place, stacked, side by side, taking turns, or swapped when an alarm goes off.
+- Next events: a widget can follow the 1st, 2nd or 3rd calendar event.
+- Graph alarms: trigger on the value now, or on the highest, lowest, average or total of the whole graph.
 - Statistics can include past hours, when the plugin provides them.
 - Units and headers can show only when you wake the watch.
 - Your own text as a header or in place of a unit.
 - Icon-only widgets have their own height setting, and icons are larger by default.
-- Easier widget settings: pick a widget first, then adjust it in clear sections. Move widgets between columns, undo a removal, or cancel all changes.
+- Easier widget settings: clearer sections, moving widgets between columns, undo, and cancel.
 - Changes in a widget's settings show on the watch as you make them (on the new Pebble app).
 - Plugin widgets keep their last values through brief connection problems.
 - Fixes: layouts with many headers no longer lose them after a restart, and large layouts are sent to the watch more reliably.

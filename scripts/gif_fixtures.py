@@ -4,8 +4,7 @@
 """Writes the plugin fixtures file of the overview GIF (scripts/screenshots.sh): the readings the emulator's
 phone runtime (pypkjs, PYPKJS_PLUGIN_FIXTURES) serves to Aika instead of a real phone's.
 
-  scripts/gif_fixtures.py OUT.json [--phone-battery N] [--rain MM_PER_H]
-  scripts/gif_fixtures.py --plugin-storage DIR     the Currency Rates plugin's cache file (currency.json)
+  scripts/gif_fixtures.py OUT.json [--phone-battery N] [--rain PEAK_MM_PER_H]
 
 Format: {"<category>/<item>": [instances in the phone app's wire format]} (pypkjs plugins/builtin.py). Bitmaps are
 4 bits per pixel (high nibble first), a palette of at most 16 GColor8 bytes (0b11RRGGBB, 0x00 = transparent, last),
@@ -138,6 +137,9 @@ def notification(instance_id, name, body, app, icon):
         'name': short_long(name), 'body': short_long(body), 'app': short(app), 'app_icon': {'image': icon}}}
 
 
+DRIZZLE = [0.3, 0.5, 0.7, 0.6, 0.4, 0.2, 0.3, 0.6, 0.8, 0.5, 0.3, 0.4, 0.6, 0.5, 0.3, 0.4]   # mm/h, one per hour from now
+
+
 def fixtures(phone_battery, rain=0.0):
     day = datetime.datetime(2026, 1, 15).astimezone()
     at = lambda h, m: day.replace(hour=h, minute=m)
@@ -145,10 +147,12 @@ def fixtures(phone_battery, rain=0.0):
     glyph = partly_cloudy()
     condition = {'shortText': {'text': 'Partly cloudy'}, 'longText': {'text': 'Partly cloudy, high of 17°C.'},
                  'icon': glyph, 'image': {'placeholder': 'disc', 'color': '#FFAA00', 'glyph': 'cloud'}}
-    # the hourly precipitation rate (mm/h) of the next hours, a series the "STAT hi rain 12 h" widget reads: dry, or a
-    # shower 3 h ahead (the step containing now counts, so the series starts half an hour ago)
-    values = [0.0] * 14
-    values[3] = rain
+    # the hourly precipitation rate (mm/h) of the next hours, the series the rain graph draws: a light drizzle, or (--rain) a
+    # shower that peaks 3 h ahead. The series starts half an hour before the real time the phone reads, so the step
+    # containing now counts, and it runs well past the graph's 12 h
+    values = list(DRIZZLE)
+    if rain > 0:
+        values[2:5] = [1.8, rain, 2.6]
     rain_series = {'series': {'start': int(datetime.datetime.now().timestamp()) - 1800, 'stepSec': 3600,
                               'numericValue': {'values': values, 'unit': 'mm/h'}}}
     temp = {'shortText': {'text': '14°C'}, 'longText': {'text': '14°C'}, 'numericValue': numeric(14, '°C')}
@@ -173,20 +177,10 @@ def fixtures(phone_battery, rain=0.0):
     }
 
 
-def plugin_storage(directory):
-    """The localStorage of the separately installed Currency Rates plugin (it fetches from the internet; a cache dated
-    a day ahead is always fresh to it, so the GIF shows this fixed rate). scripts/gif_phone_storage.py loads the file."""
-    ahead = int((datetime.datetime.now().timestamp() + 86400) * 1000)
-    with open(os.path.join(directory, 'currency.json'), 'w') as f:
-        json.dump({'cur_rates_v1': json.dumps({'EUR': {'at': ahead, 'rates': {'USD': 1.0432, 'EUR': 1}}})}, f)
-
-
 def main(argv):
     out, battery, rain = None, 87, 0.0
     i = 1
     while i < len(argv):
-        if argv[i] == '--plugin-storage':
-            plugin_storage(argv[i + 1]); i += 2; continue
         if argv[i] == '--phone-battery':
             battery = int(argv[i + 1]); i += 2
         elif argv[i] == '--rain':
@@ -194,7 +188,7 @@ def main(argv):
         else:
             out = argv[i]; i += 1
     if out is None:
-        return
+        sys.exit(__doc__)
     tmp = out + '.tmp'
     with open(tmp, 'w') as f:   # written whole, then moved: pypkjs reloads on any change of the file
         json.dump(fixtures(battery, rain), f)

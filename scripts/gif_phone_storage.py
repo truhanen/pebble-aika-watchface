@@ -3,9 +3,7 @@
 # Copyright (c) 2026 Tuukka Ruhanen
 """Replaces the emulator phone's localStorage for Aika (the pypkjs dbm.dumb store) with the keys of a JSON file.
 
-  scripts/gif_phone_storage.py KEYS.json [APP-UUID]
-
-The store is Aika's unless a plugin's uuid is given (the finance plugins' caches).
+  scripts/gif_phone_storage.py KEYS.json
 
 Run it while the emulator is stopped (`pebble kill`: pypkjs would not see the change, and two writers clobber the
 index). The next `pebble install --emulator` starts the phone side with exactly these keys (scripts/screenshots.sh
@@ -19,9 +17,9 @@ import sys
 PERSIST = os.path.expanduser('~/Library/Application Support/Pebble SDK')
 
 
-def main(path, uuid=None):
+def main(path):
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-    uuid = uuid or json.load(open(os.path.join(root, 'package.json')))['pebble']['uuid']
+    uuid = json.load(open(os.path.join(root, 'package.json')))['pebble']['uuid']
     base = os.path.join(PERSIST, os.environ.get('PEBBLE_SDK_VERSION', '4.44'), 'emery', 'localstorage')
     os.makedirs(base, exist_ok=True)
     store = dbm.dumb.open(os.path.join(base, uuid), 'c')
@@ -35,6 +33,6 @@ def main(path, uuid=None):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (2, 3):
+    if len(sys.argv) != 2:
         sys.exit(__doc__)
-    main(*sys.argv[1:])
+    main(sys.argv[1])

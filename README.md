@@ -2,7 +2,7 @@
 
 A readable analog watchface for the Pebble Time 2.
 
-<p><img src="screenshots/readme/01-overview@2x.gif" width="200" alt="Aika watchface: widgets from the phone (weather, rain, calendar, battery, notifications), units on and off, a hand preset, alarms and colour themes"></p>
+<p><img src="screenshots/readme/01-overview@2x.gif" width="200" alt="Aika watchface: widgets from the phone (weather with a rain graph, calendar, battery, notifications), a steps bar, units on and off, a hand preset, alarms and colour themes"></p>
 
 <table>
   <tr>

@@ -13,23 +13,26 @@
    A column is space separated tokens, top to bottom (the watch's order):
      e[/F]            Empty (font F)           batic  battery icon          bat  battery %
      iso dig          DATE ISO date (M Gothic) / digital time (XL Bitham)     wd   DATE weekday alone ("Thu")
-     bt               Bluetooth icon, alarm: replaces the row above while it is off (the default row)
+     wdbt             First group of the weekday and Bluetooth: Bluetooth takes the weekday's place while it is off
      btn              Bluetooth icon without the alarm (always in its own row)
      cond temp        Weather condition icon / temperature (unit shown)
      hilo             Weather location Reading 1 low, Reading 2 high (S Gothic, unit shown)
-     rain             Weather statistic: hi of the rain rate over 12 h (S Gothic, unit shown)
-     sleep steps hr   native Total sleep / Steps / Heart rate (use /3 for S Gothic)
+     rain             Weather rain rate as a line graph of the next 12 h (36 px wide, value axis 0..at least 3 mm/h, unit shown)
+     sleep steps      native Total sleep / Steps (use /3 for S Gothic)
+     stepbar          native Steps as a horizontal bar (default size and range, no icon or unit)
      cal              Calendar Starts at of the first event (header = its name; S Gothic)
+     cals             Stacked group of the first and second event's Starts at (each with its name)
      phone            Phone battery % (header = the category)    stack  notification app-icon stack
-     eur              Currency Rates EUR/USD (the separately installed plugin)
    Suffixes: :i icon  :u unit  :n none  :o icon only (the identifier), /F font, +alarm (the GIF's alarms, Signal 1 only, never
-   clearing: watch battery "< 10 %" and phone "< 20 %" = Show + Highlight; rain "> 0" = Show + Highlight + Border). */
+   clearing: watch battery "< 10 %" and phone "< 20 %" = Show + Highlight; rain graph "highest > 2 mm/h" = Show + Highlight +
+   Border). */
 const fs = require('fs');
 const path = require('path');
 const pkjs = path.join(__dirname, '..', 'src', 'pkjs');
 const { applyWidgetLists } = require(path.join(pkjs, 'config_apply'));
 const { weatherRow } = require(path.join(pkjs, 'plugin_defaults'));
 const hl = require(path.join(pkjs, 'header_live'));
+const { NO_HEADERS, NO_GFX, NO_REVEAL, NO_UNITS } = require(path.join(pkjs, 'config_send'));
 
 const U = (n) => '00000000-0000-0000-0001-00000000000' + n;
 const EVENTS = ['Design review', 'Lunch with Sam'];   // scripts/gif_fixtures.py
@@ -39,8 +42,8 @@ function plug(sel, ident, extra) {
   return Object.assign({ id: 'p', sel: sel, ident: ident, font: 31 }, extra || {});
 }
 const cal = (ev) => {
-  const sel = { plugin: U(4), category: 'calendar', item: 'event', property: 'starts_at', shape: 't', label: 'CALENDAR Starts at · Event' };
-  if (ev) { sel.instanceId = String(ev); sel.instanceIdx = ev; }
+  const sel = { plugin: U(4), category: 'calendar', item: 'event', property: 'starts_at', shape: 't', label: 'CALENDAR Starts at · Event',
+    instanceIdx: ev };   // by position: the first / second event
   return plug(sel, 'none', { header: { parts: ['which'], font: 0 }, font: 3 });
 };
 const BASE = {
@@ -50,28 +53,29 @@ const BASE = {
   wd: () => ({ id: 32, ident: 'icon', font: 31 }),
   bat: () => ({ id: 2, ident: 'unit', font: 31 }),
   batic: () => ({ id: 2, ident: 'iconly', font: 12 }),   // 2XL Leco 36, as the default
-  bt: () => ({ id: 38, ident: 'icon', font: 31, alarm: { op: 'eq', value: 0, place: 'replace', show: true, highlight: true } }),
+  wdbt: () => ({ group: 'first', interval: 3, members: [{ id: 32, ident: 'icon', font: 31 },
+    { id: 38, ident: 'icon', font: 31, alarm: { op: 'eq', value: 0, show: true, highlight: true } }] }),
   btn: () => ({ id: 38, ident: 'iconly', font: 31 }),
   cond: () => Object.assign(weatherRow('condition', 'i', 'iconly'), { font: 12 }),   // 2XL Leco 36, as the default
   temp: () => weatherRow('temperature', 'n', 'unit'),
   hilo: () => plug({ category: 'weather', item: 'location', property: 'low', shape: 'n', property2: 'high', shape2: 'n',
     label: 'WEATHER Low/High' }, 'unit', { font: 3 }),
-  rain: () => plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 's',
-    stat: { fn: 'hi', hours: 12 }, label: 'STAT hi rain 12 h' }, 'unit', { font: 3 }),
+  rain: () => plug({ category: 'weather', item: 'location', property: 'hourly_precipitation_amount', shape: 'g',
+    graph: { hours: 12, min: 0, maxLo: 3, tickV: 1, alarmFn: 'hi' }, label: 'WEATHER Precipitation' }, 'unit',
+    { gfx: { kind: 'graph', w: 36 } }),
   sleep: () => ({ id: 9, ident: 'icon', font: 31 }),
   steps: () => ({ id: 10, ident: 'icon', font: 31 }),
-  hr: () => ({ id: 12, ident: 'icon', font: 31 }),
+  stepbar: () => ({ id: 10, ident: 'none', font: 31, gfx: { kind: 'bar', horiz: true } }),
   cal: () => cal(0),
+  cals: () => ({ group: 'vstack', members: [cal(0), cal(1)] }),
   phone: () => plug({ plugin: U(1), category: 'phone', item: 'phone_state', property: 'battery_level', shape: 'n' }, 'unit',
     { header: { parts: ['cat'], font: 0 } }),
   stack: () => plug({ plugin: U(5), category: 'notifications', item: 'notification', property: '#stack:app_icon', shape: 'icon',
     stack: { len: 80 } }, 'iconly'),
-  eur: () => plug({ plugin: '95489308-d60d-4347-b002-c811006eac4b', category: 'finance', item: 'currency', instanceId: '1', instanceIdx: 0,
-    property: 'rate', shape: 'n' }, 'unit', { font: 3 }),
 };
 const ALARMS = { bat: { op: 'lt', value: 10, show: true, highlight: true },
   phone: { op: 'lt', value: 20, show: true, highlight: true },
-  rain: { op: 'gt', value: 0, show: true, highlight: true, border: true } };
+  rain: { op: 'gt', value: 2, show: true, highlight: true, border: true } };
 
 function column(text) {
   return text.split(/\s+/).filter(Boolean).map((tok) => {
@@ -119,7 +123,8 @@ if (cmd === 'seed') {
     names[String(p.d.slot)] = EVENTS[s.instanceIdx || 0];
   });
   const live = hl.liveHeaderUpdate(store, names);
-  const dict = Object.assign({}, r.dict);
+  // like the phone, always follow the lists with every per-row table (a 0 byte = none): the watch keeps a table that is not sent
+  const dict = Object.assign({ WidgetHeaders: NO_HEADERS, WidgetGfx: NO_GFX, WidgetReveal: NO_REVEAL, WidgetUnits: NO_UNITS }, r.dict);
   if (live) { dict.WidgetHeaders = live.bytes; }
   const hex = (a) => a.map((b) => (b < 16 ? '0' : '') + b.toString(16)).join('');
   Object.keys(dict).forEach((k) => { process.stdout.write(k + '=' + hex(dict[k]) + '\n'); });

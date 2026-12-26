@@ -137,8 +137,7 @@ EOF
 #
 # The widgets are the phone's own: the emulator's phone runtime (pypkjs) serves the built-in plugins from a fixtures
 # file (scripts/gif_fixtures.py; PYPKJS_PLUGIN_FIXTURES, reloaded within ~1 s of a change), and Aika's phone side
-# (the real src/ts code, running in pypkjs) fetches them (the EUR/USD widget comes from the separately installed
-# Currency Rates plugin, whose cache is seeded with a fixed rate) and sends the values and icons to the watch. The script seeds
+# (the real src/ts code, running in pypkjs) fetches them and sends the values and icons to the watch. The script seeds
 # the phone's localStorage with the final layout (fullleft/fullright/fullcenter: gif_lists.js seed + gif_phone_storage.py)
 # so the plugin slots are allocated once; the frames' layouts (pleft/pright/pcenter) are then sent to the watch as
 # the same bytes the phone would send (gif_lists.js lists: lists, alarms, headers), allocated against that final layout.
@@ -148,7 +147,7 @@ EOF
 #                                        when any changes). Tokens top to bottom, e.g. `cond temp e e cal bt`
 #   hands HW MW HL ML OFF                Hour / Minute hand width % and length %, minute hand runs off the screen 0/1
 #   phonebattery N                       the Phone plugin's battery level (rewrites the fixtures file)
-#   rainrate MM                          the weather fixture's rain rate (mm/h) 3 h ahead (the rain widget's hi over 12 h)
+#   rainrate MM                          a shower peaking at MM mm/h 3 h ahead in the weather fixture (0 = drizzle only)
 #   poll                                 the watch asks the phone for its plugin data now (TestPoll), after the layout
 #   bt 0|1                               Bluetooth disconnected / connected (TestBt; `pebble emu-bt-connection` raises
 #                                        no connection event in this emulator)
@@ -163,15 +162,14 @@ color3 night"
 # next watch minute (its own `clock`), a few widgets per appearance step.
 #
 # The alarms of the GIF (not defaults; Signal 1 only, never clearing; gif_lists.js `+alarm`): Phone battery < 20 % = Show +
-# Highlight (the watch battery % likewise at < 10 %), rain > 0 = Show + Highlight + Border. Bluetooth is the default row (Replaces above, Show + Highlight). Steps:
-# phone battery 15 % and Bluetooth off, then the rain rises (the border shows), then everything clears.
+# Highlight (the watch battery % likewise at < 10 %), rain graph's highest > 2 mm/h = Show + Highlight + Border. Bluetooth (Show + Highlight) shares the weekday's row in a First group and takes it while off. Steps:
+# phone battery 15 % and Bluetooth off, then a shower comes into the rain graph (the border shows), then everything clears.
 GIFFRAMES=$(cat <<'EOF'
 gifdefaults
-fullleft cond temp hilo rain+alarm e e hr/3 sleep/3 steps/3 wd bt
-fullright batic bat+alarm phone e e eur cal stack
+fullleft cond temp hilo rain+alarm e e sleep/3 steps/3 stepbar wdbt
+fullright batic bat+alarm phone e e cals stack
 fullcenter iso e dig
 steps 2870
-hr 64
 sleep 444 96
 int SettingHourWidthPct=100 SettingMinuteWidthPct=100 SettingHourLengthPct=100 SettingMinuteLengthPct=100 SettingMinuteOffscreen=1
 gifeach
@@ -179,8 +177,8 @@ rain 0 0 0 0 40
 frame still
 delay 100
 clock 0800
-pleft cond e e/3 e/3 e e e/3 e/3 e/3 cal bt
-pright batic e e e e e/3 e/3 stack
+pleft cond e e/3 e/12 e e e/3 e/3 e/3 cal
+pright batic e e e e e stack
 pcenter e/5 e e/7
 breath 0800 60 300
 
@@ -190,33 +188,33 @@ clock 0900
 frame step1
 delay 67
 clock 0901
-pleft cond temp e/3 e/3 e e e/3 e/3 steps/3 wd bt
-pright batic bat+alarm e e e e/3 cal stack
+pleft cond temp e/3 e/11 e/7 e e/3 steps/3 stepbar wd
+pright batic bat+alarm e/15 e/14 e/14 cal stack
 pcenter iso e dig
 
 frame step2
 delay 67
 clock 0902
-pleft cond temp hilo rain+alarm e e hr/3 sleep/3 steps/3 wd bt
-pright batic bat+alarm phone e e eur cal stack
+pleft cond temp hilo rain+alarm e e sleep/3 steps/3 stepbar wdbt
+pright batic bat+alarm phone e e cals stack
 
 frame no-units
 delay 67
 clock 0903
 hands 50 45 70 80 0
-pleft cond temp:n hilo:n rain:n+alarm e e hr/3:n sleep/3:n steps/3:n wd bt
-pright batic bat:n+alarm phone:n e e eur:n cal stack
+pleft cond temp:n hilo:n rain:n+alarm e e sleep/3:n steps/3:n stepbar wdbt
+pright batic bat:n+alarm phone:n e e cals stack
 
 frame units
 delay 67
 clock 0904
-pleft cond temp hilo rain+alarm e e hr/3 sleep/3 steps/3 wd bt
-pright batic bat+alarm phone e e eur cal stack
+pleft cond temp hilo rain+alarm e e sleep/3 steps/3 stepbar wdbt
+pright batic bat+alarm phone e e cals stack
 
 frame alarm1
 delay 67
 clock 0905
-pright batic bat+alarm phone+alarm e e eur cal stack
+pright batic bat+alarm phone+alarm e e cals stack
 battery 8
 phonebattery 15
 bt 0
@@ -225,7 +223,7 @@ poll
 frame alarm2
 delay 67
 clock 0906
-rainrate 1.4
+rainrate 4.2
 poll
 
 frame alarm3
@@ -583,24 +581,17 @@ if [ $want_gif = 1 ]; then
   python3 -I scripts/gif_fixtures.py "$FIXTURES"
   "$EMU" fresh
   sleep 6
-  # the separately installed Currency Rates plugin (its repo next to this one; built if needed); it fetches from the
-  # internet, so its cache is seeded with a fixed rate below
-  for plug in pebble-currency-rates-plugin; do
-    pbw="$ROOT/../$plug/build/$plug.pbw"
-    [ -f "$pbw" ] || (cd "$ROOT/../$plug" && pebble build >/dev/null 2>&1)
-    [ -f "$pbw" ] || die "plugin $plug is not built (../$plug)"
-    pebble install --emulator emery --vnc "$pbw" 2>&1 | tail -1
-  done
   pebble kill >/dev/null 2>&1 || true
   sleep 2
-  python3 -I scripts/gif_fixtures.py --plugin-storage "$WORK"
-  python3 -I scripts/gif_phone_storage.py "$WORK/currency.json" 95489308-d60d-4347-b002-c811006eac4b
   FL=$(sed -n 's/^fullleft //p' "$WORK/gifdefaults"); FR=$(sed -n 's/^fullright //p' "$WORK/gifdefaults")
   FC=$(sed -n 's/^fullcenter //p' "$WORK/gifdefaults")
   node scripts/gif_lists.js seed "$FL" "$FR" "$FC" >"$WORK/seed.json"
   python3 -I scripts/gif_phone_storage.py "$WORK/seed.json"
   "$EMU" install
   sleep 20   # the phone's ready, its first plugin fetch and the icon messages
+  # a send right after ready can be lost, and the phone does not repeat unchanged bitmaps / graph points: a poll sends all again
+  "$EMU" int TestPoll=1
+  sleep 8
 else
   "$EMU" fresh
   sleep 4   # the emulator needs a moment after install before it takes AppMessages

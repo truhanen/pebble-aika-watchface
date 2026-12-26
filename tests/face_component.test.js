@@ -415,6 +415,25 @@ test('face: the alarm simulation toggle (off by default; highlight + border in t
   } finally { m.close(); }
 });
 
+test('face: the highlight of a line graph is only the frame around its plot, with the ticks in the alarm foreground', () => {
+  const sel = { plugin: '00000000-0000-0000-0001-000000000002', category: 'weather', item: 'location', instanceId: 'h', property: 'temperature', shape: 'g', graph: { hours: 12 } };
+  const row = { id: 'p', sel, ident: 'none', font: 31, gfx: { kind: 'graph', w: 40 }, alarm: { op: 'gt', value: 1, highlight: true } };
+  const m = fh.mount({ lists: { left: [row], right: [], center: [] }, settings: { SettingAlarmBgColor: 0x00AA00, SettingAlarmFgColor: 0xFFFF00 } });
+  try {
+    const box = m.root.querySelector('.wf-sim input');
+    assert.ok(!/#ffff00/.test(m.svg().outerHTML));
+    box.checked = true;
+    box.dispatchEvent(new m.win.Event('change', { bubbles: true }));
+    const hl = m.root.querySelector('.wf-hl');
+    assert.strictEqual(hl.tagName.toLowerCase(), 'path');
+    assert.strictEqual(hl.getAttribute('fill-rule'), 'evenodd');
+    assert.ok(/M\d+ \d+h40v30h-40z$/.test(hl.getAttribute('d')), 'the 40 x 30 plot is a hole: ' + hl.getAttribute('d'));
+    const g = Array.from(m.svg().querySelectorAll('g[shape-rendering]')).filter((e) => e.querySelector('rect[fill="#ffff00"]'));
+    assert.strictEqual(g.length, 1, 'the ticks are in the alarm foreground');
+    assert.notStrictEqual(g[0].getAttribute('fill'), '#ffff00', 'the curve keeps the face colour');
+  } finally { m.close(); }
+});
+
 // ------------------------------------------------------------------ move between columns (◀ ▶)
 
 const snackOf = (m) => m.doc.querySelector('.aika-snack');

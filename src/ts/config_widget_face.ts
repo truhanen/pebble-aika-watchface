@@ -2270,10 +2270,24 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     return '<g transform="translate(' + x + ',' + y + ')">' + g + '</g>';
   }
 
+  // The plot of a line graph item (widgets.c graph_plot): its box without the tick sides; null = no line graph.
+  function plotOf(it: any): any {
+    const gq = it.fv.gauge, p = it.placed;
+    if (!gq || !gq.graph) { return null; }
+    const on = function(c: string): boolean { return String(gq.graph.sides).indexOf(c) !== -1; };
+    return { x: p.valueX + flGfxGraphTicksW(on('l'), false), y: p.valueY + p.valueH - gq.h + flGfxGraphTicksH(false, on('t')),
+      w: gq.w - flGfxGraphTicksW(on('l'), on('r')), h: gq.h - flGfxGraphTicksH(on('b'), on('t')) };
+  }
+  function roundRectPath(b: any, r: number): string {
+    const a = 'a' + r + ' ' + r + ' 0 0 1 ';
+    return 'M' + (b.x + r) + ' ' + b.y + 'h' + (b.w - 2 * r) + a + r + ' ' + r + 'v' + (b.h - 2 * r) + a + '-' + r + ' ' + r + 'h-' + (b.w - 2 * r) + a + '-' + r + ' -' + r + 'v-' + (b.h - 2 * r) + a + r + ' -' + r + 'z';
+  }
+
   // A line graph at (x, y): widgets.c draw_graph (the plot inside the box: the area from the curve to the bottom column by column in fg; a
   // gap or no points = an empty column, no points at all = the 1 px baseline), the axis ticks outside the plot and, with time ticks off,
   // the now cut, a 1 x 2 px notch in the background colour inside the floor band.
-  function graphSvg(gq: any, x: number, y: number, fg: string, bgc: string): string {
+  // tfg = the ticks' colour (the alarm foreground on a highlighted graph, whose plot keeps fg / bgc).
+  function graphSvg(gq: any, x: number, y: number, fg: string, bgc: string, tfg: string): string {
     const q = gq.graph, pts = q.pts, n = pts.length, ticks = q.ticks || [0, 0, 0, 0];
     const sides = String(q.sides), on = function(c: string): boolean { return sides.indexOf(c) !== -1; };
     const left = flGfxGraphTicksW(on('l'), false), top = flGfxGraphTicksH(false, on('t'));
@@ -2294,12 +2308,12 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const ty = flGfxValueTicks(ticks[2], n > 0 && (on('l') || on('r')) ? ticks[3] : 0, h);
     for (let i = 0; i < (ty.bar ? 1 : ty.count); i++) {
       const r = flGfxValueTickRect(ty, i, h);
-      s += (on('l') ? rect(r) : '') + (on('r') ? rect({ x: w, y: r.y, w: r.w, h: r.h }) : '');
+      s += (on('l') ? rect(r, tfg) : '') + (on('r') ? rect({ x: w, y: r.y, w: r.w, h: r.h }, tfg) : '');
     }
     const tx = flGfxTimeTicks(ticks[0], timeSide ? ticks[1] : 0, n, w);
     for (let i = 0; i < (tx.bar ? 1 : tx.count); i++) {
       const r = flGfxTimeTickRect(tx, i, n, w, h);
-      s += (on('b') ? rect(r) : '') + (on('t') ? rect({ x: r.x, y: -r.h, w: r.w, h: r.h }) : '');
+      s += (on('b') ? rect(r, tfg) : '') + (on('t') ? rect({ x: r.x, y: -r.h, w: r.w, h: r.h }, tfg) : '');
     }
     const cx = n > 0 && !timeSide ? flGfxGraphTickX(q.nowP, n, w) : -1;
     if (cx >= 0 && tops[cx] < h) { s += rect(flGfxGraphTickRect(cx, h), bgc); }
@@ -2308,7 +2322,6 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
 
   // A bar at (x, y): the shapes widgets.c draw_gauge fills (rounded outlined body, gap, fill; the battery style adds the nub).
   function gaugeSvg(gq: any, x: number, y: number, fg: string, bgc: string): string {
-    if (gq.graph) { return graphSvg(gq, x, y, fg, bgc); }
     const geo = flGaugeGeo(gq.horiz ? gq.w : gq.h, gq.horiz ? gq.h : gq.w, !gq.horiz, gq.battery ? FL_GAUGE_BATTERY : FL_GAUGE_BAR);
     const f = flGaugeFillRect(geo, gq.fillPx);
     let s = '<g transform="translate(' + x + ',' + y + ')" shape-rendering="crispEdges">';
@@ -2343,7 +2356,8 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       g += textSvg(it.headText, p.headX, p.headY + flHeaderBaseline(it.headFont, it.headText), it.headFont, fg);
     }
     if (fv.gauge) {   // a bar instead of the number
-      g += gaugeSvg(fv.gauge, p.valueX, p.valueY + p.valueH - fv.gauge.h, hl ? afg : fg, hl ? abg : bg);   // on the digit baseline: a horizontal bar is thinner than the row
+      const gy = p.valueY + p.valueH - fv.gauge.h;
+      g += fv.gauge.graph ? graphSvg(fv.gauge, p.valueX, gy, fg, bg, hl ? afg : fg) : gaugeSvg(fv.gauge, p.valueX, gy, hl ? afg : fg, hl ? abg : bg);   // on the digit baseline: a horizontal bar is thinner than the row
     } else if (fv.value !== '') {
       g += textSvg(fv.value, p.valueX, p.valueY + FL_METRICS[it.font].digitH, it.font, hl ? afg : fg);
     }
@@ -2437,6 +2451,11 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       for (let k = 0; k < c.col.items.length; k++) {
         const hb = frHighlightBox(c.col.items[k]);
         if (hb && hb.w > 0 && hb.h > 0) {
+          const hole = plotOf(c.col.items[k]);
+          if (hole) {   // a line graph: only the frame around its plot (the ticks' area) is highlighted
+            s += '<path class="wf-hl" fill-rule="evenodd" d="' + roundRectPath(hb, FR_HL_RADIUS) + 'M' + hole.x + ' ' + hole.y + 'h' + hole.w + 'v' + hole.h + 'h-' + hole.w + 'z" fill="' + m.abg + '"/>';
+            continue;
+          }
           s += '<rect class="wf-hl" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w + '" height="' + hb.h + '" rx="' + FR_HL_RADIUS + '" fill="' + m.abg + '"/>';
         }
       }

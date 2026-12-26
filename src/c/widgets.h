@@ -122,6 +122,9 @@ void Widgets_drawText(GContext *g, const char *text, int font, GRect box);
 // Draw the next widget(s) in the alarm colours (theme.alarmFgColor on theme.alarmBgColor) instead of
 // the face colours: the highlight of an active alarm. Always switch back off afterwards.
 void Widgets_setAlarmColors(bool on);
+// Does the widget show a line graph: *plot = the plot inside its value box (the box without the tick sides), which a highlight leaves
+// free. Needs ctx->id / ident / gfx.
+bool Widgets_graphPlot(const WidgetCtx *ctx, GRect box, GRect *plot);
 
 void Widgets_init(void);
 // The phone connection as reported by the connection event (main.c); see widgets.c.

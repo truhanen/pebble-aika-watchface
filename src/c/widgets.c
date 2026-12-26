@@ -915,14 +915,10 @@ static void draw_bar(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box
 
 // The fill of a graph, column by column in `color`: the area from the curve down to the bottom of the plot. tops[x] = the first row of
 // the column's fill (plot height = nothing: a gap). Without points (none arrived yet) only the 1 px baseline.
-// clip = draw nothing outside it (NULL = no clipping).
-static void graph_fill(GContext *g, GRect plot, const int *tops, GColor color, const GRect *clip) {
+static void graph_fill(GContext *g, GRect plot, const int *tops, GColor color) {
   graphics_context_set_fill_color(g, color);
   for (int x = 0; x < plot.size.w; x++) {
-    if (tops[x] >= plot.size.h) { continue; }
-    GRect r = GRect(plot.origin.x + x, plot.origin.y + tops[x], 1, plot.size.h - tops[x]);
-    if (clip) { grect_clip(&r, clip); }
-    if (r.size.w > 0 && r.size.h > 0) { graphics_fill_rect(g, r, 0, GCornerNone); }
+    if (tops[x] < plot.size.h) { graphics_fill_rect(g, GRect(plot.origin.x + x, plot.origin.y + tops[x], 1, plot.size.h - tops[x]), 0, GCornerNone); }
   }
 }
 
@@ -948,27 +944,19 @@ static void graph_ticks(GContext *g, GRect plot, const GfxTickRun *tx, const Gfx
   }
 }
 
-// The plot of a graph inside its box: the box without the room of the tick sides that are on.
-static GRect graph_plot(const GfxRec *r, GRect box) {
+// The graph of a slot: the plot inside the box (graph_size), its area and the axis ticks around it in the text colour, both shadowed like
+// a value (in bg at the shadow offsets). With no time side on, now is a 1 px wide cut of bg in the floor band at the point that contains
+// it (only when the window has past points); with one on, the time grid (anchored at now) marks it.
+// Highlighted, the area and the ticks take the alarm background colour, on the face's background (widget_layer.c fills no rectangle).
+static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
+  const GColor fg = s_alarm_colors ? theme.alarmBgColor : theme.timeColor, bg = theme.timeBgColor;
   const uint8_t sides = r->flags & GFX_FLAG_TICKS;
+  const bool ticks_v = (sides & (GFX_FLAG_TICKS_LEFT | GFX_FLAG_TICKS_RIGHT)) != 0;
+  const bool ticks_t = (sides & (GFX_FLAG_TICKS_BOTTOM | GFX_FLAG_TICKS_TOP)) != 0;
   GRect plot = GRect(box.origin.x + gfx_graph_ticks_w((sides & GFX_FLAG_TICKS_LEFT) != 0, false),
                      box.origin.y + gfx_graph_ticks_h(false, (sides & GFX_FLAG_TICKS_TOP) != 0),
                      box.size.w - ticks_w(r), box.size.h - ticks_h(r));
   if (plot.size.w > GFX_GRAPH_W_MAX) { plot.size.w = GFX_GRAPH_W_MAX; }
-  return plot;
-}
-
-// The graph of a slot: the plot inside the box (graph_size), its area and the axis ticks around it in the text colour, both shadowed like
-// a value (in bg at the shadow offsets). With no time side on, now is a 1 px wide cut of bg in the floor band at the point that contains
-// it (only when the window has past points); with one on, the time grid (anchored at now) marks it.
-// Highlighted, only the frame around the plot (its tick area, painted by widget_layer.c) is in the alarm colours: the ticks change
-// colour, the plot keeps the face's, and its shadow stays inside it.
-static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
-  const GColor fg = theme.timeColor, bg = theme.timeBgColor;
-  const uint8_t sides = r->flags & GFX_FLAG_TICKS;
-  const bool ticks_v = (sides & (GFX_FLAG_TICKS_LEFT | GFX_FLAG_TICKS_RIGHT)) != 0;
-  const bool ticks_t = (sides & (GFX_FLAG_TICKS_BOTTOM | GFX_FLAG_TICKS_TOP)) != 0;
-  const GRect plot = graph_plot(r, box);
   const int w = plot.size.w, h = plot.size.h;
   if (w <= 0 || h <= 0) { return; }
   uint8_t n = 0, now_p = GFX_GRAPH_NOW_NONE;
@@ -985,12 +973,12 @@ static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect b
       GRect b = plot;
       b.origin.x += CF_SHADOW_OFFSETS[i][0];
       b.origin.y += CF_SHADOW_OFFSETS[i][1];
-      graph_fill(g, b, tops, bg, s_alarm_colors ? &plot : NULL);
-      if (!s_alarm_colors) { graph_ticks(g, b, &tx, &ty, n, sides, bg); }
+      graph_fill(g, b, tops, bg);
+      graph_ticks(g, b, &tx, &ty, n, sides, bg);
     }
   }
-  graph_fill(g, plot, tops, fg, NULL);
-  graph_ticks(g, plot, &tx, &ty, n, sides, text_fg());
+  graph_fill(g, plot, tops, fg);
+  graph_ticks(g, plot, &tx, &ty, n, sides, fg);
   if (pts && !ticks_t) {
     int cx = gfx_graph_tick_x(now_p, n, w);
     if (cx >= 0 && tops[cx] < h) {
@@ -1009,12 +997,6 @@ static void draw_value(GContext *g, const WidgetCtx *c, GRect box, GTextAlignmen
   if (bar) { draw_bar(g, c, bar, box); return; }
   if (!d || !d->value || icon_only(c, d) || !d->value(c, buf, sizeof(buf))) { return; }
   WidgetText_drawValue(g, buf, c->font, box.origin.x, box.origin.y, text_fg(), text_bg());
-}
-
-bool Widgets_graphPlot(const WidgetCtx *c, GRect box, GRect *plot) {
-  const GfxRec *graph = graph_of(c, desc_for(c->id));
-  if (graph) { *plot = graph_plot(graph, box); }
-  return graph != NULL;
 }
 
 static const Widget WIDGET = { measure, draw_icon, draw_value };

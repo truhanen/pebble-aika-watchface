@@ -533,17 +533,6 @@ static GRect highlight_rect(const Placed *p, GRect bounds) {
   return GRect(x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0);
 }
 
-// The highlight of a line graph: the rectangle without its plot (the ticks' area and the pad around it).
-static void fill_frame(GContext *ctx, GRect r, GRect plot) {
-  grect_clip(&plot, &r);
-  const int top = plot.origin.y - r.origin.y, left = plot.origin.x - r.origin.x;
-  const int bottom = r.size.h - top - plot.size.h, right = r.size.w - left - plot.size.w;
-  graphics_fill_rect(ctx, GRect(r.origin.x, r.origin.y, r.size.w, top), HIGHLIGHT_RADIUS, GCornersTop);
-  graphics_fill_rect(ctx, GRect(r.origin.x, plot.origin.y + plot.size.h, r.size.w, bottom), HIGHLIGHT_RADIUS, GCornersBottom);
-  graphics_fill_rect(ctx, GRect(r.origin.x, plot.origin.y, left, plot.size.h), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(plot.origin.x + plot.size.w, plot.origin.y, right, plot.size.h), 0, GCornerNone);
-}
-
 void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandPose *minute, GPoint pivot) {
   s_scene.hand[0] = *hour;
   s_scene.hand[1] = *minute;
@@ -553,14 +542,9 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
   // the highlight rectangles first, so no neighbour's ink is painted over
   for (int i = 0; i < s_placed_count; i++) {
     if (!s_placed[i].highlight || !s_scene.item[i].used) { continue; }
+    if (s_placed[i].has_value && Widgets_sizeOnly(&s_placed[i].ctx)) { continue; }   // a line graph: its ink takes the alarm colour instead (draw_graph)
     graphics_context_set_fill_color(ctx, theme.alarmBgColor);
-    const GRect r = highlight_rect(&s_placed[i], s_bounds);
-    GRect plot;
-    if (s_placed[i].has_value && Widgets_graphPlot(&s_placed[i].ctx, s_placed[i].value_box, &plot)) {
-      fill_frame(ctx, r, plot);
-    } else {
-      graphics_fill_rect(ctx, r, HIGHLIGHT_RADIUS, GCornersAll);
-    }
+    graphics_fill_rect(ctx, highlight_rect(&s_placed[i], s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
   }
   for (int i = 0; i < s_placed_count; i++) {
     const Placed *p = &s_placed[i];

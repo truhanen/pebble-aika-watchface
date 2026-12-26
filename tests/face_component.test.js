@@ -415,22 +415,23 @@ test('face: the alarm simulation toggle (off by default; highlight + border in t
   } finally { m.close(); }
 });
 
-test('face: the highlight of a line graph is only the frame around its plot, with the ticks in the alarm foreground', () => {
+test('face: a highlighted line graph is drawn in the alarm background colour, without a rectangle', () => {
   const sel = { plugin: '00000000-0000-0000-0001-000000000002', category: 'weather', item: 'location', instanceId: 'h', property: 'temperature', shape: 'g', graph: { hours: 12 } };
   const row = { id: 'p', sel, ident: 'none', font: 31, gfx: { kind: 'graph', w: 40 }, alarm: { op: 'gt', value: 1, highlight: true } };
   const m = fh.mount({ lists: { left: [row], right: [], center: [] }, settings: { SettingAlarmBgColor: 0x00AA00, SettingAlarmFgColor: 0xFFFF00 } });
   try {
     const box = m.root.querySelector('.wf-sim input');
-    assert.ok(!/#ffff00/.test(m.svg().outerHTML));
+    const plots = () => Array.from(m.svg().querySelectorAll('g[shape-rendering][fill]'));
+    const before = plots();
+    assert.strictEqual(before.length, 1);
+    const shape = before[0].innerHTML;
+    assert.notStrictEqual(before[0].getAttribute('fill'), '#00aa00');
     box.checked = true;
     box.dispatchEvent(new m.win.Event('change', { bubbles: true }));
-    const hl = m.root.querySelector('.wf-hl');
-    assert.strictEqual(hl.tagName.toLowerCase(), 'path');
-    assert.strictEqual(hl.getAttribute('fill-rule'), 'evenodd');
-    assert.ok(/M\d+ \d+h40v30h-40z$/.test(hl.getAttribute('d')), 'the 40 x 30 plot is a hole: ' + hl.getAttribute('d'));
-    const g = Array.from(m.svg().querySelectorAll('g[shape-rendering]')).filter((e) => e.querySelector('rect[fill="#ffff00"]'));
-    assert.strictEqual(g.length, 1, 'the ticks are in the alarm foreground');
-    assert.notStrictEqual(g[0].getAttribute('fill'), '#ffff00', 'the curve keeps the face colour');
+    assert.strictEqual(m.root.querySelectorAll('.wf-hl').length, 0);
+    assert.strictEqual(plots()[0].getAttribute('fill'), '#00aa00');
+    assert.strictEqual(plots()[0].innerHTML, shape, 'the curve and the ticks are the same, only the colour changes');
+    assert.ok(!/#ffff00/.test(m.svg().outerHTML), 'the alarm foreground is not used');
   } finally { m.close(); }
 });
 

@@ -1,1 +1,1 @@
-- Graph alarms: the highlight now colours only the edge of the graph, where the tick marks are, so the graph itself stays easy to read.
+- Graph alarms: the graph itself now changes color, instead of a filled box around it, so it stays easy to read.

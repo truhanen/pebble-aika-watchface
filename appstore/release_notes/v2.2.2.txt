@@ -1,0 +1,1 @@
+- Graph alarms: the graph and its tick marks now get an outline in the alarm color, so they stand out on any background color.

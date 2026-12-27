@@ -922,6 +922,22 @@ static void graph_fill(GContext *g, GRect plot, const int *tops, GColor color) {
   }
 }
 
+// The thicker outline of a highlighted graph above its curve: every plot column filled from GRAPH_HL_UP px above the curve (as wide
+// as the shadow, CF_SHADOW_R, beside steep slopes) down to the bottom; graph_fill then covers the part under the curve. It stays within the plot's columns.
+#define GRAPH_HL_UP 4
+static void graph_outline(GContext *g, GRect plot, const int *tops, GColor color) {
+  graphics_context_set_fill_color(g, color);
+  for (int x = 0; x < plot.size.w; x++) {
+    int top = plot.size.h;
+    for (int d = -CF_SHADOW_R; d <= CF_SHADOW_R; d++) {
+      if (x + d < 0 || x + d >= plot.size.w || tops[x + d] >= plot.size.h) { continue; }
+      const int t = tops[x + d] - GRAPH_HL_UP + (d < 0 ? -d : d);
+      if (t < top) { top = t; }
+    }
+    if (top < plot.size.h) { graphics_fill_rect(g, GRect(plot.origin.x + x, plot.origin.y + top, 1, plot.size.h - top), 0, GCornerNone); }
+  }
+}
+
 static void fill_at(GContext *g, GRect plot, GfxRect r) {
   graphics_fill_rect(g, GRect(plot.origin.x + r.x, plot.origin.y + r.y, r.w, r.h), 0, GCornerNone);
 }
@@ -947,8 +963,8 @@ static void graph_ticks(GContext *g, GRect plot, const GfxTickRun *tx, const Gfx
 // The graph of a slot: the plot inside the box (graph_size), its area and the axis ticks around it in the text colour, both shadowed like
 // a value (in bg at the shadow offsets). With no time side on, now is a 1 px wide cut of bg in the floor band at the point that contains
 // it (only when the window has past points); with one on, the time grid (anchored at now) marks it.
-// Highlighted, the plot is the alarm foreground on a rectangle of the alarm background (the two are chosen to go together), and the
-// ticks take the alarm background colour; no shadow, like the highlight rectangle of the other widgets.
+// Highlighted, the area and the ticks are in the alarm foreground with an always drawn shadow in the alarm background, an outline that
+// keeps them readable on any face colour, thicker above the curve (graph_outline); widget_layer.c fills no rectangle.
 static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect box) {
   const GColor fg = text_fg(), bg = text_bg();
   const uint8_t sides = r->flags & GFX_FLAG_TICKS;
@@ -969,7 +985,7 @@ static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect b
   }
   const GfxTickRun tx = gfx_time_ticks(pt.x0, pts && ticks_t ? pt.x_pitch : 0, n, w);
   const GfxTickRun ty = gfx_value_ticks(pt.y0, pts && ticks_v ? pt.y_pitch : 0, h);
-  if (!s_alarm_colors && WidgetShadow_needed(box, CF_SHADOW_R, false)) {
+  if (s_alarm_colors || WidgetShadow_needed(box, CF_SHADOW_R, false)) {
     for (int i = 0; i < CF_SHADOW_OFFSET_COUNT; i++) {
       GRect b = plot;
       b.origin.x += CF_SHADOW_OFFSETS[i][0];
@@ -978,12 +994,9 @@ static void draw_graph(GContext *g, const WidgetCtx *c, const GfxRec *r, GRect b
       graph_ticks(g, b, &tx, &ty, n, sides, bg);
     }
   }
-  if (s_alarm_colors) {
-    graphics_context_set_fill_color(g, bg);
-    graphics_fill_rect(g, plot, 0, GCornerNone);
-  }
+  if (s_alarm_colors) { graph_outline(g, plot, tops, bg); }
   graph_fill(g, plot, tops, fg);
-  graph_ticks(g, plot, &tx, &ty, n, sides, s_alarm_colors ? bg : fg);
+  graph_ticks(g, plot, &tx, &ty, n, sides, fg);
   if (pts && !ticks_t) {
     int cx = gfx_graph_tick_x(now_p, n, w);
     if (cx >= 0 && tops[cx] < h) {

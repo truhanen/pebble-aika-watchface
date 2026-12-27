@@ -2273,7 +2273,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
   // A line graph at (x, y): widgets.c draw_graph (the plot inside the box: the area from the curve to the bottom column by column in fg; a
   // gap or no points = an empty column, no points at all = the 1 px baseline), the axis ticks outside the plot and, with time ticks off,
   // the now cut, a 1 x 2 px notch in the background colour inside the floor band.
-  // hlBg = highlighted: the plot's rectangle and the ticks in it, the alarm background (fg / bgc are then the alarm's pair); '' = not.
+  // hlBg = highlighted: the shapes get an outline (the watch's shadow, thicker above the curve) in it, the alarm background (fg / bgc are then the alarm's pair); '' = not.
   function graphSvg(gq: any, x: number, y: number, fg: string, bgc: string, hlBg: string): string {
     const q = gq.graph, pts = q.pts, n = pts.length, ticks = q.ticks || [0, 0, 0, 0];
     const sides = String(q.sides), on = function(c: string): boolean { return sides.indexOf(c) !== -1; };
@@ -2285,8 +2285,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     };
     const tops: number[] = [];
     for (let c = 0; c < w; c++) { tops.push(n > 0 ? flGfxGraphTop(flGfxGraphLevel(pts, c, w), h) : h - 1); }
-    let s = '<g transform="translate(' + (x + left) + ',' + (y + top) + ')" shape-rendering="crispEdges" fill="' + fg + '">';
-    if (hlBg) { s += '<rect class="wf-hl" x="0" y="0" width="' + w + '" height="' + h + '" fill="' + hlBg + '"/>'; }
+    let s = '';
     for (let c = 0; c < w; ) {   // runs of columns with the same top are one rect
       let e = c + 1;
       while (e < w && tops[e] === tops[c]) { e++; }
@@ -2296,16 +2295,32 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
     const ty = flGfxValueTicks(ticks[2], n > 0 && (on('l') || on('r')) ? ticks[3] : 0, h);
     for (let i = 0; i < (ty.bar ? 1 : ty.count); i++) {
       const r = flGfxValueTickRect(ty, i, h);
-      s += (on('l') ? rect(r, hlBg) : '') + (on('r') ? rect({ x: w, y: r.y, w: r.w, h: r.h }, hlBg) : '');
+      s += (on('l') ? rect(r) : '') + (on('r') ? rect({ x: w, y: r.y, w: r.w, h: r.h }) : '');
     }
     const tx = flGfxTimeTicks(ticks[0], timeSide ? ticks[1] : 0, n, w);
     for (let i = 0; i < (tx.bar ? 1 : tx.count); i++) {
       const r = flGfxTimeTickRect(tx, i, n, w, h);
-      s += (on('b') ? rect(r, hlBg) : '') + (on('t') ? rect({ x: r.x, y: -r.h, w: r.w, h: r.h }, hlBg) : '');
+      s += (on('b') ? rect(r) : '') + (on('t') ? rect({ x: r.x, y: -r.h, w: r.w, h: r.h }) : '');
+    }
+    let sh = '';
+    if (hlBg) {   // CF_SHADOW_OFFSETS: the shapes at every offset within 2 px (Manhattan)
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if ((dx || dy) && Math.abs(dx) + Math.abs(dy) <= 2) { sh += '<g transform="translate(' + dx + ',' + dy + ')">' + s + '</g>'; }
+        }
+      }
+      for (let c = 0; c < w; c++) {   // widgets.c graph_outline: 4 px above the curve, 2 px beside it
+        let t = h;
+        for (let d = -2; d <= 2; d++) {
+          if (c + d >= 0 && c + d < w && tops[c + d] < h) { t = Math.min(t, tops[c + d] - 4 + Math.abs(d)); }
+        }
+        if (t < h) { sh += rect({ x: c, y: t, w: 1, h: h - t }); }
+      }
+      sh = '<g class="wf-hl" fill="' + hlBg + '">' + sh + '</g>';
     }
     const cx = n > 0 && !timeSide ? flGfxGraphTickX(q.nowP, n, w) : -1;
     if (cx >= 0 && tops[cx] < h) { s += rect(flGfxGraphTickRect(cx, h), bgc); }
-    return s + '</g>';
+    return '<g transform="translate(' + (x + left) + ',' + (y + top) + ')" shape-rendering="crispEdges" fill="' + fg + '">' + sh + s + '</g>';
   }
 
   // A bar at (x, y): the shapes widgets.c draw_gauge fills (rounded outlined body, gap, fill; the battery style adds the nub).
@@ -2439,7 +2454,7 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
       for (let k = 0; k < c.col.items.length; k++) {
         const hb = frHighlightBox(c.col.items[k]);
         const fv = c.col.items[k].fv;
-        if (fv && fv.gauge && fv.gauge.graph) { continue; }   // a line graph highlights its plot itself (graphSvg)
+        if (fv && fv.gauge && fv.gauge.graph) { continue; }   // a line graph has an outline instead (graphSvg)
         if (hb && hb.w > 0 && hb.h > 0) {
           s += '<rect class="wf-hl" x="' + hb.x + '" y="' + hb.y + '" width="' + hb.w + '" height="' + hb.h + '" rx="' + FR_HL_RADIUS + '" fill="' + m.abg + '"/>';
         }

@@ -542,7 +542,7 @@ void WidgetLayer_drawValues(GContext *ctx, const CfHandPose *hour, const CfHandP
   // the highlight rectangles first, so no neighbour's ink is painted over
   for (int i = 0; i < s_placed_count; i++) {
     if (!s_placed[i].highlight || !s_scene.item[i].used) { continue; }
-    if (s_placed[i].has_value && Widgets_sizeOnly(&s_placed[i].ctx)) { continue; }   // a line graph highlights its plot itself (draw_graph)
+    if (s_placed[i].has_value && Widgets_sizeOnly(&s_placed[i].ctx)) { continue; }   // a line graph has an outline instead (draw_graph)
     graphics_context_set_fill_color(ctx, theme.alarmBgColor);
     graphics_fill_rect(ctx, highlight_rect(&s_placed[i], s_bounds), HIGHLIGHT_RADIUS, GCornersAll);
   }

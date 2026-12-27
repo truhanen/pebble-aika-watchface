@@ -415,7 +415,7 @@ test('face: the alarm simulation toggle (off by default; highlight + border in t
   } finally { m.close(); }
 });
 
-test('face: the highlight of a line graph is its plot in the alarm pair, with the ticks in the alarm background colour', () => {
+test('face: a highlighted line graph is in the alarm foreground with an outline in the alarm background colour', () => {
   const sel = { plugin: '00000000-0000-0000-0001-000000000002', category: 'weather', item: 'location', instanceId: 'h', property: 'temperature', shape: 'g', graph: { hours: 12 } };
   const row = { id: 'p', sel, ident: 'none', font: 31, gfx: { kind: 'graph', w: 40 }, alarm: { op: 'gt', value: 1, highlight: true } };
   const m = fh.mount({ lists: { left: [row], right: [], center: [] }, settings: { SettingAlarmBgColor: 0x00AA00, SettingAlarmFgColor: 0xFFFF00 } });
@@ -424,17 +424,28 @@ test('face: the highlight of a line graph is its plot in the alarm pair, with th
     const plots = () => Array.from(m.svg().querySelectorAll('g[shape-rendering][fill]'));
     const before = plots();
     assert.strictEqual(before.length, 1);
-    const count = before[0].querySelectorAll('rect').length;
+    const shape = before[0].innerHTML;
     assert.notStrictEqual(before[0].getAttribute('fill'), '#00aa00');
     box.checked = true;
     box.dispatchEvent(new m.win.Event('change', { bubbles: true }));
     const g = plots()[0], hl = m.root.querySelectorAll('.wf-hl');
     assert.strictEqual(hl.length, 1);
-    assert.deepStrictEqual([hl[0].getAttribute('width'), hl[0].getAttribute('height'), hl[0].getAttribute('fill')], ['40', '30', '#00aa00'], 'the plot, without the ticks');
-    assert.strictEqual(g.getAttribute('fill'), '#ffff00', 'the curve is in the alarm foreground');
-    assert.strictEqual(g.querySelectorAll('rect').length, count + 1, 'the same shapes, plus the rectangle');
-    const ticks = Array.from(g.querySelectorAll('rect[fill]')).filter((r) => r !== hl[0]);
-    assert.ok(ticks.length > 0 && ticks.every((r) => r.getAttribute('fill') === '#00aa00'), 'the ticks are in the alarm background colour');
+    assert.strictEqual(hl[0].getAttribute('fill'), '#00aa00', 'the outline');
+    const kids = Array.from(hl[0].children), copies = kids.filter((c) => c.tagName === 'g'), above = kids.filter((c) => c.tagName === 'rect');
+    const num = (e, a) => Number(e.getAttribute(a));
+    const areaTop = (x) => Math.min(...Array.from(copies[0].children).filter((r) => num(r, 'y') + num(r, 'height') === 30 && num(r, 'x') <= x && x < num(r, 'x') + num(r, 'width')).map((r) => num(r, 'y')));
+    assert.strictEqual(above.length, 40, 'one per plot column, none in the ticks\' area');
+    for (const r of above) {
+      const x = num(r, 'x');
+      let want = 30;
+      for (let d = -2; d <= 2; d++) { if (x + d >= 0 && x + d < 40) { want = Math.min(want, areaTop(x + d) - 4 + Math.abs(d)); } }
+      assert.deepStrictEqual([num(r, 'y'), num(r, 'y') + num(r, 'height')], [want, 30], 'column ' + x + ': 4 px above the curve, 2 px beside it, nothing below the plot');
+    }
+    assert.strictEqual(copies.length, 12, 'the offsets of the watch shadow');
+    assert.ok(copies.every((c) => c.innerHTML === shape));
+    assert.strictEqual(g.getAttribute('fill'), '#ffff00', 'the curve and the ticks are in the alarm foreground');
+    assert.strictEqual(g.firstElementChild, hl[0], 'the outline lies under them');
+    assert.strictEqual(g.innerHTML.slice(hl[0].outerHTML.length), shape, 'the shapes themselves are unchanged');
   } finally { m.close(); }
 });
 

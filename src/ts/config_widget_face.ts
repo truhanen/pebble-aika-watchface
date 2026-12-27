@@ -2309,10 +2309,10 @@ function widgetFaceInitialize(this: any, _minified: any, clayConfig: any): void 
           if ((dx || dy) && Math.abs(dx) + Math.abs(dy) <= 2) { sh += '<g transform="translate(' + dx + ',' + dy + ')">' + s + '</g>'; }
         }
       }
-      for (let c = 0; c < w; c++) {   // widgets.c graph_outline: 4 px above the curve, 2 px beside it
+      for (let c = 0; c < w; c++) {   // widgets.c graph_outline: 5 px above the curve, 2 px beside it
         let t = h;
         for (let d = -2; d <= 2; d++) {
-          if (c + d >= 0 && c + d < w && tops[c + d] < h) { t = Math.min(t, tops[c + d] - 4 + Math.abs(d)); }
+          if (c + d >= 0 && c + d < w && tops[c + d] < h) { t = Math.min(t, tops[c + d] - 5 + Math.abs(d)); }
         }
         if (t < h) { sh += rect({ x: c, y: t, w: 1, h: h - t }); }
       }

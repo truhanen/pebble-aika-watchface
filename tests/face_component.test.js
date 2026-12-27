@@ -438,8 +438,8 @@ test('face: a highlighted line graph is in the alarm foreground with an outline 
     for (const r of above) {
       const x = num(r, 'x');
       let want = 30;
-      for (let d = -2; d <= 2; d++) { if (x + d >= 0 && x + d < 40) { want = Math.min(want, areaTop(x + d) - 4 + Math.abs(d)); } }
-      assert.deepStrictEqual([num(r, 'y'), num(r, 'y') + num(r, 'height')], [want, 30], 'column ' + x + ': 4 px above the curve, 2 px beside it, nothing below the plot');
+      for (let d = -2; d <= 2; d++) { if (x + d >= 0 && x + d < 40) { want = Math.min(want, areaTop(x + d) - 5 + Math.abs(d)); } }
+      assert.deepStrictEqual([num(r, 'y'), num(r, 'y') + num(r, 'height')], [want, 30], 'column ' + x + ': 5 px above the curve, 2 px beside it, nothing below the plot');
     }
     assert.strictEqual(copies.length, 12, 'the offsets of the watch shadow');
     assert.ok(copies.every((c) => c.innerHTML === shape));

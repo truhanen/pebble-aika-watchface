@@ -924,7 +924,7 @@ static void graph_fill(GContext *g, GRect plot, const int *tops, GColor color) {
 
 // The thicker outline of a highlighted graph above its curve: every plot column filled from GRAPH_HL_UP px above the curve (as wide
 // as the shadow, CF_SHADOW_R, beside steep slopes) down to the bottom; graph_fill then covers the part under the curve. It stays within the plot's columns.
-#define GRAPH_HL_UP 4
+#define GRAPH_HL_UP 5
 static void graph_outline(GContext *g, GRect plot, const int *tops, GColor color) {
   graphics_context_set_fill_color(g, color);
   for (int x = 0; x < plot.size.w; x++) {

@@ -4,7 +4,7 @@ FEATURE HIGHLIGHTS
 - Probably the widest plugin support on Pebble
 - Notification icon stack
 - Forecast graphs & alarms
-- Visual setup, live on the watch (new Pebble app)
+- Visual setup, live on the watch
 
 READABLE FIRST
 - Extremely bold hands

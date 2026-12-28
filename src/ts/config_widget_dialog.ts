@@ -1468,12 +1468,11 @@ export function graphRows(row: any, centre: boolean, unit?: string): any[] {
       chips: [chip('auto', 'Default', gr.tickT === undefined)] });
   }
   out.push(endRow('max', 'Max'), minRow, tickSides('gvsides', 'value', [side('l', 'Left'), side('r', 'Right')]));
-  if (sides.indexOf('l') !== -1 || sides.indexOf('r') !== -1) {
-    out.push({ key: 'gtickv', label: 'Tick step', group: 'value', kind: 'chips', unit: unit || '',
+  // also with the value ticks off: the step is the narrowest automatic scale
+  out.push({ key: 'gtickv', label: 'Tick step', group: 'value', kind: 'chips', unit: unit || '', hint: 'The scale is never narrower than one step, unless you limit it.',
       fields: [{ id: 'step', label: '', aria: 'Value tick step', text: gr.tickV > 0 ? gfxNumText(gr.tickV) : '',
         placeholder: GRAPH_TICK_V_DEFAULT + ' (default)' }],
       chips: [chip('auto', 'Default', gr.tickV === undefined)] });
-  }
   out.push(width);
   return out;
 }

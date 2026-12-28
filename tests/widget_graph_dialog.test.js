@@ -283,7 +283,7 @@ test('a graph\'s dialog: What, Time axis, Value axis, Look; a statistic keeps Ti
   d.done().click();
 });
 
-test('Ticks chips: two independent sides per axis; no side hides its Tick step and keeps the step; only non-default sides are stored', () => {
+test('Ticks chips: two independent sides per axis; no time side hides its Tick step and keeps the step, the value step stays (it is also the narrowest scale); only non-default sides are stored', () => {
   const { m, d } = open([graphRow()]);
   assert.deepStrictEqual([d.chips('gtsides'), d.on('gtsides'), d.chips('gvsides'), d.on('gvsides')], [['Bottom', 'Top'], ['Bottom'], ['Left', 'Right'], ['Left', 'Right']]);
   assert.strictEqual(d.overlay.querySelector('.wd-drow[data-row="gtsides"] .wd-chip').getAttribute('role'), 'checkbox');
@@ -296,7 +296,7 @@ test('Ticks chips: two independent sides per axis; no side hides its Tick step a
   d2.tap('gtsides', 'Bottom');
   d2.tap('gtsides', 'Top');
   d2.tap('gvsides', 'Right');
-  assert.ok(!d2.rowKeys().includes('gtickt') && !d2.rowKeys().includes('gtickv'));
+  assert.ok(!d2.rowKeys().includes('gtickt') && d2.rowKeys().includes('gtickv'));
   d2.done().click();
   assert.deepStrictEqual([m.value()[0].gfx.sides, m.value()[0].sel.graph], ['', { hours: 12, tickT: 60 }]);
   const d3 = m.open(0);

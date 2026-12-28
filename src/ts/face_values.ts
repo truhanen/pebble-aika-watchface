@@ -426,7 +426,7 @@ function fvBounded(v: number, lo: any, hi: any): number {
   return typeof lo === 'number' && v < lo ? lo : (typeof hi === 'number' && v > hi ? hi : v);
 }
 // The ticks of the sample wave: time ticks from the row's window (the default step as config_widget_dialog.ts graphTickDefault), value
-// ticks over Min / Max, an end that is not fixed taken from an assumed 0..20 held within its bounds.
+// ticks over Min / Max, an end that is not fixed taken from an assumed 0..20 (at least one step wide) held within its bounds.
 function fvSampleTicks(graph: any): number[] {
   const g = (graph && typeof graph === 'object') ? graph : {};
   const hours = g.hours > 0 ? g.hours : 24;
@@ -443,7 +443,7 @@ function fvSampleTicks(graph: any): number[] {
   }
   const tv = g.tickV > 0 ? g.tickV : 5;
   const lo = typeof g.min === 'number' ? g.min : fvBounded(0, g.minLo, g.minHi);
-  const hi = typeof g.max === 'number' ? g.max : fvBounded(20, g.maxLo, g.maxHi);
+  const hi = typeof g.max === 'number' ? g.max : fvBounded(Math.max(20, tv), g.maxLo, g.maxHi);
   if (tv > 0 && hi > lo) {
     const first = Math.ceil(lo / tv - 1e-9) * tv;
     if (first <= hi) {

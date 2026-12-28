@@ -134,6 +134,18 @@ function bounded(v: number, lo: number | undefined, hi: number | undefined): num
   return lo !== undefined && v < lo ? lo : (hi !== undefined && v > hi ? hi : v);
 }
 
+// An automatic value axis is never narrower than one tick step: a narrower one (a constant series too) goes out to the ticks around it,
+// or, with one end fixed, one step from that end. The bounds of the ends still hold (then it may stay narrower).
+function widened(g: GraphSpec, lo: number, hi: number): [number, number] {
+  const step = g.tickV === undefined ? GRAPH_TICK_VALUE_DEFAULT : g.tickV;
+  const minFixed = g.min !== undefined, maxFixed = g.max !== undefined;
+  if (!(step > 0) || (minFixed && maxFixed) || hi - lo >= step * (1 - 1e-9)) { return [lo, hi]; }
+  if (minFixed) { return [lo, bounded(lo + step, g.maxLo, g.maxHi)]; }
+  if (maxFixed) { return [bounded(hi - step, g.minLo, g.minHi), hi]; }
+  const a = Math.floor(lo / step + 1e-9), z = Math.max(Math.ceil(hi / step - 1e-9), a + 1);   // 1e-9: as in graphTicks
+  return [bounded(a * step, g.minLo, g.minHi), bounded(z * step, g.maxLo, g.maxHi)];
+}
+
 // Is v below the low end, by more than the graph can tell (it does not round to the floor)? Such a value is not drawn.
 function belowRange(v: number, lo: number, hi: number): boolean {
   return hi > lo ? Math.round((v - lo) / (hi - lo) * GRAPH_TOP) < 0 : v < lo;
@@ -194,11 +206,10 @@ export function seriesPoints(prop: any, graph: GraphSpec | undefined, nowS: numb
   let dataLo = Infinity, dataHi = -Infinity;
   pointsV.forEach((v) => { if (v !== null) { if (v < dataLo) { dataLo = v; } if (v > dataHi) { dataHi = v; } } });
   const minFixed = g.min !== undefined, maxFixed = g.max !== undefined;
-  const lo = minFixed ? g.min as number : bounded(dataLo, g.minLo, g.minHi);
-  const hi = maxFixed ? g.max as number : bounded(dataHi, g.maxLo, g.maxHi);
-  const flat = !minFixed && !maxFixed && lo === hi;            // no range at all: a constant series sits in the middle
-  const flatAt = lo === 0 ? 0 : GRAPH_TOP / 2;                 // ... but nothing at all (every value 0) lies on the floor
-  const pts = pointsV.map((v) => v === null || belowRange(v, lo, hi) ? GRAPH_GAP : (flat ? flatAt : scale250(v, lo, hi)));
+  const lo0 = minFixed ? g.min as number : bounded(dataLo, g.minLo, g.minHi);
+  const hi0 = maxFixed ? g.max as number : bounded(dataHi, g.maxLo, g.maxHi);
+  const [lo, hi] = widened(g, lo0, hi0);
+  const pts = pointsV.map((v) => v === null || belowRange(v, lo, hi) ? GRAPH_GAP : scale250(v, lo, hi));
   const unit = typeof nv.unit === 'string' ? nv.unit.replace(/[\x00-\x1f]/g, '') : '';
   const ticks = graphTicks(g, pts.length, total, step, ci, nowP, lo, hi);
   return { pts: pts, nowP: nowP, ticks: ticks, current: curV, unit: unit };

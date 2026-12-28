@@ -1489,12 +1489,11 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
         chips: [chip('auto', 'Default', gr.tickT === undefined)] });
     }
     out.push(endRow('max', 'Max'), minRow, tickSides('gvsides', 'value', [side('l', 'Left'), side('r', 'Right')]));
-    if (sides.indexOf('l') !== -1 || sides.indexOf('r') !== -1) {
-      out.push({ key: 'gtickv', label: 'Tick step', group: 'value', kind: 'chips', unit: unit || '',
+    // also with the value ticks off: the step is the narrowest automatic scale
+    out.push({ key: 'gtickv', label: 'Tick step', group: 'value', kind: 'chips', unit: unit || '', hint: 'The scale is never narrower than one step, unless you limit it.',
         fields: [{ id: 'step', label: '', aria: 'Value tick step', text: gr.tickV > 0 ? gfxNumText(gr.tickV) : '',
           placeholder: GRAPH_TICK_V_DEFAULT + ' (default)' }],
         chips: [chip('auto', 'Default', gr.tickV === undefined)] });
-    }
     out.push(width);
     return out;
   }
@@ -3839,7 +3838,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     return typeof lo === 'number' && v < lo ? lo : (typeof hi === 'number' && v > hi ? hi : v);
   }
   // The ticks of the sample wave: time ticks from the row's window (the default step as config_widget_dialog.ts graphTickDefault), value
-  // ticks over Min / Max, an end that is not fixed taken from an assumed 0..20 held within its bounds.
+  // ticks over Min / Max, an end that is not fixed taken from an assumed 0..20 (at least one step wide) held within its bounds.
   function fvSampleTicks(graph: any): number[] {
     const g = (graph && typeof graph === 'object') ? graph : {};
     const hours = g.hours > 0 ? g.hours : 24;
@@ -3856,7 +3855,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
     }
     const tv = g.tickV > 0 ? g.tickV : 5;
     const lo = typeof g.min === 'number' ? g.min : fvBounded(0, g.minLo, g.minHi);
-    const hi = typeof g.max === 'number' ? g.max : fvBounded(20, g.maxLo, g.maxHi);
+    const hi = typeof g.max === 'number' ? g.max : fvBounded(Math.max(20, tv), g.maxLo, g.maxHi);
     if (tv > 0 && hi > lo) {
       const first = Math.ceil(lo / tv - 1e-9) * tv;
       if (first <= hi) {

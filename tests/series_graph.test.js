@@ -90,13 +90,27 @@ test('seriesPoints: points before the data, after it and null values are gaps (2
 test('seriesPoints: a null at now gives no current value', () => {
   const r = pts(series(NOW, H, [null, 4, 8], 'u'), { hours: 3 });
   assert.strictEqual(r.current, null);
-  assert.deepStrictEqual(r.pts, [255, 0, 250]);
+  assert.deepStrictEqual(r.pts, [255, 100, 200], '4..8 is narrower than the step 5: 0..10');
 });
 
-test('seriesPoints: a flat series sits in the middle (auto range), a single point too', () => {
-  assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3 }).pts, [125, 125, 125]);
-  assert.deepStrictEqual(pts(series(NOW, H, [7, null, 7], 'u'), { hours: 3 }).pts, [125, 255, 125]);
-  assert.deepStrictEqual(pts(series(NOW, H, [3], 'u'), { hours: 1 }).pts, [125]);
+test('seriesPoints: an automatic range is at least one tick step: a narrower one goes out to the ticks around it', () => {
+  assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3 }).pts, [100, 100, 100], '5..10');
+  assert.deepStrictEqual(pts(series(NOW, H, [7, null, 7], 'u'), { hours: 3 }).pts, [100, 255, 100]);
+  assert.deepStrictEqual(pts(series(NOW, H, [3], 'u'), { hours: 1 }).pts, [150], '0..5');
+  const run = (values, g) => { const r = pts(series(NOW, H, values, 'u'), Object.assign({ hours: values.length }, g)); return [r.pts, r.ticks.slice(2)]; };
+  assert.deepStrictEqual(run([0, 0]), [[0, 0], [0, 16000]], 'zeros on the floor, ticks at 0 and 5');
+  assert.deepStrictEqual(run([15, 15]), [[0, 0], [0, 16000]], 'on a tick: 15..20');
+  assert.deepStrictEqual(run([11, 14]), [[50, 200], [0, 16000]], '10..15');
+  assert.deepStrictEqual(run([14, 16]), [[100, 150], [0, 8000]], 'across a tick: 10..20');
+  assert.deepStrictEqual(run([-3, -1]), [[100, 200], [0, 16000]], '-5..0');
+  assert.deepStrictEqual(run([12, 17])[0], [0, 250], 'one step wide: as it is');
+  assert.deepStrictEqual(run([12, 28])[0], [0, 250], 'wider: as it is');
+  assert.deepStrictEqual(run([0, 1], { tickV: 2 }), [[0, 125], [0, 16000]], 'the row\'s own step');
+  assert.deepStrictEqual(run([0.3, 0.3], { tickV: 0.1 }), [[0, 0], [0, 16000]], '0.3 / 0.1 is not quite 3');
+  assert.deepStrictEqual(run([2, 3], { min: 1 })[0], [50, 100], 'min fixed: one step up from it');
+  assert.deepStrictEqual(run([8, 9], { max: 10 })[0], [150, 200], 'max fixed: one step down from it');
+  assert.deepStrictEqual(run([0, 1], { maxHi: 2 })[0], [0, 125], 'a bound of an end holds');
+  assert.deepStrictEqual(run([2, 3], { min: 2, max: 3 })[0], [0, 250], 'both fixed: as they are');
 });
 
 test('seriesPoints: a fixed range scales by it, clamps what lies above and leaves out what lies below; one fixed end keeps the other from the data', () => {
@@ -111,12 +125,12 @@ test('seriesPoints: a fixed range scales by it, clamps what lies above and leave
   assert.strictEqual(lowMax[1], G.scale250(0, -10, 50));
 });
 
-test('seriesPoints: crossed or empty ranges draw what is not below the min on the floor (also when the free end falls on the wrong side)', () => {
+test('seriesPoints: crossed or empty ranges draw what is not below the min on the floor; a free end on the wrong side goes one step from the fixed one', () => {
   const p = series(NOW, H, [1, 5, 9], 'u');
   assert.deepStrictEqual(pts(p, { hours: 3, min: 10, max: 2 }).pts, [255, 255, 255]);
   assert.deepStrictEqual(pts(p, { hours: 3, min: 5, max: 5 }).pts, [255, 0, 0]);
   assert.deepStrictEqual(pts(p, { hours: 3, min: 20 }).pts, [255, 255, 255], 'all below the fixed min');
-  assert.deepStrictEqual(pts(p, { hours: 3, max: -4 }).pts, [0, 0, 0], 'min from the data (1) is above the fixed max');
+  assert.deepStrictEqual(pts(p, { hours: 3, max: -4 }).pts, [250, 250, 250], 'all above the fixed max: -9..-4, full');
   assert.deepStrictEqual(pts(series(NOW, H, [4, null, 4], 'u'), { hours: 3, min: 4 }).pts, [0, 255, 0], 'a constant series on a fixed min: also the floor');
 });
 
@@ -298,7 +312,7 @@ test('value ticks: the multiples of the step inside the shown range, negative an
   assert.deepStrictEqual(v(7, 7), [0, 0]);
   assert.deepStrictEqual(v(9, 3), [0, 0]);
   assert.deepStrictEqual(v(0, 1e9, 1e-3), [0, 1], 'dense: the smallest pitch (one bar on the watch)');
-  assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3 }).ticks.slice(2), [0, 0], 'a constant auto series has no range');
+  assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3 }).ticks.slice(2), [0, 16000], 'a constant auto series: 5..10');
   assert.deepStrictEqual(pts(series(NOW, H, [7, 7, 7], 'u'), { hours: 3, min: 0, max: 10 }).ticks.slice(2), [0, 8000]);
 });
 
@@ -347,9 +361,9 @@ test('bounds: keys: old rows unchanged, each bound its own key, graphKey = the d
   });
 });
 
-test('bounds: each automatic end is held within its bounds; flat only when neither end is fixed', () => {
+test('bounds: each automatic end is held within its bounds', () => {
   const p = series(NOW, H, [1, 2]);
-  const run = (g, q) => pts(q || p, Object.assign({ hours: 2 }, g)).pts;
+  const run = (g, q) => pts(q || p, Object.assign({ hours: 2, tickV: 1 }, g)).pts;
   assert.deepStrictEqual(run({ maxLo: 3 }), [0, 125], 'the top never below 3');
   assert.deepStrictEqual(run({ maxLo: 0 }), [0, 250], 'a bound the data satisfies does nothing');
   assert.deepStrictEqual(run({ maxHi: 1.5 }), [0, 250], 'the top never above 1.5');
@@ -357,9 +371,9 @@ test('bounds: each automatic end is held within its bounds; flat only when neith
   assert.deepStrictEqual(run({ minLo: 1.5 }), [255, 250]);
   assert.deepStrictEqual(run({ minLo: 0, minHi: 0, maxLo: 2, maxHi: 4 }), [125, 250]);
   const zero = series(NOW, H, [0, 0]);
-  assert.deepStrictEqual(run({}, zero), [0, 0], 'every value 0: the floor, not the middle');
+  assert.deepStrictEqual(run({}, zero), [0, 0], 'every value 0: the floor');
   assert.deepStrictEqual(run({ maxHi: 9 }), [0, 250], 'a bound that does not bite');
-  assert.deepStrictEqual(run({ maxHi: 9 }, series(NOW, H, [7, 7])), [125, 125], 'and leaves a constant series in the middle');
+  assert.deepStrictEqual(run({ maxHi: 9 }, series(NOW, H, [7, 7])), [0, 0], 'a constant series on a tick: 7..8');
   assert.deepStrictEqual(run({ maxLo: 3 }, zero), [0, 0], 'a dry forecast lies on the floor');
   assert.deepStrictEqual(run({ minLo: 5 }), [255, 255], 'all below the min');
 });
@@ -367,7 +381,7 @@ test('bounds: each automatic end is held within its bounds; flat only when neith
 test('bounds: value ticks follow the resulting ends', () => {
   const p = series(NOW, H, [1, 2]);
   const t = (g) => pts(p, Object.assign({ hours: 2, tickV: 5 }, g)).ticks.slice(2);
-  assert.deepStrictEqual(t({}), [0, 0]);
+  assert.deepStrictEqual(t({}), [0, 16000], '1..2 goes out to 0..5');
   assert.deepStrictEqual(t({ maxLo: 11 }), t({ max: 11 }));
   assert.deepStrictEqual(t({ minHi: -4, maxLo: 11 }), t({ min: -4, max: 11 }));
   assert.ok(t({ maxLo: 11 })[1] > 0);

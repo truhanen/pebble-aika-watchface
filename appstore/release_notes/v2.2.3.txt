@@ -1,0 +1,2 @@
+- Line graphs: an automatic value scale is never narrower than one tick step, so small changes no longer fill the whole graph. If a graph looks too flat, set a smaller tick step.
+- Line graphs: values below the minimum of the scale are no longer drawn, and values at the minimum are a thinner line.

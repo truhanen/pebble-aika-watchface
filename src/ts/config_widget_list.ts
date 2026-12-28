@@ -3174,7 +3174,7 @@ function widgetListInitialize(this: any, _minified: any, clayConfig: any): void 
             (rows[i].multi ? ' role="checkbox" aria-checked="' + (ch.on ? 'true' : 'false') + '"' : '') + (ch.off ? ' disabled' : '') +
             '>' + esc(ch.label) + '</button>';
         }
-        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead' || rows[i].key === 'gtickt' || rows[i].key === 'gpmin') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
+        if ((rows[i].key === 'refresh' || rows[i].key === 'gtype' || rows[i].key === 'arep' || rows[i].key === 'gwith' || rows[i].key === 'rvunit' || rows[i].key === 'rvhead' || rows[i].key === 'gtickt' || rows[i].key === 'gtickv' || rows[i].key === 'gpmin') && rows[i].hint) { html += '<div class="wd-hint">' + esc(rows[i].hint) + '</div>'; }
         html += '</div></div>';
       }
       rowsEl.innerHTML = html;

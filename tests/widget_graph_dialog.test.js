@@ -332,6 +332,7 @@ test('Tick step: the default in the placeholder (it follows the Time span), minu
   const { m, d } = open([graphRow()]);
   assert.strictEqual(tickField(d, 'gtickt').placeholder, '2 h (default)', 'a 12 h window');
   assert.strictEqual(tickField(d, 'gtickv').placeholder, '5 (default)');
+  assert.match(d.overlay.querySelector('.wd-drow[data-row="gtickv"]').textContent, /The scale is never narrower than one step, unless you limit it\./, 'the hint is drawn');
   assert.strictEqual(tickField(d, 'gtickt').getAttribute('inputmode'), 'text');
   assert.deepStrictEqual([d.chips('gtickt'), d.on('gtickt'), d.on('gtickv')], [['Default'], ['Default'], ['Default']]);
   const sl = d.overlay.querySelector('.wd-num-slider[data-row="window"]');

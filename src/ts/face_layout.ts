@@ -700,8 +700,8 @@ export function flGfxGraphHeight(digitH: number): number {
 
 export const FL_GFX_GRAPH_TOP = 250;
 export const FL_GFX_GRAPH_GAP = 255;
-export const FL_GFX_GRAPH_FLOOR = 2;
-export const FL_GFX_GRAPH_TICK_H = 2;   // = GFX_GRAPH_FLOOR: the tick cuts the whole floor band
+export const FL_GFX_GRAPH_FLOOR = 1;
+export const FL_GFX_GRAPH_TICK_H = 2;   // the now cut: the floor and the row above it
 
 // gfx_graph_level: the level (0..250) of column x of a graph w columns wide from its points (255 = a gap), -1 = an empty column.
 // Linear between neighbouring points (point 0 at column 0, the last at w - 1); beside a gap the nearer neighbour decides.

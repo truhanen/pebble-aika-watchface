@@ -99,10 +99,11 @@ test('seriesPoints: a flat series sits in the middle (auto range), a single poin
   assert.deepStrictEqual(pts(series(NOW, H, [3], 'u'), { hours: 1 }).pts, [125]);
 });
 
-test('seriesPoints: a fixed range scales by it and clamps what lies outside; one fixed end keeps the other from the data', () => {
+test('seriesPoints: a fixed range scales by it, clamps what lies above and leaves out what lies below; one fixed end keeps the other from the data', () => {
   const p = series(NOW, H, [-10, 0, 25, 50, 90], 'u');
-  assert.deepStrictEqual(pts(p, { hours: 5, min: 0, max: 50 }).pts, [0, 0, 125, 250, 250]);
-  assert.deepStrictEqual(pts(p, { hours: 5, min: 0 }).pts, [0, 0, 69, 139, 250], 'max = the data\'s own 90');
+  assert.deepStrictEqual(pts(p, { hours: 5, min: 0, max: 50 }).pts, [255, 0, 125, 250, 250]);
+  assert.deepStrictEqual(pts(p, { hours: 5, min: 0 }).pts, [255, 0, 69, 139, 250], 'max = the data\'s own 90');
+  assert.deepStrictEqual(pts(series(NOW, H, [-0.01, -0.1, 10], 'u'), { hours: 3, min: 0 }).pts, [0, 255, 250], 'a value that rounds to the minimum is on the floor');
   const lowMax = pts(p, { hours: 5, max: 50 }).pts;   // min = the data's own -10
   assert.strictEqual(lowMax[0], 0);
   assert.strictEqual(lowMax[3], 250);
@@ -110,11 +111,11 @@ test('seriesPoints: a fixed range scales by it and clamps what lies outside; one
   assert.strictEqual(lowMax[1], G.scale250(0, -10, 50));
 });
 
-test('seriesPoints: crossed or empty ranges draw a flat line on the floor (also when the free end falls on the wrong side)', () => {
+test('seriesPoints: crossed or empty ranges draw what is not below the min on the floor (also when the free end falls on the wrong side)', () => {
   const p = series(NOW, H, [1, 5, 9], 'u');
-  assert.deepStrictEqual(pts(p, { hours: 3, min: 10, max: 2 }).pts, [0, 0, 0]);
-  assert.deepStrictEqual(pts(p, { hours: 3, min: 5, max: 5 }).pts, [0, 0, 0]);
-  assert.deepStrictEqual(pts(p, { hours: 3, min: 20 }).pts, [0, 0, 0], 'max from the data (9) is below the fixed min');
+  assert.deepStrictEqual(pts(p, { hours: 3, min: 10, max: 2 }).pts, [255, 255, 255]);
+  assert.deepStrictEqual(pts(p, { hours: 3, min: 5, max: 5 }).pts, [255, 0, 0]);
+  assert.deepStrictEqual(pts(p, { hours: 3, min: 20 }).pts, [255, 255, 255], 'all below the fixed min');
   assert.deepStrictEqual(pts(p, { hours: 3, max: -4 }).pts, [0, 0, 0], 'min from the data (1) is above the fixed max');
   assert.deepStrictEqual(pts(series(NOW, H, [4, null, 4], 'u'), { hours: 3, min: 4 }).pts, [0, 255, 0], 'a constant series on a fixed min: also the floor');
 });
@@ -353,13 +354,14 @@ test('bounds: each automatic end is held within its bounds; flat only when neith
   assert.deepStrictEqual(run({ maxLo: 0 }), [0, 250], 'a bound the data satisfies does nothing');
   assert.deepStrictEqual(run({ maxHi: 1.5 }), [0, 250], 'the top never above 1.5');
   assert.deepStrictEqual(run({ minHi: 0 }), [125, 250]);
-  assert.deepStrictEqual(run({ minLo: 1.5 }), [0, 250]);
+  assert.deepStrictEqual(run({ minLo: 1.5 }), [255, 250]);
   assert.deepStrictEqual(run({ minLo: 0, minHi: 0, maxLo: 2, maxHi: 4 }), [125, 250]);
   const zero = series(NOW, H, [0, 0]);
-  assert.deepStrictEqual(run({}, zero), [125, 125]);
-  assert.deepStrictEqual(run({ maxHi: 9 }, zero), [125, 125], 'a bound that does not bite leaves it flat');
+  assert.deepStrictEqual(run({}, zero), [0, 0], 'every value 0: the floor, not the middle');
+  assert.deepStrictEqual(run({ maxHi: 9 }), [0, 250], 'a bound that does not bite');
+  assert.deepStrictEqual(run({ maxHi: 9 }, series(NOW, H, [7, 7])), [125, 125], 'and leaves a constant series in the middle');
   assert.deepStrictEqual(run({ maxLo: 3 }, zero), [0, 0], 'a dry forecast lies on the floor');
-  assert.deepStrictEqual(run({ minLo: 5 }), [0, 0], 'crossed: the floor');
+  assert.deepStrictEqual(run({ minLo: 5 }), [255, 255], 'all below the min');
 });
 
 test('bounds: value ticks follow the resulting ends', () => {

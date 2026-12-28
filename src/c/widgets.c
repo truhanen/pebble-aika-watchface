@@ -961,7 +961,7 @@ static void graph_ticks(GContext *g, GRect plot, const GfxTickRun *tx, const Gfx
 }
 
 // The graph of a slot: the plot inside the box (graph_size), its area and the axis ticks around it in the text colour, both shadowed like
-// a value (in bg at the shadow offsets). With no time side on, now is a 1 px wide cut of bg in the floor band at the point that contains
+// a value (in bg at the shadow offsets). With no time side on, now is a 1 x 2 px cut of bg at the bottom, at the point that contains
 // it (only when the window has past points); with one on, the time grid (anchored at now) marks it.
 // Highlighted, the area and the ticks are in the alarm foreground with an always drawn shadow in the alarm background, an outline that
 // keeps them readable on any face colour, thicker above the curve (graph_outline); widget_layer.c fills no rectangle.

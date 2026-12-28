@@ -176,15 +176,15 @@ int main(void) {
     assert(gfx_graph_level(allgap, 2, 0, 20) == -1 && gfx_graph_level(allgap, 2, 19, 20) == -1);
     // the top row: the lowest value sits FLOOR px above the bottom of the box, the highest on the top row
     assert(gfx_graph_top(0, 28) == 28 - GFX_GRAPH_FLOOR && gfx_graph_top(250, 28) == 0 && gfx_graph_top(-1, 28) == 28);
-    assert(gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 13 || gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 12);
-    assert(gfx_graph_top(999, 28) == 0 && gfx_graph_top(0, 2) == 0 && gfx_graph_top(0, 0) == 0);   // a box under the floor still has a top row
+    assert(gfx_graph_top(125, 28) == 28 - GFX_GRAPH_FLOOR - 14);
+    assert(gfx_graph_top(999, 28) == 0 && gfx_graph_top(0, 2) == 1 && gfx_graph_top(0, 0) == 0);   // a box under the floor still has a top row
     // the tick: the column of point nowP, none at the first point or outside the window
     assert(gfx_graph_tick_x(0, 24, 48) == -1 && gfx_graph_tick_x(255, 24, 48) == -1 && gfx_graph_tick_x(24, 24, 48) == -1 && gfx_graph_tick_x(5, 1, 48) == -1);
     assert(gfx_graph_tick_x(23, 24, 48) == 47 && gfx_graph_tick_x(1, 24, 48) == 2);
     int tx = gfx_graph_tick_x(12, 24, 72);
     assert(tx > 0 && tx < 71 && tx == (12 * 71 * 2 + 23) / 46);
     GfxRect t = gfx_graph_tick_rect(tx, 28);
-    assert(t.x == tx && t.w == 1 && t.h == GFX_GRAPH_TICK_H && t.y + t.h == 28 && t.y == 28 - GFX_GRAPH_FLOOR);   // the whole floor band
+    assert(t.x == tx && t.w == 1 && t.h == GFX_GRAPH_TICK_H && t.y + t.h == 28 && t.y == 28 - GFX_GRAPH_TICK_H);
   }
   // the room of the tick axes
   assert(gfx_graph_ticks_w(true, true) == 6 && gfx_graph_ticks_w(true, false) == 3 && gfx_graph_ticks_w(false, true) == 3 && gfx_graph_ticks_w(false, false) == 0);
@@ -224,16 +224,16 @@ int main(void) {
     const GfxTickRun one = gfx_time_ticks(0, 1, 96, 120);          // thousands of ticks: still one rect
     assert(one.bar && one.count > 24000 && gfx_time_tick_rect(&one, 0, 96, 120, 30).w == 120);
   }
-  // value ticks: 0..250 levels, a box of 28 (26 rows of span); thirds -> levels 0, 83.3, 166.7, 250
+  // value ticks: 0..250 levels, a box of 28 (27 rows of span); thirds -> levels 0, 83.3, 166.7, 250
   {
     const GfxTickRun t = gfx_value_ticks(0, 5333, 28);
     assert(t.count == 4 && !t.bar);
     for (int i = 0; i < 4; i++) {
       const int level = (int)((t.first + i * t.pitch + 32) / 64);
       GfxRect r = gfx_value_tick_rect(&t, i, 28);
-      assert(r.x == -GFX_TICK_LEN && r.w == GFX_TICK_LEN && r.h == GFX_TICK_THICK && r.y == gfx_graph_top(level, 28));
+      assert(r.x == -GFX_TICK_LEN && r.w == GFX_TICK_LEN && r.h == GFX_TICK_THICK && r.y == (gfx_graph_top(level, 28) > 28 - GFX_TICK_THICK ? 28 - GFX_TICK_THICK : gfx_graph_top(level, 28)));
     }
-    assert(gfx_value_tick_rect(&t, 0, 28).y == 26 && gfx_value_tick_rect(&t, 3, 28).y == 0);   // the floor band and the top rows
+    assert(gfx_value_tick_rect(&t, 0, 28).y == 26 && gfx_value_tick_rect(&t, 3, 28).y == 0);   // the bottom two and the top two rows
     // a pitch rounded up keeps the top tick (6 steps of 2667 = 16002)
     assert(gfx_value_ticks(0, 2667, 60).count == 7);
     assert(gfx_value_ticks(0, 0, 28).count == 0);
@@ -245,8 +245,8 @@ int main(void) {
     assert(t.bar && t.count > 10000);
     GfxRect r = gfx_value_tick_rect(&t, 0, 28);
     assert(r.y == 0 && r.h == gfx_graph_top(50, 28) + 2 && gfx_value_tick_rect(&t, 1, 28).h == 0);
-    // the threshold: pitch in px = pitch * 26 / 16000
-    assert(gfx_value_ticks(0, 1230, 28).bar && !gfx_value_ticks(0, 1231, 28).bar);
+    // the threshold: pitch in px = pitch * 27 / 16000
+    assert(gfx_value_ticks(0, 1185, 28).bar && !gfx_value_ticks(0, 1186, 28).bar);
   }
   printf("test_widget_graphic_calc: all passed\n");
   return 0;

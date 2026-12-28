@@ -94,8 +94,8 @@ GfxRect gauge_fill_rect(const GaugeGeo *g, int fill_px);
 #define GFX_GRAPH_TOP    250
 #define GFX_GRAPH_GAP    255
 #define GFX_GRAPH_NOW_NONE 255   // nowP: now is outside the window
-#define GFX_GRAPH_FLOOR  2       // px between the bottom of the box and the curve of the lowest value
-#define GFX_GRAPH_TICK_H GFX_GRAPH_FLOOR   // the now cut (no time side on): 1 px wide, through the whole floor band
+#define GFX_GRAPH_FLOOR  1       // px between the bottom of the box and the curve of the lowest value
+#define GFX_GRAPH_TICK_H 2       // the now cut (no time side on): 1 px wide, through the floor and the row above it
 
 /* Axis ticks: drawn OUTSIDE the plot in the text colour, on its left and right (value ticks) and below and above it (time ticks).
    Each of the four sides is on or off by itself; the widget box grows by the room of each side that is on; the plot keeps its size. */
@@ -113,7 +113,7 @@ int gfx_graph_top(int level, int box_h);
 // The column of the point `now_p` of n (its x as the curve places it), or -1 when there is no tick: now_p outside 1..n-1 (nowP 0 or
 // 255: the window has no past points / now is outside it).
 int gfx_graph_tick_x(int now_p, int n, int w);
-// The tick's rect inside the box: 1 px wide at tick_x, GFX_GRAPH_TICK_H high: the whole floor band (rows box_h-2 .. box_h-1).
+// The tick's rect inside the box: 1 px wide at tick_x, GFX_GRAPH_TICK_H high: the floor and the row above it (rows box_h-2 .. box_h-1).
 GfxRect gfx_graph_tick_rect(int tick_x, int box_h);
 
 // The room the ticks take from the widget box: left and right together with value ticks on, below the plot with time ticks on.

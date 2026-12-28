@@ -7,7 +7,7 @@
    Window: [now - back, now + hours - back), exactly the statistic's (plugins_parse.ts seriesStat): a step overlapping an edge counts
    whole, a daily series' window is whole days from the one covering its start. Every step of the window is a point, so a window that
    reaches past the series' data has gaps there. More than GRAPH_MAX_POINTS points are averaged into GRAPH_MAX_POINTS buckets. Each
-   point is scaled to 0..250 (0 = the low end of the range, which the watch draws on a floor above the bottom), a gap to 255. */
+   point is scaled to 0..250 (0 = the low end of the range, which the watch draws as a 1 px floor), a gap or a value below the range to 255. */
 
 export const GRAPH_MAX_POINTS = 96;      // = PLUGIN_SERIES_MAX in src/c/plugin_slots.h
 export const GRAPH_TOP = 250;            // = PLUGIN_SERIES_TOP
@@ -134,11 +134,16 @@ function bounded(v: number, lo: number | undefined, hi: number | undefined): num
   return lo !== undefined && v < lo ? lo : (hi !== undefined && v > hi ? hi : v);
 }
 
+// Is v below the low end, by more than the graph can tell (it does not round to the floor)? Such a value is not drawn.
+function belowRange(v: number, lo: number, hi: number): boolean {
+  return hi > lo ? Math.round((v - lo) / (hi - lo) * GRAPH_TOP) < 0 : v < lo;
+}
+
 // v on 0..250 between lo and hi, rounded, clamped; hi <= lo = 0 (the floor).
 export function scale250(v: number, lo: number, hi: number): number {
   if (!(hi > lo)) { return 0; }
   const s = Math.round((v - lo) / (hi - lo) * GRAPH_TOP);
-  return s < 0 ? 0 : (s > GRAPH_TOP ? GRAPH_TOP : s);
+  return s <= 0 ? 0 : (s > GRAPH_TOP ? GRAPH_TOP : s);
 }
 
 export interface GraphPoints { pts: number[]; nowP: number; ticks: number[]; current: number | null; unit: string; }
@@ -192,7 +197,8 @@ export function seriesPoints(prop: any, graph: GraphSpec | undefined, nowS: numb
   const lo = minFixed ? g.min as number : bounded(dataLo, g.minLo, g.minHi);
   const hi = maxFixed ? g.max as number : bounded(dataHi, g.maxLo, g.maxHi);
   const flat = !minFixed && !maxFixed && lo === hi;            // no range at all: a constant series sits in the middle
-  const pts = pointsV.map((v) => v === null ? GRAPH_GAP : (flat ? GRAPH_TOP / 2 : scale250(v, lo, hi)));
+  const flatAt = lo === 0 ? 0 : GRAPH_TOP / 2;                 // ... but nothing at all (every value 0) lies on the floor
+  const pts = pointsV.map((v) => v === null || belowRange(v, lo, hi) ? GRAPH_GAP : (flat ? flatAt : scale250(v, lo, hi)));
   const unit = typeof nv.unit === 'string' ? nv.unit.replace(/[\x00-\x1f]/g, '') : '';
   const ticks = graphTicks(g, pts.length, total, step, ci, nowP, lo, hi);
   return { pts: pts, nowP: nowP, ticks: ticks, current: curV, unit: unit };

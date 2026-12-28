@@ -453,7 +453,7 @@ test('face component: the graph is drawn as the watch does it (rows from the cur
   cat.lg[key] = { p: [0, 100, 200, 250, 200, 100, 0], n: 3, t: [256, 512, 0, 8000] };
   const g = fh.mount({ catalogue: cat, lists: { left: [graphRow({ font: 5, gfx: { kind: 'graph', w: 24 } })], right: [], center: [] } });
   const s = g.svg().innerHTML;
-  assert.ok(s.indexOf('<rect x="-3" y="' + fl.flGfxGraphTop(0, h) + '" width="3" height="2"') !== -1, 'left value tick');
+  assert.ok(s.indexOf('<rect x="-3" y="' + (h - 2) + '" width="3" height="2"') !== -1, 'left value tick: 2 px, on the bottom with the 1 px floor');
   assert.ok(s.indexOf('<rect x="24" y="0" width="3" height="2"') !== -1, 'right value tick at the top');
   assert.ok(s.indexOf('<rect x="12" y="' + h + '" width="2" height="3"') !== -1, 'the now tick (point 3 = column 12), 2 px like the others');
   assert.ok(s.indexOf('width="' + t.w + '" height="' + t.h + '" fill=') === -1, 'no notch');
